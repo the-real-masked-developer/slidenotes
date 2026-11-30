@@ -123,6 +123,16 @@ final class BackupManager {
         let snapshot = external.appendingPathComponent("SlideNotes avant mise à jour - \(UUID().uuidString)", isDirectory: true)
         let count = store.documents.count
         let expected = store.documents.map(\.id)
+        let paths = store.paths
+        let requiredMedia = store.documents.flatMap { doc in
+            doc.slides.flatMap { slide -> [URL] in
+                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
+                urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
+                urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
+                return urls
+            }
+        }.map { String($0.path.dropFirst(root.path.count + 1)) }
         isRunning = true
         defer { isRunning = false }
         try await Task.detached(priority: .utility) {
@@ -140,9 +150,12 @@ final class BackupManager {
                     for case let file as URL in items {
                         let values = try file.resourceValues(forKeys: Set(keys))
                         if file.pathExtension == "icloud" ||
-                            (values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current &&
+                            (values.isRegularFile == true && values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current &&
                              values.ubiquitousItemDownloadingStatus != .downloaded) {
-                            try? fm.startDownloadingUbiquitousItem(at: file)
+                            let downloadURL = file.pathExtension == "icloud"
+                                ? file.deletingLastPathComponent().appendingPathComponent(String(file.deletingPathExtension().lastPathComponent.dropFirst()))
+                                : file
+                            try? fm.startDownloadingUbiquitousItem(at: downloadURL)
                             throw NSError(domain: "SlideNotes.Update", code: 4, userInfo: [
                                 NSLocalizedDescriptionKey: "Des fichiers iCloud ne sont pas téléchargés. Attends leur synchronisation puis réessaie."
                             ])
@@ -156,6 +169,11 @@ final class BackupManager {
                         let meta = from.appendingPathComponent(id.uuidString).appendingPathComponent("document.json")
                         guard fm.fileExists(atPath: meta.path) else { throw CocoaError(.fileNoSuchFile) }
                     }
+                    for path in requiredMedia {
+                        let media = from.appendingPathComponent(path)
+                        let size = try media.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                        guard size > 0 else { throw CocoaError(.fileReadCorruptFile) }
+                    }
                     try fm.copyItem(at: from, to: to)
                     for (path, size) in files {
                         let copied = try to.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey])
@@ -168,7 +186,8 @@ final class BackupManager {
                     try? fm.removeItem(at: to)
                 }
             }
-            if let error = coordinatorError ?? operationError as NSError? { throw error }
+            if let error = coordinatorError { throw error }
+            if let error = operationError { throw error }
         }.value
         lastBackup = .now
         lastError = nil

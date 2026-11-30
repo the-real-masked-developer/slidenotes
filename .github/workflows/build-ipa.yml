@@ -30,6 +30,9 @@ jobs:
           echo "VERSION=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
+      - name: Tester les métadonnées de distribution
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
       - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)

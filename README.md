@@ -253,7 +253,7 @@ Ce qu'il faut savoir :
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
-**Avant une mise à jour** : SlideNotes copie la bibliothèque dans un nouveau dossier externe, vérifie les fichiers copiés et bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas que tous les fichiers historiques étaient présents avant la copie. Si le trousseau ou les autorisations changent, l'app signale les écarts détectables au premier lancement. Les clés API ne sont pas copiées en clair. Une mise à jour lancée directement dans SideStore ne déclenche pas ce contrôle.
+**Avant une mise à jour** : SlideNotes copie la bibliothèque dans un nouveau dossier externe, vérifie les tailles des fichiers copiés et la présence des médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas que tous les fichiers historiques étaient présents avant la copie. Si le trousseau ou les autorisations changent, l'app signale les écarts détectables au premier lancement. Les clés API ne sont pas copiées en clair. Une mise à jour lancée directement dans SideStore ne déclenche pas ce contrôle.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
 
