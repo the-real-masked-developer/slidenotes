@@ -1,151 +1,301 @@
-# SlideScan
+# 📓 SlideNotes
 
-Cahier de prise de notes pour iPhone et iPad. Tu photographies les diapos projetées en cours. L'app les recadre automatiquement, reconnaît le texte, puis tu prends tes notes directement sur la page : au stylet, au clavier ou avec ChatGPT.
+**Le cahier de cours qui photographie les diapos à ta place.**
+Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadrée, avec son texte retapé dessous. Tu écris par-dessus au stylet ou au clavier, l'IA t'explique ce que tu n'as pas compris, et tout se synchronise entre ton iPhone et ton iPad.
 
-## Fonctionnement
+> App personnelle, non publiée sur l'App Store, pour iPhone et iPad (iOS 17 minimum). Le design « verre liquide » d'Apple s'active sur iOS 26.
 
-**Bibliothèque**
-- Les **dossiers** et sous-dossiers ont une couleur et une icône au centre, au choix parmi des symboles ou un emoji.
-- Les carnets s'affichent en couvertures colorées.
-- Une **corbeille** garde les carnets supprimés 30 jours.
-- Pour créer un carnet : titre, page de couverture **avec ou sans**, et papier par défaut (teinte et motif).
+---
 
-**Carnet**
-- Les pages défilent à la suite, verticalement, avec zoom.
-- On écrit directement dessus : avec l'Apple Pencil sur iPad, avec le doigt sur iPhone (réglable).
+## Sommaire
 
-**Barre d'outils**
-- **Stylo** :
-  - quatre types : plume, bille, pinceau ou crayon ;
-  - 3 couleurs et 3 épaisseurs favorites ; touche à nouveau une couleur pour la changer dans la palette ;
-  - option pointillés ;
-  - option formes : trace un trait, un cercle, un rectangle ou un triangle, garde le stylet immobile, et la forme se redresse.
-- **Surligneur** : 3 couleurs et 3 épaisseurs.
-- **Gomme** : trait entier ou partielle, avec 3 tailles. Le double-tap de l'Apple Pencil bascule vers la gomme.
-- **Lasso** :
-  - entoure des traits, des textes ou des images, ou touche une image ou une zone de texte pour la sélectionner ;
-  - **déplace** la sélection, et **redimensionne-la par les coins : l'épaisseur des traits ne change pas** ;
-  - les textes et les images suivent ;
-  - tu peux aussi recolorer, dupliquer ou supprimer la sélection.
-- **Images** : *+ › Insérer une image*, à déplacer et redimensionner au lasso.
-- **Papiers** :
-  - teintes : blanc, granuleux ou crème ;
-  - motifs : vierge, ligné, quadrillé ou pointillé ;
-  - réglables par carnet et par page ;
-  - page de couverture activable ou désactivable (menu ⋯).
-- **Flashcards** (menu ⋯) :
-  - l'IA génère un paquet à partir de la page, du carnet entier ou d'une plage de pages ;
-  - tu choisis le nombre de cartes et peux ajouter des consignes ;
-  - le coût est annoncé avant de générer ;
-  - mode révision (retourner la carte, « Je sais » / « À revoir »), cartes modifiables, export Anki / Quizlet.
-- **Texte** : touche la page pour poser une zone de texte. Tu peux la déplacer, l'élargir, changer sa couleur et sa taille.
-- **Annuler / Rétablir**.
+1. [En 30 secondes](#-en-30-secondes)
+2. [Installer l'app (gratuit, sans Mac)](#-installer-lapp-gratuit-sans-mac)
+3. [Premier lancement](#-premier-lancement)
+4. [Une journée de cours avec SlideNotes](#-une-journée-de-cours-avec-slidenotes)
+5. [Toutes les fonctions](#-toutes-les-fonctions)
+6. [L'assistant IA et ce qu'il coûte](#-lassistant-ia-et-ce-quil-coûte)
+7. [Continuer dans GoodNotes](#-continuer-dans-goodnotes)
+8. [Tes données : synchro et sécurité](#-tes-données--synchro-et-sécurité)
+9. [Problèmes fréquents](#-problèmes-fréquents)
+10. [Pour les curieux : comment c'est fait](#-pour-les-curieux--comment-cest-fait)
+11. [Journal des versions](#-journal-des-versions)
 
-**En haut de l'écran**
-- **Pages** : miniatures, à réordonner en les glissant, avec duplication, choix du papier et suppression.
-- **Recherche** : dans le texte des diapos et dans tes zones de texte.
-- **+** pour ajouter une page après la page courante : vierge, lignée, quadrillée, pointillée, scan d'une diapo ou photo importée.
-- **⋯** pour la page courante : texte et rognage de la diapo, papier, duplication, suppression. On y trouve aussi les exports.
+---
 
-**Photo d'une diapo, directement sur la page** (bouton 📷 en haut)
-- La photo apparaît sur la page que tu regardes, déjà rognée, avec son texte reconnu dessous. S'il ne reste plus de place, une page suivante est créée.
-- Elle est sélectionnée avec une mini-barre : afficher ou masquer le texte · rogner · modifier le texte · ✨ IA · supprimer.
-- Tu la déplaces et la redimensionnes par les coins ; le texte suit.
-- Les réponses IA ajoutées se placent sous la photo.
+## ⚡ En 30 secondes
 
-**Scanner une diapo**
-- Détection en direct, avec capture automatique si tu l'actives.
-- Pince pour zoomer, touche pour faire la mise au point. Le flash est désactivé par défaut.
-- Le texte de la diapo est reconnu automatiquement.
+| Tu veux… | Tu fais… |
+|---|---|
+| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée et avec son texte. |
+| Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
+| Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
+| Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
+| Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
+| Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
+| Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
 
-**✨ Assistant IA** (pour la page courante) :
-- décrire les images et les schémas ;
-- compléments d'information ;
-- substituts ;
-- idées d'illustrations ;
-- question libre.
+---
 
-Chaque réponse peut être ajoutée à la page.
+## 📲 Installer l'app (gratuit, sans Mac)
 
-Trois modes de connexion au choix (*Réglages*), avec le coût affiché partout :
-- **GitHub Models : gratuit (par défaut).** Modèles OpenAI avec un nombre de requêtes limité par jour. Il suffit d'un jeton GitHub gratuit, et le guide est dans les Réglages.
-- **Compte ChatGPT : inclus dans l'abonnement.** Passe par un raccourci iOS.
-- **API OpenAI : payant, tout inclus.** Avant chaque action, l'app affiche le coût estimé ; après, le coût réel, puis le total du mois. Tu peux fixer un plafond mensuel.
+Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêté gratuitement par GitHub**, puis ton **PC** pour l'installer.
 
-La génération d'images n'est disponible que via l'API (environ 0,055 € par image).
+### Étape 1 : récupérer le fichier de l'app (`.ipa`)
+1. Ouvre le dépôt sur GitHub, onglet **Actions**.
+2. Clique sur la dernière compilation **« Compiler l'app (IPA) »** marquée d'une coche verte ✅.
+3. En bas, dans **Artifacts**, télécharge **SlideScan-ipa**. C'est un `.zip` : décompresse-le pour obtenir `SlideScan.ipa`.
+4. **Garde ce fichier** : GitHub l'efface au bout de 30 jours.
 
-**Vers GoodNotes**
-- *⋯ › Vers GoodNotes › Nouvelles pages*, puis GoodNotes › *Importer dans un carnet existant*.
-- Le PDF contient un sommaire.
+> Une compilation se lance toute seule à chaque modification du code. Pour en relancer une à la main : *Actions › Compiler l'app (IPA) › Run workflow*.
 
-**Autres exports** : carnet SlideScan (`.slidenotes`, modifiable), PDF, PNG.
+### Étape 2 : l'installer sur l'iPhone ou l'iPad depuis ton PC
+1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
+2. Installe **[Sideloadly](https://sideloadly.io)**.
+3. Branche l'iPhone en USB, puis touche **« Faire confiance »** sur l'iPhone.
+4. Dans Sideloadly, glisse `SlideScan.ipa`, entre ton **identifiant Apple** (compte gratuit), puis clique sur **Start**.
+5. Sur l'iPhone, va dans **Réglages › Général › VPN et gestion de l'appareil**, puis fais confiance à ton identifiant.
+6. Active **Réglages › Confidentialité et sécurité › Mode développeur**. L'iPhone redémarre.
+7. Recommence pour l'iPad.
 
-## Tes données : synchronisées et protégées
-
-1. **Bibliothèque dans iCloud Drive** (proposé au premier lancement, modifiable dans *Réglages › Bibliothèque*) :
-   - les carnets vivent dans le dossier « SlideScan Library » d'iCloud Drive, **hors de l'app** ;
-   - synchronisation automatique entre l'iPhone et l'iPad : sur le second appareil, choisis le même dossier ;
-   - rien n'est perdu si l'app est supprimée.
-2. **Réinstallation transparente** :
-   - le dossier est mémorisé dans le **trousseau** de l'appareil, qui survit à la suppression de l'app ;
-   - à la réouverture, la bibliothèque et les réglages reviennent tout seuls ;
-   - si iOS refuse de rouvrir le dossier automatiquement, l'app demande **une seule fois** de le resélectionner.
-3. **Corbeille** de 30 jours pour les carnets.
-4. **Sauvegardes `.slidenotes`** automatiques, avec la version précédente (voir ci-dessous).
-5. **Conseil** : installe avec **AltStore** ou **SideStore**, qui renouvellent l'app tout seuls. Ainsi, elle n'expire jamais et n'a pas besoin d'être réinstallée.
-
-## iPhone et iPad en même temps
-
-- **Une page = un fichier** : modifier des pages différentes sur les deux appareils ne crée jamais de conflit.
-- **Même page modifiée des deux côtés** : fusion automatique. Les traits, zones de texte, images et photos des deux appareils sont conservés ; une suppression n'efface pas ce que l'autre vient de modifier.
-- **En direct** : les changements de l'autre appareil apparaissent en quelques secondes, avec un petit message.
-- **Présence** : sous le titre, l'indication « Aussi ouvert sur l'iPad » s'affiche.
-- **Conflits iCloud** (deux appareils hors ligne) : détectés et fusionnés automatiquement.
-- **Une page supprimée** d'un côté pendant que l'autre la modifiait est **conservée**.
-
-## Sauvegardes automatiques
-
-Chaque cahier est sauvegardé en `.slidenotes` quelques secondes après chaque modification et quand l'app passe en arrière-plan. La version précédente est conservée. Tout se règle dans *Réglages › Sauvegardes* :
-- **Par défaut** : *Fichiers › Sur mon iPhone › SlideScan › Sauvegardes*. Ce dossier est supprimé si l'app est supprimée.
-- **Recommandé** : choisis un dossier **hors de l'app**, dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Tes sauvegardes survivent alors à tout.
-- **Pour restaurer** : *Mes cahiers › Importer* (ou « Restaurer une sauvegarde » si la liste est vide).
-
-À propos de GoodNotes : son format `.goodnotes` est fermé, donc l'échange se fait en **PDF**, que GoodNotes convertit en pages de carnet.
-
-## Installation gratuite (sans Mac, depuis un PC Windows)
-
-### 1. Compilation automatique sur GitHub
-Le dépôt contient un workflow (`.github/workflows/build-ipa.yml`) qui compile l'app sur un Mac de GitHub à chaque envoi sur `main`.
-- Dans le dépôt, va dans l'onglet **Actions**, ouvre le dernier « Compiler l'app (IPA) », puis télécharge l'artefact **SlideScan-ipa**. C'est un `.zip` qui contient `SlideScan.ipa`.
-- C'est gratuit : illimité pour un dépôt public, et environ 200 minutes de Mac par mois pour un dépôt privé (une compilation prend environ 5 à 10 minutes).
-
-### 2. Installation sur l'iPhone et l'iPad avec Sideloadly (Windows)
-1. Installe **iTunes** et **iCloud** dans leur version téléchargée sur le site d'Apple, **pas celle du Microsoft Store**, puis installe **Sideloadly** (sideloadly.io).
-2. Branche l'iPhone en USB, puis touche « Faire confiance à cet ordinateur ».
-3. Dans Sideloadly, glisse `SlideScan.ipa`, entre ton **identifiant Apple** (gratuit), puis clique sur **Start**.
-4. Sur l'iPhone, ouvre *Réglages › Général › VPN et gestion de l'appareil*, puis fais confiance à ton identifiant Apple.
-5. Active *Réglages › Confidentialité et sécurité › **Mode développeur*** (l'iPhone redémarre).
-6. Recommence pour l'iPad.
-
-**Limites du compte Apple gratuit :**
-- L'app expire **au bout de 7 jours**. Il suffit de la réinstaller avec Sideloadly : tes cahiers sont conservés.
+### ⚠️ À savoir avec un compte Apple gratuit
+- L'app **expire au bout de 7 jours**. Pour ne jamais y penser, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
+- Même si l'app expire ou est réinstallée, **tes carnets ne sont pas perdus** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
 - 3 apps installées de cette façon au maximum par appareil.
 
-Pour ne plus y penser, utilise **AltStore** (AltServer sur le PC) : il renouvelle l'app automatiquement quand le PC et l'iPhone sont sur le même Wi-Fi. Autre option, **SideStore** : il renouvelle l'app directement depuis l'iPhone après une première configuration sur le PC.
+---
 
-Configuration requise : iOS 17 minimum. Le design Liquid Glass natif s'active sur iOS 26.
+## 🚀 Premier lancement
 
-## Architecture
+L'app te demande **où ranger tes carnets** :
 
-| Fichier | Rôle |
+- **iCloud Drive (recommandé)**. Touche *Choisir un dossier*, va dans **iCloud Drive** et touche **Ouvrir**. Un dossier « SlideScan Library » est créé.
+  - ✅ Synchronisé entre iPhone et iPad.
+  - ✅ Conservé même si l'app est supprimée.
+- **Sur cet appareil seulement** : plus simple, mais tout disparaît si l'app est supprimée.
+
+Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Library » : tu retrouves tout.
+
+---
+
+## 🎓 Une journée de cours avec SlideNotes
+
+**Avant le cours**
+1. **Nouveau carnet**. Donne-lui un titre (« Droit constitutionnel »), une couverture si tu veux, et un papier (blanc, granuleux ou crème ; ligné, quadrillé…).
+2. Range-le dans un **dossier** (« Semestre 2 », avec une icône ⚖️ par exemple).
+
+**Pendant le cours**
+1. Une diapo importante ? Touche **📷**, vise : le contour violet montre la diapo détectée, puis déclenche.
+   - Option **Auto** : la photo part toute seule dès que le cadrage est stable.
+   - **Pince** pour zoomer depuis le fond de l'amphi.
+2. La photo arrive **sur ta page**, rognée, avec son texte retapé dessous. Pas assez de place ? Une page suivante est créée.
+3. Écris tes remarques autour au **stylo**, surligne au **surligneur**.
+4. Le texte de la diapo encombre ? Touche la photo, puis l'icône **texte** pour le masquer.
+
+**Après le cours**
+1. Une diapo pas claire ? Touche la photo, puis **✨ › Substituts** pour une explication plus simple et une analogie.
+2. **⋯ › Flashcards › Générer** : 20 cartes sur le cours, puis révision.
+3. **⋯ › Vers GoodNotes › Nouvelles pages** si tu centralises tes cours dans GoodNotes.
+
+---
+
+## 🧰 Toutes les fonctions
+
+### Bibliothèque
+- **Dossiers et sous-dossiers** avec couleur et **icône au centre**, au choix parmi une quarantaine de symboles ou n'importe quel emoji.
+- **Carnets** en couvertures colorées.
+- **Appui long** sur un carnet ou un dossier : renommer, couleur, déplacer, supprimer.
+- **Corbeille** : les carnets supprimés y restent **30 jours** (glisse vers la droite pour restaurer).
+- **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
+
+### Le carnet
+- Les pages **défilent à la suite**. Pince pour zoomer, avec une encre toujours nette.
+- **Sur iPad** : l'Apple Pencil écrit, le doigt fait défiler. **Sur iPhone** : un doigt écrit, deux doigts font défiler. Réglable dans *⋯ › Dessiner avec le doigt*.
+- **Annuler / Rétablir** en haut.
+- **Indicateur de page** en bas (« 3 / 12 ») : touche-le pour voir toutes les pages.
+
+### Les outils (barre du haut)
+
+| Outil | Ce qu'il fait | Astuces |
+|---|---|---|
+| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. |
+| 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
+| 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
+| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Entoure, ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
+| 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
+| △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
+| ┄ **Pointillés** | Trait en tirets | Bouton à côté des couleurs du stylo. |
+
+### Ajouter du contenu (bouton **+**)
+- **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
+- **Photo d'une diapo** : comme le bouton 📷.
+- **Diapo depuis la galerie** : même traitement (rognage et texte).
+- **Image (sans texte)** : une image simple, à placer au lasso.
+
+### La photo de diapo
+Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
+
+| Icône | Action |
 |---|---|
-| `Services/CameraService.swift` | AVFoundation, détection live, capture auto, zoom, exposition |
-| `Services/QuadDetector.swift` | Détection des contours de la diapo (Vision) |
-| `Services/ImageProcessor.swift` | Correction de perspective et amélioration (Core Image) |
-| `Services/TextRecognizer.swift` | OCR précis FR/EN et reconstruction des lignes et paragraphes |
-| `Services/PageExporter.swift` | Export PDF / PNG (même rendu qu'à l'écran) |
-| `Services/Pricing.swift` | Tarifs, estimations, suivi des dépenses et plafond |
-| `Services/OpenAIClient.swift` | ChatGPT : texte en streaming, génération et retouche d'images |
-| `Views/AnnotationCanvas.swift` | Encre PencilKit, zones de texte, pointillés |
-| `Models/LibraryStore.swift` | Stockage local (photo originale conservée pour pouvoir recadrer) |
-| `Views/*` | Interface SwiftUI |
+| 📝 | Afficher ou masquer le texte reconnu |
+| ✂️ | **Rogner** à nouveau : déplace les 4 coins, avec une loupe pour la précision |
+| I | **Modifier le texte** : fusionner les lignes coupées, relire la photo |
+| ✨ | **Assistant IA** sur cette diapo |
+| 🗑 | Supprimer |
+
+### Menu **⋯** (en haut à droite)
+- **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
+- **Flashcards**, **page de couverture** (activer ou désactiver).
+- **Vers GoodNotes** et **autres exports**.
+- **Rechercher** dans tout le carnet (diapos, zones de texte, réponses IA), **renommer**.
+
+### Flashcards
+1. **⋯ › Flashcards › Générer**.
+2. Choisis les **pages** (actuelle, tout le carnet, ou une plage), le **nombre de cartes** (5 à 60) et des **consignes** si tu veux (« surtout les définitions », « niveau examen »…).
+3. Le **coût** s'affiche avant de valider.
+4. **Révision** : touche la carte pour la retourner, puis **Je sais** ou **À revoir**. À la fin, tu peux revoir seulement les cartes ratées.
+5. Les cartes se **modifient** à la main, et le paquet s'**exporte** vers Anki ou Quizlet.
+
+> Pour l'instant, l'IA lit le texte des diapos, tes zones de texte et les réponses IA, mais **pas ton écriture manuscrite**.
+
+---
+
+## 🤖 L'assistant IA et ce qu'il coûte
+
+Il propose cinq actions : **décrire** les images et schémas, des **compléments** d'information, des **substituts** (explication plus simple, analogie, schéma redessiné), des **idées d'illustrations**, et une **question libre**. Chaque réponse peut être **ajoutée à la page**.
+
+Trois façons de le connecter, à choisir dans **Réglages › Assistant IA** :
+
+| Mode | Prix | Images générées | Ce qu'il faut |
+|---|---|---|---|
+| **GitHub Models** (par défaut) | **Gratuit**, nombre de requêtes limité par jour | ❌ | Un jeton GitHub gratuit. Le guide est dans les Réglages. |
+| **Mon compte ChatGPT** | **Inclus** dans ton abonnement | ❌ | Un raccourci iOS à créer une fois. Le guide est dans les Réglages. |
+| **API OpenAI** | **Payant à l'usage** : ≈ 0,015 € par action, ≈ 0,055 € par image | ✅ | Une clé API (platform.openai.com) |
+
+- Chaque bouton affiche son prix : « Gratuit », « Inclus » ou « ≈ 0,015 € ».
+- En mode API, l'app affiche le **coût réel** de chaque réponse et le **total du mois**. Tu peux fixer un **plafond mensuel**.
+- Une clé API facultative permet d'activer **seulement les images** tout en restant en mode gratuit pour le reste.
+- La photo et le texte de la diapo ne sont envoyés **que quand tu lances une action**.
+
+### Obtenir le jeton GitHub gratuit
+1. Sur github.com, ouvre **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
+2. Dans *Permissions*, ajoute **Models : Read-only**. Rien d'autre n'est nécessaire.
+3. Copie le jeton et colle-le dans **Réglages › GitHub Models**.
+
+---
+
+## 📘 Continuer dans GoodNotes
+
+1. Dans le carnet, va dans **⋯ › Vers GoodNotes › Nouvelles pages (n)**.
+2. Choisis **GoodNotes**, puis **« Importer dans un carnet existant »**.
+3. Les pages s'ajoutent à la suite de ton cours. La fois suivante, seules les pages **pas encore envoyées** sont proposées. Un point vert les signale dans la vue des pages.
+
+Ce qu'il faut savoir :
+- Le PDF contient un **sommaire** (onglet « Plan » de GoodNotes), avec une entrée par page titrée par la diapo.
+- Le papier ligné ou quadrillé te permet de continuer à écrire dans GoodNotes.
+- Tes traits SlideNotes arrivent comme une **image** dans GoodNotes : tu peux écrire par-dessus, mais pas les modifier. C'est le cas de tout PDF importé dans GoodNotes.
+
+**Autres exports** : **PDF**, **PNG** (une image par page) et **Carnet SlideNotes** (`.slidenotes`, modifiable et réimportable).
+
+---
+
+## 🔐 Tes données : synchro et sécurité
+
+**Objectif : ne jamais rien perdre, sans y penser.**
+
+| Protection | Ce qu'elle fait |
+|---|---|
+| **Bibliothèque dans iCloud Drive** | Tes carnets vivent **hors de l'app** : ni une suppression ni une réinstallation ne les touche. |
+| **Réinstallation transparente** | L'emplacement est mémorisé dans le **trousseau** de l'iPhone, qui survit à la suppression de l'app. À la réouverture, tout revient, réglages compris. Au pire, l'app te demande **une fois** de resélectionner le dossier. |
+| **Une page = un fichier** | Écrire sur des pages différentes sur l'iPhone et l'iPad en même temps ne crée **jamais** de conflit. |
+| **Fusion automatique** | Si la **même page** est modifiée des deux côtés, les deux versions sont **fusionnées** : traits, textes, images et photos des deux appareils sont gardés. |
+| **Synchro en direct** | Les changements de l'autre appareil apparaissent en quelques secondes, avec le message « Mis à jour depuis l'iPad ». |
+| **Présence** | « Aussi ouvert sur l'iPad » s'affiche sous le titre du carnet. |
+| **Page protégée** | Une page supprimée d'un côté pendant que l'autre la modifie est **conservée**. |
+| **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
+| **Corbeille** | 30 jours pour restaurer un carnet. |
+| **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+
+**Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
+
+---
+
+## 🛟 Problèmes fréquents
+
+<details>
+<summary><b>L'app ne s'ouvre plus / « n'est plus disponible »</b></summary>
+
+C'est l'expiration de 7 jours du compte Apple gratuit. Réinstalle-la avec Sideloadly, ou mieux, utilise AltStore ou SideStore. Tes carnets sont intacts s'ils sont dans iCloud Drive.
+</details>
+
+<details>
+<summary><b>Après réinstallation, la bibliothèque est vide</b></summary>
+
+L'app te propose « Retrouve ta bibliothèque ». Choisis le dossier **SlideScan Library** dans iCloud Drive et tout revient. Sinon : *Réglages › Bibliothèque › Changer de dossier*.
+</details>
+
+<details>
+<summary><b>Je ne vois pas les changements faits sur l'iPad</b></summary>
+
+iCloud met parfois quelques secondes, voire une minute, à recopier. Dans un carnet, l'app vérifie toutes les 4 secondes. Dans la bibliothèque, **tire vers le bas**. Vérifie que les deux appareils utilisent bien le même dossier (*Réglages › Bibliothèque*).
+</details>
+
+<details>
+<summary><b>La diapo est mal recadrée</b></summary>
+
+Touche la photo, puis ✂️ : déplace les coins (la loupe aide), ou touche **Auto** pour revenir à la détection, ou **Tout** pour garder la photo entière.
+</details>
+
+<details>
+<summary><b>Le texte reconnu a des lignes coupées</b></summary>
+
+Touche la photo, puis l'icône **I**, puis **Fusionner les lignes**.
+</details>
+
+<details>
+<summary><b>« Limite gratuite GitHub Models atteinte »</b></summary>
+
+C'est le quota journalier gratuit. Réessaie plus tard, ou passe temporairement en mode *Compte ChatGPT* dans les Réglages.
+</details>
+
+<details>
+<summary><b>La photo de la diapo est surexposée ou floue</b></summary>
+
+Garde le **flash désactivé** (il se reflète sur l'écran ; c'est le réglage par défaut). **Touche la diapo** à l'écran pour faire la mise au point, et utilise le **zoom** plutôt que de te rapprocher en biais.
+</details>
+
+---
+
+## 🛠 Pour les curieux : comment c'est fait
+
+100 % natif Apple : **SwiftUI**, **PencilKit** (encre), **Vision** (détection de la diapo et lecture du texte, sur l'appareil), **Core Image** (redressement et netteté), **AVFoundation** (caméra), **PDFKit**.
+
+```
+SlideScan/
+├── App/            Point d'entrée, synchro au retour dans l'app
+├── Models/         Données : carnets, pages, éditeur, bibliothèque
+├── Services/       Caméra, vision, IA, export, synchro, sauvegardes, stockage
+└── Views/          Écrans : bibliothèque, carnet, lasso, flashcards, réglages…
+```
+
+| Fichier clé | Rôle |
+|---|---|
+| `Models/NotebookEditorModel.swift` | Le carnet ouvert : pages, encre, outils, lasso, photos, annuler / rétablir, synchro en direct |
+| `Views/NotebookCanvas.swift` | Toile PencilKit unique pour tout le carnet ; seules les pages visibles sont chargées |
+| `Services/SyncEngine.swift` | Une page = un fichier, fusion à 3 voies, conflits iCloud, présence |
+| `Services/StorageManager.swift` | Emplacement de la bibliothèque (iCloud Drive / appareil), mémorisé dans le trousseau |
+| `Services/CameraService.swift` | Caméra, détection en direct, capture auto, zoom, exposition |
+| `Services/QuadDetector.swift`, `ImageProcessor.swift`, `TextRecognizer.swift` | Détection, redressement, lecture du texte |
+| `Services/ShapeSnapper.swift` | Reconnaissance des formes (« trace et maintiens ») |
+| `Services/OpenAIClient.swift`, `AIText.swift`, `ShortcutBridge.swift`, `Pricing.swift` | IA : GitHub Models, API OpenAI, compte ChatGPT via Raccourcis, coûts |
+| `Services/PageExporter.swift` | PDF (avec sommaire) et PNG, même rendu qu'à l'écran |
+
+**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature et publie le `.ipa`. Sideloadly le signe ensuite avec ton identifiant Apple.
+
+---
+
+## 📝 Journal des versions
+
+| Date | Nouveautés |
+|---|---|
+| 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
