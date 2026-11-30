@@ -1,0 +1,819 @@
+import UIKit
+import PencilKit
+import Observation
+import UniformTypeIdentifiers
+
+extension UTType {
+    /// Format natif : un cahier complet, réimportable et modifiable.
+    static let slideNotes = UTType(exportedAs: "com.monnom.slidescan.notebook")
+}
+
+enum ExportFormat: String, CaseIterable, Identifiable {
+    case native, pdf, png
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .native: return "Cahier SlideScan (modifiable)"
+        case .pdf: return "PDF"
+        case .png: return "Images PNG"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .native: return "square.and.pencil"
+        case .pdf: return "doc.richtext"
+        case .png: return "photo.on.rectangle"
+        }
+    }
+}
+
+/// Archive du format natif : le document + tous ses fichiers (encodés en base64 dans le JSON).
+private struct NotebookArchive: Codable {
+    var format = "slidescan-notebook"
+    var version = 1
+    var document: ScanDocument
+    var files: [String: Data]
+}
+
+/// Chemins des fichiers (utilisables hors du fil principal).
+struct LibraryPaths: Sendable {
+    let root: URL
+    func folder(_ docID: UUID) -> URL { root.appendingPathComponent(docID.uuidString, isDirectory: true) }
+    func original(_ d: UUID, _ s: UUID) -> URL { folder(d).appendingPathComponent("\(s.uuidString)-original") }
+    func cropped(_ d: UUID, _ s: UUID) -> URL { folder(d).appendingPathComponent("\(s.uuidString)-slide.jpg") }
+    func drawing(_ d: UUID, _ s: UUID) -> URL { folder(d).appendingPathComponent("\(s.uuidString)-drawing.pk") }
+    func blockImage(_ d: UUID, _ b: UUID) -> URL { folder(d).appendingPathComponent("\(b.uuidString)-block.jpg") }
+    func pageImage(_ d: UUID, _ i: UUID) -> URL { folder(d).appendingPathComponent("\(i.uuidString)-img.jpg") }
+    func photoOriginal(_ d: UUID, _ p: UUID) -> URL { folder(d).appendingPathComponent("\(p.uuidString)-photo-original") }
+    func photoCropped(_ d: UUID, _ p: UUID) -> URL { folder(d).appendingPathComponent("\(p.uuidString)-photo.jpg") }
+
+    /// Tous les fichiers d'une page, indexés par leur nom.
+    func files(_ d: UUID, _ slide: Slide) -> [String: URL] {
+        var urls = [original(d, slide.id), cropped(d, slide.id), drawing(d, slide.id)]
+        urls += slide.blocks.filter { $0.kind == .image }.map { blockImage(d, $0.id) }
+        urls += slide.images.map { pageImage(d, $0.id) }
+        urls += slide.photos.flatMap { [photoOriginal(d, $0.id), photoCropped(d, $0.id)] }
+        return Dictionary(uniqueKeysWithValues: urls.map { ($0.lastPathComponent, $0) })
+    }
+
+    /// Contenu affichable d'une page. `load` permet de mettre les images en cache.
+    func content(_ slide: Slide, in doc: ScanDocument, load: (URL) -> UIImage?) -> PageContent {
+        let paper = PaperSpec.of(slide, in: doc)
+        var blockImages: [UUID: UIImage] = [:]
+        for b in slide.blocks where b.kind == .image { blockImages[b.id] = load(blockImage(doc.id, b.id)) }
+        var imageFiles: [UUID: UIImage] = [:]
+        for img in slide.images { imageFiles[img.id] = load(pageImage(doc.id, img.id)) }
+        var photoFiles: [UUID: UIImage] = [:]
+        for ph in slide.photos { photoFiles[ph.id] = load(photoCropped(doc.id, ph.id)) }
+        return PageContent(cropped: slide.hasPhoto ? load(cropped(doc.id, slide.id)) : nil,
+                           text: slide.text, blocks: slide.blocks, blockImages: blockImages,
+                           paper: paper.style, tone: paper.tone,
+                           cover: slide.isCover ? CoverInfo(title: doc.title, colorHex: doc.coverHex ?? "#5856D6",
+                                                            date: doc.createdAt) : nil,
+                           images: slide.images, imageFiles: imageFiles,
+                           photos: slide.photos, photoFiles: photoFiles)
+    }
+}
+
+/// Notes d'une page à enregistrer.
+struct PageNotes {
+    var drawing: PKDrawing
+    var boxes: [TextBox]
+    var images: [PageImage]
+    var photos: [SlidePhoto]
+}
+
+@MainActor @Observable
+final class LibraryStore {
+    private(set) var documents: [ScanDocument] = []
+    private(set) var folders: [LibraryFolder] = []
+    var openNotebookID: UUID?                    // carnet ouvert (pas de rechargement disque pendant l'édition)
+
+    /// État « tel que lu / écrit » de chaque carnet : base des fusions avec l'autre appareil.
+    private struct DocBase {
+        var meta: StoredNotebook
+        var pages: [UUID: StoredPage]
+        var deleted: Set<UUID> = []              // pages supprimées ici, pas encore propagées
+        var baseInk: [UUID: PKDrawing] = [:]     // encre telle que lue (pour fusionner)
+        var seen: [String: Date] = [:]           // dates de modification vues (détection des changements)
+    }
+    @ObservationIgnored private var bases: [UUID: DocBase] = [:]
+    @ObservationIgnored private var inkHashes: [UUID: String] = [:]
+    private let exportsURL = FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true)
+    static let trashDays = 30
+
+    init() {
+        load()
+    }
+
+    // MARK: Chemins
+
+    var paths: LibraryPaths { LibraryPaths(root: StorageManager.shared.root) }
+    var root: URL { StorageManager.shared.root }
+    func folder(_ docID: UUID) -> URL { paths.folder(docID) }
+    func originalURL(_ d: UUID, _ s: UUID) -> URL { paths.original(d, s) }
+    func croppedURL(_ d: UUID, _ s: UUID) -> URL { paths.cropped(d, s) }
+    func drawingURL(_ d: UUID, _ s: UUID) -> URL { paths.drawing(d, s) }
+    func blockImageURL(_ d: UUID, _ b: UUID) -> URL { paths.blockImage(d, b) }
+    func pageImageURL(_ d: UUID, _ i: UUID) -> URL { paths.pageImage(d, i) }
+    private func indexURL(_ docID: UUID) -> URL { folder(docID).appendingPathComponent("document.json") }
+    private var foldersURL: URL { root.appendingPathComponent("folders.json") }
+
+    /// Carnets actifs (hors corbeille).
+    var activeDocuments: [ScanDocument] { documents.filter { $0.deletedAt == nil } }
+    var sortedDocuments: [ScanDocument] { activeDocuments.sorted { $0.updatedAt > $1.updatedAt } }
+    var trashedDocuments: [ScanDocument] { documents.filter { $0.deletedAt != nil }.sorted { $0.deletedAt! > $1.deletedAt! } }
+    func document(_ id: UUID) -> ScanDocument? { documents.first { $0.id == id } }
+    private func index(_ id: UUID) -> Int? { documents.firstIndex { $0.id == id } }
+
+    // MARK: Chargement
+
+    /// (Re)lit la bibliothèque depuis le disque (au lancement, au retour dans l'app : récupère les changements
+    /// faits sur l'autre appareil via iCloud Drive).
+    func load() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        StorageManager.requestDownloads(in: root)
+        let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        let decoder = JSONDecoder()
+        var docs: [ScanDocument] = []
+        bases = [:]
+        for dir in dirs where dir.hasDirectoryPath {
+            StorageManager.requestDownloads(in: dir)
+            if let r = readNotebook(dir) {
+                docs.append(r.0)
+                bases[r.0.id] = r.1
+            }
+        }
+        documents = docs
+        folders = (try? Data(contentsOf: foldersURL)).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
+        purgeTrash()
+    }
+
+    /// Demande le téléchargement iCloud des fichiers d'un carnet avant de l'ouvrir.
+    func prepare(_ docID: UUID) { StorageManager.requestDownloads(in: folder(docID)) }
+
+    // MARK: Lecture / écriture synchronisées
+
+    private func readNotebook(_ dir: URL) -> (ScanDocument, DocBase)? {
+        SyncIO.resolveConflicts(in: dir)
+        StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
+        guard var meta = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)) else { return nil }
+        var pages: [UUID: StoredPage] = [:]
+        if let legacy = meta.slides {
+            // Ancien format (tout dans document.json) → une page = un fichier.
+            for s in legacy {
+                let ink = (try? Data(contentsOf: dir.appendingPathComponent("\(s.id.uuidString)-drawing.pk"))).map(SyncIO.hash) ?? ""
+                let p = StoredPage(slide: s, inkHash: ink, rev: SyncIO.newRev(), device: SyncIO.deviceID, modified: .now)
+                SyncIO.write(p, to: SyncIO.pageURL(dir, s.id))
+                pages[s.id] = p
+            }
+            meta.slides = nil
+            meta.pageOrder = legacy.map(\.id)
+            meta.rev = SyncIO.newRev()
+            SyncIO.write(meta, to: SyncIO.metaURL(dir))
+        } else {
+            let files = (try? FileManager.default.contentsOfDirectory(at: SyncIO.pagesDir(dir), includingPropertiesForKeys: nil)) ?? []
+            for url in files where url.pathExtension == "json" {
+                if let p = SyncIO.read(StoredPage.self, at: url) { pages[p.slide.id] = p }
+            }
+        }
+        // Ordre : celui du carnet, puis les pages « orphelines » (ajoutées ailleurs) : aucune page n'est jamais perdue.
+        var order = meta.pageOrder.filter { pages[$0] != nil }
+        let orphans = pages.values.filter { !meta.pageOrder.contains($0.slide.id) }.sorted { $0.modified < $1.modified }
+        order += orphans.map(\.slide.id)
+        let doc = ScanDocument(id: meta.id, title: meta.title, createdAt: meta.createdAt, updatedAt: meta.updatedAt,
+                               slides: order.compactMap { pages[$0]?.slide }, coverHex: meta.coverHex,
+                               folderID: meta.folderID, defaultPaper: meta.defaultPaper, defaultTone: meta.defaultTone,
+                               deletedAt: meta.deletedAt, decks: meta.decks)
+        for (id, p) in pages { inkHashes[id] = p.inkHash }
+        return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
+    }
+
+    private func seenDates(_ dir: URL) -> [String: Date] {
+        var r: [String: Date] = [:]
+        if let d = SyncIO.modificationDate(SyncIO.metaURL(dir)) { r["document.json"] = d }
+        for url in (try? FileManager.default.contentsOfDirectory(at: SyncIO.pagesDir(dir), includingPropertiesForKeys: nil)) ?? [] {
+            if let d = SyncIO.modificationDate(url) { r[url.lastPathComponent] = d }
+        }
+        return r
+    }
+
+    /// Écrit le carnet : seules les pages modifiées sont réécrites. Si l'autre appareil a modifié la même chose
+    /// entre-temps, les deux versions sont fusionnées (rien n'est écrasé).
+    private func persist(_ i: Int) {
+        documents[i].updatedAt = .now
+        let doc = documents[i]
+        let dir = folder(doc.id)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: SyncIO.pagesDir(dir), withIntermediateDirectories: true)
+        var base = bases[doc.id] ?? DocBase(meta: StoredNotebook(doc, rev: ""), pages: [:])
+
+        // 1) Pages modifiées
+        for (j, slide) in doc.slides.enumerated() {
+            let b = base.pages[slide.id]
+            let hash = inkHashes[slide.id] ?? b?.inkHash ?? ""
+            if let b, b.slide == slide, b.inkHash == hash { continue }
+            var record = StoredPage(slide: slide, inkHash: hash, rev: SyncIO.newRev(), device: SyncIO.deviceID, modified: .now)
+            let url = SyncIO.pageURL(dir, slide.id)
+            if let b, let disk = SyncIO.read(StoredPage.self, at: url), disk.rev != b.rev {
+                record.slide = Merge.slide(base: b.slide, ours: slide, theirs: disk.slide)
+                if hash == b.inkHash { record.inkHash = disk.inkHash }
+                documents[i].slides[j] = record.slide
+            }
+            SyncIO.write(record, to: url)
+            base.pages[slide.id] = record
+            inkHashes[slide.id] = record.inkHash
+        }
+
+        // 2) Pages supprimées ici (sauf si l'autre appareil les a modifiées entre-temps : on les garde)
+        let deleted = base.deleted
+        for id in deleted {
+            let url = SyncIO.pageURL(dir, id)
+            if let b = base.pages[id], let disk = SyncIO.read(StoredPage.self, at: url), disk.rev != b.rev {
+                documents[i].slides.append(disk.slide)
+                base.pages[id] = disk
+            } else {
+                if let b = base.pages[id] { for u in paths.files(doc.id, b.slide).values { try? fm.removeItem(at: u) } }
+                try? fm.removeItem(at: url)
+                base.pages[id] = nil
+            }
+        }
+        base.deleted = []
+
+        // 3) Métadonnées et ordre des pages
+        var meta = StoredNotebook(documents[i], rev: SyncIO.newRev())
+        meta.pageOrder = Self.order(ours: documents[i].slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
+        if !base.meta.rev.isEmpty, let disk = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), disk.rev != base.meta.rev {
+            var merged = Merge.meta(base: base.meta, ours: meta, theirs: disk, deleted: deleted)
+            merged.rev = meta.rev
+            merged.device = meta.device
+            merged.slides = nil
+            meta = merged
+            meta.apply(to: &documents[i])
+            let byID = Dictionary(documents[i].slides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            documents[i].slides = meta.pageOrder.compactMap { byID[$0] }
+                + documents[i].slides.filter { !meta.pageOrder.contains($0.id) }
+        }
+        SyncIO.write(meta, to: SyncIO.metaURL(dir))
+        base.meta = meta
+        base.seen = seenDates(dir)
+        bases[doc.id] = base
+        BackupManager.shared.schedule(doc.id)   // sauvegarde .slidenotes automatique (différée)
+    }
+
+    /// Mon ordre de pages, en gardant à leur place les pages connues mais pas encore téléchargées.
+    private static func order(ours: [UUID], base: [UUID], deleted: Set<UUID>) -> [UUID] {
+        var result = ours
+        for (k, id) in base.enumerated() where !result.contains(id) && !deleted.contains(id) {
+            let prev = base[..<k].last { result.contains($0) }
+            if let prev, let j = result.firstIndex(of: prev) { result.insert(id, at: j + 1) } else { result.insert(id, at: 0) }
+        }
+        return result
+    }
+
+    // MARK: Synchronisation pendant l'édition
+
+    /// Un autre appareil a-t-il modifié ce carnet depuis la dernière lecture ?
+    func hasRemoteChanges(_ docID: UUID) -> Bool {
+        guard let base = bases[docID] else { return false }
+        let dir = folder(docID)
+        SyncIO.resolveConflicts(in: dir)
+        StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
+        let now = seenDates(dir)
+        for (name, date) in now where base.seen[name] != date {
+            if name == "document.json" {
+                if let m = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), m.rev != base.meta.rev { return true }
+            } else if let id = UUID(uuidString: String(name.dropLast(5))) {
+                if let p = SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, id)), p.rev != base.pages[id]?.rev { return true }
+            }
+        }
+        bases[docID]?.seen = now
+        return false
+    }
+
+    /// Relit le carnet depuis le disque (après avoir enregistré et fusionné nos modifications).
+    func refresh(_ docID: UUID) {
+        guard let i = index(docID), let r = readNotebook(folder(docID)) else { return }
+        documents[i] = r.0
+        bases[docID] = r.1
+    }
+
+    /// Lit l'encre d'une page et la retient comme base de fusion.
+    func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
+        let d = (try? Data(contentsOf: drawingURL(docID, slideID))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        bases[docID]?.baseInk[slideID] = d
+        return d
+    }
+
+    func othersEditing(_ docID: UUID) -> [String] { SyncIO.othersPresent(in: folder(docID)) }
+    func announcePresence(_ docID: UUID) { SyncIO.announce(in: folder(docID)) }
+    func leavePresence(_ docID: UUID) { SyncIO.leave(folder(docID)) }
+
+    private func saveFolders() {
+        if let data = try? JSONEncoder().encode(folders) { try? data.write(to: foldersURL, options: .atomic) }
+    }
+
+    // MARK: Emplacement (iCloud Drive / cet appareil)
+
+    /// Déplace (copie) la bibliothèque vers le dossier choisi et l'utilise désormais.
+    /// Si ce dossier contient déjà une bibliothèque (autre appareil, réinstallation), les deux sont fusionnées.
+    func moveLibrary(to picked: URL) throws {
+        let oldRoot = root
+        let newRoot = try StorageManager.shared.connect(to: picked)
+        if oldRoot != newRoot { mergeLibrary(from: oldRoot, into: newRoot) }
+        load()
+        SettingsMirror.restoreIfNeeded()
+        SettingsMirror.save()
+    }
+
+    func moveLibraryToDevice() {
+        let oldRoot = root
+        StorageManager.shared.useLocal()
+        if oldRoot != root { mergeLibrary(from: oldRoot, into: root) }
+        load()
+    }
+
+    private func mergeLibrary(from source: URL, into dest: URL) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        let items = (try? fm.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
+        for item in items where item.hasDirectoryPath {
+            let target = dest.appendingPathComponent(item.lastPathComponent, isDirectory: true)
+            if !fm.fileExists(atPath: target.path) { try? fm.copyItem(at: item, to: target) }
+        }
+        // Dossiers de bibliothèque : union par identifiant.
+        let decoder = JSONDecoder()
+        let a = (try? Data(contentsOf: source.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
+        let b = (try? Data(contentsOf: dest.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
+        let merged = b + a.filter { f in !b.contains { $0.id == f.id } }
+        if let data = try? JSONEncoder().encode(merged) {
+            try? data.write(to: dest.appendingPathComponent("folders.json"), options: .atomic)
+        }
+    }
+
+    // MARK: Archive .slidenotes
+
+    func archiveData(_ docID: UUID) async throws -> Data {
+        guard let doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
+        return try await archiveData(of: doc)
+    }
+
+    private func archiveData(of doc: ScanDocument) async throws -> Data {
+        let p = paths
+        let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        return try await Task.detached(priority: .utility) {
+            var files: [String: Data] = [:]
+            for (name, url) in urls {
+                if let data = try? Data(contentsOf: url) { files[name] = data }
+            }
+            return try JSONEncoder().encode(NotebookArchive(document: doc, files: files))
+        }.value
+    }
+
+    // MARK: Carnets
+
+    /// Nouveau carnet : avec ou sans page de couverture, papier par défaut choisi.
+    @discardableResult
+    func createDocument(title: String? = nil, cover: Bool = false, coverHex: String = "#5856D6",
+                        paper: PaperStyle = .defaultStyle, tone: PaperTone = .defaultTone,
+                        folderID: UUID? = nil) -> ScanDocument {
+        let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var doc = ScanDocument(id: UUID(),
+                               title: t.isEmpty ? "Cours du " + Date.now.formatted(.dateTime.day().month(.wide).year()) : t,
+                               createdAt: .now, updatedAt: .now, slides: [], coverHex: coverHex, folderID: folderID,
+                               defaultPaper: paper.rawValue, defaultTone: tone.rawValue)
+        if cover {
+            doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                                    text: "", ocrText: "", createdAt: .now, version: 0, isCover: true))
+        }
+        doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                                text: "", ocrText: "", createdAt: .now, version: 0))
+        documents.append(doc)
+        persist(documents.count - 1)
+        return doc
+    }
+
+    func rename(_ id: UUID, to title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let i = index(id), !t.isEmpty else { return }
+        documents[i].title = t
+        persist(i)
+    }
+
+    func setCover(_ hex: String, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].coverHex = hex
+        persist(i)
+    }
+
+    func setDefaultPaper(_ paper: PaperStyle, tone: PaperTone, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].defaultPaper = paper.rawValue
+        documents[i].defaultTone = tone.rawValue
+        persist(i)
+    }
+
+    func hasCoverPage(_ docID: UUID) -> Bool { document(docID)?.slides.first?.isCover ?? false }
+
+    func setCoverPage(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        if on, !(documents[i].slides.first?.isCover ?? false) {
+            documents[i].slides.insert(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                                             text: "", ocrText: "", createdAt: .now, version: 0, isCover: true), at: 0)
+        } else if !on {
+            documents[i].slides.removeAll { $0.isCover }
+        }
+        persist(i)
+    }
+
+    // MARK: Corbeille (30 jours)
+
+    func deleteDocument(_ id: UUID) {
+        guard let i = index(id) else { return }
+        documents[i].deletedAt = .now
+        persist(i)
+    }
+
+    func restoreDocument(_ id: UUID) {
+        guard let i = index(id) else { return }
+        documents[i].deletedAt = nil
+        persist(i)
+    }
+
+    func deletePermanently(_ id: UUID) {
+        try? FileManager.default.removeItem(at: folder(id))
+        documents.removeAll { $0.id == id }
+    }
+
+    private func purgeTrash() {
+        let limit = Date.now.addingTimeInterval(-Double(Self.trashDays) * 86_400)
+        for doc in documents where (doc.deletedAt ?? .distantFuture) < limit { deletePermanently(doc.id) }
+    }
+
+    // MARK: Dossiers
+
+    func subfolders(of parent: UUID?) -> [LibraryFolder] {
+        folders.filter { $0.parentID == parent }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func documents(in folderID: UUID?) -> [ScanDocument] { sortedDocuments.filter { $0.folderID == folderID } }
+    func folder(id: UUID) -> LibraryFolder? { folders.first { $0.id == id } }
+
+    /// Chemin « Parent › Enfant » (pour les menus de déplacement).
+    func folderPath(_ f: LibraryFolder) -> String {
+        var names = [f.name]
+        var parent = f.parentID
+        while let p = parent, let pf = folder(id: p) { names.insert(pf.name, at: 0); parent = pf.parentID }
+        return names.joined(separator: " › ")
+    }
+
+    @discardableResult
+    func saveFolder(_ f: LibraryFolder) -> LibraryFolder {
+        if let i = folders.firstIndex(where: { $0.id == f.id }) { folders[i] = f } else { folders.append(f) }
+        saveFolders()
+        return f
+    }
+
+    /// Supprime le dossier ; son contenu remonte d'un niveau (rien n'est perdu).
+    func deleteFolder(_ id: UUID) {
+        guard let f = folder(id: id) else { return }
+        for i in folders.indices where folders[i].parentID == id { folders[i].parentID = f.parentID }
+        for i in documents.indices where documents[i].folderID == id {
+            documents[i].folderID = f.parentID
+            persist(i)
+        }
+        folders.removeAll { $0.id == id }
+        saveFolders()
+    }
+
+    func moveDocument(_ docID: UUID, to folderID: UUID?) {
+        guard let i = index(docID) else { return }
+        documents[i].folderID = folderID
+        persist(i)
+    }
+
+    func moveFolder(_ id: UUID, to parent: UUID?) {
+        guard id != parent, let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        var p = parent                                   // pas de boucle : on ne range pas un dossier dans lui-même
+        while let cur = p { if cur == id { return }; p = folder(id: cur)?.parentID }
+        folders[i].parentID = parent
+        saveFolders()
+    }
+
+    // MARK: Pages
+
+    private func writeFiles(docID: UUID, slideID: UUID, model: ReviewModel, notes: Bool = true) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+        if let cropped = model.cropped {
+            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: croppedURL(docID, slideID), options: .atomic)
+        }
+        if notes {
+            if model.drawing.strokes.isEmpty {
+                try? fm.removeItem(at: drawingURL(docID, slideID))
+            } else {
+                try? model.drawing.dataRepresentation().write(to: drawingURL(docID, slideID), options: .atomic)
+            }
+        }
+        for block in model.blocks where block.kind == .image {
+            let url = blockImageURL(docID, block.id)
+            if !fm.fileExists(atPath: url.path), let img = model.blockImages[block.id] {
+                try? img.jpegData(compressionQuality: 0.85)?.write(to: url, options: .atomic)
+            }
+        }
+    }
+
+    private func insertionIndex(_ i: Int, after: UUID?) -> Int {
+        guard let after, let j = documents[i].slides.firstIndex(where: { $0.id == after }) else {
+            return documents[i].slides.count
+        }
+        return j + 1
+    }
+
+    @discardableResult
+    func addSlide(to docID: UUID, model: ReviewModel, after: UUID? = nil) -> UUID? {
+        guard let i = index(docID) else { return nil }
+        let slide = Slide(id: UUID(), hasPhoto: model.hasPhoto, quad: model.quad, detectedQuad: model.detectedQuad,
+                          enhance: model.enhance, text: model.text, ocrText: model.ocrText, createdAt: .now,
+                          version: 0, textBoxes: model.textBoxes, blocks: model.blocks)
+        if let data = model.originalData {
+            try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+            try? data.write(to: originalURL(docID, slide.id), options: .atomic)
+        }
+        writeFiles(docID: docID, slideID: slide.id, model: model)
+        documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+        persist(i)
+        return slide.id
+    }
+
+    @discardableResult
+    func addBlankPage(to docID: UUID, after: UUID?, paper: PaperStyle, tone: PaperTone? = nil) -> UUID? {
+        guard let i = index(docID) else { return nil }
+        let slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
+                          ocrText: "", createdAt: .now, version: 0, paper: paper.rawValue, tone: tone?.rawValue)
+        documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+        persist(i)
+        return slide.id
+    }
+
+    @discardableResult
+    func duplicatePage(_ slideID: UUID, in docID: UUID) -> UUID? {
+        guard let i = index(docID), let original = documents[i].slides.first(where: { $0.id == slideID }) else { return nil }
+        var copy = original
+        copy.id = UUID()
+        copy.createdAt = .now
+        copy.exportedAt = nil
+        copy.isCover = false
+        let fm = FileManager.default
+        for (src, dst) in [(originalURL(docID, original.id), originalURL(docID, copy.id)),
+                           (croppedURL(docID, original.id), croppedURL(docID, copy.id)),
+                           (drawingURL(docID, original.id), drawingURL(docID, copy.id))] where fm.fileExists(atPath: src.path) {
+            try? fm.copyItem(at: src, to: dst)
+        }
+        copy.blocks = original.blocks.map { block in
+            var b = block
+            b.id = UUID()
+            if b.kind == .image { try? fm.copyItem(at: blockImageURL(docID, block.id), to: blockImageURL(docID, b.id)) }
+            return b
+        }
+        copy.images = original.images.map { img in
+            var n = img
+            n.id = UUID()
+            try? fm.copyItem(at: pageImageURL(docID, img.id), to: pageImageURL(docID, n.id))
+            return n
+        }
+        copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
+        copy.photos = original.photos.map { ph in
+            var n = ph
+            n.id = UUID()
+            try? fm.copyItem(at: paths.photoCropped(docID, ph.id), to: paths.photoCropped(docID, n.id))
+            try? fm.copyItem(at: paths.photoOriginal(docID, ph.id), to: paths.photoOriginal(docID, n.id))
+            return n
+        }
+        documents[i].slides.insert(copy, at: insertionIndex(i, after: slideID))
+        persist(i)
+        return copy.id
+    }
+
+    /// Enregistre une image libre (le placement est géré par le carnet).
+    func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) {
+        try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+        let s = min(1, 1800 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * s, height: image.size.height * s)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        try? resized.jpegData(compressionQuality: 0.88)?.write(to: pageImageURL(docID, id), options: .atomic)
+    }
+
+    /// Enregistre l'encre, les zones de texte et les images libres de plusieurs pages en une fois.
+    /// Renvoie les pages dont l'encre a été fusionnée avec celle d'un autre appareil (à recharger).
+    @discardableResult
+    func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
+        guard let i = index(docID) else { return [] }
+        let fm = FileManager.default
+        let dir = folder(docID)
+        var changed = false
+        var merged = Set<UUID>()
+        for j in documents[i].slides.indices {
+            let id = documents[i].slides[j].id
+            guard let n = notes[id] else { continue }
+            let url = drawingURL(docID, id)
+            let oursHash = n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation())
+            let baseHash = bases[docID]?.pages[id]?.inkHash ?? ""
+            if oursHash != (inkHashes[id] ?? baseHash) {
+                var final = n.drawing
+                // L'autre appareil a aussi écrit sur cette page ? On fusionne les traits.
+                if let disk = SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, id)),
+                   disk.inkHash != baseHash, disk.rev != bases[docID]?.pages[id]?.rev {
+                    let theirs = (try? Data(contentsOf: url)).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+                    final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
+                    merged.insert(id)
+                }
+                if final.strokes.isEmpty {
+                    try? fm.removeItem(at: url)
+                    inkHashes[id] = ""
+                } else {
+                    let data = final.dataRepresentation()
+                    var err: NSError?
+                    NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
+                        try? data.write(to: u, options: .atomic)
+                    }
+                    inkHashes[id] = SyncIO.hash(data)
+                }
+                bases[docID]?.baseInk[id] = final
+                changed = true
+            }
+            if documents[i].slides[j].textBoxes != n.boxes {
+                documents[i].slides[j].textBoxes = n.boxes
+                changed = true
+            }
+            if documents[i].slides[j].photos != n.photos {
+                let removed = documents[i].slides[j].photos.filter { old in !n.photos.contains { $0.id == old.id } }
+                for r in removed {
+                    try? fm.removeItem(at: paths.photoCropped(docID, r.id))
+                    try? fm.removeItem(at: paths.photoOriginal(docID, r.id))
+                }
+                documents[i].slides[j].photos = n.photos
+                changed = true
+            }
+            if documents[i].slides[j].images != n.images {
+                let removed = documents[i].slides[j].images.filter { old in !n.images.contains { $0.id == old.id } }
+                for r in removed { try? fm.removeItem(at: pageImageURL(docID, r.id)) }
+                documents[i].slides[j].images = n.images
+                changed = true
+            }
+        }
+        if changed { persist(i) }
+        return merged
+    }
+
+    func setPaper(_ paper: PaperStyle?, tone: PaperTone?, page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+        if let paper { documents[i].slides[j].paper = paper.rawValue }
+        if let tone { documents[i].slides[j].tone = tone.rawValue }
+        persist(i)
+    }
+
+    func updateSlide(in docID: UUID, model: ReviewModel) {
+        guard let i = index(docID), let sid = model.slideID,
+              let j = documents[i].slides.firstIndex(where: { $0.id == sid }) else { return }
+        let removedBlocks = documents[i].slides[j].blocks.filter { old in !model.blocks.contains { $0.id == old.id } }
+        for b in removedBlocks { try? FileManager.default.removeItem(at: blockImageURL(docID, b.id)) }
+        writeFiles(docID: docID, slideID: sid, model: model, notes: false)
+        documents[i].slides[j].quad = model.quad
+        documents[i].slides[j].enhance = model.enhance
+        documents[i].slides[j].text = model.text
+        documents[i].slides[j].ocrText = model.ocrText
+        documents[i].slides[j].blocks = model.blocks
+        documents[i].slides[j].version += 1
+        persist(i)
+    }
+
+    func deleteSlide(_ slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), documents[i].slides.contains(where: { $0.id == slideID }) else { return }
+        bases[docID]?.deleted.insert(slideID)
+        documents[i].slides.removeAll { $0.id == slideID }
+        persist(i)
+    }
+
+    func moveSlide(_ slideID: UUID, to targetID: UUID, in docID: UUID) {
+        guard slideID != targetID, let i = index(docID),
+              let from = documents[i].slides.firstIndex(where: { $0.id == slideID }),
+              let to = documents[i].slides.firstIndex(where: { $0.id == targetID }) else { return }
+        let slide = documents[i].slides.remove(at: from)
+        documents[i].slides.insert(slide, at: to)
+        persist(i)
+    }
+
+    // MARK: Flashcards
+
+    func saveDeck(_ deck: FlashcardDeck, in docID: UUID) {
+        guard let i = index(docID) else { return }
+        if let j = documents[i].decks.firstIndex(where: { $0.id == deck.id }) { documents[i].decks[j] = deck }
+        else { documents[i].decks.insert(deck, at: 0) }
+        persist(i)
+    }
+
+    func deleteDeck(_ deckID: UUID, in docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].decks.removeAll { $0.id == deckID }
+        persist(i)
+    }
+
+    // MARK: Export
+
+    private func safeName(_ title: String) -> String {
+        title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
+    }
+
+    func newPagesCount(_ docID: UUID) -> Int {
+        document(docID)?.slides.filter { $0.exportedAt == nil }.count ?? 0
+    }
+
+    /// Marque les pages comme envoyées (après un partage réussi).
+    func markExported(_ slideIDs: [UUID], in docID: UUID) {
+        guard let i = index(docID) else { return }
+        for j in documents[i].slides.indices where slideIDs.contains(documents[i].slides[j].id) {
+            documents[i].slides[j].exportedAt = .now
+        }
+        persist(i)
+    }
+
+    /// Renvoie le(s) fichier(s) à partager et les pages incluses.
+    func export(_ docID: UUID, as format: ExportFormat, onlyNew: Bool = false) async throws -> (urls: [URL], slideIDs: [UUID]) {
+        guard var doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
+        if onlyNew {
+            doc.slides = doc.slides.filter { $0.exportedAt == nil }
+            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        }
+        let ids = doc.slides.map(\.id)
+        let urls = try await exportFiles(doc, as: format, suffix: onlyNew ? " (nouvelles pages)" : "")
+        return (urls, ids)
+    }
+
+    private func exportFiles(_ doc: ScanDocument, as format: ExportFormat, suffix: String) async throws -> [URL] {
+        let fm = FileManager.default
+        let dir = exportsURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = safeName(doc.title) + safeName(suffix)
+
+        switch format {
+        case .native:
+            let url = dir.appendingPathComponent("\(name).slidenotes")
+            try await archiveData(of: doc).write(to: url, options: .atomic)
+            return [url]
+
+        case .pdf:
+            let url = dir.appendingPathComponent("\(name).pdf")
+            let pages = await renderPages(doc)
+            try PageExporter.pdf(title: doc.title, pages: pages, to: url)
+            return [url]
+
+        case .png:
+            let pages = await renderPages(doc)
+            var urls: [URL] = []
+            for (n, page) in pages.enumerated() {
+                guard let png = PageExporter.image(page, title: doc.title, number: n + 1)?.pngData() else { continue }
+                let url = dir.appendingPathComponent(String(format: "%@ - page %02d.png", name, n + 1))
+                try png.write(to: url, options: .atomic)
+                urls.append(url)
+            }
+            return urls
+        }
+    }
+
+    private func renderPages(_ doc: ScanDocument) async -> [ExportPage] {
+        let p = paths
+        return await Task.detached(priority: .userInitiated) {
+            doc.slides.map { slide in
+                let drawing = (try? Data(contentsOf: p.drawing(doc.id, slide.id))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+                let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
+                return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
+            }
+        }.value
+    }
+
+    // MARK: Import
+
+    @discardableResult
+    func importNotebook(from url: URL) throws -> UUID {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        let archive = try JSONDecoder().decode(NotebookArchive.self, from: data)
+        var doc = archive.document
+        if index(doc.id) != nil { doc.id = UUID() }   // déjà présent → on importe une copie
+        doc.deletedAt = nil
+        if let f = doc.folderID, folder(id: f) == nil { doc.folderID = nil }
+        let dir = folder(doc.id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (name, fileData) in archive.files where !name.contains("/") && !name.contains("..") {
+            try fileData.write(to: dir.appendingPathComponent(name), options: .atomic)
+        }
+        documents.append(doc)
+        persist(documents.count - 1)
+        return doc.id
+    }
+}

@@ -1,0 +1,36 @@
+import SwiftUI
+
+@main
+struct SlideScanApp: App {
+    @State private var store = LibraryStore()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            LibraryView()
+                .environment(store)
+                .tint(.indigo)
+                .onOpenURL { url in
+                    // Réponse d'un raccourci ChatGPT…
+                    if ShortcutBridge.shared.handle(url) { return }
+                    // …ou ouverture d'un fichier .slidenotes depuis Fichiers, AirDrop, Mail.
+                    if url.isFileURL { _ = try? store.importNotebook(from: url) }
+                }
+                .onAppear {
+                    BackupManager.shared.store = store
+                    SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .background:
+                        BackupManager.shared.flush()
+                        SettingsMirror.save()
+                    case .active:
+                        // Récupère les changements faits sur l'autre appareil (iCloud Drive).
+                        if store.openNotebookID == nil { store.load() }
+                    default: break
+                    }
+                }
+        }
+    }
+}

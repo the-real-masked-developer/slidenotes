@@ -1,0 +1,251 @@
+import SwiftUI
+import PencilKit
+
+final class NotebookCanvasView: PKCanvasView {
+    var onLayout: (() -> Void)?
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+}
+
+/// Toile unique pour tout le carnet : défilement vertical continu, zoom net (rendu natif PencilKit).
+/// Les pages (SwiftUI) sont dessous ; seules les pages visibles sont chargées.
+struct NotebookCanvas: UIViewRepresentable {
+    let model: NotebookEditorModel
+    var topInset: CGFloat
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    func makeUIView(context: Context) -> NotebookCanvasView {
+        let c = context.coordinator
+        let canvas = NotebookCanvasView()
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light          // couleurs d'encre exactes sur papier blanc
+        canvas.contentInsetAdjustmentBehavior = .never
+        canvas.alwaysBounceVertical = true
+        canvas.showsHorizontalScrollIndicator = false
+        canvas.drawing = model.drawing
+        canvas.delegate = c
+
+        let container = UIView()
+        container.backgroundColor = .clear
+        canvas.addSubview(container)
+        canvas.sendSubviewToBack(container)
+
+        let pencil = UIPencilInteraction()
+        pencil.delegate = c
+        canvas.addInteraction(pencil)
+
+        c.canvas = canvas
+        c.container = container
+        c.strokeCount = model.drawing.strokes.count
+        canvas.onLayout = { [weak c] in c?.layout() }
+        return canvas
+    }
+
+    func updateUIView(_ canvas: NotebookCanvasView, context: Context) {
+        let c = context.coordinator
+        c.topInset = topInset
+        canvas.tool = model.pkTool
+        canvas.drawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
+        let textMode = model.tool == .text
+        let lassoMode = model.tool == .lasso       // notre lasso (avec redimensionnement), pas celui de PencilKit
+        canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode)
+        c.container?.isUserInteractionEnabled = textMode || lassoMode
+        // En mode lasso, un doigt sélectionne : on fait défiler avec deux doigts.
+        canvas.panGestureRecognizer.minimumNumberOfTouches = (lassoMode || model.fingerDrawing) ? 2 : 1
+        canvas.delaysContentTouches = false
+
+        if c.drawingRevision != model.drawingRevision {
+            c.drawingRevision = model.drawingRevision
+            c.suppress = true
+            canvas.drawing = model.drawing
+            c.suppress = false
+            c.strokeCount = model.drawing.strokes.count
+        }
+        if c.layoutRevision != model.layoutRevision {
+            c.layoutRevision = model.layoutRevision
+            c.pagesChanged()
+        }
+        if let req = model.scrollRequest, req.token != c.scrollToken {
+            c.scrollToken = req.token
+            DispatchQueue.main.async { c.scroll(to: req.index) }
+        }
+        c.layout()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIPencilInteractionDelegate {
+        let model: NotebookEditorModel
+        weak var canvas: NotebookCanvasView?
+        weak var container: UIView?
+        var hosts: [UUID: UIHostingController<EditorPageView>] = [:]
+        var suppress = false
+        var strokeCount = 0
+        var drawingRevision: Int
+        var layoutRevision: Int
+        var scrollToken = 0
+        var topInset: CGFloat = 0
+        private var fittedWidth: CGFloat = 0
+        private var isLayingOut = false
+
+        init(model: NotebookEditorModel) {
+            self.model = model
+            drawingRevision = model.drawingRevision
+            layoutRevision = model.layoutRevision
+        }
+
+        // MARK: Mise en page
+
+        func layout() {
+            guard !isLayingOut, let canvas, let container else { return }
+            isLayingOut = true
+            defer { isLayingOut = false }
+            let w = canvas.bounds.width
+            guard w > 0 else { return }
+            let pageW = PageMetrics.width
+            let total = model.totalHeight
+
+            if abs(w - fittedWidth) > 1 {
+                fittedWidth = w
+                let margin: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 16
+                let fit = (w - margin) / pageW
+                canvas.minimumZoomScale = fit * 0.5
+                canvas.maximumZoomScale = fit * 5
+                canvas.zoomScale = fit
+            }
+            let z = canvas.zoomScale
+            container.transform = .identity
+            container.bounds = CGRect(x: 0, y: 0, width: pageW, height: total)
+            container.transform = CGAffineTransform(scaleX: z, y: z)
+            let scaled = CGSize(width: pageW * z, height: total * z)
+            container.center = CGPoint(x: scaled.width / 2, y: scaled.height / 2)
+            if canvas.contentSize != scaled { canvas.contentSize = scaled }
+            let insetX = max((canvas.bounds.width - scaled.width) / 2, 0)
+            let inset = UIEdgeInsets(top: topInset, left: insetX, bottom: canvas.safeAreaInsets.bottom + 90, right: insetX)
+            if canvas.contentInset != inset { canvas.contentInset = inset }
+            updateVisiblePages()
+        }
+
+        func pagesChanged() {
+            for (id, host) in hosts where !model.pageIDs.contains(id) {
+                host.view.removeFromSuperview()
+                hosts[id] = nil
+            }
+            layout()
+        }
+
+        private func updateVisiblePages() {
+            guard let canvas, let container else { return }
+            let z = max(canvas.zoomScale, 0.01)
+            let minY = canvas.contentOffset.y / z - 600
+            let maxY = (canvas.contentOffset.y + canvas.bounds.height) / z + 600
+            var visible = Set<UUID>()
+            for (i, id) in model.pageIDs.enumerated() {
+                guard model.offsets.indices.contains(i), model.heights.indices.contains(i) else { continue }
+                let frame = CGRect(x: 0, y: model.offsets[i], width: PageMetrics.width, height: model.heights[i])
+                guard frame.maxY >= minY && frame.minY <= maxY else { continue }
+                visible.insert(id)
+                let host: UIHostingController<EditorPageView>
+                if let h = hosts[id] {
+                    host = h
+                } else {
+                    host = UIHostingController(rootView: EditorPageView(model: model, pageID: id))
+                    host.view.backgroundColor = .white
+                    host.safeAreaRegions = []
+                    host.view.layer.shadowColor = UIColor.black.cgColor
+                    host.view.layer.shadowOpacity = 0.12
+                    host.view.layer.shadowRadius = 8
+                    host.view.layer.shadowOffset = CGSize(width: 0, height: 2)
+                    container.addSubview(host.view)
+                    hosts[id] = host
+                }
+                if host.view.frame != frame {
+                    host.view.frame = frame
+                    host.view.layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: frame.size)).cgPath
+                }
+            }
+            for (id, host) in hosts where !visible.contains(id) {
+                host.view.removeFromSuperview()
+                hosts[id] = nil
+                model.releaseImages(for: id)
+            }
+            let centerY = (canvas.contentOffset.y + canvas.bounds.height / 2) / z
+            DispatchQueue.main.async { [model] in model.updateCurrentPage(centerY: centerY) }
+        }
+
+        func scroll(to index: Int) {
+            guard let canvas, model.offsets.indices.contains(index) else { return }
+            let y = model.offsets[index] * canvas.zoomScale - canvas.contentInset.top + 8
+            let maxY = max(canvas.contentSize.height - canvas.bounds.height + canvas.contentInset.bottom, -canvas.contentInset.top)
+            canvas.setContentOffset(CGPoint(x: canvas.contentOffset.x, y: min(max(y, -canvas.contentInset.top), maxY)), animated: true)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) { updateVisiblePages() }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { layout() }
+
+        // MARK: Encre
+
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            guard !suppress else { return }
+            var d = canvasView.drawing
+            if d.strokes.count == strokeCount + 1, canvasView.tool is PKInkingTool, let last = d.strokes.last {
+                var replacement: [PKStroke]?
+                if model.shapeSnap, let shape = ShapeSnapper.snap(last) {
+                    replacement = [shape]
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                if model.dashed, model.tool == .pen {
+                    replacement = DashMaker.dashes(from: replacement?.first ?? last)
+                }
+                if let replacement {
+                    d.strokes.removeLast()
+                    d.strokes.append(contentsOf: replacement)
+                    suppress = true
+                    canvasView.drawing = d
+                    suppress = false
+                }
+            }
+            strokeCount = d.strokes.count
+            model.drawingChanged(d)
+        }
+
+        // MARK: Apple Pencil (double-tap)
+
+        func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+            switch UIPencilInteraction.preferredTapAction {
+            case .switchEraser: model.toggleEraser()
+            case .switchPrevious: model.switchToPrevious()
+            default: break
+            }
+        }
+    }
+}
+
+/// Une page dans le carnet : contenu + zones de texte.
+struct EditorPageView: View {
+    let model: NotebookEditorModel
+    let pageID: UUID
+
+    var body: some View {
+        PageContentView(content: model.content(for: pageID))
+            .overlay {
+                if model.tool == .lasso, model.slide(pageID)?.isCover == false {
+                    SelectionLayer(model: model, pageID: pageID)
+                }
+            }
+            .overlay {
+                TextBoxesLayer(boxes: model.boxesBinding(pageID),
+                               selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
+                               focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
+                               interactive: model.tool == .text,
+                               onAdd: { model.addBox(on: pageID, at: $0) },
+                               onFinish: { model.finishBox($0, on: pageID) },
+                               onDelete: { model.deleteBox($0, on: pageID) },
+                               onCommit: { model.commit() })
+                    .allowsHitTesting(model.tool == .text)
+            }
+    }
+}

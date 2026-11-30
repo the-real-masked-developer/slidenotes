@@ -1,0 +1,271 @@
+import SwiftUI
+
+/// Mise en page d'une page de notes (largeur A4) : diapo, texte, blocs IA. Fond blanc.
+struct PageContentView: View {
+    let content: PageContent
+
+    var body: some View {
+        if let cover = content.cover {
+            CoverPageView(cover: cover, tone: content.tone)
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let img = content.cropped {
+                Image(uiImage: img)
+                    .resizable().scaledToFit()
+                    .overlay(Rectangle().stroke(Color(white: 0.85), lineWidth: 0.5))
+                    .frame(maxWidth: .infinity, maxHeight: 400)
+            }
+            mainText
+            ForEach(content.blocks) { block in
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(block.title, systemImage: "sparkles")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Color.indigo)
+                    if block.kind == .image, let img = content.blockImages[block.id] {
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 320)
+                    } else {
+                        Text(block.text).font(.system(size: 11)).lineSpacing(2)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.indigo.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .foregroundStyle(.black)
+        .padding(10)
+        .background(hasContent ? Color(hex: content.tone.hex) : .clear)   // le contenu reste lisible…
+        .padding(PageMetrics.margin - 10)
+        .frame(width: PageMetrics.width, alignment: .topLeading)
+        .frame(minHeight: PageMetrics.minHeight, alignment: .top)
+        .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
+        .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
+        .overlay(alignment: .topLeading) {
+            PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR)
+        }
+        .background {                                  // …le reste de la page porte le papier choisi
+            PaperBackground(style: content.paper, tone: content.tone)
+        }
+        .environment(\.colorScheme, .light)
+    }
+
+    private var hasContent: Bool {
+        content.cropped != nil || !content.blocks.isEmpty
+            || !content.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @ViewBuilder
+    private var mainText: some View {
+        let text = content.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            let parts = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(parts[0])).font(.system(size: 14, weight: .bold))
+                if parts.count > 1 {
+                    Text(String(parts[1]).trimmingCharacters(in: .newlines))
+                        .font(.system(size: 11.5)).lineSpacing(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+
+/// Photos de diapo posées sur la page (image + texte reconnu).
+struct PhotosLayer: View {
+    let photos: [SlidePhoto]
+    let files: [UUID: UIImage]
+    var pending: Set<UUID> = []
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(photos) { photo in
+                PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id))
+                    .position(x: photo.frame.midX, y: photo.frame.midY)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+struct PhotoElementView: View {
+    let photo: SlidePhoto
+    let image: UIImage?
+    var recognizing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: photo.spacing) {
+            ZStack {
+                Color(white: 0.94)
+                if let image { Image(uiImage: image).resizable() }
+            }
+            .frame(width: photo.width, height: photo.imageHeight)
+            .overlay(Rectangle().stroke(Color(white: 0.8), lineWidth: 0.5))
+            .overlay(alignment: .bottomTrailing) {
+                if recognizing {
+                    Label("Lecture du texte…", systemImage: "text.viewfinder")
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(.black.opacity(0.55), in: Capsule()).padding(6)
+                }
+            }
+            if photo.showText, !photo.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let t = photo.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let parts = t.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                (Text(String(parts[0])).bold() + Text(parts.count > 1 ? "\n" + parts[1] : ""))
+                    .font(.system(size: photo.fontSize))
+                    .foregroundStyle(.black)
+                    .frame(width: photo.width, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(width: photo.width, alignment: .topLeading)
+        .environment(\.colorScheme, .light)
+    }
+}
+
+/// Images libres posées sur la page.
+struct FreeImagesView: View {
+    let images: [PageImage]
+    let files: [UUID: UIImage]
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(images) { img in
+                if let ui = files[img.id] {
+                    Image(uiImage: ui).resizable()
+                        .frame(width: img.width, height: img.height)
+                        .position(img.center)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Fond de page : teinte (blanc, crème), grain éventuel, motif.
+struct PaperBackground: View {
+    let style: PaperStyle
+    let tone: PaperTone
+    var body: some View {
+        ZStack {
+            Color(hex: tone.hex)
+            if tone == .grain {
+                Image(uiImage: PaperGrain.texture)
+                    .resizable(resizingMode: .tile)
+                    .opacity(0.55)
+            }
+            PaperPattern(style: style)
+        }
+    }
+}
+
+/// Texture de grain générée une fois (bruit aléatoire léger, en mosaïque).
+enum PaperGrain {
+    static let texture: UIImage = {
+        let size = CGSize(width: 128, height: 128)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            var rng = SystemRandomNumberGenerator()
+            for _ in 0..<1400 {
+                let x = CGFloat.random(in: 0..<128, using: &rng), y = CGFloat.random(in: 0..<128, using: &rng)
+                let dark = Bool.random(using: &rng)
+                (dark ? UIColor(white: 0.35, alpha: 0.10) : UIColor(white: 1, alpha: 0.5)).setFill()
+                ctx.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+    }()
+}
+
+/// Page de couverture : couleur du carnet, titre, date.
+struct CoverPageView: View {
+    let cover: CoverInfo
+    let tone: PaperTone
+    var body: some View {
+        let color = Color(hex: cover.colorHex)
+        ZStack {
+            LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack(spacing: 0) {
+                Rectangle().fill(.black.opacity(0.16)).frame(width: 26)
+                Spacer()
+            }
+            VStack(spacing: 14) {
+                Text(cover.title)
+                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .multilineTextAlignment(.center)
+                Rectangle().frame(width: 60, height: 2).opacity(0.4)
+                Text(cover.date.formatted(.dateTime.month(.wide).year()))
+                    .font(.system(size: 13, weight: .medium))
+                    .opacity(0.7)
+            }
+            .foregroundStyle(.black.opacity(0.82))
+            .padding(.horizontal, 34).padding(.vertical, 30)
+            .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 70)
+        }
+        .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+        .environment(\.colorScheme, .light)
+    }
+}
+
+/// Motif de papier vectoriel (net à toutes les échelles, léger dans le PDF).
+struct PaperPattern: View {
+    let style: PaperStyle
+    private let spacing: CGFloat = 20
+
+    var body: some View {
+        switch style {
+        case .blank:
+            Color.clear
+        case .lined:
+            PatternShape(spacing: spacing, vertical: false, horizontal: true)
+                .stroke(Color(red: 0.75, green: 0.82, blue: 0.92), lineWidth: 0.5)
+        case .grid:
+            PatternShape(spacing: spacing, vertical: true, horizontal: true)
+                .stroke(Color(white: 0.86), lineWidth: 0.5)
+        case .dotted:
+            DotsShape(spacing: spacing).fill(Color(white: 0.7))
+        }
+    }
+}
+
+private struct PatternShape: Shape {
+    let spacing: CGFloat
+    let vertical: Bool
+    let horizontal: Bool
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        if horizontal {
+            var y = spacing * 2
+            while y < rect.maxY - spacing { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: rect.maxX, y: y)); y += spacing }
+        }
+        if vertical {
+            var x = rect.minX + 7.5
+            while x < rect.maxX { p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: rect.maxY)); x += spacing }
+        }
+        return p
+    }
+}
+
+private struct DotsShape: Shape {
+    let spacing: CGFloat
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        var y = spacing
+        while y < rect.maxY {
+            var x = rect.minX + 7.5
+            while x < rect.maxX { p.addEllipse(in: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)); x += spacing }
+            y += spacing
+        }
+        return p
+    }
+}

@@ -1,0 +1,391 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(SettingsKeys.flashMode) private var flashMode = 0
+    @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = false
+    @AppStorage(SettingsKeys.enhanceDefault) private var enhance = true
+    @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
+    @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
+    @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
+    @AppStorage(SettingsKeys.aiProvider) private var provider = AIProvider.github.rawValue
+    @AppStorage(SettingsKeys.githubModel) private var githubModel = SettingsKeys.defaultGithubModel
+    @State private var githubToken = ""
+    @State private var hasGithub = SettingsKeys.hasGithubToken
+    @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
+    @State private var apiKey = ""
+    @State private var hasKey = Keychain.get(SettingsKeys.apiKey) != nil
+    @State private var testStatus: String?
+    @State private var testing = false
+    @AppStorage(BackupManager.enabledKey) private var autoBackup = true
+    @State private var showFolderPicker = false
+    @State private var folderPurposeIsLibrary = false   // un seul sélecteur de dossier pour toute la vue
+    @State private var storageError: String?
+    private var storage: StorageManager { StorageManager.shared }
+    private var backup: BackupManager { BackupManager.shared }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Flash", selection: $flashMode) {
+                        Text("Désactivé").tag(0)
+                        Text("Automatique").tag(2)
+                        Text("Activé").tag(1)
+                    }
+                    Toggle("Capture automatique par défaut", isOn: $autoCapture)
+                    Toggle("Améliorer la netteté par défaut", isOn: $enhance)
+                } header: {
+                    Text("Appareil photo")
+                } footer: {
+                    Text("Le flash se reflète sur l'écran de projection : laisse-le désactivé pour les diapos projetées.")
+                }
+
+                Section {
+                    LabeledContent("Emplacement", value: storage.locationDescription)
+                    Button(storage.isExternal ? "Changer de dossier…" : "Déplacer vers iCloud Drive / un dossier…") {
+                        folderPurposeIsLibrary = true
+                        showFolderPicker = true
+                    }
+                    if storage.isExternal {
+                        Button("Ramener sur cet appareil") { BackupManager.shared.store?.moveLibraryToDevice() }
+                    }
+                    if let storageError { Text(storageError).font(.footnote).foregroundStyle(.red) }
+                } header: {
+                    Text("Bibliothèque")
+                } footer: {
+                    Text(storage.isICloud
+                         ? "✅ Synchronisée par iCloud Drive entre ton iPhone et ton iPad, et conservée même si l'app est supprimée. Sur l'autre appareil, choisis le même dossier « SlideScan Library »."
+                         : storage.isExternal
+                            ? "✅ Hors de l'app : conservée même si l'app est supprimée."
+                            : "⚠️ Dans l'app : supprimée si l'app est supprimée. Choisis iCloud Drive pour la synchro iPhone ↔ iPad et une sécurité maximale.")
+                }
+
+                Section {
+                    Toggle("Sauvegarde automatique (.slidenotes)", isOn: $autoBackup)
+                    if autoBackup {
+                        LabeledContent("Dossier", value: backup.folderDescription)
+                        Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {
+                            folderPurposeIsLibrary = false
+                            showFolderPicker = true
+                        }
+                        if backup.usesExternalFolder {
+                            Button("Revenir au dossier de l'app") { backup.useInternalFolder() }
+                        }
+                        Button {
+                            Task { await backup.backupAll() }
+                        } label: {
+                            HStack {
+                                Text("Sauvegarder maintenant")
+                                if backup.isRunning { Spacer(); ProgressView() }
+                            }
+                        }
+                        if let date = backup.lastBackup {
+                            LabeledContent("Dernière sauvegarde", value: date.formatted(date: .omitted, time: .shortened))
+                        }
+                        if let err = backup.lastError {
+                            Text(err).font(.footnote).foregroundStyle(.red)
+                        }
+                    }
+                } header: {
+                    Text("Sauvegardes")
+                } footer: {
+                    Text(backup.usesExternalFolder
+                         ? "Chaque cahier est sauvegardé quelques secondes après chaque modification, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
+                         : "⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
+                }
+                .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+                    guard case .success(let url) = result else { return }
+                    if folderPurposeIsLibrary {
+                        do { try BackupManager.shared.store?.moveLibrary(to: url); storageError = nil }
+                        catch { storageError = error.localizedDescription }
+                    } else {
+                        try? backup.setExternalFolder(url)
+                    }
+                }
+
+                Section {
+                    Picker("Papier", selection: $paper) {
+                        ForEach(PaperStyle.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                } header: {
+                    Text("Pages & GoodNotes")
+                } footer: {
+                    Text("Le papier remplit l'espace libre des pages, pour continuer à écrire dans GoodNotes. Pour y envoyer tes pages : bouton Partager du cahier › « Nouvelles pages », puis GoodNotes. Dans GoodNotes, choisis « Importer dans un carnet existant » pour ajouter les pages à la suite de ton cours.")
+                }
+
+                Section {
+                    Picker("Connexion", selection: $provider) {
+                        ForEach(AIProvider.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("Assistant IA (modèles ChatGPT)")
+                } footer: {
+                    switch AIProvider(rawValue: provider) ?? .github {
+                    case .github:
+                        Text("Gratuit. Modèles OpenAI via GitHub, avec un nombre de requêtes limité par jour. Réponses en direct. Pas de génération d'images (payant, via une clé API optionnelle).")
+                    case .shortcut:
+                        Text("Inclus dans ton abonnement ChatGPT, via un raccourci iOS. Les réponses arrivent d'un bloc. Pas de génération d'images (payant, via une clé API optionnelle).")
+                    case .api:
+                        Text("Payant à l'usage, tout inclus : réponses en direct, génération et retouche d'images. Coût estimé : \(Pricing.format(Pricing.estimateText)) par action texte, \(Pricing.format(Pricing.estimateImage)) par image. Facturé à part de l'abonnement ChatGPT.")
+                    }
+                }
+
+                if provider == AIProvider.github.rawValue {
+                    Section {
+                        if hasGithub {
+                            Label("Jeton GitHub enregistré", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            Button("Tester la connexion", action: test).disabled(testing)
+                            if let testStatus { Text(testStatus).font(.footnote) }
+                            Button("Supprimer le jeton", role: .destructive) {
+                                Keychain.set("", for: SettingsKeys.githubToken)
+                                hasGithub = false
+                                testStatus = nil
+                            }
+                        } else {
+                            SecureField("Jeton GitHub (github_pat_…)", text: $githubToken)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Button("Enregistrer le jeton") {
+                                Keychain.set(githubToken.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.githubToken)
+                                githubToken = ""
+                                hasGithub = SettingsKeys.hasGithubToken
+                            }
+                            .disabled(githubToken.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        TextField("Modèle", text: $githubModel)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        DisclosureGroup("Obtenir un jeton gratuit (2 minutes)") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("1. Crée un compte gratuit sur **github.com** (avec ton mail étudiant, tu peux aussi demander le GitHub Student Developer Pack).")
+                                Text("2. Va dans **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.")
+                                Text("3. Dans **Permissions**, ajoute **Models** en **Read-only**. Rien d'autre n'est nécessaire.")
+                                Text("4. Copie le jeton et colle-le ci-dessus.")
+                                Link("Ouvrir la page des jetons GitHub",
+                                     destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+                            }
+                            .font(.footnote)
+                            .padding(.vertical, 4)
+                        }
+                    } header: {
+                        Text("GitHub Models (gratuit)")
+                    } footer: {
+                        Text("Le jeton est stocké dans le trousseau de l'appareil. Modèle par défaut : \(SettingsKeys.defaultGithubModel) (lit les images). Si la limite du jour est atteinte, l'app te le dit : réessaie plus tard ou change de mode.")
+                    }
+                }
+
+                if provider == AIProvider.shortcut.rawValue {
+                    Section {
+                        TextField("Nom du raccourci", text: $shortcutName)
+                            .autocorrectionDisabled()
+                        Button("Tester le raccourci", action: testShortcut).disabled(testing)
+                        if let testStatus { Text(testStatus).font(.footnote) }
+                        DisclosureGroup("Créer le raccourci (2 minutes)") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Prérequis : l'app **ChatGPT** installée et connectée à ton compte.")
+                                Text("1. Ouvre **Raccourcis** › **+** › nomme-le **\(shortcutName)**.")
+                                Text("2. Dans ⓘ (détails) : active **Afficher dans la feuille de partage**, type d'entrée **Texte**.")
+                                Text("3. Ajoute **Obtenir le presse-papiers** (c'est la photo de la diapo).")
+                                Text("4. Ajoute l'action ChatGPT **Demander à ChatGPT** : message = **Entrée du raccourci**, image/fichier = **Presse-papiers**. Désactive « Ouvrir lors de l'exécution ».")
+                                Text("5. Ajoute **Arrêter et produire le résultat** avec la **Réponse** de ChatGPT.")
+                                Text("Alternative iOS 26 + Apple Intelligence : à l'étape 4, utilise **Utiliser un modèle** › **ChatGPT** (connecté à ton compte dans Réglages › Apple Intelligence › ChatGPT), avec l'entrée et le presse-papiers.")
+                                    .foregroundStyle(.secondary)
+                                Text("Au premier lancement, autorise Raccourcis à accéder au presse-papiers (« Toujours autoriser »).")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.footnote)
+                            .padding(.vertical, 4)
+                        }
+                    } header: {
+                        Text("Raccourci")
+                    } footer: {
+                        Text("La génération d'images reste réservée au mode clé API. Tout le reste (décrire, compléments, substituts, idées, questions) fonctionne avec ton compte.")
+                    }
+                }
+
+                Section {
+                    if hasKey {
+                        Label("Clé API enregistrée", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                        Button("Tester la connexion", action: test).disabled(testing)
+                        if let testStatus { Text(testStatus).font(.footnote) }
+                        Button("Supprimer la clé", role: .destructive) {
+                            Keychain.set("", for: SettingsKeys.apiKey)
+                            hasKey = false
+                            testStatus = nil
+                        }
+                    } else {
+                        SecureField("Clé API (sk-…)", text: $apiKey)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Enregistrer la clé") {
+                            Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.apiKey)
+                            apiKey = ""
+                            hasKey = Keychain.get(SettingsKeys.apiKey) != nil
+                        }
+                        .disabled(apiKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Link("Créer une clé API sur platform.openai.com",
+                             destination: URL(string: "https://platform.openai.com/api-keys")!)
+                    }
+                } header: {
+                    Text(provider == AIProvider.api.rawValue ? "Clé API OpenAI" : "Clé API OpenAI (optionnelle, payante, pour les images)")
+                } footer: {
+                    Text("La clé est stockée dans le trousseau de l'appareil. L'abonnement ChatGPT ne donne pas accès à l'API : c'est un compte séparé, facturé à l'usage.")
+                }
+
+                CostSection()
+
+                Section {
+                    TextField("Modèle texte", text: $chatModel)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Modèle d'image", text: $imageModel)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: {
+                    Text("Modèles")
+                } footer: {
+                    Text("Par défaut : \(SettingsKeys.defaultChatModel) et \(SettingsKeys.defaultImageModel). Le modèle texte doit accepter les images.")
+                }
+            }
+            .navigationTitle("Réglages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+        }
+    }
+
+    private func testShortcut() {
+        testing = true
+        testStatus = "Ouverture de Raccourcis…"
+        Task {
+            do {
+                let reply = try await ShortcutBridge.shared.ask(prompt: "Réponds uniquement : OK", image: nil)
+                testStatus = "✅ Raccourci opérationnel : \(reply.prefix(60))"
+            } catch {
+                testStatus = "❌ \(error.localizedDescription)"
+            }
+            testing = false
+        }
+    }
+
+    private func test() {
+        guard let client = OpenAIClient.forTextProvider(AIProvider(rawValue: provider) ?? .github) else { return }
+        testing = true
+        testStatus = "Connexion…"
+        Task {
+            do {
+                var reply = ""
+                for try await event in client.streamChat(system: "Réponds en un mot.", prompt: "Dis OK.", image: nil) {
+                    if case .text(let chunk) = event { reply += chunk }
+                    if case .usage(let i, let o) = event, !client.isFree { CostTracker.add(Pricing.chatCost(input: i, output: o)) }
+                }
+                testStatus = "✅ Connecté (\(client.chatModel)\(client.isFree ? ", gratuit" : "")) : \(reply.prefix(40))"
+            } catch {
+                testStatus = "❌ \(error.localizedDescription)"
+            }
+            testing = false
+        }
+    }
+}
+
+
+/// Coûts de l'API : estimations par action, dépenses du mois, plafond, tarifs modifiables.
+private struct CostSection: View {
+    @AppStorage(CostTracker.budgetKey) private var budget = 0.0
+    @AppStorage(Pricing.eurRateKey) private var eurRate = 0.86
+    @State private var refresh = 0
+    @State private var confirmReset = false
+
+    var body: some View {
+        Section {
+            comparison("GitHub Models", text: "Gratuit (limité par jour)", images: "Non disponible")
+            comparison("Compte ChatGPT", text: "Inclus dans l'abonnement", images: "Non disponible")
+            comparison("API OpenAI", text: Pricing.format(Pricing.estimateText) + " / action",
+                       images: Pricing.format(Pricing.estimateImage) + " / image")
+        } header: {
+            Text("Coûts par mode")
+        } footer: {
+            Text("Avec une clé API, les images (illustrations, schémas redessinés) restent disponibles même en mode GitHub ou ChatGPT, et sont alors les seules actions payantes.")
+        }
+
+        Section {
+            row("Décrire / compléments / substituts", Pricing.estimateText)
+            row("Question libre (sans photo)", Pricing.estimateQuestionNoPhoto)
+            row("Générer une illustration", Pricing.estimateImage)
+            row("Redessiner un schéma", Pricing.estimateRedraw)
+            Text("Exemple : 20 diapos par cours, avec « Décrire » et « Compléments » sur chacune, plus 3 illustrations ≈ \(Pricing.format(40 * Pricing.estimateText + 3 * Pricing.estimateImage)).")
+                .font(.footnote).foregroundStyle(.secondary)
+        } header: {
+            Text("Coût estimé par action (API OpenAI)")
+        } footer: {
+            Text("Estimations : le coût réel dépend de la longueur de la réponse et du raisonnement du modèle. Il est affiché sous chaque réponse.")
+        }
+
+        Section {
+            LabeledContent("Ce mois-ci", value: Pricing.format(CostTracker.monthTotal))
+            LabeledContent("Requêtes", value: "\(CostTracker.monthCount)")
+            HStack {
+                Text("Plafond mensuel ($)")
+                Spacer()
+                TextField("aucun", value: $budget, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+            }
+            if CostTracker.overBudget {
+                Label("Plafond atteint : l'IA est suspendue jusqu'au mois prochain ou jusqu'à ce que tu relèves le plafond.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            Button("Remettre le compteur à zéro", role: .destructive) { confirmReset = true }
+                .confirmationDialog("Remettre à zéro les dépenses du mois ?", isPresented: $confirmReset) {
+                    Button("Remettre à zéro", role: .destructive) { CostTracker.reset(); refresh += 1 }
+                }
+        } header: {
+            Text("Dépenses API")
+        } footer: {
+            Text("Calculé dans l'app à partir des tokens facturés. La facture qui fait foi est sur platform.openai.com › Usage. Pense aussi à y définir une limite de dépense.")
+        }
+        .id(refresh)
+
+        Section {
+            ForEach(Pricing.all, id: \.key) { rate in RateField(rate: rate) }
+            HStack {
+                Text("Taux $ → €")
+                Spacer()
+                TextField("0,86", value: $eurRate, format: .number.precision(.fractionLength(2...3)))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+            }
+        } header: {
+            Text("Tarifs ($ par million de tokens)")
+        } footer: {
+            Text("Valeurs par défaut : grille publique de gpt-5 et gpt-image-1. Les prix changent : vérifie-les sur openai.com/api/pricing et corrige-les ici si besoin.")
+        }
+    }
+
+    private func comparison(_ name: String, text: String, images: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(.subheadline.bold())
+            LabeledContent("Texte", value: text).font(.footnote)
+            LabeledContent("Images", value: images).font(.footnote)
+        }
+    }
+
+    private func row(_ title: String, _ usd: Double) -> some View {
+        LabeledContent(title, value: Pricing.format(usd))
+    }
+}
+
+private struct RateField: View {
+    let rate: Pricing.Rate
+    @State private var value: Double = 0
+
+    var body: some View {
+        HStack {
+            Text(rate.label)
+            Spacer()
+            TextField("", value: $value, format: .number.precision(.fractionLength(0...3)))
+                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+        }
+        .onAppear { value = rate.value }
+        .onChange(of: value) { _, v in UserDefaults.standard.set(v, forKey: rate.key) }
+    }
+}

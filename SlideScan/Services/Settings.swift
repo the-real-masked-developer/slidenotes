@@ -1,0 +1,69 @@
+import Foundation
+import Security
+
+enum SettingsKeys {
+    static let flashMode = "flashMode"                 // 0 = désactivé (défaut), 1 = activé, 2 = auto
+    static let autoCaptureDefault = "autoCaptureDefault"
+    static let enhanceDefault = "enhanceDefault"
+    static let chatModel = "openaiChatModel"
+    static let imageModel = "openaiImageModel"
+    static let apiKey = "openai_api_key"               // stockée dans le trousseau, jamais en clair
+    static let aiProvider = "aiProvider"               // "shortcut" (défaut) ou "api"
+    static let shortcutName = "shortcutName"
+    static let githubToken = "github_token"            // trousseau
+    static let githubModel = "githubModel"
+    static let defaultGithubModel = "openai/gpt-4.1"
+
+    static var hasGithubToken: Bool { Keychain.get(githubToken) != nil }
+
+    static var hasAPIKey: Bool { Keychain.get(apiKey) != nil }
+
+    static let defaultChatModel = "gpt-5"
+    static let defaultImageModel = "gpt-image-1"
+
+    static var enhanceByDefault: Bool { UserDefaults.standard.object(forKey: enhanceDefault) as? Bool ?? true }
+}
+
+enum Keychain {
+    private static func query(_ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "SlideScan",
+         kSecAttrAccount as String: key]
+    }
+
+    static func set(_ value: String, for key: String) {
+        SecItemDelete(query(key) as CFDictionary)
+        guard !value.isEmpty else { return }
+        var add = query(key)
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func setData(_ data: Data?, for key: String) {
+        SecItemDelete(query(key) as CFDictionary)
+        guard let data else { return }
+        var add = query(key)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func data(_ key: String) -> Data? {
+        var q = query(key)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
+    }
+
+    static func get(_ key: String) -> String? {
+        var q = query(key)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}

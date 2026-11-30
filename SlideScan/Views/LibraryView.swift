@@ -1,0 +1,611 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum LibraryRoute: Hashable {
+    case folder(UUID), notebook(UUID), trash
+}
+
+/// Bibliothèque : dossiers (icône personnalisable), carnets, corbeille.
+struct LibraryView: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var path: [LibraryRoute] = []
+    private var storage: StorageManager { StorageManager.shared }
+
+    var body: some View {
+        let showSetup = storage.isFirstLaunch || storage.needsReconnect
+        NavigationStack(path: $path) {
+            FolderContentView(folderID: nil, path: $path)
+                .navigationDestination(for: LibraryRoute.self) { route in
+                    switch route {
+                    case .folder(let id): FolderContentView(folderID: id, path: $path)
+                    case .notebook(let id): NotebookEditorView(docID: id)
+                    case .trash: TrashView()
+                    }
+                }
+        }
+        .sheet(isPresented: Binding(get: { showSetup }, set: { _ in })) {
+            StorageSetupView().environment(store).interactiveDismissDisabled()
+        }
+    }
+}
+
+struct FolderContentView: View {
+    let folderID: UUID?
+    @Binding var path: [LibraryRoute]
+    @Environment(LibraryStore.self) private var store
+    @State private var showNewNotebook = false
+    @State private var editingFolder: LibraryFolder?
+    @State private var renameID: UUID?
+    @State private var renameText = ""
+    @State private var deleteDocID: UUID?
+    @State private var deleteFolderID: UUID?
+    @State private var moving: MoveItem?
+    @State private var showSettings = false
+    @State private var showImporter = false
+
+    struct MoveItem: Identifiable {
+        enum Kind { case document, folder }
+        let id: UUID
+        let kind: Kind
+    }
+
+    static let coverColors = ["#5856D6", "#0A5BD7", "#30B0C7", "#34C759", "#FFB347", "#FF6B6B", "#D7263D", "#AF52DE", "#48484A", "#A2845E"]
+    static let coverNames = ["Indigo", "Bleu", "Turquoise", "Vert", "Orange", "Corail", "Rouge", "Violet", "Graphite", "Brun"]
+    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 20)]
+
+    private var folder: LibraryFolder? { folderID.flatMap { store.folder(id: $0) } }
+    private var subfolders: [LibraryFolder] { store.subfolders(of: folderID) }
+    private var docs: [ScanDocument] { store.documents(in: folderID) }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            AppBackground()
+            if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 24) {
+                        ForEach(subfolders) { f in
+                            Button { path.append(.folder(f.id)) } label: {
+                                FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
+                            }
+                            .buttonStyle(PressStyle())
+                            .contextMenu {
+                                Button("Modifier", systemImage: "paintbrush") { editingFolder = f }
+                                Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: f.id, kind: .folder) }
+                                Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { deleteFolderID = f.id }
+                            }
+                        }
+                        ForEach(docs) { doc in
+                            Button { path.append(.notebook(doc.id)) } label: { NotebookCover(doc: doc) }
+                                .buttonStyle(PressStyle())
+                                .contextMenu { menu(for: doc) }
+                        }
+                        if folderID == nil, !store.trashedDocuments.isEmpty {
+                            Button { path.append(.trash) } label: { TrashTile(count: store.trashedDocuments.count) }
+                                .buttonStyle(PressStyle())
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 110)
+                }
+                .refreshable { store.load() }
+            }
+
+            Button { showNewNotebook = true } label: {
+                Label("Nouveau carnet", systemImage: "plus")
+                    .font(.headline).foregroundStyle(.white)
+                    .padding(.horizontal, 28).padding(.vertical, 16)
+            }
+            .buttonStyle(PressStyle())
+            .glassCapsule(tint: .indigo, interactive: true)
+            .padding(.bottom, 12)
+        }
+        .navigationTitle(folder?.name ?? "Mes carnets")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
+                    Button("Nouveau dossier", systemImage: "folder.badge.plus") {
+                        editingFolder = LibraryFolder(name: "", parentID: folderID)
+                    }
+                    Button("Importer un carnet (.slidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
+                } label: { Image(systemName: "plus.circle") }
+                if folderID == nil {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Réglages")
+                }
+            }
+        }
+        .sheet(isPresented: $showNewNotebook) {
+            NewNotebookSheet(folderID: folderID) { id in
+                showNewNotebook = false
+                path.append(.notebook(id))
+            }
+            .environment(store)
+        }
+        .sheet(item: $editingFolder) { f in FolderEditor(folder: f).environment(store) }
+        .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
+        .sheet(isPresented: $showSettings) { SettingsView().environment(store) }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.slideNotes]) { result in
+            if case .success(let url) = result, let id = try? store.importNotebook(from: url) {
+                store.moveDocument(id, to: folderID)
+                path.append(.notebook(id))
+            }
+        }
+        .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
+            TextField("Titre", text: $renameText)
+            Button("Annuler", role: .cancel) {}
+            Button("OK") { if let id = renameID { store.rename(id, to: renameText) } }
+        }
+        .confirmationDialog("Mettre ce carnet à la corbeille ?",
+                            isPresented: Binding(get: { deleteDocID != nil }, set: { if !$0 { deleteDocID = nil } }),
+                            titleVisibility: .visible) {
+            Button("Mettre à la corbeille", role: .destructive) { if let id = deleteDocID { store.deleteDocument(id) } }
+        } message: {
+            Text("Tu pourras le restaurer pendant \(LibraryStore.trashDays) jours.")
+        }
+        .confirmationDialog("Supprimer ce dossier ?",
+                            isPresented: Binding(get: { deleteFolderID != nil }, set: { if !$0 { deleteFolderID = nil } }),
+                            titleVisibility: .visible) {
+            Button("Supprimer le dossier", role: .destructive) { if let id = deleteFolderID { store.deleteFolder(id) } }
+        } message: {
+            Text("Son contenu n'est pas supprimé : il remonte d'un niveau.")
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for doc: ScanDocument) -> some View {
+        Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
+        Menu("Couleur de couverture", systemImage: "paintpalette") {
+            ForEach(Self.coverColors.indices, id: \.self) { i in
+                let hex = Self.coverColors[i]
+                Button(Self.coverNames[i],
+                       systemImage: hex == (doc.coverHex ?? Self.coverColors[0]) ? "checkmark.circle.fill" : "circle") {
+                    store.setCover(hex, for: doc.id)
+                }
+            }
+        }
+        Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: doc.id, kind: .document) }
+        Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { deleteDocID = doc.id }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "book.closed").font(.system(size: 48, weight: .light)).foregroundStyle(.indigo)
+            Text("Aucun carnet").font(.title3.bold())
+            Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { showImporter = true }
+                .font(.subheadline)
+        }
+        .padding(32)
+        .glass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .frame(maxHeight: .infinity)
+    }
+}
+
+// MARK: - Tuiles
+
+/// Icône de dossier avec symbole ou emoji au centre.
+struct FolderIcon: View {
+    let folder: LibraryFolder
+    var body: some View {
+        let color = Color(hex: folder.colorHex)
+        ZStack {
+            Image(systemName: "folder.fill")
+                .resizable().scaledToFit()
+                .foregroundStyle(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+            GeometryReader { g in
+                Group {
+                    if folder.iconIsEmoji {
+                        Text(folder.icon).font(.system(size: g.size.width * 0.3))
+                    } else {
+                        Image(systemName: folder.icon)
+                            .font(.system(size: g.size.width * 0.26, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.95))
+                    }
+                }
+                .frame(width: g.size.width, height: g.size.height)
+                .offset(y: g.size.height * 0.06)
+            }
+        }
+    }
+}
+
+private struct FolderTile: View {
+    let folder: LibraryFolder
+    let count: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FolderIcon(folder: folder)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .aspectRatio(3 / 4, contentMode: .fit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(count) élément\(count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+        }
+    }
+}
+
+private struct TrashTile: View {
+    let count: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.gray.opacity(0.12))
+                Image(systemName: "trash").font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
+            }
+            .aspectRatio(3 / 4, contentMode: .fit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Corbeille").font(.subheadline.weight(.semibold))
+                Text("\(count) carnet\(count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+        }
+    }
+}
+
+/// Couverture de carnet : couleur, aperçu de la 1re diapo, titre.
+struct NotebookCover: View {
+    @Environment(LibraryStore.self) private var store
+    let doc: ScanDocument
+
+    /// Première diapo du carnet (photo posée sur une page, ou ancienne page-diapo).
+    private var coverThumbnail: URL? {
+        for s in doc.slides {
+            if let p = s.photos.first { return store.paths.photoCropped(doc.id, p.id) }
+            if s.hasPhoto { return store.croppedURL(doc.id, s.id) }
+        }
+        return nil
+    }
+
+    var body: some View {
+        let color = Color(hex: doc.coverHex ?? FolderContentView.coverColors[0])
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                HStack(spacing: 0) {
+                    Rectangle().fill(.black.opacity(0.18)).frame(width: 10)
+                    Spacer()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(spacing: 10) {
+                    if let url = coverThumbnail {
+                        SlideThumbnail(url: url, key: url.lastPathComponent)
+                            .aspectRatio(16 / 10, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+                    }
+                    Text(doc.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.black.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                        .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .padding(.leading, 20).padding(.trailing, 12)
+            }
+            .aspectRatio(3 / 4, contentMode: .fit)
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(doc.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(doc.slides.count) page\(doc.slides.count > 1 ? "s" : "") · \(doc.updatedAt.formatted(.relative(presentation: .named)))")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .foregroundStyle(.primary)
+        }
+    }
+}
+
+// MARK: - Nouveau carnet
+
+struct NewNotebookSheet: View {
+    let folderID: UUID?
+    let onCreate: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var cover = true
+    @State private var coverHex = FolderContentView.coverColors[0]
+    @State private var paper: PaperStyle = .defaultStyle
+    @State private var tone: PaperTone = .defaultTone
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Titre (ex. : Droit constitutionnel)", text: $title)
+                }
+                Section {
+                    Toggle("Page de couverture", isOn: $cover)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(FolderContentView.coverColors, id: \.self) { hex in
+                                Circle().fill(Color(hex: hex)).frame(width: 30, height: 30)
+                                    .overlay(Circle().stroke(Color.primary, lineWidth: coverHex == hex ? 2.5 : 0).padding(-4))
+                                    .onTapGesture { coverHex = hex }
+                            }
+                        }
+                        .padding(.vertical, 6).padding(.horizontal, 4)
+                    }
+                } header: { Text("Couverture") } footer: {
+                    Text("La couleur sert aussi pour la tuile du carnet dans la bibliothèque.")
+                }
+                Section("Papier") {
+                    Picker("Teinte", selection: $tone) {
+                        ForEach(PaperTone.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Motif", selection: $paper) {
+                        ForEach(PaperStyle.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    HStack(spacing: 16) {
+                        Spacer()
+                        if cover {
+                            CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now), tone: tone)
+                                .scaleEffect(0.2).frame(width: 119, height: 168)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .shadow(radius: 3)
+                        }
+                        PaperBackground(style: paper, tone: tone)
+                            .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+                            .scaleEffect(0.2).frame(width: 119, height: 168)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .shadow(radius: 3)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            .navigationTitle("Nouveau carnet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Créer") {
+                        let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
+                                                       paper: paper, tone: tone, folderID: folderID)
+                        onCreate(doc.id)
+                    }
+                    .bold()
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Dossiers
+
+struct FolderEditor: View {
+    @State var folder: LibraryFolder
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var emoji = ""
+
+    static let colors = ["#5AA9F8", "#0A5BD7", "#5856D6", "#AF52DE", "#FF2D92", "#FF6B6B", "#FF9500", "#FFCC00", "#34C759", "#30B0C7", "#8E8E93", "#A2845E"]
+    static let symbols = ["book.closed.fill", "books.vertical.fill", "graduationcap.fill", "text.book.closed.fill",
+                          "function", "sum", "x.squareroot", "percent", "atom", "flask.fill", "testtube.2",
+                          "leaf.fill", "globe.europe.africa.fill", "map.fill", "building.columns.fill", "scalemass.fill",
+                          "briefcase.fill", "chart.bar.fill", "chart.line.uptrend.xyaxis", "eurosign.circle.fill",
+                          "cpu.fill", "desktopcomputer", "chevron.left.forwardslash.chevron.right", "brain.head.profile",
+                          "heart.fill", "cross.case.fill", "pills.fill", "paintpalette.fill", "music.note",
+                          "theatermasks.fill", "camera.fill", "pencil.and.ruler.fill", "character.book.closed.fill",
+                          "quote.bubble.fill", "person.2.fill", "star.fill", "lightbulb.fill", "calendar",
+                          "clock.fill", "flag.fill", "bolt.fill", "gearshape.fill"]
+    private let grid = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        FolderIcon(folder: folder).frame(width: 120, height: 100)
+                        Spacer()
+                    }
+                    .padding(.vertical, 6)
+                    TextField("Nom du dossier", text: $folder.name)
+                }
+                Section("Couleur") {
+                    LazyVGrid(columns: grid, spacing: 10) {
+                        ForEach(Self.colors, id: \.self) { hex in
+                            Circle().fill(Color(hex: hex)).frame(width: 32, height: 32)
+                                .overlay(Circle().stroke(Color.primary, lineWidth: folder.colorHex == hex ? 2.5 : 0).padding(-4))
+                                .onTapGesture { folder.colorHex = hex }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                Section("Icône au centre") {
+                    LazyVGrid(columns: grid, spacing: 12) {
+                        ForEach(Self.symbols, id: \.self) { name in
+                            Image(systemName: name)
+                                .font(.system(size: 20))
+                                .frame(width: 40, height: 40)
+                                .background(folder.icon == name ? Color.indigo.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                .onTapGesture { folder.icon = name; emoji = "" }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    TextField("…ou un emoji (📚, ⚖️, 🧬…)", text: $emoji)
+                        .onChange(of: emoji) { _, v in
+                            if let c = v.last { folder.icon = String(c); if v.count > 1 { emoji = String(c) } }
+                        }
+                }
+            }
+            .navigationTitle(store.folder(id: folder.id) == nil ? "Nouveau dossier" : "Modifier le dossier")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") {
+                        if folder.name.trimmingCharacters(in: .whitespaces).isEmpty { folder.name = "Nouveau dossier" }
+                        store.saveFolder(folder)
+                        dismiss()
+                    }
+                    .bold()
+                }
+            }
+            .onAppear { if folder.iconIsEmoji { emoji = folder.icon } }
+        }
+    }
+}
+
+struct MoveSheet: View {
+    let item: FolderContentView.MoveItem
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    /// Dossiers possibles (sans le dossier déplacé ni ses sous-dossiers).
+    private var targets: [LibraryFolder] {
+        store.folders.filter { f in
+            guard item.kind == .folder else { return true }
+            var cur: UUID? = f.id
+            while let c = cur { if c == item.id { return false }; cur = store.folder(id: c)?.parentID }
+            return true
+        }
+        .sorted { store.folderPath($0).localizedStandardCompare(store.folderPath($1)) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("Mes carnets (racine)", icon: "books.vertical", target: nil)
+                ForEach(targets) { f in
+                    Button { move(to: f.id) } label: {
+                        HStack {
+                            FolderIcon(folder: f).frame(width: 34, height: 28)
+                            Text(store.folderPath(f))
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+            .navigationTitle("Déplacer vers…")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+        }
+    }
+
+    private func row(_ title: String, icon: String, target: UUID?) -> some View {
+        Button { move(to: target) } label: { Label(title, systemImage: icon) }.foregroundStyle(.primary)
+    }
+
+    private func move(to target: UUID?) {
+        switch item.kind {
+        case .document: store.moveDocument(item.id, to: target)
+        case .folder: store.moveFolder(item.id, to: target)
+        }
+        dismiss()
+    }
+}
+
+// MARK: - Corbeille
+
+struct TrashView: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var confirmID: UUID?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(store.trashedDocuments) { doc in
+                    let days = max(0, LibraryStore.trashDays - Calendar.current.dateComponents([.day], from: doc.deletedAt ?? .now, to: .now).day!)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(doc.title).font(.headline)
+                        Text("\(doc.slides.count) pages · supprimé définitivement dans \(days) j").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .swipeActions(edge: .leading) {
+                        Button("Restaurer") { store.restoreDocument(doc.id) }.tint(.green)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button("Supprimer", role: .destructive) { confirmID = doc.id }
+                    }
+                    .contextMenu {
+                        Button("Restaurer", systemImage: "arrow.uturn.backward") { store.restoreDocument(doc.id) }
+                        Button("Supprimer définitivement", systemImage: "trash", role: .destructive) { confirmID = doc.id }
+                    }
+                }
+            } footer: {
+                Text("Les carnets restent ici \(LibraryStore.trashDays) jours. Glisse vers la droite pour restaurer.")
+            }
+        }
+        .navigationTitle("Corbeille")
+        .confirmationDialog("Supprimer définitivement ?", isPresented: Binding(get: { confirmID != nil }, set: { if !$0 { confirmID = nil } }),
+                            titleVisibility: .visible) {
+            Button("Supprimer définitivement", role: .destructive) { if let id = confirmID { store.deletePermanently(id) } }
+        } message: { Text("Une sauvegarde .slidenotes peut encore exister dans ton dossier de sauvegarde.") }
+    }
+}
+
+// MARK: - Emplacement de la bibliothèque (premier lancement / reconnexion)
+
+struct StorageSetupView: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var picking = false
+    @State private var error: String?
+    private var storage: StorageManager { StorageManager.shared }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: storage.needsReconnect ? "arrow.triangle.2.circlepath.icloud" : "icloud.and.arrow.down")
+                        .font(.system(size: 46)).foregroundStyle(.indigo)
+                    Text(storage.needsReconnect ? "Retrouve ta bibliothèque" : "Où ranger tes carnets ?")
+                        .font(.title.bold())
+                    Text(storage.needsReconnect
+                         ? "Ta bibliothèque est dans un dossier hors de l'app (souvent après une réinstallation). Choisis-le à nouveau : tout revient tel quel, réglages compris."
+                         : "Choisis iCloud Drive : tes carnets sont synchronisés entre ton iPhone et ton iPad, et ne sont jamais perdus, même si l'app est supprimée et réinstallée.")
+                        .foregroundStyle(.secondary)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Touche « Choisir un dossier »", systemImage: "1.circle")
+                        Label("Va dans **iCloud Drive** (ou « Sur mon iPhone »)", systemImage: "2.circle")
+                        Label(LocalizedStringKey(storage.needsReconnect
+                                                 ? "Sélectionne le dossier **SlideScan Library** (ou celui qui le contient)"
+                                                 : "Touche **Ouvrir** : un dossier « SlideScan Library » y sera créé"),
+                              systemImage: "3.circle")
+                    }
+                    .font(.subheadline)
+                    .padding(16)
+                    .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    Button { picking = true } label: {
+                        Label("Choisir un dossier", systemImage: "folder").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button(storage.needsReconnect ? "Continuer sans (bibliothèque vide pour l'instant)" : "Sur cet appareil seulement") {
+                        if storage.needsReconnect { storage.dismissReconnect() } else { store.moveLibraryToDevice() }
+                        store.load()
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity)
+
+                    if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                }
+                .padding(24)
+            }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+                switch result {
+                case .success(let url):
+                    do { try store.moveLibrary(to: url) } catch { self.error = error.localizedDescription }
+                case .failure(let e):
+                    error = e.localizedDescription
+                }
+            }
+        }
+    }
+}

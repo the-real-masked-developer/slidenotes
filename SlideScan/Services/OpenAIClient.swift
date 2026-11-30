@@ -1,0 +1,255 @@
+import UIKit
+
+/// Client minimal de l'API OpenAI (ChatGPT) : texte en streaming + génération / retouche d'images.
+struct OpenAIClient {
+    let apiKey: String
+    let chatModel: String
+    let imageModel: String
+    var baseURL = "https://api.openai.com/v1/"
+    var isFree = false
+
+    /// GitHub Models : même API que OpenAI, gratuite avec des limites quotidiennes. Texte uniquement.
+    static func githubModels() -> OpenAIClient? {
+        guard let token = Keychain.get(SettingsKeys.githubToken), !token.isEmpty else { return nil }
+        let m = UserDefaults.standard.string(forKey: SettingsKeys.githubModel)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return OpenAIClient(apiKey: token, chatModel: m.isEmpty ? SettingsKeys.defaultGithubModel : m, imageModel: "",
+                            baseURL: "https://models.github.ai/inference/", isFree: true)
+    }
+
+    /// Client texte du mode choisi (nil pour le mode Raccourcis ou si la clé manque).
+    static func forTextProvider(_ provider: AIProvider) -> OpenAIClient? {
+        switch provider {
+        case .github: return githubModels()
+        case .api: return fromSettings()
+        case .shortcut: return nil
+        }
+    }
+
+    static func fromSettings() -> OpenAIClient? {
+        guard let key = Keychain.get(SettingsKeys.apiKey), !key.isEmpty else { return nil }
+        let d = UserDefaults.standard
+        func value(_ k: String, _ def: String) -> String {
+            let v = d.string(forKey: k)?.trimmingCharacters(in: .whitespaces) ?? ""
+            return v.isEmpty ? def : v
+        }
+        return OpenAIClient(apiKey: key,
+                            chatModel: value(SettingsKeys.chatModel, SettingsKeys.defaultChatModel),
+                            imageModel: value(SettingsKeys.imageModel, SettingsKeys.defaultImageModel))
+    }
+
+    enum APIError: LocalizedError {
+        case http(Int, String), noImage, freeLimit
+        var errorDescription: String? {
+            switch self {
+            case .freeLimit:
+                return "Limite gratuite GitHub Models atteinte pour le moment. Réessaie plus tard, ou passe temporairement en mode Compte ChatGPT ou API (payant) dans Réglages."
+            case .http(401, _): return "Clé API invalide. Vérifie-la dans Réglages."
+            case .http(429, let m): return "Quota ou limite atteinte (429). \(m)"
+            case .http(let c, let m): return "Erreur OpenAI \(c) : \(m)"
+            case .noImage: return "Aucune image reçue."
+            }
+        }
+    }
+
+    private func request(_ path: String, timeout: TimeInterval = 120) -> URLRequest {
+        var r = URLRequest(url: URL(string: baseURL + path)!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = timeout
+        r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return r
+    }
+
+    static func jpegData(_ image: UIImage, maxSide: CGFloat = 1536) -> Data? {
+        let s = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * s, height: image.size.height * s)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+
+    private static func message(from data: Data) -> String {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let err = json["error"] as? [String: Any], let m = err["message"] as? String { return m }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    // MARK: Texte (streaming)
+
+    enum ChatEvent {
+        case text(String)
+        case usage(input: Int, output: Int)
+    }
+
+    /// Réponse en direct ; le dernier événement donne les tokens facturés (pour le coût réel).
+    func streamChat(system: String, prompt: String, image: UIImage?) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var content: [[String: Any]] = [["type": "text", "text": prompt]]
+                    if let image, let jpeg = Self.jpegData(image) {
+                        content.append(["type": "image_url",
+                                        "image_url": ["url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())", "detail": "high"]])
+                    }
+                    var body: [String: Any] = [
+                        "model": chatModel,
+                        "stream": true,
+                        "messages": [["role": "system", "content": system], ["role": "user", "content": content]]
+                    ]
+                    if !isFree { body["stream_options"] = ["include_usage": true] }   // pour calculer le coût
+                    var req = request("chat/completions")
+                    req.httpBody = try JSONSerialization.data(withJSONObject: body)
+                    let (bytes, response) = try await URLSession.shared.bytes(for: req)
+                    if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                        var data = Data()
+                        for try await b in bytes { data.append(b) }
+                        if isFree && http.statusCode == 429 { throw APIError.freeLimit }
+                        if isFree && http.statusCode == 401 {
+                            throw APIError.http(401, "Jeton GitHub invalide ou sans la permission « Models ».")
+                        }
+                        throw APIError.http(http.statusCode, Self.message(from: data))
+                    }
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:") else { continue }
+                        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                        if payload == "[DONE]" { break }
+                        guard let data = payload.data(using: .utf8),
+                              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+                        if let usage = json["usage"] as? [String: Any],
+                           let input = usage["prompt_tokens"] as? Int, let output = usage["completion_tokens"] as? Int {
+                            continuation.yield(.usage(input: input, output: output))
+                        }
+                        if let choices = json["choices"] as? [[String: Any]],
+                           let delta = choices.first?["delta"] as? [String: Any],
+                           let text = delta["content"] as? String {
+                            continuation.yield(.text(text))
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: Images
+
+    struct ImageResult {
+        let image: UIImage
+        let cost: Double
+    }
+
+    func generateImage(prompt: String) async throws -> ImageResult {
+        var req = request("images/generations", timeout: 240)
+        let body: [String: Any] = ["model": imageModel, "prompt": prompt, "size": "1536x1024", "quality": "medium", "n": 1]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        return try await Self.decodeImage(data, response, fallbackCost: Pricing.estimateImage)
+    }
+
+    /// Retouche à partir de la photo de la diapo (ex. : redessiner un schéma au propre).
+    func editImage(_ image: UIImage, prompt: String) async throws -> ImageResult {
+        guard let jpeg = Self.jpegData(image) else { throw APIError.noImage }
+        let boundary = "SlideScan-\(UUID().uuidString)"
+        var req = request("images/edits", timeout: 240)
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = Data()
+        func field(_ name: String, _ value: String) {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        field("model", imageModel)
+        field("prompt", prompt)
+        field("size", "1536x1024")
+        field("quality", "medium")
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"slide.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+        body.append(jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        req.httpBody = body
+        let (data, response) = try await URLSession.shared.data(for: req)
+        return try await Self.decodeImage(data, response, fallbackCost: Pricing.estimateRedraw)
+    }
+
+    private static func decodeImage(_ data: Data, _ response: URLResponse, fallbackCost: Double) async throws -> ImageResult {
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw APIError.http(http.statusCode, message(from: data))
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let first = (json["data"] as? [[String: Any]])?.first else { throw APIError.noImage }
+
+        var cost = fallbackCost
+        if let usage = json["usage"] as? [String: Any], let output = usage["output_tokens"] as? Int {
+            let details = usage["input_tokens_details"] as? [String: Any]
+            let textIn = details?["text_tokens"] as? Int ?? (usage["input_tokens"] as? Int ?? 0)
+            let imageIn = details?["image_tokens"] as? Int ?? 0
+            cost = Pricing.imageCost(textIn: textIn, imageIn: imageIn, output: output)
+        }
+
+        if let b64 = first["b64_json"] as? String, let d = Data(base64Encoded: b64), let img = UIImage(data: d) {
+            return ImageResult(image: img, cost: cost)
+        }
+        if let s = first["url"] as? String, let url = URL(string: s) {
+            let (d, _) = try await URLSession.shared.data(from: url)
+            if let img = UIImage(data: d) { return ImageResult(image: img, cost: cost) }
+        }
+        throw APIError.noImage
+    }
+}
+
+enum AIPrompts {
+    static let system = """
+    Tu es un assistant pédagogique pour un étudiant qui photographie les diapositives de son cours. \
+    Tu reçois la photo d'une diapositive et le texte reconnu automatiquement (il peut contenir des erreurs de lecture). \
+    Réponds toujours en français, de façon exacte, claire et concise. \
+    Écris en texte brut : pas de Markdown, pas de #, pas de **. Utilise des puces « • » pour les listes. \
+    Si une information est incertaine, dis-le explicitement.
+    """
+
+    static func title(_ kind: AIResult.Kind, question: String? = nil) -> String {
+        switch kind {
+        case .describe: return "Description de l'image"
+        case .complements: return "Compléments d'information"
+        case .substitutes: return "Explication alternative"
+        case .illustrations: return "Idées d'illustrations"
+        case .question: return question ?? "Question"
+        case .image: return "Illustration"
+        }
+    }
+
+    static func prompt(_ kind: AIResult.Kind, slideText: String, question: String?) -> String {
+        let context = "Texte reconnu sur la diapositive :\n\"\"\"\n\(slideText.prefix(4000))\n\"\"\"\n\n"
+        switch kind {
+        case .describe:
+            return context + "Décris précisément les images, schémas, graphiques et tableaux de cette diapositive : ce qu'ils représentent, leurs éléments, les relations entre eux, et ce qu'il faut en retenir. Si la diapositive ne contient que du texte, dis-le en une phrase."
+        case .complements:
+            return context + "Propose des compléments d'information utiles pour comprendre et réviser cette diapositive : définitions des notions clés, contexte, un ou deux exemples concrets, et les pièges ou points souvent demandés à l'examen."
+        case .substitutes:
+            return context + "Propose un substitut au contenu de cette diapositive pour quelqu'un qui ne l'a pas comprise : une explication plus simple, une analogie parlante, puis une version reformulée et synthétique en quelques puces."
+        case .illustrations:
+            return context + "Propose 3 idées d'illustrations ou de schémas qui aideraient à comprendre cette diapositive. Pour chacune, écris une ligne qui commence exactement par « Idée : » suivie d'un titre court, puis une ou deux phrases qui décrivent l'illustration."
+        case .question:
+            return context + (question ?? "")
+        case .image:
+            return ""
+        }
+    }
+
+    static func illustration(idea: String, slideText: String) -> String {
+        "Illustration pédagogique claire et épurée, style schéma de manuel scolaire, fond blanc, libellés courts en français sans fautes. Sujet : \(idea). Contexte du cours : \(slideText.prefix(600))"
+    }
+
+    static let redraw = "Redessine proprement le contenu visuel de cette diapositive de cours (schémas, graphiques, tableaux) : rendu net et épuré, très lisible, fond blanc, mêmes éléments, même disposition et mêmes libellés, orthographe correcte. N'ajoute aucun élément."
+
+    /// Extrait les lignes « Idée : … » d'une réponse.
+    static func ideas(in text: String) -> [String] {
+        text.components(separatedBy: .newlines).compactMap { line in
+            let t = line.trimmingCharacters(in: CharacterSet(charactersIn: " •-–\t"))
+            guard t.lowercased().hasPrefix("idée") else { return nil }
+            guard let colon = t.firstIndex(of: ":") else { return nil }
+            let idea = t[t.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            return idea.isEmpty ? nil : idea
+        }
+    }
+}

@@ -1,0 +1,968 @@
+import SwiftUI
+import PencilKit
+import Observation
+
+enum EditorTool: String, CaseIterable {
+    case pen, highlighter, eraser, lasso, text
+
+    var icon: String {
+        switch self {
+        case .pen: return "pencil.tip"
+        case .highlighter: return "highlighter"
+        case .eraser: return "eraser"
+        case .lasso: return "lasso"
+        case .text: return "character.textbox"
+        }
+    }
+    var label: String {
+        switch self {
+        case .pen: return "Stylo"
+        case .highlighter: return "Surligneur"
+        case .eraser: return "Gomme"
+        case .lasso: return "Lasso"
+        case .text: return "Texte"
+        }
+    }
+}
+
+enum PenStyle: String, CaseIterable, Identifiable {
+    case fountain, ballpoint, brush, pencil
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .fountain: return "Plume"
+        case .ballpoint: return "Bille"
+        case .brush: return "Pinceau"
+        case .pencil: return "Crayon"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .fountain: return "pencil.tip"
+        case .ballpoint: return "pencil"
+        case .brush: return "paintbrush.pointed"
+        case .pencil: return "pencil.and.scribble"
+        }
+    }
+    var inkType: PKInk.InkType {
+        switch self {
+        case .fountain: return .fountainPen
+        case .ballpoint: return .monoline
+        case .brush: return .pen
+        case .pencil: return .pencil
+        }
+    }
+}
+
+/// Carnet ouvert : toutes les pages empilées verticalement sur une seule toile d'encre.
+/// L'encre est stockée par page sur disque ; ici elle est fusionnée en coordonnées « carnet ».
+@MainActor @Observable
+final class NotebookEditorModel {
+    let docID: UUID
+    @ObservationIgnored let store: LibraryStore
+    static let gap: CGFloat = 28
+
+    // Mise en page
+    private(set) var pageIDs: [UUID] = []
+    private(set) var offsets: [CGFloat] = []
+    private(set) var heights: [CGFloat] = []
+    private(set) var totalHeight: CGFloat = PageMetrics.minHeight
+    private(set) var layoutRevision = 0
+    private(set) var currentPage = 0
+    private(set) var scrollRequest: (index: Int, token: Int)?
+
+    // Encre et zones de texte
+    var drawing = PKDrawing()
+    private(set) var drawingRevision = 0     // pousse `drawing` vers la toile (annuler, réorganisation…)
+    private(set) var inkVersion = 0          // change à chaque tracé (miniatures)
+    var textBoxes: [UUID: [TextBox]] = [:]
+    var pageImages: [UUID: [PageImage]] = [:]
+    var pagePhotos: [UUID: [SlidePhoto]] = [:]
+    var pendingOCR: Set<UUID> = []
+    var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
+    var toast: String?
+
+    enum PhotoRequest: Identifiable {
+        case crop(UUID), editText(UUID), ai(UUID)
+        var id: String {
+            switch self {
+            case .crop(let i): return "crop\(i)"
+            case .editText(let i): return "text\(i)"
+            case .ai(let i): return "ai\(i)"
+            }
+        }
+    }
+    var selection: Selection?
+    var selectedBoxID: UUID?
+    var focusBoxID: UUID?
+
+    // Outils (préférences mémorisées)
+    var tool: EditorTool = .pen {
+        didSet {
+            if tool != .text { deselectBox() }
+            if tool != .lasso { finalizeSelection() }
+            if oldValue != .eraser && tool != oldValue { previousTool = oldValue }
+        }
+    }
+    @ObservationIgnored private var previousTool: EditorTool = .pen
+    var penStyle: PenStyle = .fountain { didSet { savePrefs() } }
+    var penColors = ["#1C1C1E", "#0A5BD7", "#D7263D"] { didSet { savePrefs() } }
+    var penColorIndex = 0 { didSet { savePrefs() } }
+    var penWidths: [CGFloat] = [1.5, 3, 5]
+    var penWidthIndex = 1 { didSet { savePrefs() } }
+    var highlighterColors = ["#FFE45C", "#8CE07A", "#7CCBFF"] { didSet { savePrefs() } }
+    var highlighterColorIndex = 0 { didSet { savePrefs() } }
+    var highlighterWidths: [CGFloat] = [10, 16, 24]
+    var highlighterWidthIndex = 1 { didSet { savePrefs() } }
+    var eraserPartial = false { didSet { savePrefs() } }
+    var eraserWidths: [CGFloat] = [8, 20, 40]
+    var eraserWidthIndex = 1 { didSet { savePrefs() } }
+    var shapeSnap = true { didSet { savePrefs() } }
+    var dashed = false
+    var fingerDrawing: Bool { didSet { UserDefaults.standard.set(fingerDrawing, forKey: "fingerDrawing") } }
+
+    // Historique
+    private struct Snapshot {
+        var drawing: PKDrawing
+        var boxes: [UUID: [TextBox]]
+        var images: [UUID: [PageImage]]
+        var photos: [UUID: [SlidePhoto]]
+    }
+    @ObservationIgnored private var undoStack: [Snapshot] = []
+    @ObservationIgnored private var redoStack: [Snapshot] = []
+    @ObservationIgnored private var current = Snapshot(drawing: PKDrawing(), boxes: [:], images: [:], photos: [:])
+    private(set) var historyVersion = 0
+    var canUndo: Bool { _ = historyVersion; return !undoStack.isEmpty }
+    var canRedo: Bool { _ = historyVersion; return !redoStack.isEmpty }
+
+    // Caches
+    @ObservationIgnored private var images: [String: UIImage] = [:]
+    @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
+    @ObservationIgnored private var splitCache: (version: Int, pages: [UUID: PKDrawing])?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var scrollToken = 0
+
+    init(docID: UUID, store: LibraryStore) {
+        self.docID = docID
+        self.store = store
+        let d = UserDefaults.standard
+        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
+        loadPrefs()
+        reload(keepInk: false)
+    }
+
+    var document: ScanDocument? { store.document(docID) }
+    func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
+    var currentPageID: UUID? { pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil }
+
+    // MARK: Contenu des pages
+
+    func content(for id: UUID) -> PageContent {
+        guard let doc = document, let slide = slide(id) else {
+            return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
+        }
+        var live = slide
+        live.images = pageImages[id] ?? slide.images          // positions en cours d'édition
+        live.photos = pagePhotos[id] ?? slide.photos
+        let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
+        let load: (URL) -> UIImage? = { url in
+            self.image(url, key: "\(id.uuidString)|\(url.lastPathComponent)|\(versions)")
+        }
+        var c = store.paths.content(live, in: doc, load: load)
+        c.pendingOCR = pendingOCR
+        return c
+    }
+
+    /// UIImage(contentsOfFile:) ne décode qu'à l'affichage : mesurer la page ne coûte presque rien.
+    private func image(_ url: URL, key: String) -> UIImage? {
+        if let img = images[key] { return img }
+        let img = UIImage(contentsOfFile: url.path)
+        images[key] = img
+        return img
+    }
+
+    /// Libère les images des pages qui ne sont plus visibles.
+    func releaseImages(for id: UUID) {
+        images = images.filter { !$0.key.hasPrefix(id.uuidString) }
+    }
+
+    private func measure(_ id: UUID) -> CGFloat {
+        let c = content(for: id)
+        let host = UIHostingController(rootView: PageContentView(content: c))
+        let size = host.sizeThatFits(in: CGSize(width: PageMetrics.width, height: .greatestFiniteMagnitude))
+        releaseImages(for: id)
+        // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
+        let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0
+        let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
+        return max(PageMetrics.minHeight, ceil(size.height), ceil(elements))
+    }
+
+    // MARK: Mise en page & synchronisation
+
+    /// Recharge les pages depuis le stockage (après ajout, suppression, réorganisation, édition du texte…).
+    /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
+    func reload(keepInk: Bool = true) {
+        let inkByPage = keepInk ? splitDrawing() : [:]
+        let slides = document?.slides ?? []
+        let oldIDs = Set(pageIDs)
+        pageIDs = slides.map(\.id)
+
+        finalizeSelection(commitHistory: false)
+        for s in slides where !oldIDs.contains(s.id) || !keepInk {
+            textBoxes[s.id] = s.textBoxes
+            pageImages[s.id] = s.images
+            pagePhotos[s.id] = s.photos
+        }
+        textBoxes = textBoxes.filter { pageIDs.contains($0.key) }
+        pageImages = pageImages.filter { pageIDs.contains($0.key) }
+        pagePhotos = pagePhotos.filter { pageIDs.contains($0.key) }
+
+        heights = pageIDs.map(measure)
+        var y: CGFloat = 0
+        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
+        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
+
+        var merged = PKDrawing()
+        for (i, id) in pageIDs.enumerated() {
+            let pageInk: PKDrawing
+            if keepInk, oldIDs.contains(id) {
+                pageInk = inkByPage[id] ?? PKDrawing()
+            } else {
+                pageInk = store.loadInk(docID, id)
+            }
+            merged.append(pageInk.transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
+        }
+        drawing = merged
+        drawingRevision += 1
+        inkVersion += 1
+        layoutRevision += 1
+        resetHistory()
+        if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
+    }
+
+    func pageIndex(atY y: CGFloat) -> Int {
+        guard !offsets.isEmpty else { return 0 }
+        for i in offsets.indices.reversed() where y >= offsets[i] - Self.gap / 2 { return i }
+        return 0
+    }
+
+    func updateCurrentPage(centerY: CGFloat) {
+        let i = pageIndex(atY: centerY)
+        if i != currentPage { currentPage = i }
+    }
+
+    func scrollTo(_ index: Int) {
+        guard pageIDs.indices.contains(index) else { return }
+        scrollToken += 1
+        scrollRequest = (index, scrollToken)
+        currentPage = index
+    }
+
+    /// Découpe l'encre du carnet en dessins par page (coordonnées de page).
+    func splitDrawing() -> [UUID: PKDrawing] {
+        if let c = splitCache, c.version == inkVersion { return c.pages }
+        var pages: [UUID: PKDrawing] = [:]
+        for stroke in fullDrawing.strokes {
+            let i = pageIndex(atY: stroke.renderBounds.midY)
+            guard pageIDs.indices.contains(i) else { continue }
+            var s = stroke
+            s.transform = stroke.transform.concatenating(CGAffineTransform(translationX: 0, y: -offsets[i]))
+            pages[pageIDs[i], default: PKDrawing()].strokes.append(s)
+        }
+        splitCache = (inkVersion, pages)
+        return pages
+    }
+
+    // MARK: Encre
+
+    func drawingChanged(_ d: PKDrawing) {
+        drawing = d
+        inkVersion += 1
+        commit()
+    }
+
+    var pkTool: PKTool {
+        switch tool {
+        case .pen:
+            let type = penStyle.inkType
+            let w = min(max(penWidths[penWidthIndex], type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
+            return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
+        case .highlighter:
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.55)
+            return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
+        case .eraser:
+            return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
+        case .lasso, .text:
+            return PKLassoTool()
+        }
+    }
+
+    /// Double-tap sur l'Apple Pencil.
+    func toggleEraser() { tool = (tool == .eraser) ? previousTool : .eraser }
+    func switchToPrevious() { let p = previousTool; tool = p }
+
+    // MARK: Zones de texte
+
+    func boxesBinding(_ page: UUID) -> Binding<[TextBox]> {
+        Binding(get: { self.textBoxes[page] ?? [] },
+                set: { self.textBoxes[page] = $0; self.scheduleSave() })
+    }
+
+    func addBox(on page: UUID, at point: CGPoint) {
+        let color = penColors[penColorIndex]
+        let box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        textBoxes[page, default: []].append(box)
+        selectedBoxID = box.id
+        focusBoxID = box.id
+        commit()
+    }
+
+    func finishBox(_ id: UUID, on page: UUID) {
+        if let box = textBoxes[page]?.first(where: { $0.id == id }),
+           box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            textBoxes[page]?.removeAll { $0.id == id }
+        }
+        commit()
+    }
+
+    func deleteBox(_ id: UUID, on page: UUID) {
+        textBoxes[page]?.removeAll { $0.id == id }
+        if selectedBoxID == id { selectedBoxID = nil }
+        commit()
+    }
+
+    func deselectBox() {
+        guard let id = selectedBoxID else { return }
+        if let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key { finishBox(id, on: page) }
+        selectedBoxID = nil
+    }
+
+    /// Accès à la zone sélectionnée (barre de style).
+    var selectedBoxBinding: Binding<TextBox>? {
+        guard let id = selectedBoxID,
+              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return nil }
+        return Binding(get: { self.textBoxes[page]?.first { $0.id == id } ?? TextBox(center: .zero) },
+                       set: { new in
+                           if let i = self.textBoxes[page]?.firstIndex(where: { $0.id == id }) {
+                               self.textBoxes[page]?[i] = new
+                               self.scheduleSave()
+                           }
+                       })
+    }
+
+    func deleteSelectedBox() {
+        guard let id = selectedBoxID,
+              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return }
+        deleteBox(id, on: page)
+    }
+
+    // MARK: Annuler / rétablir
+
+    private func resetHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        current = Snapshot(drawing: drawing, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        historyVersion += 1
+    }
+
+    func commit() {
+        undoStack.append(current)
+        if undoStack.count > 100 { undoStack.removeFirst() }
+        redoStack.removeAll()
+        current = Snapshot(drawing: drawing, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        historyVersion += 1
+        scheduleSave()
+    }
+
+    func undo() {
+        finalizeSelection()
+        guard let prev = undoStack.popLast() else { return }
+        redoStack.append(current)
+        apply(prev)
+    }
+
+    func redo() {
+        finalizeSelection()
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(current)
+        apply(next)
+    }
+
+    private func apply(_ s: Snapshot) {
+        drawing = s.drawing
+        textBoxes = s.boxes
+        pageImages = s.images
+        pagePhotos = s.photos
+        current = s
+        selectedBoxID = nil
+        drawingRevision += 1
+        inkVersion += 1
+        historyVersion += 1
+        scheduleSave()
+    }
+
+    // MARK: Enregistrement
+
+    func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    /// Autres appareils ayant ce carnet ouvert en ce moment.
+    var othersEditing: [String] = []
+
+    /// Vérifie régulièrement les changements faits sur l'autre appareil et les intègre en direct.
+    func pollRemote() {
+        store.announcePresence(docID)
+        let others = store.othersEditing(docID)
+        if others != othersEditing { othersEditing = others }
+        guard selection == nil, selectedBoxID == nil else { return }     // jamais pendant une manipulation
+        if store.hasRemoteChanges(docID) { integrateRemote() }
+    }
+
+    private func integrateRemote() {
+        saveNow(reloadOnMerge: false)                     // nos changements d'abord (fusionnés si besoin)
+        store.refresh(docID)
+        reload(keepInk: false)
+        toast = "Mis à jour depuis \(othersEditing.first.map { "l'\($0)" } ?? "un autre appareil")"
+    }
+
+    func leave() {
+        saveNow()
+        store.leavePresence(docID)
+    }
+
+    func saveNow() { saveNow(reloadOnMerge: true) }
+
+    func saveNow(reloadOnMerge: Bool) {
+        saveTask?.cancel()
+        saveTask = nil
+        let ink = splitDrawing()
+        var notes: [UUID: PageNotes] = [:]
+        for id in pageIDs {
+            var boxes = textBoxes[id] ?? []
+            var images = pageImages[id] ?? []
+            var photos = pagePhotos[id] ?? []
+            if let sel = selection, sel.pageID == id {        // la sélection en cours est enregistrée aussi
+                boxes += sel.boxes
+                images += sel.images
+                photos += sel.photos
+            }
+            notes[id] = PageNotes(drawing: ink[id] ?? PKDrawing(), boxes: boxes, images: images, photos: photos)
+        }
+        let merged = store.saveNotes(docID, notes)
+        // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
+        if reloadOnMerge, !merged.isEmpty, selection == nil {
+            store.refresh(docID)
+            reload(keepInk: false)
+            toast = "Fusionné avec l'autre appareil"
+        }
+    }
+
+    // MARK: Pages
+
+    func addBlankPage(_ paper: PaperStyle, tone: PaperTone? = nil) {
+        saveNow()
+        guard let id = store.addBlankPage(to: docID, after: currentPageID, paper: paper, tone: tone) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+    }
+
+    func duplicatePage(_ id: UUID) {
+        saveNow()
+        guard let copy = store.duplicatePage(id, in: docID) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: copy) { scrollTo(i) }
+    }
+
+    func deletePage(_ id: UUID) {
+        saveNow()
+        store.deleteSlide(id, in: docID)
+        reload()
+    }
+
+    func movePage(_ id: UUID, to target: UUID) {
+        saveNow()
+        store.moveSlide(id, to: target, in: docID)
+        reload()
+    }
+
+    func setPaper(_ paper: PaperStyle?, tone: PaperTone? = nil, for id: UUID) {
+        saveNow()
+        store.setPaper(paper, tone: tone, page: id, in: docID)
+        reload()
+    }
+
+    /// Après une modification externe (scan, texte de la diapo, IA…).
+    func externalChange() {
+        saveNow()
+        reload()
+    }
+
+    // MARK: Miniatures (avec l'encre)
+
+    func thumbnail(for id: UUID) -> UIImage? {
+        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)"
+        if let t = thumbnails[key] { return t }
+        let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
+                              drawing: splitDrawing()[id] ?? PKDrawing())
+        let renderer = ImageRenderer(content: PageRenderView(page: page))
+        renderer.proposedSize = ProposedViewSize(width: PageMetrics.width, height: nil)
+        renderer.scale = 0.45
+        let img = renderer.uiImage
+        thumbnails = thumbnails.filter { !$0.key.hasPrefix(id.uuidString) }
+        thumbnails[key] = img
+        releaseImages(for: id)
+        return img
+    }
+
+    // MARK: Images libres
+
+    /// Insère une image sur la page courante et la sélectionne (pour la placer / redimensionner).
+    func insertImage(_ image: UIImage) {
+        guard let page = currentPageID, slide(page)?.isCover == false else { return }
+        finalizeSelection()
+        let id = UUID()
+        store.writePageImage(image, id: id, in: docID)
+        let aspect = image.size.width / max(image.size.height, 1)
+        let width = min(320, PageMetrics.width - 80)
+        let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2, y: 300), width: width, aspect: aspect)
+        pageImages[page, default: []].append(img)
+        commit()
+        tool = .lasso
+        selectElement(at: img.center, on: page)
+    }
+
+    // MARK: Sélection (lasso) : déplacer, redimensionner (épaisseur conservée), recolorer, dupliquer, supprimer
+
+    struct Selection {
+        var pageID: UUID
+        var strokes: [PKStroke]            // coordonnées de page, retirés de la toile pendant la sélection
+        var boxes: [TextBox]
+        var images: [PageImage]
+        var photos: [SlidePhoto] = []
+        var bounds: CGRect
+        var preview: UIImage?
+    }
+
+    /// Encre complète (y compris la sélection en cours), en coordonnées carnet.
+    var fullDrawing: PKDrawing {
+        guard let sel = selection, let i = pageIDs.firstIndex(of: sel.pageID) else { return drawing }
+        var d = drawing
+        d.strokes += sel.strokes.map { shifted($0, dy: offsets[i]) }
+        return d
+    }
+
+    private func shifted(_ s: PKStroke, dy: CGFloat) -> PKStroke {
+        var c = s
+        c.transform = s.transform.concatenating(CGAffineTransform(translationX: 0, y: dy))
+        return c
+    }
+
+    /// Sélection au lasso (polygone en coordonnées de page).
+    func select(polygon: [CGPoint], on page: UUID) {
+        finalizeSelection()
+        guard polygon.count > 2, let pi = pageIDs.firstIndex(of: page) else { return }
+        let path = CGMutablePath()
+        path.addLines(between: polygon)
+        path.closeSubpath()
+        let offset = offsets[pi]
+
+        var keep: [PKStroke] = []
+        var picked: [PKStroke] = []
+        for stroke in drawing.strokes {
+            guard pageIndex(atY: stroke.renderBounds.midY) == pi else { keep.append(stroke); continue }
+            let local = shifted(stroke, dy: -offset)
+            let pts = local.path.map { $0.location.applying(local.transform) }
+            let inside = pts.filter { path.contains($0) }.count
+            if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(local) } else { keep.append(stroke) }
+        }
+        let boxes = (textBoxes[page] ?? []).filter { path.contains($0.center) }
+        let images = (pageImages[page] ?? []).filter { path.contains($0.center) }
+        let photos = (pagePhotos[page] ?? []).filter { path.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        guard !picked.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty else { return }
+        pagePhotos[page]?.removeAll { p in photos.contains { $0.id == p.id } }
+
+        textBoxes[page]?.removeAll { b in boxes.contains { $0.id == b.id } }
+        pageImages[page]?.removeAll { m in images.contains { $0.id == m.id } }
+        drawing = PKDrawing(strokes: keep)
+        drawingRevision += 1
+        startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, bounds: .zero))
+    }
+
+    /// Toucher une image ou une zone de texte la sélectionne seule.
+    func selectElement(at point: CGPoint, on page: UUID) {
+        if let photo = pagePhotos[page]?.last(where: { $0.frame.contains(point) }) {
+            finalizeSelection()
+            pagePhotos[page]?.removeAll { $0.id == photo.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
+        } else if let img = pageImages[page]?.last(where: { $0.frame.contains(point) }) {
+            finalizeSelection()
+            pageImages[page]?.removeAll { $0.id == img.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
+        } else if let box = textBoxes[page]?.last(where: { Self.frame(of: $0).contains(point) }) {
+            finalizeSelection()
+            textBoxes[page]?.removeAll { $0.id == box.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
+        }
+    }
+
+    private func startSelection(_ sel: Selection) {
+        var s = sel
+        s.bounds = Self.bounds(of: s)
+        selection = s
+        inkVersion += 1
+        renderPreview()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func frame(of box: TextBox) -> CGRect {
+        let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
+        let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { max(1, Int(ceil(CGFloat($0.count) / charsPerLine))) }.reduce(0, +)
+        let h = CGFloat(max(lines, 1)) * box.fontSize * 1.3 + 12
+        return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
+    }
+
+    private static func bounds(of s: Selection) -> CGRect {
+        var r = CGRect.null
+        for st in s.strokes { r = r.union(st.renderBounds) }
+        for b in s.boxes { r = r.union(frame(of: b)) }
+        for i in s.images { r = r.union(i.frame) }
+        for p in s.photos { r = r.union(p.frame) }
+        return r.isNull ? .zero : r.insetBy(dx: -4, dy: -4)
+    }
+
+    /// Aperçu de la sélection (encre + textes + images) affiché pendant les manipulations.
+    private func renderPreview() {
+        guard let sel = selection, sel.bounds.width > 0, sel.bounds.height > 0 else { return }
+        var inkImage = UIImage()
+        if !sel.strokes.isEmpty {
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                inkImage = PKDrawing(strokes: sel.strokes).image(from: sel.bounds, scale: 2)
+            }
+        }
+        var files: [UUID: UIImage] = [:]
+        for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
+        for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
+        let view = SelectionPreviewContent(selection: sel, ink: sel.strokes.isEmpty ? nil : inkImage, files: files)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        selection?.preview = renderer.uiImage
+    }
+
+    /// Applique le nouveau cadre (déplacement + mise à l'échelle uniforme). L'épaisseur des traits est conservée.
+    func transformSelection(to rect: CGRect) {
+        guard var sel = selection, sel.bounds.width > 0 else { return }
+        let s = rect.width / sel.bounds.width
+        let o = sel.bounds.origin, n = rect.origin
+        func map(_ p: CGPoint) -> CGPoint { CGPoint(x: n.x + (p.x - o.x) * s, y: n.y + (p.y - o.y) * s) }
+
+        sel.strokes = sel.strokes.map { stroke in
+            if abs(s - 1) < 0.001 || stroke.mask != nil {
+                // Simple déplacement (ou trait gommé partiellement) : on garde le tracé tel quel.
+                var c = stroke
+                c.transform = stroke.transform
+                    .concatenating(CGAffineTransform(translationX: -o.x, y: -o.y))
+                    .concatenating(CGAffineTransform(scaleX: s, y: s))
+                    .concatenating(CGAffineTransform(translationX: n.x, y: n.y))
+                return c
+            }
+            // Redimensionnement : on recalcule la position des points SANS toucher à leur épaisseur.
+            let pts = stroke.path.map { p in
+                PKStrokePoint(location: map(p.location.applying(stroke.transform)), timeOffset: p.timeOffset,
+                              size: p.size, opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude)
+            }
+            return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: pts, creationDate: stroke.path.creationDate),
+                            transform: .identity, mask: nil)
+        }
+        sel.boxes = sel.boxes.map { b in
+            var c = b
+            c.center = map(b.center)
+            c.width = max(40, b.width * s)
+            c.fontSize = min(max(6, b.fontSize * s), 120)
+            return c
+        }
+        sel.photos = sel.photos.map { p in
+            var c = p
+            c.origin = map(p.origin)
+            c.width = max(60, p.width * s)
+            return c
+        }
+        sel.images = sel.images.map { i in
+            var c = i
+            c.center = map(i.center)
+            c.width = max(20, i.width * s)
+            return c
+        }
+        sel.bounds = rect
+        selection = sel
+        inkVersion += 1
+        renderPreview()
+        scheduleSave()
+        if let pi = pageIDs.firstIndex(of: sel.pageID), rect.maxY + PageMetrics.margin > heights[pi] { relayout() }
+    }
+
+    func recolorSelection(_ hex: String) {
+        guard var sel = selection else { return }
+        let color = UIColor(Color(hex: hex))
+        sel.strokes = sel.strokes.map { st in
+            var c = st
+            let alpha: CGFloat = st.ink.inkType == .marker ? 0.55 : 1
+            c.ink = PKInk(st.ink.inkType, color: color.withAlphaComponent(alpha))
+            return c
+        }
+        sel.boxes = sel.boxes.map { var c = $0; c.colorHex = hex; return c }
+        selection = sel
+        renderPreview()
+    }
+
+    /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
+    func duplicateSelection() {
+        guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
+        drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+        textBoxes[sel.pageID, default: []] += sel.boxes
+        pageImages[sel.pageID, default: []] += sel.images
+        pagePhotos[sel.pageID, default: []] += sel.photos
+        drawingRevision += 1
+        var copy = sel
+        copy.photos = sel.photos.map { ph in
+            var c = ph
+            c.id = UUID()
+            for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
+                           (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
+                try? FileManager.default.copyItem(at: a, to: b)
+            }
+            return c
+        }
+        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); return c }
+        copy.images = sel.images.map { img in
+            var c = img
+            c.id = UUID()
+            try? FileManager.default.copyItem(at: store.pageImageURL(docID, img.id), to: store.pageImageURL(docID, c.id))
+            return c
+        }
+        selection = copy
+        commit()
+        transformSelection(to: sel.bounds.offsetBy(dx: 24, dy: 24))
+    }
+
+    func deleteSelection() {
+        guard selection != nil else { return }
+        selection = nil
+        inkVersion += 1
+        commit()
+    }
+
+    /// Repose la sélection sur la page.
+    func finalizeSelection(commitHistory: Bool = true) {
+        guard let sel = selection else { return }
+        selection = nil
+        if let pi = pageIDs.firstIndex(of: sel.pageID) {
+            drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+            textBoxes[sel.pageID, default: []] += sel.boxes
+            pageImages[sel.pageID, default: []] += sel.images
+            pagePhotos[sel.pageID, default: []] += sel.photos
+        }
+        drawingRevision += 1
+        inkVersion += 1
+        if commitHistory { commit() }
+    }
+
+    // MARK: Photos de diapo
+
+    /// Photo prise depuis le carnet : rognage auto + texte, posée sur la page affichée (ou la suivante si pleine).
+    func insertCapturedPhoto(_ data: Data) {
+        guard let current = currentPageID else { return }
+        finalizeSelection()
+        let enhance = SettingsKeys.enhanceByDefault
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (CGImage, Quad, UIImage)? in
+                guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+                let quad = QuadDetector.detect(in: cg) ?? .full
+                guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+                return (cg, quad, crop)
+            }.value
+            guard let r = result else { toast = "Photo illisible"; return }
+            let quad = r.1, cropped = r.2
+
+            let id = UUID()
+            let paths = store.paths
+            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+
+            var photo = SlidePhoto(id: id, origin: .zero, width: SlidePhoto.baseWidth,
+                                   aspect: cropped.size.width / max(cropped.size.height, 1),
+                                   quad: quad, detectedQuad: quad, enhance: enhance)
+            photo.text = " "                                    // réserve une ligne en attendant la lecture
+            let page = place(&photo, preferring: current)
+            photo.text = ""
+            pagePhotos[page, default: []].append(photo)
+            pendingOCR.insert(id)
+            commit()
+            if let i = pageIDs.firstIndex(of: page) { relayout(); scrollTo(i) }
+            tool = .lasso
+            selectElement(at: CGPoint(x: photo.frame.midX, y: photo.frame.midY), on: page)
+
+            // Lecture du texte en arrière-plan.
+            if let cg = cropped.cgImage {
+                let text = await TextRecognizer.recognize(cg)
+                pendingOCR.remove(id)
+                updatePhoto(id) { $0.text = text; $0.ocrText = text }
+            } else {
+                pendingOCR.remove(id)
+            }
+        }
+    }
+
+    /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.
+    private func place(_ photo: inout SlidePhoto, preferring page: UUID) -> UUID {
+        let m = PageMetrics.margin
+        photo.origin = CGPoint(x: m, y: m)
+        guard let slide = slide(page), !slide.isCover else { return newPageFor(&photo, after: page) }
+        let legacyContent = slide.hasPhoto || !slide.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if legacyContent { return newPageFor(&photo, after: page) }
+        var bottom: CGFloat = 0
+        bottom = max(bottom, (pagePhotos[page] ?? []).map(\.frame.maxY).max() ?? 0)
+        bottom = max(bottom, (pageImages[page] ?? []).map(\.frame.maxY).max() ?? 0)
+        bottom = max(bottom, (textBoxes[page] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0)
+        if let ink = splitDrawing()[page], !ink.strokes.isEmpty { bottom = max(bottom, ink.bounds.maxY) }
+        let y = bottom > 0 ? bottom + 24 : m
+        if y + photo.frame.height <= PageMetrics.minHeight - m {
+            photo.origin.y = y
+            return page
+        }
+        return newPageFor(&photo, after: page)
+    }
+
+    private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
+        saveNow()
+        let d = document
+        let paper = d?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle
+        guard let id = store.addBlankPage(to: docID, after: page, paper: paper) else { return page }
+        reload()
+        photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
+        return id
+    }
+
+    /// Recalcule la hauteur des pages (une photo agrandie peut allonger sa page).
+    func relayout() {
+        let inkByPage = splitDrawing()
+        heights = pageIDs.map(measure)
+        var y: CGFloat = 0
+        let old = offsets
+        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
+        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
+        guard old != offsets else { return }
+        var merged = PKDrawing()
+        for (i, id) in pageIDs.enumerated() {
+            merged.append((inkByPage[id] ?? PKDrawing()).transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
+        }
+        drawing = merged
+        drawingRevision += 1
+        inkVersion += 1
+        layoutRevision += 1
+    }
+
+    /// Modifie une photo, qu'elle soit posée sur la page ou dans la sélection.
+    func updatePhoto(_ id: UUID, _ change: (inout SlidePhoto) -> Void) {
+        if var sel = selection, let i = sel.photos.firstIndex(where: { $0.id == id }) {
+            change(&sel.photos[i])
+            selection = sel
+            selection?.bounds = Self.bounds(of: sel)
+            renderPreview()
+        } else {
+            for (page, list) in pagePhotos {
+                if let i = list.firstIndex(where: { $0.id == id }) { change(&pagePhotos[page]![i]) }
+            }
+        }
+        inkVersion += 1
+        scheduleSave()
+    }
+
+    func photo(_ id: UUID) -> SlidePhoto? {
+        selection?.photos.first { $0.id == id } ?? pagePhotos.values.flatMap { $0 }.first { $0.id == id }
+    }
+
+    func togglePhotoText(_ id: UUID) {
+        updatePhoto(id) { $0.showText.toggle() }
+        commit()
+    }
+
+    /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
+    func applyRecrop(_ id: UUID, from review: ReviewModel) {
+        guard let cropped = review.cropped else { return }
+        try? cropped.jpegData(compressionQuality: 0.88)?.write(to: store.paths.photoCropped(docID, id), options: .atomic)
+        updatePhoto(id) { p in
+            p.quad = review.quad
+            p.enhance = review.enhance
+            p.aspect = cropped.size.width / max(cropped.size.height, 1)
+            p.version += 1
+            if p.text == p.ocrText { p.text = review.text }
+            p.ocrText = review.ocrText
+        }
+        commit()
+        relayout()
+    }
+
+    /// Réponses IA « ajoutées à la page » : posées sous la photo (zones de texte / images, déplaçables).
+    func addAIBlocks(_ review: ReviewModel, below photoID: UUID) {
+        guard let photo = self.photo(photoID),
+              let page = pagePhotos.first(where: { $0.value.contains { $0.id == photoID } })?.key ?? selection?.pageID else { return }
+        var y = photo.frame.maxY + 16
+        for block in review.blocks {
+            if block.kind == .image, let img = review.blockImages[block.id] {
+                let id = UUID()
+                store.writePageImage(img, id: id, in: docID)
+                let w = min(photo.width, 360)
+                let aspect = img.size.width / max(img.size.height, 1)
+                pageImages[page, default: []].append(PageImage(id: id, center: CGPoint(x: photo.origin.x + w / 2, y: y + w / aspect / 2),
+                                                               width: w, aspect: aspect))
+                y += w / aspect + 16
+            } else {
+                var box = TextBox(text: "✦ \(block.title)\n\(block.text)", center: .zero, width: photo.width - 12,
+                                  fontSize: 11, colorHex: "#3A3A8C")
+                let h = Self.frame(of: box).height
+                box.center = CGPoint(x: photo.origin.x + photo.width / 2, y: y + h / 2)
+                textBoxes[page, default: []].append(box)
+                y += h + 12
+            }
+        }
+        if !review.blocks.isEmpty { commit(); relayout() }
+    }
+
+    // MARK: Préférences d'outils
+
+    private func savePrefs() {
+        let d = UserDefaults.standard
+        d.set(penStyle.rawValue, forKey: "tool.penStyle")
+        d.set(penColors, forKey: "tool.penColors")
+        d.set(penColorIndex, forKey: "tool.penColorIndex")
+        d.set(penWidthIndex, forKey: "tool.penWidthIndex")
+        d.set(highlighterColors, forKey: "tool.hlColors")
+        d.set(highlighterColorIndex, forKey: "tool.hlColorIndex")
+        d.set(highlighterWidthIndex, forKey: "tool.hlWidthIndex")
+        d.set(eraserPartial, forKey: "tool.eraserPartial")
+        d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
+        d.set(shapeSnap, forKey: "tool.shapeSnap")
+    }
+
+    private func loadPrefs() {
+        let d = UserDefaults.standard
+        if let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
+        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3 { penColors = c }
+        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3 { highlighterColors = c }
+        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), 2)
+        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), 2)
+        if d.object(forKey: "tool.penWidthIndex") != nil { penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex"), 2) }
+        if d.object(forKey: "tool.hlWidthIndex") != nil { highlighterWidthIndex = min(d.integer(forKey: "tool.hlWidthIndex"), 2) }
+        eraserPartial = d.bool(forKey: "tool.eraserPartial")
+        if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
+        shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
+    }
+}

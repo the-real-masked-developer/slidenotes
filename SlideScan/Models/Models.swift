@@ -1,0 +1,253 @@
+import Foundation
+import CoreGraphics
+import UIKit
+
+/// Quadrilatère en coordonnées normalisées (0...1), origine en haut à gauche.
+struct Quad: Codable, Equatable {
+    var topLeft: CGPoint
+    var topRight: CGPoint
+    var bottomRight: CGPoint
+    var bottomLeft: CGPoint
+
+    static let full = Quad(topLeft: CGPoint(x: 0, y: 0), topRight: CGPoint(x: 1, y: 0),
+                           bottomRight: CGPoint(x: 1, y: 1), bottomLeft: CGPoint(x: 0, y: 1))
+
+    subscript(i: Int) -> CGPoint {
+        get { [topLeft, topRight, bottomRight, bottomLeft][i] }
+        set {
+            switch i {
+            case 0: topLeft = newValue
+            case 1: topRight = newValue
+            case 2: bottomRight = newValue
+            default: bottomLeft = newValue
+            }
+        }
+    }
+
+    var points: [CGPoint] { [topLeft, topRight, bottomRight, bottomLeft] }
+
+    var center: CGPoint {
+        CGPoint(x: points.map(\.x).reduce(0, +) / 4, y: points.map(\.y).reduce(0, +) / 4)
+    }
+
+    /// Aire (formule du lacet), en unités normalisées.
+    var area: CGFloat {
+        let p = points
+        var s: CGFloat = 0
+        for i in 0..<4 {
+            let a = p[i], b = p[(i + 1) % 4]
+            s += a.x * b.y - b.x * a.y
+        }
+        return abs(s) / 2
+    }
+
+    /// Plus grand déplacement d'un coin entre deux quads.
+    func maxDistance(to o: Quad) -> CGFloat {
+        zip(points, o.points).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
+    }
+}
+
+/// Une page du carnet : photo de diapo (rognée + texte reconnu), page vierge ou couverture, plus les notes.
+struct Slide: Codable, Identifiable, Equatable {
+    var id: UUID
+    var hasPhoto = true
+    var quad: Quad
+    var detectedQuad: Quad
+    var enhance: Bool
+    var text: String
+    var ocrText: String
+    var createdAt: Date
+    var version: Int
+    var textBoxes: [TextBox] = []
+    var blocks: [PageBlock] = []
+    var exportedAt: Date?          // dernier envoi (GoodNotes / PDF / PNG)
+    var paper: String?             // motif (nil = défaut du carnet)
+    var tone: String?              // teinte du papier (nil = défaut du carnet)
+    var isCover = false            // page de couverture
+    var images: [PageImage] = []   // images libres (déplaçables, redimensionnables)
+    var photos: [SlidePhoto] = []  // photos de diapo posées sur la page (rognées, avec leur texte)
+
+    /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
+    var allText: [String] {
+        [text] + photos.map(\.text) + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
+    }
+}
+
+/// Photo de diapo posée librement sur une page : image rognée + texte reconnu (affichable ou non).
+/// Fichiers : « <id>-photo-original » (photo brute, pour re-rogner) et « <id>-photo.jpg » (rognée).
+struct SlidePhoto: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var origin: CGPoint                 // coin haut-gauche (coordonnées de page)
+    var width: CGFloat
+    var aspect: CGFloat                 // largeur / hauteur de l'image rognée
+    var text = ""
+    var ocrText = ""
+    var showText = true
+    var quad = Quad.full
+    var detectedQuad = Quad.full
+    var enhance = true
+    var version = 0
+
+    static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
+
+    var imageHeight: CGFloat { width / max(aspect, 0.01) }
+    var scale: CGFloat { width / Self.baseWidth }
+    var fontSize: CGFloat { max(6, 11.5 * scale) }
+    var spacing: CGFloat { 8 * scale }
+
+    /// Hauteur du texte affiché sous l'image.
+    var textHeight: CGFloat {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard showText, !t.isEmpty else { return 0 }
+        let rect = (t as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: UIFont.systemFont(ofSize: fontSize)], context: nil)
+        return ceil(rect.height * 1.12) + spacing
+    }
+
+    var frame: CGRect { CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight) }
+}
+
+/// Motif du papier.
+enum PaperStyle: String, CaseIterable, Identifiable, Codable {
+    case blank, lined, grid, dotted
+    static let key = "paperStyle"
+    var id: String { rawValue }
+
+    static var defaultStyle: PaperStyle {
+        PaperStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .lined
+    }
+
+    var icon: String {
+        switch self {
+        case .blank: return "doc"
+        case .lined: return "line.3.horizontal"
+        case .grid: return "grid"
+        case .dotted: return "circle.grid.3x3"
+        }
+    }
+    var label: String {
+        switch self {
+        case .blank: return "Vierge"
+        case .lined: return "Ligné"
+        case .grid: return "Quadrillé"
+        case .dotted: return "Pointillé"
+        }
+    }
+}
+
+/// Teinte / texture du papier.
+enum PaperTone: String, CaseIterable, Identifiable, Codable {
+    case white, grain, cream
+    static let key = "paperTone"
+    var id: String { rawValue }
+
+    static var defaultTone: PaperTone {
+        PaperTone(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .white
+    }
+
+    var label: String {
+        switch self {
+        case .white: return "Blanc"
+        case .grain: return "Granuleux"
+        case .cream: return "Crème"
+        }
+    }
+    var hex: String {
+        switch self {
+        case .white: return "#FFFFFF"
+        case .grain: return "#F7F5F0"
+        case .cream: return "#FBF4DF"
+        }
+    }
+}
+
+/// Papier effectif d'une page (page > carnet > réglage général).
+struct PaperSpec: Equatable {
+    var style: PaperStyle
+    var tone: PaperTone
+
+    static func of(_ slide: Slide, in doc: ScanDocument?) -> PaperSpec {
+        PaperSpec(style: slide.paper.flatMap(PaperStyle.init(rawValue:))
+                        ?? doc?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle,
+                  tone: slide.tone.flatMap(PaperTone.init(rawValue:))
+                        ?? doc?.defaultTone.flatMap(PaperTone.init(rawValue:)) ?? .defaultTone)
+    }
+}
+
+/// Zone de texte libre posée sur la page (coordonnées de page, en points).
+struct TextBox: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var text = ""
+    var center: CGPoint
+    var width: CGFloat = 220
+    var fontSize: CGFloat = 14
+    var colorHex = "#1C1C1E"
+}
+
+/// Image libre posée sur la page (fichier « <id>-img.jpg »).
+struct PageImage: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var center: CGPoint
+    var width: CGFloat
+    var aspect: CGFloat            // largeur / hauteur
+    var height: CGFloat { width / max(aspect, 0.01) }
+    var frame: CGRect { CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height) }
+}
+
+/// Bloc ajouté sous le texte de la diapo (réponse ou image de l'assistant IA).
+struct PageBlock: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable { case text, image }
+    var id = UUID()
+    var kind: Kind
+    var title: String
+    var text = ""
+}
+
+enum PageMetrics {
+    static let width: CGFloat = 595      // largeur A4 en points
+    static let minHeight: CGFloat = 842  // hauteur A4 ; la page s'allonge si le contenu dépasse
+    static let margin: CGFloat = 40
+}
+
+struct Flashcard: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var question: String
+    var answer: String
+    var known: Bool?
+}
+
+struct FlashcardDeck: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var createdAt = Date()
+    var cards: [Flashcard]
+}
+
+struct ScanDocument: Codable, Identifiable, Equatable {
+    var id: UUID
+    var title: String
+    var createdAt: Date
+    var updatedAt: Date
+    var slides: [Slide]
+    var coverHex: String?
+    var folderID: UUID?
+    var defaultPaper: String?
+    var defaultTone: String?
+    var deletedAt: Date?           // dans la corbeille depuis…
+    var decks: [FlashcardDeck] = []
+}
+
+/// Dossier de la bibliothèque, avec icône personnalisable (symbole ou emoji) au centre.
+struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
+    var id = UUID()
+    var name: String
+    var icon = "book.closed.fill"  // nom de symbole SF, ou un emoji
+    var colorHex = "#5AA9F8"
+    var parentID: UUID?
+    var createdAt = Date()
+
+    /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
+    var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }
+}

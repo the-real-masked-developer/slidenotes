@@ -1,0 +1,45 @@
+name: SlideScan
+options:
+  bundleIdPrefix: com.monnom
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SlideScan:
+    type: application
+    platform: iOS
+    sources: [SlideScan]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monnom.slidescan
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: SlideScan/Info.plist
+      properties:
+        CFBundleDisplayName: SlideScan
+        UILaunchScreen: {}
+        NSCameraUsageDescription: "SlideScan utilise l'appareil photo pour photographier les diapositives projetées."
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIRequiresFullScreen: true
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.monnom.slidescan.notebook
+            UTTypeDescription: Cahier SlideScan
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [slidenotes]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.monnom.slidescan
+            CFBundleURLSchemes: [slidescan]
+        LSApplicationQueriesSchemes: [shortcuts]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Cahier SlideScan
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.monnom.slidescan.notebook]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

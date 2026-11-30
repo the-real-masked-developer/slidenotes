@@ -1,0 +1,272 @@
+import UIKit
+import PencilKit
+import CryptoKit
+
+// MARK: - Format sur disque
+//
+// <carnet>/document.json        → StoredNotebook : métadonnées + ordre des pages (+ révision)
+// <carnet>/pages/<page>.json    → StoredPage     : une page (+ révision, empreinte de l'encre)
+// <carnet>/<page>-drawing.pk    → encre de la page
+// <carnet>/presence/<appareil>.json → « ce carnet est ouvert sur tel appareil »
+//
+// Une page = un fichier : deux appareils qui modifient des pages différentes n'entrent jamais en conflit.
+// Même page modifiée des deux côtés → fusion à 3 voies (base commune, ma version, l'autre) :
+// rien n'est perdu (traits, zones de texte, images, photos des deux appareils).
+
+struct StoredNotebook: Codable, Equatable {
+    var id: UUID
+    var title: String
+    var createdAt: Date
+    var updatedAt: Date
+    var coverHex: String?
+    var folderID: UUID?
+    var defaultPaper: String?
+    var defaultTone: String?
+    var deletedAt: Date?
+    var decks: [FlashcardDeck] = []
+    var pageOrder: [UUID] = []
+    var rev = ""
+    var device = ""
+    var slides: [Slide]?          // ancien format (tout dans un fichier) : migré au chargement
+
+    init(_ d: ScanDocument, rev: String) {
+        id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
+        coverHex = d.coverHex; folderID = d.folderID; defaultPaper = d.defaultPaper; defaultTone = d.defaultTone
+        deletedAt = d.deletedAt; decks = d.decks; pageOrder = d.slides.map(\.id)
+        self.rev = rev; device = SyncIO.deviceID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
+             pageOrder, rev, device, slides
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        coverHex = try c.decodeIfPresent(String.self, forKey: .coverHex)
+        folderID = try c.decodeIfPresent(UUID.self, forKey: .folderID)
+        defaultPaper = try c.decodeIfPresent(String.self, forKey: .defaultPaper)
+        defaultTone = try c.decodeIfPresent(String.self, forKey: .defaultTone)
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+        decks = try c.decodeIfPresent([FlashcardDeck].self, forKey: .decks) ?? []
+        pageOrder = try c.decodeIfPresent([UUID].self, forKey: .pageOrder) ?? []
+        rev = try c.decodeIfPresent(String.self, forKey: .rev) ?? ""
+        device = try c.decodeIfPresent(String.self, forKey: .device) ?? ""
+        slides = try c.decodeIfPresent([Slide].self, forKey: .slides)
+    }
+
+    func apply(to d: inout ScanDocument) {
+        d.title = title; d.coverHex = coverHex; d.folderID = folderID; d.defaultPaper = defaultPaper
+        d.defaultTone = defaultTone; d.deletedAt = deletedAt; d.decks = decks
+        d.updatedAt = max(d.updatedAt, updatedAt)
+    }
+}
+
+struct StoredPage: Codable, Equatable {
+    var slide: Slide
+    var inkHash: String
+    var rev: String
+    var device: String
+    var modified: Date
+}
+
+// MARK: - Fusion à 3 voies
+
+enum Merge {
+    /// Champ simple : ma valeur si je l'ai changée, sinon celle de l'autre appareil.
+    private static func pick<T: Equatable, R>(_ kp: WritableKeyPath<R, T>, base: R, ours: R, into r: inout R) {
+        if ours[keyPath: kp] != base[keyPath: kp] { r[keyPath: kp] = ours[keyPath: kp] }
+    }
+
+    /// Listes d'éléments identifiés : ajouts et modifications des deux côtés conservés ;
+    /// une suppression n'est appliquée que si l'autre n'a pas modifié l'élément entre-temps.
+    static func list<T: Identifiable & Equatable>(base: [T], ours: [T], theirs: [T]) -> [T] where T.ID == UUID {
+        var result = theirs
+        let b = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let o = Dictionary(ours.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for x in base where o[x.id] == nil {
+            if let t = theirs.first(where: { $0.id == x.id }), t == x { result.removeAll { $0.id == x.id } }
+        }
+        for x in ours where b[x.id] != x {
+            if let i = result.firstIndex(where: { $0.id == x.id }) { result[i] = x } else { result.append(x) }
+        }
+        return result
+    }
+
+    static func slide(base: Slide, ours: Slide, theirs: Slide) -> Slide {
+        var r = theirs
+        pick(\Slide.text, base: base, ours: ours, into: &r)
+        pick(\Slide.ocrText, base: base, ours: ours, into: &r)
+        pick(\Slide.quad, base: base, ours: ours, into: &r)
+        pick(\Slide.enhance, base: base, ours: ours, into: &r)
+        pick(\Slide.paper, base: base, ours: ours, into: &r)
+        pick(\Slide.tone, base: base, ours: ours, into: &r)
+        pick(\Slide.isCover, base: base, ours: ours, into: &r)
+        pick(\Slide.exportedAt, base: base, ours: ours, into: &r)
+        r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
+        r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
+        r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
+        r.photos = list(base: base.photos, ours: ours.photos, theirs: theirs.photos)
+        r.blocks = list(base: base.blocks, ours: ours.blocks, theirs: theirs.blocks)
+        return r
+    }
+
+    static func meta(base: StoredNotebook, ours: StoredNotebook, theirs: StoredNotebook, deleted: Set<UUID>) -> StoredNotebook {
+        var r = theirs
+        pick(\StoredNotebook.title, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.coverHex, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.folderID, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.defaultPaper, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.defaultTone, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.deletedAt, base: base, ours: ours, into: &r)
+        r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
+        r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)
+        r.updatedAt = max(ours.updatedAt, theirs.updatedAt)
+        return r
+    }
+
+    /// Ordre des pages : mes ajouts placés après la même page que chez moi ; mes suppressions explicites appliquées.
+    static func order(base: [UUID], ours: [UUID], theirs: [UUID], deleted: Set<UUID>) -> [UUID] {
+        let common = Set(base)
+        // Si l'autre n'a pas réordonné, mon ordre fait foi ; sinon le sien.
+        let theirsCommon = theirs.filter { common.contains($0) }
+        let baseCommon = base.filter { Set(theirs).contains($0) }
+        var result = (theirsCommon == baseCommon ? ours.filter { Set(theirs).contains($0) || !common.contains($0) } : theirs)
+        result.removeAll { deleted.contains($0) }
+        // Pages ajoutées de part et d'autre.
+        for (i, id) in ours.enumerated() where !result.contains(id) && !deleted.contains(id) {
+            let prev = ours[..<i].last { result.contains($0) }
+            if let prev, let j = result.firstIndex(of: prev) { result.insert(id, at: j + 1) } else { result.insert(id, at: 0) }
+        }
+        for (i, id) in theirs.enumerated() where !result.contains(id) && !deleted.contains(id) {
+            let prev = theirs[..<i].last { result.contains($0) }
+            if let prev, let j = result.firstIndex(of: prev) { result.insert(id, at: j + 1) } else { result.append(id) }
+        }
+        return result
+    }
+
+    /// Encre : traits ajoutés des deux côtés conservés ; un trait effacé d'un côté n'est retiré que s'il était dans la base.
+    static func ink(base: PKDrawing, ours: PKDrawing, theirs: PKDrawing) -> PKDrawing {
+        let b = Set(base.strokes.map(fingerprint))
+        let o = Set(ours.strokes.map(fingerprint))
+        let t = Set(theirs.strokes.map(fingerprint))
+        var strokes = theirs.strokes.filter { s in let f = fingerprint(s); return !(b.contains(f) && !o.contains(f)) }
+        strokes += ours.strokes.filter { s in let f = fingerprint(s); return !b.contains(f) && !t.contains(f) }
+        return PKDrawing(strokes: strokes)
+    }
+
+    /// Empreinte stable d'un trait (identique sur tous les appareils).
+    static func fingerprint(_ s: PKStroke) -> String {
+        let p = s.path
+        let first = p.first?.location ?? .zero
+        let last = p.last?.location ?? .zero
+        let t = s.transform
+        func r(_ v: CGFloat) -> String { String(format: "%.1f", v) }
+        return [s.ink.inkType.rawValue, "\(p.count)", String(format: "%.3f", p.creationDate.timeIntervalSince1970),
+                r(first.x), r(first.y), r(last.x), r(last.y), r(t.a), r(t.d), r(t.tx), r(t.ty)].joined(separator: "|")
+    }
+}
+
+// MARK: - Lecture / écriture coordonnées, conflits iCloud, présence
+
+enum SyncIO {
+    static let deviceID: String = {
+        let d = UserDefaults.standard
+        if let id = d.string(forKey: "sync.deviceID") { return id }
+        let id = UUID().uuidString
+        d.set(id, forKey: "sync.deviceID")
+        return id
+    }()
+
+    static var deviceName: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+
+    static func newRev() -> String { UUID().uuidString }
+
+    static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func metaURL(_ dir: URL) -> URL { dir.appendingPathComponent("document.json") }
+    static func pagesDir(_ dir: URL) -> URL { dir.appendingPathComponent("pages", isDirectory: true) }
+    static func pageURL(_ dir: URL, _ id: UUID) -> URL { pagesDir(dir).appendingPathComponent("\(id.uuidString).json") }
+    static func presenceDir(_ dir: URL) -> URL { dir.appendingPathComponent("presence", isDirectory: true) }
+
+    static func read<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
+        var result: T?
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in
+            if let data = try? Data(contentsOf: u) { result = try? JSONDecoder().decode(T.self, from: data) }
+        }
+        return result
+    }
+
+    static func write<T: Encodable>(_ value: T, to url: URL) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
+            try? data.write(to: u, options: .atomic)
+        }
+    }
+
+    static func modificationDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Versions en conflit créées par iCloud (deux appareils hors ligne qui écrivent le même fichier) :
+    /// on les fusionne toutes dans la version courante, puis on les marque résolues.
+    static func resolveConflicts(in dir: URL) {
+        var urls = [metaURL(dir)]
+        let fm = FileManager.default
+        urls += ((try? fm.contentsOfDirectory(at: pagesDir(dir), includingPropertiesForKeys: nil)) ?? [])
+        urls += ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "pk" }
+        for url in urls {
+            guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty else { continue }
+            for v in versions {
+                guard let other = try? Data(contentsOf: v.url), let mine = try? Data(contentsOf: url) else { v.isResolved = true; continue }
+                if url.lastPathComponent == "document.json",
+                   let a = try? JSONDecoder().decode(StoredNotebook.self, from: mine),
+                   let b = try? JSONDecoder().decode(StoredNotebook.self, from: other) {
+                    var empty = a; empty.pageOrder = []; empty.decks = []
+                    var m = Merge.meta(base: empty, ours: b, theirs: a, deleted: [])
+                    m.rev = newRev()
+                    write(m, to: url)
+                } else if url.pathExtension == "json",
+                          let a = try? JSONDecoder().decode(StoredPage.self, from: mine),
+                          let b = try? JSONDecoder().decode(StoredPage.self, from: other) {
+                    var empty = a.slide; empty.textBoxes = []; empty.images = []; empty.photos = []; empty.blocks = []
+                    let merged = Merge.slide(base: empty, ours: b.slide, theirs: a.slide)
+                    write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
+                } else if url.pathExtension == "pk",
+                          let a = try? PKDrawing(data: mine), let b = try? PKDrawing(data: other) {
+                    try? Merge.ink(base: PKDrawing(), ours: b, theirs: a).dataRepresentation().write(to: url, options: .atomic)
+                }
+                v.isResolved = true
+            }
+            try? NSFileVersion.removeOtherVersionsOfItem(at: url)
+        }
+    }
+
+    // Présence : « ouvert sur l'iPad depuis 10 s »
+    struct Presence: Codable { var device: String; var name: String; var date: Date }
+
+    static func announce(in dir: URL) {
+        write(Presence(device: deviceID, name: deviceName, date: .now),
+              to: presenceDir(dir).appendingPathComponent("\(deviceID).json"))
+    }
+
+    static func leave(_ dir: URL) {
+        try? FileManager.default.removeItem(at: presenceDir(dir).appendingPathComponent("\(deviceID).json"))
+    }
+
+    static func othersPresent(in dir: URL) -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: presenceDir(dir), includingPropertiesForKeys: nil)) ?? []
+        return files.compactMap { read(Presence.self, at: $0) }
+            .filter { $0.device != deviceID && $0.date > Date.now.addingTimeInterval(-50) }
+            .map(\.name)
+    }
+}
