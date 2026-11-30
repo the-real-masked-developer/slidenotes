@@ -171,7 +171,7 @@ struct GenerateFlashcardsSheet: View {
                     .disabled(generating || content.isEmpty || !ReviewModel.aiAvailable)
                 } footer: {
                     if !ReviewModel.aiAvailable {
-                        Text("Configure l'assistant IA dans Réglages (GitHub Models est gratuit).")
+                        Text("Configure l'assistant IA dans Réglages (Google Gemini est gratuit).")
                     }
                 }
             }

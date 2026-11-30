@@ -45,7 +45,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Dossiers à icône, carnets en couvertures | Détection en direct, capture auto | La diapo rognée sur ta page, avec ses notes |
 | **Lasso** | **Assistant IA** | **Flashcards** |
 | <img src="docs/images/lasso.png" width="250"> | <img src="docs/images/ai.png" width="250"> | <img src="docs/images/flash.png" width="250"> |
-| Redimensionner sans changer l'épaisseur | Gratuit avec GitHub Models | Générées par l'IA, révision en un geste |
+| Redimensionner sans changer l'épaisseur | Gratuit avec Google Gemini | Générées par l'IA, révision en un geste |
 
 <sub>Maquettes fidèles au design de l'app, en attendant de vraies captures d'écran.</sub>
 
@@ -183,8 +183,8 @@ Quatre façons de le connecter, à choisir dans **Réglages › Assistant IA** :
 
 | Mode | Prix | Images générées | Ce qu'il faut |
 |---|---|---|---|
-| **GitHub Models** (par défaut) | **Gratuit**, nombre de requêtes limité par jour | ❌ | Un jeton GitHub gratuit. Le guide est dans les Réglages. |
-| **Google Gemini** | **Gratuit**, avec le quota quotidien de Google | ❌ | Une clé Google AI Studio gratuite. Le guide est dans les Réglages. |
+| **GitHub Models** | **Gratuit**, nombre de requêtes limité par jour | ❌ | Un jeton GitHub gratuit. Le guide est dans les Réglages. |
+| **Google Gemini** (par défaut) | **Gratuit**, avec le quota quotidien de Google | ❌ | Une clé Google AI Studio gratuite. Le guide est dans les Réglages. |
 | **Mon compte ChatGPT** | **Inclus** dans ton abonnement | ❌ | Un raccourci iOS à créer une fois. Le guide est dans les Réglages. |
 | **API OpenAI** | **Payant à l'usage** : ≈ 0,015 € par action, ≈ 0,04 € par image | ✅ | Une clé API (platform.openai.com) |
 
@@ -323,6 +323,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 30/11/2026 | **Google Gemini** devient le mode d'IA par défaut. |
 | 30/11/2026 | Nouveau mode d'IA **Google Gemini**, gratuit avec une clé Google AI Studio. |
 | 30/11/2026 | Animations partout, légères et sobres : le carnet s'ouvre en s'agrandissant depuis sa couverture (iOS 18+), apparition en cascade des carnets et des pages, pastille d'outil qui glisse, photo qui se pose en douceur, texte qui apparaît après la lecture, poignées et mini-barre du lasso, flashcards qui partent sur le côté, icônes qui rebondissent. Le réglage « Réduire les animations » de l'iPhone est respecté. |
 | 30/11/2026 | Maquettes de l'app dans ce README. |

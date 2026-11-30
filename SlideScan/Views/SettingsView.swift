@@ -9,7 +9,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
     @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
-    @AppStorage(SettingsKeys.aiProvider) private var provider = AIProvider.github.rawValue
+    @AppStorage(SettingsKeys.aiProvider) private var provider = AIProvider.gemini.rawValue
     @AppStorage(SettingsKeys.githubModel) private var githubModel = SettingsKeys.defaultGithubModel
     @State private var githubToken = ""
     @State private var hasGithub = SettingsKeys.hasGithubToken
@@ -127,7 +127,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Assistant IA")
                 } footer: {
-                    switch AIProvider(rawValue: provider) ?? .github {
+                    switch AIProvider(rawValue: provider) ?? .gemini {
                     case .github:
                         Text("Gratuit. Modèles OpenAI via GitHub, avec un nombre de requêtes limité par jour. Réponses en direct. Pas de génération d'images (payant, via une clé API optionnelle).")
                     case .gemini:
@@ -317,7 +317,7 @@ struct SettingsView: View {
     }
 
     private func test() {
-        guard let client = OpenAIClient.forTextProvider(AIProvider(rawValue: provider) ?? .github) else { return }
+        guard let client = OpenAIClient.forTextProvider(AIProvider(rawValue: provider) ?? .gemini) else { return }
         testing = true
         testStatus = "Connexion…"
         Task {

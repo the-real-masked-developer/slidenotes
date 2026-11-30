@@ -1,8 +1,8 @@
 import UIKit
 
 enum AIProvider: String, CaseIterable, Identifiable {
-    case github     // GitHub Models : modèles OpenAI, gratuit avec limites quotidiennes (défaut)
-    case gemini     // Google Gemini : quota gratuit (clé Google AI Studio)
+    case gemini     // Google Gemini : quota gratuit (clé Google AI Studio) — mode par défaut
+    case github     // GitHub Models : modèles OpenAI, gratuit avec limites quotidiennes
     case shortcut   // compte ChatGPT via l'app Raccourcis (inclus dans l'abonnement)
     case api        // API OpenAI : tout, y compris les images (payant)
     var id: String { rawValue }
@@ -26,7 +26,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
     }
 
     static var current: AIProvider {
-        AIProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKeys.aiProvider) ?? "") ?? .github
+        AIProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKeys.aiProvider) ?? "") ?? .gemini
     }
 }
 
