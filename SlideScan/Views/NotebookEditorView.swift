@@ -72,6 +72,9 @@ private struct EditorScreen: View {
     }
     @State private var confirmDeletePage = false
     @State private var chromeHeight: CGFloat = 120
+    @State private var undoTaps = 0
+    @State private var redoTaps = 0
+    @Namespace private var toolNS
 
     private var title: String { model.document?.title ?? "" }
     private var compact: Bool { hSize == .compact }
@@ -123,7 +126,11 @@ private struct EditorScreen: View {
         .sheet(isPresented: Binding(get: { photoText != nil }, set: { if !$0 { photoText = nil; model.commit(); model.relayout() } })) {
             if let id = photoText { PhotoTextSheet(model: model, photoID: id) }
         }
-        .overlay(alignment: .bottom) { bottomOverlay }
+        .overlay(alignment: .bottom) {
+            bottomOverlay
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .animation(Motion.snappy, value: model.selectedBoxID)
+        }
         .fullScreenCover(isPresented: $showCapture, onDismiss: { model.externalChange() }) {
             CaptureView(docID: model.docID, insertAfter: model.currentPageID).environment(store)
         }
@@ -200,14 +207,24 @@ private struct EditorScreen: View {
                     Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if !model.othersEditing.isEmpty {
                         Label("Aussi ouvert sur l'\(model.othersEditing[0])", systemImage: "dot.radiowaves.left.and.right")
+                            .symbolEffect(.variableColor.iterative, options: .repeat(2), value: model.othersEditing)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(.green).lineLimit(1)
                     }
                 }
             }
             .foregroundStyle(.primary)
             Spacer(minLength: 4)
-            iconButton("arrow.uturn.backward", label: "Annuler") { model.undo() }.disabled(!model.canUndo)
-            iconButton("arrow.uturn.forward", label: "Rétablir") { model.redo() }.disabled(!model.canRedo)
+            Button { undoTaps += 1; withAnimation(Motion.snappy) { model.undo() } } label: {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 17, weight: .medium))
+                    .frame(width: 38, height: 38).bounce(on: undoTaps)
+            }
+            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo)
+            Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
+                Image(systemName: "arrow.uturn.forward").font(.system(size: 17, weight: .medium))
+                    .frame(width: 38, height: 38).bounce(on: redoTaps)
+            }
+            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo)
             addMenu
             Button { model.saveNow(); showPhotoCamera = true } label: {
                 Image(systemName: "camera.fill").font(.system(size: 16, weight: .semibold))
@@ -324,18 +341,29 @@ private struct EditorScreen: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 ForEach(EditorTool.allCases, id: \.self) { t in
-                    Button { model.tool = t } label: {
+                    Button { withAnimation(Motion.snappy) { model.tool = t } } label: {
                         Image(systemName: t.icon)
                             .font(.system(size: 18, weight: model.tool == t ? .bold : .regular))
                             .foregroundStyle(model.tool == t ? Color.white : Color.primary)
                             .frame(width: 40, height: 36)
-                            .background(model.tool == t ? Color.indigo : .clear, in: RoundedRectangle(cornerRadius: 10))
+                            .background {
+                                // La pastille de l'outil actif glisse d'un outil à l'autre.
+                                if model.tool == t {
+                                    RoundedRectangle(cornerRadius: 10).fill(Color.indigo)
+                                        .matchedGeometryEffect(id: "tool", in: toolNS)
+                                }
+                            }
+                            .bounce(on: model.tool == t)
                     }
                     .accessibilityLabel(t.label)
                 }
                 Divider().frame(height: 26).padding(.horizontal, 6)
                 contextualTools
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                            removal: .opacity))
+                    .id(model.tool)
             }
+            .animation(Motion.snappy, value: model.tool)
             .padding(.horizontal, 8).padding(.vertical, 5)
         }
         .fixedSize(horizontal: !compact, vertical: false)
@@ -404,6 +432,8 @@ private struct EditorScreen: View {
                     .frame(width: 24, height: 24)
                     .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
                     .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-4))
+                    .scaleEffect(selected.wrappedValue == i ? 1.08 : 1)
+                    .animation(Motion.bouncy, value: selected.wrappedValue)
                     .frame(width: 34, height: 34)
                     .contentShape(Circle())
                     .onTapGesture {
@@ -444,6 +474,8 @@ private struct EditorScreen: View {
         } else if !model.pageIDs.isEmpty {
             Button { showPages = true } label: {
                 Text("\(model.currentPage + 1) / \(model.pageIDs.count)")
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: model.currentPage)
                     .font(.footnote.weight(.semibold)).monospacedDigit()
                     .padding(.horizontal, 14).padding(.vertical, 8)
             }
@@ -576,6 +608,7 @@ struct PagesOverview: View {
                             }
                         }
                         .contentShape(Rectangle())
+                        .staggeredAppear(index)
                         .onTapGesture { onSelect(index) }
                         .contextMenu {
                             Button("Dupliquer", systemImage: "plus.square.on.square") { model.duplicatePage(id) }

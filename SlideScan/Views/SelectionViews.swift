@@ -88,6 +88,7 @@ struct SelectionLayer: View {
                         .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
                 ForEach(0..<4, id: \.self) { i in
                     Circle().fill(.white)
+                        .transition(.scale.combined(with: .opacity))
                         .overlay(Circle().stroke(Color.indigo, lineWidth: 2.5))
                         .frame(width: 18, height: 18)
                         .frame(width: 44, height: 44)
@@ -99,8 +100,10 @@ struct SelectionLayer: View {
                 }
                 menu
                     .position(x: rect.midX, y: max(rect.minY - 34, 24))
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
+        .animation(Motion.bouncy, value: model.selection?.pageID == pageID)
         .coordinateSpace(name: "selpage")
     }
 

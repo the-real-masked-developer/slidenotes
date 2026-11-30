@@ -217,6 +217,8 @@ struct StudyView: View {
     @State private var queue: [UUID] = []
     @State private var index = 0
     @State private var flipped = false
+    @State private var lastKnown = false
+    @State private var celebrate = false
 
     private var card: Flashcard? {
         guard queue.indices.contains(index) else { return nil }
@@ -231,8 +233,14 @@ struct StudyView: View {
                     VStack(spacing: 24) {
                         ProgressView(value: Double(index), total: Double(max(queue.count, 1)))
                             .tint(.indigo)
+                            .animation(Motion.snappy, value: index)
                         Text("\(index + 1) / \(queue.count)").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                         cardView(card)
+                            .id(card.id)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: lastKnown ? .trailing : .leading).combined(with: .opacity)
+                                    .combined(with: .scale(scale: 0.9))))
                             .onTapGesture { withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { flipped.toggle() } }
                         HStack(spacing: 16) {
                             answerButton("À revoir", icon: "arrow.counterclockwise", tint: .orange) { mark(false) }
@@ -294,6 +302,7 @@ struct StudyView: View {
         let known = deck.cards.filter { $0.known == true }.count
         return VStack(spacing: 16) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 52)).foregroundStyle(.green)
+                .symbolEffect(.bounce, value: celebrate)
             Text("\(known) / \(deck.cards.count) cartes sues").font(.title2.bold())
             if known < deck.cards.count {
                 Button("Revoir les \(deck.cards.count - known) cartes à revoir") { start(onlyUnknown: true, shuffle: true) }
@@ -316,9 +325,11 @@ struct StudyView: View {
     private func mark(_ known: Bool) {
         guard let card, let i = deck.cards.firstIndex(where: { $0.id == card.id }) else { return }
         deck.cards[i].known = known
+        lastKnown = known
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         flipped = false
-        withAnimation(.snappy) { index += 1 }
+        withAnimation(Motion.snappy) { index += 1 }
+        if index >= queue.count { celebrate.toggle() }
         if index >= queue.count { save() }
     }
 

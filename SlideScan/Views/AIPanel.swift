@@ -67,7 +67,9 @@ struct AIPanel: View {
 
                 ForEach(model.aiResults) { result in
                     ResultCard(model: model, result: result)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
+                .animation(Motion.bouncy, value: model.aiResults.map(\.id))
 
                 Group {
                     switch AIProvider.current {
@@ -92,6 +94,7 @@ struct AIPanel: View {
         Button { model.runAI(kind) } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon).font(.title3)
+                    .symbolEffect(.bounce, value: model.aiResults.filter { $0.kind == kind }.count)
                 Text(title).font(.footnote.weight(.semibold))
                 Text(AIProvider.current.textCostLabel).font(.caption2).foregroundStyle(.secondary)
             }

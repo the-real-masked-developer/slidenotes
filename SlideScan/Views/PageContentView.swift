@@ -89,8 +89,11 @@ struct PhotosLayer: View {
             ForEach(photos) { photo in
                 PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id))
                     .position(x: photo.frame.midX, y: photo.frame.midY)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         }
+        .animation(Motion.bouncy, value: photos.map(\.id))
+        .animation(Motion.gentle, value: photos.map(\.showText))
         .allowsHitTesting(false)
     }
 }
@@ -117,6 +120,7 @@ struct PhotoElementView: View {
                 }
             }
             if photo.showText, !photo.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Le texte apparaît en fondu dès que la lecture est terminée.
                 let t = photo.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 let parts = t.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
                 (Text(String(parts[0])).bold() + Text(parts.count > 1 ? "\n" + parts[1] : ""))
@@ -124,8 +128,10 @@ struct PhotoElementView: View {
                     .foregroundStyle(.black)
                     .frame(width: photo.width, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .animation(Motion.gentle, value: photo.text.isEmpty)
         .frame(width: photo.width, alignment: .topLeading)
         .environment(\.colorScheme, .light)
     }

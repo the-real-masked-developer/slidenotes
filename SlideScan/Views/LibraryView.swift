@@ -9,16 +9,17 @@ enum LibraryRoute: Hashable {
 struct LibraryView: View {
     @Environment(LibraryStore.self) private var store
     @State private var path: [LibraryRoute] = []
+    @Namespace private var zoom
     private var storage: StorageManager { StorageManager.shared }
 
     var body: some View {
         let showSetup = storage.isFirstLaunch || storage.needsReconnect
         NavigationStack(path: $path) {
-            FolderContentView(folderID: nil, path: $path)
+            FolderContentView(folderID: nil, path: $path, zoom: zoom)
                 .navigationDestination(for: LibraryRoute.self) { route in
                     switch route {
-                    case .folder(let id): FolderContentView(folderID: id, path: $path)
-                    case .notebook(let id): NotebookEditorView(docID: id)
+                    case .folder(let id): FolderContentView(folderID: id, path: $path, zoom: zoom)
+                    case .notebook(let id): NotebookEditorView(docID: id).zoomDestination(id, in: zoom)
                     case .trash: TrashView()
                     }
                 }
@@ -32,6 +33,7 @@ struct LibraryView: View {
 struct FolderContentView: View {
     let folderID: UUID?
     @Binding var path: [LibraryRoute]
+    var zoom: Namespace.ID
     @Environment(LibraryStore.self) private var store
     @State private var showNewNotebook = false
     @State private var editingFolder: LibraryFolder?
@@ -65,7 +67,7 @@ struct FolderContentView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(subfolders) { f in
+                        ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
                             Button { path.append(.folder(f.id)) } label: {
                                 FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
                             }
@@ -75,11 +77,17 @@ struct FolderContentView: View {
                                 Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: f.id, kind: .folder) }
                                 Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { deleteFolderID = f.id }
                             }
+                            .staggeredAppear(n)
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
-                        ForEach(docs) { doc in
-                            Button { path.append(.notebook(doc.id)) } label: { NotebookCover(doc: doc) }
-                                .buttonStyle(PressStyle())
-                                .contextMenu { menu(for: doc) }
+                        ForEach(Array(docs.enumerated()), id: \.element.id) { n, doc in
+                            Button { path.append(.notebook(doc.id)) } label: {
+                                NotebookCover(doc: doc).zoomSource(doc.id, in: zoom)
+                            }
+                            .buttonStyle(PressStyle())
+                            .contextMenu { menu(for: doc) }
+                            .staggeredAppear(subfolders.count + n)
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
                         if folderID == nil, !store.trashedDocuments.isEmpty {
                             Button { path.append(.trash) } label: { TrashTile(count: store.trashedDocuments.count) }
@@ -89,6 +97,8 @@ struct FolderContentView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 110)
+                    .animation(Motion.snappy, value: docs.map(\.id))
+                    .animation(Motion.snappy, value: subfolders.map(\.id))
                 }
                 .refreshable { store.load() }
             }
@@ -174,6 +184,7 @@ struct FolderContentView: View {
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "book.closed").font(.system(size: 48, weight: .light)).foregroundStyle(.indigo)
+                .symbolEffect(.pulse, options: .repeat(3))
             Text("Aucun carnet").font(.title3.bold())
             Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)

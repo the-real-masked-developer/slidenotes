@@ -123,6 +123,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
 
 ### Le carnet
+- **Ouverture animée** : le carnet s'agrandit depuis sa couverture (iOS 18 et plus).
 - Les pages **défilent à la suite**. Pince pour zoomer, avec une encre toujours nette.
 - **Sur iPad** : l'Apple Pencil écrit, le doigt fait défiler. **Sur iPhone** : un doigt écrit, deux doigts font défiler. Réglable dans *⋯ › Dessiner avec le doigt*.
 - **Annuler / Rétablir** en haut.
@@ -312,5 +313,6 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 30/11/2026 | Animations partout, légères et sobres : le carnet s'ouvre en s'agrandissant depuis sa couverture (iOS 18+), apparition en cascade des carnets et des pages, pastille d'outil qui glisse, photo qui se pose en douceur, texte qui apparaît après la lecture, poignées et mini-barre du lasso, flashcards qui partent sur le côté, icônes qui rebondissent. Le réglage « Réduire les animations » de l'iPhone est respecté. |
 | 30/11/2026 | Maquettes de l'app dans ce README. |
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |

@@ -127,6 +127,8 @@ struct CaptureView: View {
         let found = camera.livePoints != nil
         return Label(found ? "Diapo détectée" : "Vise la diapo projetée",
                      systemImage: found ? "checkmark.circle.fill" : "viewfinder")
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: found)
             .font(.footnote.weight(.semibold))
             .foregroundStyle(found ? Color.green : Color.secondary)
             .padding(.horizontal, 14).padding(.vertical, 8)
