@@ -307,6 +307,7 @@ final class ReviewModel: Identifiable {
     static var aiAvailable: Bool {
         switch AIProvider.current {
         case .github: return SettingsKeys.hasGithubToken
+        case .gemini: return SettingsKeys.hasGeminiKey
         case .shortcut: return true
         case .api: return SettingsKeys.hasAPIKey
         }
@@ -321,6 +322,12 @@ final class ReviewModel: Identifiable {
         case .github:
             guard let c = OpenAIClient.githubModels() else {
                 aiError = "Ajoute ton jeton GitHub dans Réglages pour utiliser GitHub Models (gratuit)."
+                return
+            }
+            apiClient = c
+        case .gemini:
+            guard let c = OpenAIClient.gemini() else {
+                aiError = "Ajoute ta clé Gemini dans Réglages pour utiliser Google Gemini (gratuit)."
                 return
             }
             apiClient = c

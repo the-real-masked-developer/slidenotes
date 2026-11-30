@@ -21,7 +21,7 @@ struct AIPanel: View {
                 if !hasKey {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Connecte ChatGPT").font(.subheadline.bold())
-                        Text("Gratuit avec GitHub Models (jeton GitHub), inclus avec ton compte ChatGPT, ou payant avec une clé API : à choisir dans les réglages.")
+                        Text("Gratuit avec GitHub Models ou Google Gemini, inclus avec ton compte ChatGPT, ou payant avec une clé API : à choisir dans les réglages.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button("Ouvrir les réglages") { showSettings = true }.buttonStyle(.borderedProminent)
                     }
@@ -32,6 +32,8 @@ struct AIPanel: View {
                 switch AIProvider.current {
                 case .github:
                     Label("GitHub Models : gratuit", systemImage: "gift").font(.caption).foregroundStyle(.secondary)
+                case .gemini:
+                    Label("Google Gemini : gratuit", systemImage: "gift").font(.caption).foregroundStyle(.secondary)
                 case .shortcut:
                     Label("Compte ChatGPT : inclus dans l'abonnement", systemImage: "person.crop.circle")
                         .font(.caption).foregroundStyle(.secondary)
@@ -77,6 +79,8 @@ struct AIPanel: View {
                         Text("Via ton compte ChatGPT : l'app Raccourcis s'ouvre un instant puis tu reviens ici avec la réponse. La photo de la diapo passe par le presse-papiers.")
                     case .github:
                         Text("La photo de la diapo et son texte sont envoyés à GitHub Models (modèles OpenAI) uniquement quand tu lances une action.")
+                    case .gemini:
+                        Text("La photo de la diapo et son texte sont envoyés à Google uniquement quand tu lances une action. En formule gratuite, Google peut utiliser ces contenus pour améliorer ses produits.")
                     case .api:
                         Text("La photo de la diapo et son texte sont envoyés à OpenAI uniquement quand tu lances une action.")
                     }

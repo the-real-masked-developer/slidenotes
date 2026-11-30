@@ -128,6 +128,7 @@ struct GenerateFlashcardsSheet: View {
     private var costLabel: String {
         switch provider {
         case .github: return "Gratuit (GitHub Models)"
+        case .gemini: return "Gratuit (Google Gemini)"
         case .shortcut: return "Inclus dans ton abonnement ChatGPT"
         case .api: return "≈ " + Pricing.format(FlashcardGenerator.estimatedCost(contentLength: content.count, count: count))
         }

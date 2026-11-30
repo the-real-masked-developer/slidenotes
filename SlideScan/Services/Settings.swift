@@ -15,6 +15,10 @@ enum SettingsKeys {
     static let defaultGithubModel = "openai/gpt-4.1"
 
     static var hasGithubToken: Bool { Keychain.get(githubToken) != nil }
+    static let geminiKey = "gemini_api_key"            // trousseau
+    static let geminiModel = "geminiModel"
+    static let defaultGeminiModel = "gemini-2.5-flash"
+    static var hasGeminiKey: Bool { Keychain.get(geminiKey) != nil }
 
     static var hasAPIKey: Bool { Keychain.get(apiKey) != nil }
 

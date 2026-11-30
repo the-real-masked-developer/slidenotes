@@ -7,19 +7,30 @@ struct OpenAIClient {
     let imageModel: String
     var baseURL = "https://api.openai.com/v1/"
     var isFree = false
+    var providerName = "GitHub Models"
 
     /// GitHub Models : même API que OpenAI, gratuite avec des limites quotidiennes. Texte uniquement.
     static func githubModels() -> OpenAIClient? {
         guard let token = Keychain.get(SettingsKeys.githubToken), !token.isEmpty else { return nil }
         let m = UserDefaults.standard.string(forKey: SettingsKeys.githubModel)?.trimmingCharacters(in: .whitespaces) ?? ""
         return OpenAIClient(apiKey: token, chatModel: m.isEmpty ? SettingsKeys.defaultGithubModel : m, imageModel: "",
-                            baseURL: "https://models.github.ai/inference/", isFree: true)
+                            baseURL: "https://models.github.ai/inference/", isFree: true, providerName: "GitHub Models")
+    }
+
+    /// Google Gemini via son API compatible OpenAI. Quota gratuit avec une clé Google AI Studio.
+    static func gemini() -> OpenAIClient? {
+        guard let key = Keychain.get(SettingsKeys.geminiKey), !key.isEmpty else { return nil }
+        let m = UserDefaults.standard.string(forKey: SettingsKeys.geminiModel)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return OpenAIClient(apiKey: key, chatModel: m.isEmpty ? SettingsKeys.defaultGeminiModel : m, imageModel: "",
+                            baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", isFree: true,
+                            providerName: "Gemini")
     }
 
     /// Client texte du mode choisi (nil pour le mode Raccourcis ou si la clé manque).
     static func forTextProvider(_ provider: AIProvider) -> OpenAIClient? {
         switch provider {
         case .github: return githubModels()
+        case .gemini: return gemini()
         case .api: return fromSettings()
         case .shortcut: return nil
         }
@@ -38,11 +49,11 @@ struct OpenAIClient {
     }
 
     enum APIError: LocalizedError {
-        case http(Int, String), noImage, freeLimit
+        case http(Int, String), noImage, freeLimit(String)
         var errorDescription: String? {
             switch self {
-            case .freeLimit:
-                return "Limite gratuite GitHub Models atteinte pour le moment. Réessaie plus tard, ou passe temporairement en mode Compte ChatGPT ou API (payant) dans Réglages."
+            case .freeLimit(let name):
+                return "Limite gratuite \(name) atteinte pour le moment. Réessaie plus tard, ou passe temporairement en mode Compte ChatGPT ou API (payant) dans Réglages."
             case .http(401, _): return "Clé API invalide. Vérifie-la dans Réglages."
             case .http(429, let m): return "Quota ou limite atteinte (429). \(m)"
             case .http(let c, let m): return "Erreur OpenAI \(c) : \(m)"
@@ -104,9 +115,11 @@ struct OpenAIClient {
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()
                         for try await b in bytes { data.append(b) }
-                        if isFree && http.statusCode == 429 { throw APIError.freeLimit }
-                        if isFree && http.statusCode == 401 {
-                            throw APIError.http(401, "Jeton GitHub invalide ou sans la permission « Models ».")
+                        if isFree && http.statusCode == 429 { throw APIError.freeLimit(providerName) }
+                        if isFree && (http.statusCode == 401 || http.statusCode == 403) {
+                            throw APIError.http(http.statusCode, providerName == "Gemini"
+                                ? "Clé Gemini invalide. Vérifie-la dans Réglages."
+                                : "Jeton GitHub invalide ou sans la permission « Models ».")
                         }
                         throw APIError.http(http.statusCode, Self.message(from: data))
                     }

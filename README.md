@@ -179,11 +179,12 @@ Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
 
 Il propose cinq actions : **décrire** les images et schémas, des **compléments** d'information, des **substituts** (explication plus simple, analogie, schéma redessiné), des **idées d'illustrations**, et une **question libre**. Chaque réponse peut être **ajoutée à la page**.
 
-Trois façons de le connecter, à choisir dans **Réglages › Assistant IA** :
+Quatre façons de le connecter, à choisir dans **Réglages › Assistant IA** :
 
 | Mode | Prix | Images générées | Ce qu'il faut |
 |---|---|---|---|
 | **GitHub Models** (par défaut) | **Gratuit**, nombre de requêtes limité par jour | ❌ | Un jeton GitHub gratuit. Le guide est dans les Réglages. |
+| **Google Gemini** | **Gratuit**, avec le quota quotidien de Google | ❌ | Une clé Google AI Studio gratuite. Le guide est dans les Réglages. |
 | **Mon compte ChatGPT** | **Inclus** dans ton abonnement | ❌ | Un raccourci iOS à créer une fois. Le guide est dans les Réglages. |
 | **API OpenAI** | **Payant à l'usage** : ≈ 0,015 € par action, ≈ 0,055 € par image | ✅ | Une clé API (platform.openai.com) |
 
@@ -191,6 +192,13 @@ Trois façons de le connecter, à choisir dans **Réglages › Assistant IA** :
 - En mode API, l'app affiche le **coût réel** de chaque réponse et le **total du mois**. Tu peux fixer un **plafond mensuel**.
 - Une clé API facultative permet d'activer **seulement les images** tout en restant en mode gratuit pour le reste.
 - La photo et le texte de la diapo ne sont envoyés **que quand tu lances une action**.
+
+### Obtenir la clé Gemini gratuite
+1. Ouvre **[Google AI Studio](https://aistudio.google.com/apikey)** et connecte-toi avec ton compte Google.
+2. Touche **Get API key › Create API key** et copie la clé (elle commence par « AIza »).
+3. Dans **Réglages › Assistant IA**, choisis **Google Gemini** et colle la clé.
+
+> Ne lie pas de carte bancaire au projet Google : tu restes dans la formule gratuite, sans risque de facture. En formule gratuite, Google peut utiliser tes contenus pour améliorer ses modèles.
 
 ### Obtenir le jeton GitHub gratuit
 1. Sur github.com, ouvre **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
@@ -313,6 +321,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 30/11/2026 | Nouveau mode d'IA **Google Gemini**, gratuit avec une clé Google AI Studio. |
 | 30/11/2026 | Animations partout, légères et sobres : le carnet s'ouvre en s'agrandissant depuis sa couverture (iOS 18+), apparition en cascade des carnets et des pages, pastille d'outil qui glisse, photo qui se pose en douceur, texte qui apparaît après la lecture, poignées et mini-barre du lasso, flashcards qui partent sur le côté, icônes qui rebondissent. Le réglage « Réduire les animations » de l'iPhone est respecté. |
 | 30/11/2026 | Maquettes de l'app dans ce README. |
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |

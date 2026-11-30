@@ -13,6 +13,9 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.githubModel) private var githubModel = SettingsKeys.defaultGithubModel
     @State private var githubToken = ""
     @State private var hasGithub = SettingsKeys.hasGithubToken
+    @AppStorage(SettingsKeys.geminiModel) private var geminiModel = SettingsKeys.defaultGeminiModel
+    @State private var geminiKey = ""
+    @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
     @State private var apiKey = ""
     @State private var hasKey = Keychain.get(SettingsKeys.apiKey) != nil
@@ -122,11 +125,13 @@ struct SettingsView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } header: {
-                    Text("Assistant IA (modèles ChatGPT)")
+                    Text("Assistant IA")
                 } footer: {
                     switch AIProvider(rawValue: provider) ?? .github {
                     case .github:
                         Text("Gratuit. Modèles OpenAI via GitHub, avec un nombre de requêtes limité par jour. Réponses en direct. Pas de génération d'images (payant, via une clé API optionnelle).")
+                    case .gemini:
+                        Text("Gratuit avec le quota de Google (quelques centaines de requêtes par jour selon le modèle). Réponses en direct, lit les images. Pas de génération d'images. En formule gratuite, Google peut utiliser tes contenus pour améliorer ses modèles.")
                     case .shortcut:
                         Text("Inclus dans ton abonnement ChatGPT, via un raccourci iOS. Les réponses arrivent d'un bloc. Pas de génération d'images (payant, via une clé API optionnelle).")
                     case .api:
@@ -174,6 +179,49 @@ struct SettingsView: View {
                         Text("GitHub Models (gratuit)")
                     } footer: {
                         Text("Le jeton est stocké dans le trousseau de l'appareil. Modèle par défaut : \(SettingsKeys.defaultGithubModel) (lit les images). Si la limite du jour est atteinte, l'app te le dit : réessaie plus tard ou change de mode.")
+                    }
+                }
+
+                if provider == AIProvider.gemini.rawValue {
+                    Section {
+                        if hasGemini {
+                            Label("Clé Gemini enregistrée", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            Button("Tester la connexion", action: test).disabled(testing)
+                            if let testStatus { Text(testStatus).font(.footnote) }
+                            Button("Supprimer la clé", role: .destructive) {
+                                Keychain.set("", for: SettingsKeys.geminiKey)
+                                hasGemini = false
+                                testStatus = nil
+                            }
+                        } else {
+                            SecureField("Clé API Gemini (AIza…)", text: $geminiKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Button("Enregistrer la clé") {
+                                Keychain.set(geminiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.geminiKey)
+                                geminiKey = ""
+                                hasGemini = SettingsKeys.hasGeminiKey
+                            }
+                            .disabled(geminiKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        TextField("Modèle", text: $geminiModel)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        DisclosureGroup("Obtenir une clé gratuite (1 minute)") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("1. Ouvre **Google AI Studio** et connecte-toi avec ton compte Google.")
+                                Text("2. Touche **Get API key › Create API key**.")
+                                Text("3. Copie la clé (elle commence par « AIza ») et colle-la ci-dessus.")
+                                Text("Ne lie pas de carte bancaire au projet : tu restes ainsi dans la formule gratuite, sans aucun risque de facture.")
+                                    .foregroundStyle(.secondary)
+                                Link("Ouvrir Google AI Studio", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                            }
+                            .font(.footnote)
+                            .padding(.vertical, 4)
+                        }
+                    } header: {
+                        Text("Google Gemini (gratuit)")
+                    } footer: {
+                        Text("La clé est stockée dans le trousseau de l'appareil. Modèle par défaut : \(SettingsKeys.defaultGeminiModel) (lit les images). Si Google propose un modèle plus récent, tu peux changer son nom ici.")
                     }
                 }
 
@@ -299,6 +347,7 @@ private struct CostSection: View {
     var body: some View {
         Section {
             comparison("GitHub Models", text: "Gratuit (limité par jour)", images: "Non disponible")
+            comparison("Google Gemini", text: "Gratuit (quota Google)", images: "Non disponible")
             comparison("Compte ChatGPT", text: "Inclus dans l'abonnement", images: "Non disponible")
             comparison("API OpenAI", text: Pricing.format(Pricing.estimateText) + " / action",
                        images: Pricing.format(Pricing.estimateImage) + " / image")

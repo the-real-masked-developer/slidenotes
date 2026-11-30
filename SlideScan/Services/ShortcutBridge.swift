@@ -2,6 +2,7 @@ import UIKit
 
 enum AIProvider: String, CaseIterable, Identifiable {
     case github     // GitHub Models : modèles OpenAI, gratuit avec limites quotidiennes (défaut)
+    case gemini     // Google Gemini : quota gratuit (clé Google AI Studio)
     case shortcut   // compte ChatGPT via l'app Raccourcis (inclus dans l'abonnement)
     case api        // API OpenAI : tout, y compris les images (payant)
     var id: String { rawValue }
@@ -9,6 +10,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .github: return "GitHub Models — gratuit"
+        case .gemini: return "Google Gemini — gratuit (quota Google)"
         case .shortcut: return "Mon compte ChatGPT — inclus dans l'abonnement"
         case .api: return "API OpenAI — payant, tout inclus"
         }
@@ -17,7 +19,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
     /// Ce que coûte une action texte avec ce mode.
     var textCostLabel: String {
         switch self {
-        case .github: return "Gratuit"
+        case .github, .gemini: return "Gratuit"
         case .shortcut: return "Inclus"
         case .api: return Pricing.short(Pricing.estimateText)
         }
