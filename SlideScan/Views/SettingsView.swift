@@ -406,7 +406,7 @@ private struct CostSection: View {
         } header: {
             Text("Tarifs ($ par million de tokens)")
         } footer: {
-            Text("Valeurs par défaut : grille publique de gpt-5 et gpt-image-1. Les prix changent : vérifie-les sur openai.com/api/pricing et corrige-les ici si besoin.")
+            Text("Valeurs par défaut : grille publique d'OpenAI (images : gpt-image-2.6 Flare). Les prix changent : vérifie-les sur openai.com/api/pricing et corrige-les ici si besoin.")
         }
     }
 

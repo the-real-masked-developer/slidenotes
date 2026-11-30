@@ -22,8 +22,15 @@ enum SettingsKeys {
 
     static var hasAPIKey: Bool { Keychain.get(apiKey) != nil }
 
-    static let defaultChatModel = "gpt-5"
-    static let defaultImageModel = "gpt-image-1"
+    static let defaultChatModel = "gpt-5.6-sol"
+    static let defaultImageModel = "gpt-image-2.6-flare"
+
+    /// Modèles de secours, essayés dans l'ordre si un modèle est arrêté par son fournisseur.
+    /// Le premier qui répond est retenu automatiquement dans les réglages.
+    static let chatFallbacks = ["gpt-5.6-sol", "gpt-5.5", "gpt-5.2", "gpt-5.1", "gpt-4.1"]
+    static let imageFallbacks = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare", "gpt-image-2"]
+    static let githubFallbacks = ["openai/gpt-4.1", "openai/gpt-4o", "openai/gpt-5-mini", "openai/gpt-4.1-mini"]
+    static let geminiFallbacks = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3-flash", "gemini-2.0-flash"]
 
     static var enhanceByDefault: Bool { UserDefaults.standard.object(forKey: enhanceDefault) as? Bool ?? true }
 }

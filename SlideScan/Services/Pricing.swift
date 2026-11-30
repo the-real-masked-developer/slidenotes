@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tarifs OpenAI (en dollars par million de tokens) — modifiables dans Réglages.
-/// Valeurs par défaut : grille publique d'OpenAI pour gpt-5 et gpt-image-1, à vérifier sur openai.com/api/pricing.
+/// Valeurs par défaut : grille publique d'OpenAI (texte : base gpt-5 ; images : gpt-image-2.6), à vérifier sur openai.com/api/pricing.
 enum Pricing {
     struct Rate {
         let key: String
@@ -16,8 +16,8 @@ enum Pricing {
     static let chatInput = Rate(key: "price_chat_in", label: "Texte : entrée", defaultValue: 1.25)
     static let chatOutput = Rate(key: "price_chat_out", label: "Texte : sortie", defaultValue: 10)
     static let imageTextInput = Rate(key: "price_img_text_in", label: "Image : consigne", defaultValue: 5)
-    static let imageImageInput = Rate(key: "price_img_image_in", label: "Image : photo envoyée", defaultValue: 10)
-    static let imageOutput = Rate(key: "price_img_out", label: "Image : image créée", defaultValue: 40)
+    static let imageImageInput = Rate(key: "price_img_image_in", label: "Image : photo envoyée", defaultValue: 8)
+    static let imageOutput = Rate(key: "price_img_out", label: "Image : image créée", defaultValue: 30)
     static let all = [chatInput, chatOutput, imageTextInput, imageImageInput, imageOutput]
 
     static let eurRateKey = "eur_rate"

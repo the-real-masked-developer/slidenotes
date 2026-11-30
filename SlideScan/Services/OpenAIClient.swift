@@ -8,13 +8,18 @@ struct OpenAIClient {
     var baseURL = "https://api.openai.com/v1/"
     var isFree = false
     var providerName = "GitHub Models"
+    var chatFallbacks: [String] = []
+    var imageFallbacks: [String] = []
+    var chatModelKey: String?               // réglage où retenir le modèle qui fonctionne
+    var imageModelKey: String?
 
     /// GitHub Models : même API que OpenAI, gratuite avec des limites quotidiennes. Texte uniquement.
     static func githubModels() -> OpenAIClient? {
         guard let token = Keychain.get(SettingsKeys.githubToken), !token.isEmpty else { return nil }
         let m = UserDefaults.standard.string(forKey: SettingsKeys.githubModel)?.trimmingCharacters(in: .whitespaces) ?? ""
         return OpenAIClient(apiKey: token, chatModel: m.isEmpty ? SettingsKeys.defaultGithubModel : m, imageModel: "",
-                            baseURL: "https://models.github.ai/inference/", isFree: true, providerName: "GitHub Models")
+                            baseURL: "https://models.github.ai/inference/", isFree: true, providerName: "GitHub Models",
+                            chatFallbacks: SettingsKeys.githubFallbacks, chatModelKey: SettingsKeys.githubModel)
     }
 
     /// Google Gemini via son API compatible OpenAI. Quota gratuit avec une clé Google AI Studio.
@@ -23,7 +28,8 @@ struct OpenAIClient {
         let m = UserDefaults.standard.string(forKey: SettingsKeys.geminiModel)?.trimmingCharacters(in: .whitespaces) ?? ""
         return OpenAIClient(apiKey: key, chatModel: m.isEmpty ? SettingsKeys.defaultGeminiModel : m, imageModel: "",
                             baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", isFree: true,
-                            providerName: "Gemini")
+                            providerName: "Gemini",
+                            chatFallbacks: SettingsKeys.geminiFallbacks, chatModelKey: SettingsKeys.geminiModel)
     }
 
     /// Client texte du mode choisi (nil pour le mode Raccourcis ou si la clé manque).
@@ -45,7 +51,10 @@ struct OpenAIClient {
         }
         return OpenAIClient(apiKey: key,
                             chatModel: value(SettingsKeys.chatModel, SettingsKeys.defaultChatModel),
-                            imageModel: value(SettingsKeys.imageModel, SettingsKeys.defaultImageModel))
+                            imageModel: value(SettingsKeys.imageModel, SettingsKeys.defaultImageModel),
+                            providerName: "OpenAI",
+                            chatFallbacks: SettingsKeys.chatFallbacks, imageFallbacks: SettingsKeys.imageFallbacks,
+                            chatModelKey: SettingsKeys.chatModel, imageModelKey: SettingsKeys.imageModel)
     }
 
     enum APIError: LocalizedError {
@@ -103,8 +112,11 @@ struct OpenAIClient {
                         content.append(["type": "image_url",
                                         "image_url": ["url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())", "detail": "high"]])
                     }
+                    let candidates = Self.candidates(chatModel, chatFallbacks)
+                    var stream: URLSession.AsyncBytes?
+                    for (n, model) in candidates.enumerated() {
                     var body: [String: Any] = [
-                        "model": chatModel,
+                        "model": model,
                         "stream": true,
                         "messages": [["role": "system", "content": system], ["role": "user", "content": content]]
                     ]
@@ -115,6 +127,8 @@ struct OpenAIClient {
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()
                         for try await b in bytes { data.append(b) }
+                        // Modèle arrêté ou inconnu : on essaie le suivant de la liste.
+                        if Self.modelUnavailable(http.statusCode, data), n < candidates.count - 1 { continue }
                         if isFree && http.statusCode == 429 { throw APIError.freeLimit(providerName) }
                         if isFree && (http.statusCode == 401 || http.statusCode == 403) {
                             throw APIError.http(http.statusCode, providerName == "Gemini"
@@ -123,6 +137,11 @@ struct OpenAIClient {
                         }
                         throw APIError.http(http.statusCode, Self.message(from: data))
                     }
+                    if model != chatModel, let key = chatModelKey { UserDefaults.standard.set(model, forKey: key) }
+                    stream = bytes
+                    break
+                    }
+                    guard let bytes = stream else { throw APIError.http(404, "Aucun modèle disponible.") }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
@@ -156,32 +175,64 @@ struct OpenAIClient {
     }
 
     func generateImage(prompt: String) async throws -> ImageResult {
-        var req = request("images/generations", timeout: 240)
-        let body: [String: Any] = ["model": imageModel, "prompt": prompt, "size": "1536x1024", "quality": "medium", "n": 1]
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await withImageModel { model in
+            var req = request("images/generations", timeout: 240)
+            let body: [String: Any] = ["model": model, "prompt": prompt, "size": "1536x1024", "quality": "medium", "n": 1]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            return req
+        }
         return try await Self.decodeImage(data, response, fallbackCost: Pricing.estimateImage)
+    }
+
+    /// Essaie le modèle d'image configuré puis ceux de secours ; retient celui qui marche.
+    private func withImageModel(_ make: (String) throws -> URLRequest) async throws -> (Data, URLResponse) {
+        let candidates = Self.candidates(imageModel, imageFallbacks)
+        var last: (Data, URLResponse)?
+        for (n, model) in candidates.enumerated() {
+            let (data, response) = try await URLSession.shared.data(for: try make(model))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            if status != 200, Self.modelUnavailable(status, data), n < candidates.count - 1 { last = (data, response); continue }
+            if status == 200, model != imageModel, let key = imageModelKey { UserDefaults.standard.set(model, forKey: key) }
+            return (data, response)
+        }
+        if let last { return last }
+        throw APIError.noImage
+    }
+
+    private static func candidates(_ preferred: String, _ fallbacks: [String]) -> [String] {
+        [preferred] + fallbacks.filter { $0 != preferred }
+    }
+
+    /// Réponse typique d'un modèle arrêté / inconnu (404, ou 400 mentionnant le modèle).
+    private static func modelUnavailable(_ status: Int, _ data: Data) -> Bool {
+        let m = message(from: data).lowercased()
+        if status == 404 { return true }
+        guard status == 400 || status == 403 || status == 410 else { return false }
+        return m.contains("model") && (m.contains("not found") || m.contains("does not exist") || m.contains("deprecat")
+            || m.contains("not supported") || m.contains("unknown") || m.contains("no longer") || m.contains("invalid"))
     }
 
     /// Retouche à partir de la photo de la diapo (ex. : redessiner un schéma au propre).
     func editImage(_ image: UIImage, prompt: String) async throws -> ImageResult {
         guard let jpeg = Self.jpegData(image) else { throw APIError.noImage }
-        let boundary = "SlideScan-\(UUID().uuidString)"
-        var req = request("images/edits", timeout: 240)
-        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        var body = Data()
-        func field(_ name: String, _ value: String) {
-            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        let (data, response) = try await withImageModel { model in
+            let boundary = "SlideScan-\(UUID().uuidString)"
+            var req = request("images/edits", timeout: 240)
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            var body = Data()
+            func field(_ name: String, _ value: String) {
+                body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+            }
+            field("model", model)
+            field("prompt", prompt)
+            field("size", "1536x1024")
+            field("quality", "medium")
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"slide.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+            body.append(jpeg)
+            body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+            req.httpBody = body
+            return req
         }
-        field("model", imageModel)
-        field("prompt", prompt)
-        field("size", "1536x1024")
-        field("quality", "medium")
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"slide.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
-        body.append(jpeg)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        req.httpBody = body
-        let (data, response) = try await URLSession.shared.data(for: req)
         return try await Self.decodeImage(data, response, fallbackCost: Pricing.estimateRedraw)
     }
 
