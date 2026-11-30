@@ -1,5 +1,7 @@
 # 📓 SlideNotes
 
+![SlideNotes : photographie la diapo, écris par-dessus, révise](docs/images/hero.png)
+
 **Le cahier de cours qui photographie les diapos à ta place.**
 Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadrée, avec son texte retapé dessous. Tu écris par-dessus au stylet ou au clavier, l'IA t'explique ce que tu n'as pas compris, et tout se synchronise entre ton iPhone et ton iPad.
 
@@ -34,6 +36,18 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
 | Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+
+### Aperçu
+
+| Bibliothèque | Photo de la diapo | Le carnet |
+|:---:|:---:|:---:|
+| <img src="docs/images/library.png" width="250"> | <img src="docs/images/camera.png" width="250"> | <img src="docs/images/notebook.png" width="250"> |
+| Dossiers à icône, carnets en couvertures | Détection en direct, capture auto | La diapo rognée sur ta page, avec ses notes |
+| **Lasso** | **Assistant IA** | **Flashcards** |
+| <img src="docs/images/lasso.png" width="250"> | <img src="docs/images/ai.png" width="250"> | <img src="docs/images/flash.png" width="250"> |
+| Redimensionner sans changer l'épaisseur | Gratuit avec GitHub Models | Générées par l'IA, révision en un geste |
+
+<sub>Maquettes fidèles au design de l'app, en attendant de vraies captures d'écran.</sub>
 
 ---
 
@@ -298,4 +312,5 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 30/11/2026 | Maquettes de l'app dans ce README. |
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
