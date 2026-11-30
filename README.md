@@ -55,13 +55,19 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêté gratuitement par GitHub**, puis ton **PC** pour l'installer.
 
-### Étape 1 : récupérer le fichier de l'app (`.ipa`)
-1. Ouvre le dépôt sur GitHub, onglet **Actions**.
-2. Clique sur la dernière compilation **« Compiler l'app (IPA) »** marquée d'une coche verte ✅.
-3. En bas, dans **Artifacts**, télécharge **SlideScan-ipa**. C'est un `.zip` : décompresse-le pour obtenir `SlideScan.ipa`.
-4. **Garde ce fichier** : GitHub l'efface au bout de 30 jours.
+### Installation recommandée : SideStore
 
-> Une compilation se lance toute seule à chaque modification du code. Pour en relancer une à la main : *Actions › Compiler l'app (IPA) › Run workflow*.
+1. Suis le [guide officiel SideStore](https://docs.sidestore.io/docs/installation/prerequisites) sur ton PC et ton iPhone (compte Apple gratuit, LocalDevVPN, mode développeur).
+2. Dans SideStore, ajoute cette source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`.
+3. Installe SlideNotes depuis le catalogue. Chaque ami utilise son propre compte Apple.
+4. Dans SlideNotes, choisis un dossier de bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct.
+5. Les nouvelles versions apparaissent dans **Réglages › Mises à jour**. Touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, avec le VPN actif. Ne désinstalle pas l'app.
+
+Le [catalogue](https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json) et les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) seront accessibles après la première publication réussie. Chaque mise à jour possède une version unique et un fichier IPA non signé, signé localement par SideStore.
+
+### Étape 1 : récupérer le fichier IPA (alternative manuelle)
+
+Télécharge `SlideScan.ipa` dans les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases). Les compilations de test restent dans Actions › Artifacts.
 
 ### Étape 2 : l'installer sur l'iPhone ou l'iPad depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
@@ -73,8 +79,8 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 7. Recommence pour l'iPad.
 
 ### ⚠️ À savoir avec un compte Apple gratuit
-- L'app **expire au bout de 7 jours**. Pour ne jamais y penser, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
-- Même si l'app expire ou est réinstallée, **tes carnets ne sont pas perdus** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
+- L'app **expire au bout de 7 jours**. Pour limiter les interventions, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** peut renouveler directement depuis l'iPhone. Le VPN et une connexion Wi-Fi sont nécessaires ; vérifie régulièrement les jours restants et renouvelle manuellement si besoin.
+- Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
 - 3 apps installées de cette façon au maximum par appareil.
 
 ---
@@ -237,7 +243,7 @@ Ce qu'il faut savoir :
 | Protection | Ce qu'elle fait |
 |---|---|
 | **Bibliothèque dans iCloud Drive** | Tes carnets vivent **hors de l'app** : ni une suppression ni une réinstallation ne les touche. |
-| **Réinstallation transparente** | L'emplacement est mémorisé dans le **trousseau** de l'iPhone, qui survit à la suppression de l'app. À la réouverture, tout revient, réglages compris. Au pire, l'app te demande **une fois** de resélectionner le dossier. |
+| **Réinstallation transparente** | L'emplacement est mémorisé dans le **trousseau** de l'iPhone. Une mise à jour par-dessus l'installation existante conserve normalement les accès ; un changement de signature ou une réinstallation peut les rendre inaccessibles. Au pire, l'app te demande **une fois** de resélectionner le dossier. |
 | **Une page = un fichier** | Écrire sur des pages différentes sur l'iPhone et l'iPad en même temps ne crée **jamais** de conflit. |
 | **Fusion automatique** | Si la **même page** est modifiée des deux côtés, les deux versions sont **fusionnées** : traits, textes, images et photos des deux appareils sont gardés. |
 | **Synchro en direct** | Les changements de l'autre appareil apparaissent en quelques secondes, avec le message « Mis à jour depuis l'iPad ». |
@@ -246,6 +252,8 @@ Ce qu'il faut savoir :
 | **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+
+**Avant une mise à jour** : SlideNotes copie la bibliothèque dans un nouveau dossier externe, vérifie les fichiers copiés et bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas que tous les fichiers historiques étaient présents avant la copie. Si le trousseau ou les autorisations changent, l'app signale les écarts détectables au premier lancement. Les clés API ne sont pas copiées en clair. Une mise à jour lancée directement dans SideStore ne déclenche pas ce contrôle.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
 
@@ -326,6 +334,9 @@ SlideScan/
 ---
 
 ## 📝 Journal des versions
+
+- **30 novembre 2026** — distribution SideStore, versions automatiques, vérification des mises à jour et sauvegarde de la bibliothèque avant installation (en cours de validation).
+
 
 | Date | Nouveautés |
 |---|---|

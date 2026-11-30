@@ -19,8 +19,10 @@ struct SlideScanApp: App {
                 .onAppear {
                     BackupManager.shared.store = store
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                    AppUpdater.shared.verifyAfterUpdate()
                     ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
+                .task { await AppUpdater.shared.checkIfNeeded() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
@@ -29,6 +31,7 @@ struct SlideScanApp: App {
                     case .active:
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
+                        Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }
                 }

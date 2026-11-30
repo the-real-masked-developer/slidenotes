@@ -123,7 +123,15 @@ struct FolderContentView: View {
                     Button("Importer un carnet (.slidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 if folderID == nil {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                            .overlay(alignment: .topTrailing) {
+                                if AppUpdater.shared.availableVersion != nil {
+                                    Circle().fill(.indigo).frame(width: 8, height: 8)
+                                        .offset(x: 4, y: -3)
+                                }
+                            }
+                    }
                         .accessibilityLabel("Réglages")
                 }
             }
