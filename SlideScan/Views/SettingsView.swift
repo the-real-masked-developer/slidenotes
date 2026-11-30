@@ -16,6 +16,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.geminiModel) private var geminiModel = SettingsKeys.defaultGeminiModel
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
+    @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
+    @AppStorage(SettingsKeys.geminiImageModel) private var geminiImageModel = SettingsKeys.defaultGeminiImageModel
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
     @State private var apiKey = ""
     @State private var hasKey = Keychain.get(SettingsKeys.apiKey) != nil
@@ -158,11 +160,11 @@ struct SettingsView: View {
                                 Keychain.set(githubToken.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.githubToken)
                                 githubToken = ""
                                 hasGithub = SettingsKeys.hasGithubToken
+                                Task { await ModelCatalog.shared.refresh() }
                             }
                             .disabled(githubToken.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        TextField("Modèle", text: $githubModel)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        ModelPickerRow(label: "Modèle", provider: .github, kind: .text, selection: $githubModel)
                         DisclosureGroup("Obtenir un jeton gratuit (2 minutes)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("1. Crée un compte gratuit sur **github.com** (avec ton mail étudiant, tu peux aussi demander le GitHub Student Developer Pack).")
@@ -201,11 +203,11 @@ struct SettingsView: View {
                                 Keychain.set(geminiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.geminiKey)
                                 geminiKey = ""
                                 hasGemini = SettingsKeys.hasGeminiKey
+                                Task { await ModelCatalog.shared.refresh() }
                             }
                             .disabled(geminiKey.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        TextField("Modèle", text: $geminiModel)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
                         DisclosureGroup("Obtenir une clé gratuite (1 minute)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("1. Ouvre **Google AI Studio** et connecte-toi avec ton compte Google.")
@@ -272,6 +274,7 @@ struct SettingsView: View {
                             Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: SettingsKeys.apiKey)
                             apiKey = ""
                             hasKey = Keychain.get(SettingsKeys.apiKey) != nil
+                            Task { await ModelCatalog.shared.refresh() }
                         }
                         .disabled(apiKey.trimmingCharacters(in: .whitespaces).isEmpty)
                         Link("Créer une clé API sur platform.openai.com",
@@ -286,14 +289,29 @@ struct SettingsView: View {
                 CostSection()
 
                 Section {
-                    TextField("Modèle texte", text: $chatModel)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Modèle d'image", text: $imageModel)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Picker("Fournisseur", selection: $imageProvider) {
+                        Text("OpenAI (payant)").tag("openai")
+                        Text("Google Gemini").tag("gemini")
+                    }
+                    if imageProvider == "gemini" {
+                        ModelPickerRow(label: "Modèle d'image", provider: .gemini, kind: .image, selection: $geminiImageModel)
+                    } else {
+                        ModelPickerRow(label: "Modèle d'image", provider: .openai, kind: .image, selection: $imageModel)
+                    }
                 } header: {
-                    Text("Modèles")
+                    Text("Images (illustrations, schémas)")
                 } footer: {
-                    Text("Par défaut : \(SettingsKeys.defaultChatModel) et \(SettingsKeys.defaultImageModel). Le modèle texte doit accepter les images.")
+                    Text(imageProvider == "gemini"
+                         ? "Avec ta clé Gemini. Chez Google, la génération d'images n'est souvent pas comprise dans le quota gratuit : vérifie sur ai.google.dev. « Redessiner un schéma » reste réservé à OpenAI."
+                         : "Avec ta clé API OpenAI, facturée à l'usage (≈ \(Pricing.short(Pricing.estimateImage)) par image).")
+                }
+
+                Section {
+                    ModelPickerRow(label: "Modèle texte", provider: .openai, kind: .text, selection: $chatModel)
+                } header: {
+                    Text("Modèle OpenAI (mode API)")
+                } footer: {
+                    Text("Les listes de modèles sont récupérées chez chaque fournisseur avec tes clés et actualisées chaque jour : les nouveaux modèles apparaissent tout seuls.")
                 }
             }
             .navigationTitle("Réglages")

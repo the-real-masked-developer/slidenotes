@@ -154,20 +154,20 @@ private struct ResultCard: View {
             }
 
             if !result.isLoading, result.error == nil {
-                if result.kind == .illustrations, !SettingsKeys.hasAPIKey {
+                if result.kind == .illustrations, !SettingsKeys.canGenerateImages {
                     Text("Générer ces illustrations est payant (\(Pricing.short(Pricing.estimateImage)) par image, via une clé API OpenAI). Gratuit : copie une idée dans l'app ChatGPT.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if result.kind == .illustrations, SettingsKeys.hasAPIKey {
+                if result.kind == .illustrations, SettingsKeys.canGenerateImages {
                     ForEach(AIPrompts.ideas(in: result.text), id: \.self) { idea in
                         Button { model.generateIllustration(idea: idea) } label: {
-                            Label("Générer (\(Pricing.short(Pricing.estimateImage))) : \(idea)", systemImage: "paintbrush.pointed")
+                            Label("Générer (\(SettingsKeys.imagesUseGemini ? "Gemini" : Pricing.short(Pricing.estimateImage))) : \(idea)", systemImage: "paintbrush.pointed")
                                 .font(.footnote.weight(.semibold)).lineLimit(1)
                         }
                         .buttonStyle(.bordered)
                     }
                 }
-                if result.kind == .substitutes || result.kind == .describe, model.hasPhoto, SettingsKeys.hasAPIKey {
+                if result.kind == .substitutes || result.kind == .describe, model.hasPhoto, SettingsKeys.canRedrawImages {
                     Button { model.redrawSubstitute() } label: {
                         Label("Redessiner les schémas au propre (\(Pricing.short(Pricing.estimateRedraw)))", systemImage: "wand.and.rays")
                             .font(.footnote.weight(.semibold))

@@ -194,6 +194,13 @@ Quatre façons de le connecter, à choisir dans **Réglages › Assistant IA** :
 - La photo et le texte de la diapo ne sont envoyés **que quand tu lances une action**.
 - **Pas d'entretien** : si OpenAI, Google ou GitHub arrête un modèle, l'app passe automatiquement au suivant d'une liste et retient celui qui fonctionne. Les noms des modèles restent modifiables dans les Réglages.
 
+### Choisir les modèles (texte et images)
+Dans **Réglages**, chaque modèle se choisit dans un **vrai sélecteur** :
+- la liste est **récupérée directement chez le fournisseur** (Google, OpenAI, GitHub) avec tes clés, et **actualisée chaque jour** : les nouveaux modèles apparaissent tout seuls ;
+- pour chaque modèle : son nom, son prix (gratuit, ou estimation) et s'il sait lire la photo de la diapo ;
+- une recherche, un bouton **↻ Actualiser**, et un champ **« Autre »** pour taper un nom à la main ;
+- **Images** : choisis le fournisseur (**OpenAI** ou **Google Gemini**) puis le modèle. Chez Google, la génération d'images n'est souvent pas comprise dans le quota gratuit (voir ai.google.dev). « Redessiner un schéma » reste réservé à OpenAI.
+
 ### Obtenir la clé Gemini gratuite
 1. Ouvre **[Google AI Studio](https://aistudio.google.com/apikey)** et connecte-toi avec ton compte Google.
 2. Touche **Get API key › Create API key** et copie la clé (elle commence par « AIza »).
@@ -323,6 +330,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 30/11/2026 | Sélecteur de modèles (texte et images) avec liste à jour chez chaque fournisseur ; images possibles avec Google Gemini. |
 | 30/11/2026 | **Google Gemini** devient le mode d'IA par défaut. |
 | 30/11/2026 | Nouveau mode d'IA **Google Gemini**, gratuit avec une clé Google AI Studio. |
 | 30/11/2026 | Animations partout, légères et sobres : le carnet s'ouvre en s'agrandissant depuis sa couverture (iOS 18+), apparition en cascade des carnets et des pages, pastille d'outil qui glisse, photo qui se pose en douceur, texte qui apparaît après la lecture, poignées et mini-barre du lasso, flashcards qui partent sur le côté, icônes qui rebondissent. Le réglage « Réduire les animations » de l'iPhone est respecté. |

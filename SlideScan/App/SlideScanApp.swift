@@ -19,6 +19,7 @@ struct SlideScanApp: App {
                 .onAppear {
                     BackupManager.shared.store = store
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                    ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {

@@ -299,6 +299,22 @@ final class ReviewModel: Identifiable {
         return c
     }
 
+    /// Client pour les images (OpenAI payant, ou Google Gemini selon Réglages › Images).
+    private func imageClient() -> OpenAIClient? {
+        if !SettingsKeys.imagesUseGemini, CostTracker.overBudget {
+            aiError = "Plafond mensuel atteint (\(Pricing.format(CostTracker.monthTotal))). Tu peux le modifier dans Réglages."
+            return nil
+        }
+        guard let c = OpenAIClient.forImages() else {
+            aiError = SettingsKeys.imagesUseGemini
+                ? "Ajoute ta clé Gemini dans Réglages pour générer des images avec Google."
+                : "Les images passent par l'API OpenAI (payant, \(Pricing.short(Pricing.estimateImage)) par image) ou par Gemini : choisis dans Réglages › Images."
+            return nil
+        }
+        aiError = nil
+        return c
+    }
+
     private func update(_ id: UUID, _ f: (inout AIResult) -> Void) {
         if let i = aiResults.firstIndex(where: { $0.id == id }) { f(&aiResults[i]) }
     }
@@ -369,7 +385,7 @@ final class ReviewModel: Identifiable {
     }
 
     func generateIllustration(idea: String) {
-        guard let client = client() else { return }
+        guard let client = imageClient() else { return }
         let result = AIResult(kind: .image, title: "Illustration : \(idea)")
         aiResults.insert(result, at: 0)
         let id = result.id
@@ -377,8 +393,8 @@ final class ReviewModel: Identifiable {
         Task {
             do {
                 let r = try await client.generateImage(prompt: prompt)
-                CostTracker.add(r.cost)
-                update(id) { $0.image = r.image; $0.cost = r.cost; $0.isLoading = false }
+                if r.cost > 0 { CostTracker.add(r.cost) }
+                update(id) { $0.image = r.image; $0.cost = r.cost > 0 ? r.cost : nil; $0.isLoading = false }
             } catch {
                 update(id) { $0.isLoading = false; $0.error = error.localizedDescription }
             }
@@ -387,7 +403,7 @@ final class ReviewModel: Identifiable {
 
     /// Substitut visuel : la diapo redessinée au propre.
     func redrawSubstitute() {
-        guard let image = cropped, let client = client() else { return }
+        guard let image = cropped, let client = imageClient() else { return }
         let result = AIResult(kind: .image, title: "Schéma redessiné au propre")
         aiResults.insert(result, at: 0)
         let id = result.id

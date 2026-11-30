@@ -42,6 +42,17 @@ struct OpenAIClient {
         }
     }
 
+    /// Client pour générer des images, selon le fournisseur choisi dans Réglages › Images.
+    static func forImages() -> OpenAIClient? {
+        guard SettingsKeys.imagesUseGemini else { return fromSettings() }
+        guard let key = Keychain.get(SettingsKeys.geminiKey), !key.isEmpty else { return nil }
+        let m = UserDefaults.standard.string(forKey: SettingsKeys.geminiImageModel)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return OpenAIClient(apiKey: key, chatModel: "", imageModel: m.isEmpty ? SettingsKeys.defaultGeminiImageModel : m,
+                            baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", isFree: true,
+                            providerName: "Gemini", imageFallbacks: SettingsKeys.geminiImageFallbacks,
+                            imageModelKey: SettingsKeys.geminiImageModel)
+    }
+
     static func fromSettings() -> OpenAIClient? {
         guard let key = Keychain.get(SettingsKeys.apiKey), !key.isEmpty else { return nil }
         let d = UserDefaults.standard
@@ -177,11 +188,13 @@ struct OpenAIClient {
     func generateImage(prompt: String) async throws -> ImageResult {
         let (data, response) = try await withImageModel { model in
             var req = request("images/generations", timeout: 240)
-            let body: [String: Any] = ["model": model, "prompt": prompt, "size": "1536x1024", "quality": "medium", "n": 1]
+            let body: [String: Any] = providerName == "Gemini"
+                ? ["model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"]
+                : ["model": model, "prompt": prompt, "size": "1536x1024", "quality": "medium", "n": 1]
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             return req
         }
-        return try await Self.decodeImage(data, response, fallbackCost: Pricing.estimateImage)
+        return try await Self.decodeImage(data, response, fallbackCost: isFree ? 0 : Pricing.estimateImage)
     }
 
     /// Essaie le modèle d'image configuré puis ceux de secours ; retient celui qui marche.
@@ -214,6 +227,9 @@ struct OpenAIClient {
 
     /// Retouche à partir de la photo de la diapo (ex. : redessiner un schéma au propre).
     func editImage(_ image: UIImage, prompt: String) async throws -> ImageResult {
+        if providerName == "Gemini" {
+            throw APIError.http(400, "Redessiner un schéma n'est disponible qu'avec OpenAI (Réglages › Images).")
+        }
         guard let jpeg = Self.jpegData(image) else { throw APIError.noImage }
         let (data, response) = try await withImageModel { model in
             let boundary = "SlideScan-\(UUID().uuidString)"

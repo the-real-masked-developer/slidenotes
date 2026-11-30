@@ -22,6 +22,18 @@ enum SettingsKeys {
 
     static var hasAPIKey: Bool { Keychain.get(apiKey) != nil }
 
+    // Images : fournisseur et modèle (OpenAI ou Google Gemini)
+    static let imageProvider = "imageProvider"         // "openai" (défaut) ou "gemini"
+    static let geminiImageModel = "geminiImageModel"
+    static let defaultGeminiImageModel = "imagen-4.0-generate-001"
+    static let geminiImageFallbacks = ["imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-3.0-generate-002"]
+    static var imagesUseGemini: Bool { UserDefaults.standard.string(forKey: imageProvider) == "gemini" }
+
+    /// Peut-on générer des images avec les clés enregistrées ?
+    static var canGenerateImages: Bool { imagesUseGemini ? hasGeminiKey : hasAPIKey }
+    /// La retouche (schéma redessiné à partir de la photo) n'existe que chez OpenAI.
+    static var canRedrawImages: Bool { !imagesUseGemini && hasAPIKey }
+
     static let defaultChatModel = "gpt-5.6-sol"
     static let defaultImageModel = "gpt-image-2.6-flare"
 
