@@ -3,10 +3,11 @@ import PencilKit
 import Observation
 
 enum EditorTool: String, CaseIterable {
-    case pen, highlighter, eraser, lasso, text
+    case hand, pen, highlighter, eraser, lasso, text
 
     var icon: String {
         switch self {
+        case .hand: return "hand.raised"
         case .pen: return "pencil.tip"
         case .highlighter: return "highlighter"
         case .eraser: return "eraser"
@@ -16,6 +17,7 @@ enum EditorTool: String, CaseIterable {
     }
     var label: String {
         switch self {
+        case .hand: return "Naviguer"
         case .pen: return "Stylo"
         case .highlighter: return "Surligneur"
         case .eraser: return "Gomme"
@@ -149,6 +151,8 @@ final class NotebookEditorModel {
         let d = UserDefaults.standard
         fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
         loadPrefs()
+        // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
+        if UIDevice.current.userInterfaceIdiom == .phone && fingerDrawing { tool = .hand }
         reload(keepInk: false)
     }
 
@@ -294,7 +298,7 @@ final class NotebookEditorModel {
             return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
         case .eraser:
             return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
-        case .lasso, .text:
+        case .lasso, .text, .hand:
             return PKLassoTool()
         }
     }
