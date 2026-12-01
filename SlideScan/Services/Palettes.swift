@@ -43,6 +43,8 @@ final class PaletteStore {
     private let selectedKey = "palettes.selected"
 
     static let builtIns: [UserPalette] = [
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A0")!, name: "Encres 2026", colors: Swatches.penDefaults, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A6")!, name: "Surligneurs", colors: Swatches.highlighterDefaults, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, name: "Essentiels", colors: Swatches.essentials, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!, name: "Terre & nature", colors: Swatches.earth, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!, name: "Pastels calmes", colors: Swatches.pastels, builtIn: true),
@@ -85,6 +87,12 @@ final class PaletteStore {
         custom.removeAll { $0.id == id }
         save()
         if selectedID == id { selectedID = Self.builtIns[0].id }
+    }
+
+    func setColors(_ colors: [String], for id: UUID) {
+        guard let i = custom.firstIndex(where: { $0.id == id }) else { return }
+        custom[i].colors = colors
+        save()
     }
 
     func add(_ hex: String, to id: UUID) {

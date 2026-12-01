@@ -34,6 +34,7 @@ struct NotebookEditorView: View {
         }
         .animation(Motion.snappy, value: model?.docID)
         .toolbar(.hidden, for: .navigationBar)
+        .background(BackSwipeBlocker())     // pas de retour à l'accueil par glissement depuis le bord
         .task {
             if model == nil {
                 tabs = [docID]
@@ -47,6 +48,7 @@ struct NotebookEditorView: View {
                 open(id)
             }
             .environment(store)
+            .lavenderPanel()
         }
     }
 
@@ -162,6 +164,9 @@ private struct EditorScreen: View {
     @State private var chromeHeight: CGFloat = 120
     @State private var headerHeight: CGFloat = 90
     @State private var showToolOptions = false
+    @State private var showAddPanel = false
+    @State private var showMorePanel = false
+    @State private var showQuickColors = false
     @State private var undoTaps = 0
     @State private var redoTaps = 0
     @Namespace private var toolNS
@@ -282,11 +287,6 @@ private struct EditorScreen: View {
             if case .success(let url) = result { model.insertPDF(from: url) }
         }
         .onChange(of: photoItem) { _, item in importPhoto(item) }
-        .alert("Renommer le carnet", isPresented: $renaming) {
-            TextField("Titre", text: $newTitle)
-            Button("Annuler", role: .cancel) {}
-            Button("OK") { store.rename(model.docID, to: newTitle) }
-        }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(exportError ?? "") }
@@ -310,263 +310,257 @@ private struct EditorScreen: View {
         }
     }
 
-    // MARK: Barre du haut (fixe)
+    // MARK: Barre du haut (fixe, lavande unie)
 
     private var header: some View {
-        VStack(spacing: 2) {
-            if tabs.ids.count > 1 || !compact { tabStrip }
-            topBar
+        VStack(spacing: 0) {
+            tabRow
+                .background(Theme.lavenderDeep, ignoresSafeAreaEdges: .top)
             toolsRow
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(Theme.lavender)
         }
-        .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
         .frame(maxWidth: .infinity)
-        .background(.bar, ignoresSafeAreaEdges: .top)
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.ink.opacity(0.2)).frame(height: 0.5) }
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.ink)
+        .environment(\.colorScheme, .light)
         .background(GeometryReader { g in
             Color.clear.preference(key: HeaderHeightKey.self, value: g.frame(in: .global).maxY)
         })
     }
 
-    /// Onglets des carnets ouverts (barre fixe).
-    private var tabStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(tabs.ids, id: \.self) { id in
-                    let on = id == tabs.active
-                    let doc = store.document(id)
-                    HStack(spacing: 6) {
-                        Circle().fill(Color(hex: doc?.coverHex ?? Swatches.covers[0])).frame(width: 8, height: 8)
-                        Text(doc?.title ?? "Carnet").font(.caption.weight(on ? .semibold : .regular)).lineLimit(1)
-                            .frame(maxWidth: 160)
-                        if tabs.ids.count > 1 {
-                            Button { tabs.close(id) } label: {
-                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 16, height: 16)
-                                    .background(Color.primary.opacity(0.08), in: Circle())
-                            }
-                            .accessibilityLabel("Fermer l'onglet")
-                        }
-                    }
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(on ? Color.primary.opacity(0.1) : Color.clear, in: Capsule())
-                    .contentShape(Capsule())
-                    .onTapGesture { if !on { model.saveNow(); tabs.select(id) } }
-                }
-                Button { model.saveNow(); tabs.add() } label: {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).frame(width: 28, height: 28)
-                }
-                .accessibilityLabel("Ouvrir un autre carnet dans un onglet")
-                .tip("Nouvel onglet", "Ouvre un autre carnet à côté, pour passer de l'un à l'autre.", icon: "plus")
-            }
-            .padding(.horizontal, 4)
-        }
-        .frame(height: 30)
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 2) {
-            iconButton("chevron.left", label: "Retour", tip: "Revenir à la bibliothèque (tout est enregistré).") {
+    /// Accueil, onglets façon navigateur, puis ajout de page, export PDF et options.
+    private var tabRow: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            barButton("house.fill", label: "Accueil", tip: "Revenir à la bibliothèque (tout est enregistré).") {
                 model.saveNow(); dismiss()
             }
-            iconButton("sidebar.left", label: "Pages",
-                       tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
-                withAnimation(Motion.snappy) { showPages.toggle() }
+            .padding(.leading, 6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(tabs.ids, id: \.self) { id in tab(id) }
+                    Button { model.saveNow(); tabs.add() } label: {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold)).frame(width: 34, height: 34)
+                    }
+                    .accessibilityLabel("Ouvrir un autre carnet dans un onglet")
+                    .tip("Nouvel onglet", "Ouvre un autre carnet à côté, pour passer de l'un à l'autre.", icon: "plus")
+                    .padding(.bottom, 2)
+                }
+                .padding(.horizontal, 6)
             }
+            Spacer(minLength: 4)
             if !compact {
-                iconButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
+                barButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
                     showSearch = true
                 }
             }
-            Spacer(minLength: 4)
-            Button { newTitle = title; renaming = true } label: {
-                VStack(spacing: 0) {
-                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if !model.othersEditing.isEmpty {
-                        Label("Aussi ouvert sur l'\(model.othersEditing[0])", systemImage: "dot.radiowaves.left.and.right")
-                            .symbolEffect(.variableColor.iterative, options: .repeat(2), value: model.othersEditing)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(.green).lineLimit(1)
-                    }
-                }
-            }
-            .foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            galleryMenu
-            addMenu
-            Button { model.saveNow(); showPhotoCamera = true } label: {
-                Image(systemName: "camera.fill").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white).frame(width: 38, height: 38)
-                    .background(Color.indigo, in: Circle())
-            }
-            .accessibilityLabel("Photographier une diapo sur cette page")
-            .buttonStyle(PressStyle())
-            .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
-            moreMenu
+            addPageButton
+            exportButton
+            moreButton.padding(.trailing, 6)
         }
+        .frame(height: 44)
     }
 
-    private func iconButton(_ icon: String, label: String, tip: String, action: @escaping () -> Void) -> some View {
+    /// Un onglet, dessiné comme dans un navigateur : l'onglet actif se fond dans la barre d'outils.
+    private func tab(_ id: UUID) -> some View {
+        let on = id == tabs.active
+        let doc = store.document(id)
+        return HStack(spacing: 6) {
+            Circle().fill(Color(hex: doc?.coverHex ?? Swatches.covers[0])).frame(width: 9, height: 9)
+            Text(doc?.title ?? "Carnet")
+                .font(.subheadline.weight(on ? .semibold : .regular))
+                .lineLimit(1)
+                .frame(maxWidth: compact ? 120 : 200, alignment: .leading)
+            if on {
+                if !model.othersEditing.isEmpty {
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.green)
+                        .symbolEffect(.variableColor.iterative, options: .repeat(2), value: model.othersEditing)
+                        .accessibilityLabel("Aussi ouvert sur l'\(model.othersEditing[0])")
+                }
+                Button { newTitle = title; renaming = true } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).frame(width: 20, height: 24)
+                }
+                .accessibilityLabel("Renommer le carnet")
+                .popover(isPresented: $renaming) { renamePanel }
+            }
+            if tabs.ids.count > 1 {
+                Button { tabs.close(id) } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20)
+                        .background(Theme.ink.opacity(on ? 0.1 : 0), in: Circle())
+                }
+                .accessibilityLabel("Fermer l'onglet")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background {
+            if on { ChromeTabShape().fill(Theme.lavender) }
+        }
+        .overlay(alignment: .trailing) {
+            if !on { Rectangle().fill(Theme.ink.opacity(0.25)).frame(width: 1, height: 18) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if !on { model.saveNow(); tabs.select(id) } }
+        .animation(Motion.snappy, value: on)
+    }
+
+    private var renamePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Renommer le carnet").font(.headline)
+            TextField("Titre", text: $newTitle)
+                .textFieldStyle(.plain)
+                .padding(10)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+                .submitLabel(.done)
+                .onSubmit { store.rename(model.docID, to: newTitle); renaming = false }
+            HStack {
+                Spacer()
+                Button("Annuler") { renaming = false }
+                Button("OK") { store.rename(model.docID, to: newTitle); renaming = false }.bold()
+            }
+        }
+        .padding(18)
+        .frame(width: 300)
+        .foregroundStyle(Theme.ink)
+        .presentationCompactAdaptation(.popover)
+        .lavenderPanel()
+    }
+
+    private func barButton(_ icon: String, label: String, tip: String, size: CGFloat = 18,
+                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(width: 38, height: 38)
+            Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: 42, height: 40)
         }
         .accessibilityLabel(label)
         .buttonStyle(PressStyle())
         .tip(label, tip, icon: icon)
     }
 
-    private var galleryMenu: some View {
-        Menu {
-            Section("Depuis la galerie photo") {
-                Button("Diapo (texte lu + notes)", systemImage: "text.viewfinder") {
-                    model.saveNow(); photoAsImage = false; showPhotoPicker = true
-                }
-                Button("Image simple", systemImage: "photo") { photoAsImage = true; showPhotoPicker = true }
-            }
-        } label: {
-            Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .medium)).frame(width: 38, height: 38)
-        }
-        .accessibilityLabel("Ajouter une photo de la galerie")
-    }
-
-    private var addMenu: some View {
-        Menu {
-            Section("Ajouter une page après celle-ci") {
-                ForEach(PaperStyle.allCases) { p in
-                    Button("Page \(p.label.lowercased())", systemImage: p.icon) { model.addBlankPage(p) }
-                }
-                Menu("Autre papier", systemImage: "square.stack") {
-                    ForEach(PaperTone.allCases) { t in
-                        Menu(t.label) {
-                            ForEach(PaperStyle.allCases) { p in
-                                Button(p.label, systemImage: p.icon) { model.addBlankPage(p, tone: t) }
-                            }
-                        }
-                    }
-                }
-            }
-            Section("Sur cette page") {
-                Button("Photo d'une diapo", systemImage: "camera.fill") { model.saveNow(); showPhotoCamera = true }
-                Button("Diapo depuis la galerie", systemImage: "photo") {
-                    model.saveNow(); photoAsImage = false; showPhotoPicker = true
-                }
-                Button("Image (sans texte)", systemImage: "photo.badge.plus") {
-                    photoAsImage = true; showPhotoPicker = true
-                }
-            }
-            Section("Document") {
-                Button("Importer un PDF (après cette page)", systemImage: "doc.richtext") { showPDFImporter = true }
-            }
-        } label: {
-            Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38)
+    private var addPageButton: some View {
+        Button { showAddPanel = true } label: {
+            Image(systemName: "doc.badge.plus").font(.system(size: 19, weight: .semibold)).frame(width: 42, height: 40)
         }
         .accessibilityLabel("Ajouter une page")
+        .buttonStyle(PressStyle())
+        .tip("Ajouter une page", "Choisis le type et la couleur du papier, une page clavier, une image ou un PDF.", icon: "doc.badge.plus")
+        .popover(isPresented: $showAddPanel) {
+            AddPagePanel(model: model,
+                         onImage: {
+                             showAddPanel = false
+                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { photoAsImage = true; showPhotoPicker = true }
+                         },
+                         onPDF: {
+                             showAddPanel = false
+                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showPDFImporter = true }
+                         },
+                         onDone: { showAddPanel = false })
+                .presentationCompactAdaptation(.popover)
+                .lavenderPanel()
+        }
     }
 
-    private var moreMenu: some View {
-        Menu {
-            Section("Cette page") {
-                Button("Assistant IA", systemImage: "sparkles") { openCurrentPage(showAI: true) }
-                if model.currentPageID.flatMap(model.slide)?.hasPhoto == true {
-                    Button("Texte & rognage de la diapo", systemImage: "text.viewfinder") { openCurrentPage(showAI: false) }
-                } else {
-                    Button("Texte de la page", systemImage: "text.alignleft") { openCurrentPage(showAI: false) }
-                }
-                Menu("Papier de la page", systemImage: "doc.text") {
-                    Section("Motif") {
-                        ForEach(PaperStyle.allCases) { p in
-                            Button(p.label, systemImage: p.icon) { if let id = model.currentPageID { model.setPaper(p, for: id) } }
-                        }
-                    }
-                    Section("Teinte") {
-                        ForEach(PaperTone.allCases) { t in
-                            Button(t.label) { if let id = model.currentPageID { model.setPaper(nil, tone: t, for: id) } }
-                        }
-                    }
-                }
-                Button("Dupliquer la page", systemImage: "plus.square.on.square") {
-                    if let id = model.currentPageID { model.duplicatePage(id) }
-                }
-                Button("Supprimer la page", systemImage: "trash", role: .destructive) { confirmDeletePage = true }
-            }
-            Section {
-                Button("Flashcards", systemImage: "rectangle.on.rectangle.angled") { model.saveNow(); showFlashcards = true }
-                Toggle("Page de couverture", systemImage: "book.closed", isOn: Binding(
-                    get: { store.hasCoverPage(model.docID) },
-                    set: { on in model.saveNow(); store.setCoverPage(on, for: model.docID); model.reload() }))
-            }
-            Section("Vers GoodNotes") {
-                Button("Nouvelles pages (\(store.newPagesCount(model.docID)))", systemImage: "square.and.arrow.up") {
-                    export(.pdf, onlyNew: true)
-                }
-                .disabled(store.newPagesCount(model.docID) == 0)
-                Button("Tout le carnet en PDF", systemImage: "doc.richtext") { export(.pdf) }
-            }
-            Section("Autres exports") {
-                Button(ExportFormat.native.label, systemImage: ExportFormat.native.icon) { export(.native) }
-                Button(ExportFormat.png.label, systemImage: ExportFormat.png.icon) { export(.png) }
-            }
-            Section("Affichage") {
-                Picker(selection: Binding(get: { model.horizontalScroll }, set: { model.horizontalScroll = $0 })) {
-                    Label("Vertical", systemImage: "arrow.up.and.down").tag(false)
-                    Label("Horizontal", systemImage: "arrow.left.and.right").tag(true)
-                } label: { Label("Défilement des pages", systemImage: "scroll") }
-                .pickerStyle(.menu)
-                if let id = model.currentPageID, model.slide(id)?.isCover == false {
-                    let land = model.slide(id)?.isLandscape ?? false
-                    Button(land ? "Passer la page en portrait" : "Passer la page en paysage",
-                           systemImage: land ? "rectangle.portrait" : "rectangle") {
-                        model.setLandscape(!land, pages: [id])
-                    }
-                }
-                Button("Ouvrir un autre carnet (onglet)", systemImage: "plus.rectangle.on.rectangle") {
-                    model.saveNow(); tabs.add()
-                }
-            }
-            Section {
-                if compact { Button("Rechercher", systemImage: "magnifyingglass") { showSearch = true } }
-                Toggle("Dessiner avec le doigt", systemImage: "hand.draw", isOn: $model.fingerDrawing)
-                Button("Renommer le carnet", systemImage: "pencil") { newTitle = title; renaming = true }
-            }
-        } label: {
+    private var exportButton: some View {
+        Button { export(.pdf) } label: {
             Group {
-                if exporting { ProgressView() } else { Image(systemName: "ellipsis.circle").font(.system(size: 18, weight: .medium)) }
+                if exporting { ProgressView().tint(Theme.ink) } else {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 19, weight: .semibold))
+                }
             }
-            .frame(width: 38, height: 38)
+            .frame(width: 42, height: 40)
         }
-        .accessibilityLabel("Plus")
+        .accessibilityLabel("Exporter le carnet en PDF")
+        .buttonStyle(PressStyle())
+        .tip("Exporter en PDF", "Tout le carnet en PDF (GoodNotes, Fichiers, mail…).", icon: "square.and.arrow.up")
+    }
+
+    private var moreButton: some View {
+        Button { showMorePanel = true } label: {
+            Image(systemName: "ellipsis.circle.fill").font(.system(size: 24, weight: .semibold)).frame(width: 44, height: 40)
+        }
+        .accessibilityLabel("Plus d'options")
+        .buttonStyle(PressStyle())
+        .popover(isPresented: $showMorePanel) {
+            MorePanel(model: model, compact: compact,
+                      action: { a in
+                          showMorePanel = false
+                          // On laisse la fenêtre se fermer avant d'en ouvrir une autre.
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                          switch a {
+                          case .ai: openCurrentPage(showAI: true)
+                          case .pageText: openCurrentPage(showAI: false)
+                          case .flashcards: model.saveNow(); showFlashcards = true
+                          case .exportNew: export(.pdf, onlyNew: true)
+                          case .exportPNG: export(.png)
+                          case .exportNative: export(.native)
+                          case .search: showSearch = true
+                          case .rename: newTitle = title; renaming = true
+                          case .deletePage: confirmDeletePage = true
+                          case .newTab: model.saveNow(); tabs.add()
+                          }
+                          }
+                      })
+                .environment(store)
+                .presentationCompactAdaptation(.popover)
+                .lavenderPanel()
+        }
     }
 
     // MARK: Outils (barre fixe)
 
+    /// Volet des pages à gauche ; outils au centre ; galerie et appareil photo tout à droite.
     private var toolsRow: some View {
-        HStack(spacing: 2) {
-            ForEach(EditorTool.allCases, id: \.self) { t in
-                Button {
-                    // 2e toucher sur le stylo ou le surligneur : ses options (type, stabilisation…).
-                    if model.tool == t && (t == .pen || t == .highlighter) {
-                        showToolOptions = true
-                    } else {
-                        withAnimation(Motion.snappy) { model.tool = t }
-                    }
-                } label: {
-                    Image(systemName: t == .pen ? model.penStyle.icon
-                          : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
-                        .font(.system(size: 18, weight: model.tool == t ? .bold : .regular))
-                        .foregroundStyle(model.tool == t ? Color.white : Color.primary)
-                        .frame(width: 44, height: 34)
-                        .background {
-                            // La pastille de l'outil actif glisse d'un outil à l'autre.
-                            if model.tool == t {
-                                RoundedRectangle(cornerRadius: 10).fill(Color.indigo)
-                                    .matchedGeometryEffect(id: "tool", in: toolNS)
-                            }
-                        }
-                        .bounce(on: model.tool == t)
+        ZStack {
+            HStack(spacing: 4) {
+                barButton("sidebar.left", label: "Pages",
+                          tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
+                    withAnimation(Motion.snappy) { showPages.toggle() }
                 }
-                .accessibilityLabel(t.label)
-                .tip(t.label, t.tip, icon: t.icon)
+                Spacer(minLength: 0)
+                barButton("photo.on.rectangle", label: "Galerie photo",
+                          tip: "Ajouter une diapo depuis la galerie : texte lu et notes en marge.") {
+                    model.saveNow(); photoAsImage = false; showPhotoPicker = true
+                }
+                Button { model.saveNow(); showPhotoCamera = true } label: {
+                    Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.panel).frame(width: 44, height: 38)
+                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .accessibilityLabel("Photographier une diapo sur cette page")
+                .buttonStyle(PressStyle())
+                .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             }
+            HStack(spacing: 2) {
+                ForEach(EditorTool.allCases, id: \.self) { t in
+                    Button {
+                        // 2e toucher sur le stylo ou le surligneur : ses options (type, stabilisation…).
+                        if model.tool == t && (t == .pen || t == .highlighter) {
+                            showToolOptions = true
+                        } else {
+                            withAnimation(Motion.snappy) { model.tool = t }
+                        }
+                    } label: {
+                        Image(systemName: t == .pen ? model.penStyle.icon
+                              : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
+                            .font(.system(size: 18, weight: model.tool == t ? .bold : .medium))
+                            .foregroundStyle(model.tool == t ? Theme.panel : Theme.ink)
+                            .frame(width: compact ? 38 : 46, height: 36)
+                            .background {
+                                // La pastille de l'outil actif glisse d'un outil à l'autre.
+                                if model.tool == t {
+                                    RoundedRectangle(cornerRadius: 10).fill(Theme.ink)
+                                        .matchedGeometryEffect(id: "tool", in: toolNS)
+                                }
+                            }
+                            .bounce(on: model.tool == t)
+                    }
+                    .accessibilityLabel(t.label)
+                    .tip(t.label, t.tip, icon: t.icon)
+                }
+            }
+            .animation(Motion.snappy, value: model.tool)
         }
-        .animation(Motion.snappy, value: model.tool)
     }
 
     // MARK: Barre flottante (propriétés de l'outil + annuler/rétablir)
@@ -605,17 +599,29 @@ private struct EditorScreen: View {
         case .pen:
             toolOptionsButton(icon: model.penStyle.icon, color: Color(hex: model.penColors[model.penColorIndex]),
                               label: model.penStyle.label)
+            eraserSwitch
             colorPresets($model.penColors, selected: $model.penColorIndex, tag: 0)
+            addColorButton(highlighter: false)
             widthPresets($model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
                          range: model.penWidthRange, dot: 1.2, tag: 0)
         case .highlighter:
             toolOptionsButton(icon: "highlighter", color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                               label: "Surligneur")
+            eraserSwitch
             colorPresets($model.highlighterColors, selected: $model.highlighterColorIndex, tag: 10)
+            addColorButton(highlighter: true)
             widthPresets($model.highlighterWidths, selected: $model.highlighterWidthIndex,
                          color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                          range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
         case .eraser:
+            Button { withAnimation(Motion.snappy) { model.switchToPrevious() } } label: {
+                Image(systemName: model.penStyle.icon).font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(hex: model.penColors[model.penColorIndex]))
+                    .frame(width: 34, height: 34)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            }
+            .accessibilityLabel("Revenir au stylo")
+            eraserSwitch
             Picker("Gomme", selection: $model.eraserPartial) {
                 Text("Partielle").tag(true)
                 Text("Trait entier").tag(false)
@@ -660,6 +666,37 @@ private struct EditorScreen: View {
         .popover(isPresented: $showToolOptions) {
             ToolOptionsView(model: model)
                 .presentationCompactAdaptation(.popover)
+                .lavenderPanel()
+        }
+    }
+
+    /// Gomme, juste à côté du stylo : un toucher pour effacer, un autre pour revenir au stylo.
+    private var eraserSwitch: some View {
+        let on = model.tool == .eraser
+        return Button { withAnimation(Motion.snappy) { if on { model.switchToPrevious() } else { model.tool = .eraser } } } label: {
+            Image(systemName: on ? "eraser.fill" : "eraser").font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(on ? Theme.panel : Color.primary)
+                .frame(width: 34, height: 34)
+                .background(on ? Theme.ink : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        }
+        .accessibilityLabel(on ? "Revenir à l'outil précédent" : "Gomme")
+        .tip("Gomme", "Touche pour effacer, touche encore pour revenir au stylo.", icon: "eraser")
+    }
+
+    /// « + » à côté des couleurs : palettes, nouvelle couleur (sélecteur complet avec pipette), supprimer.
+    private func addColorButton(highlighter: Bool) -> some View {
+        Button { showQuickColors = true } label: {
+            Image(systemName: "plus").font(.system(size: 13, weight: .bold))
+                .frame(width: 26, height: 26)
+                .background(Circle().strokeBorder(Theme.ink.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])))
+                .frame(width: 32, height: 34)
+        }
+        .accessibilityLabel("Couleurs et palettes")
+        .tip("Couleurs et palettes", "Changer une couleur, en ajouter (pipette comprise), en supprimer, ou choisir une palette.", icon: "paintpalette")
+        .popover(isPresented: $showQuickColors) {
+            QuickColorsPanel(model: model, highlighter: highlighter)
+                .presentationCompactAdaptation(.popover)
+                .lavenderPanel()
         }
     }
 
@@ -683,12 +720,8 @@ private struct EditorScreen: View {
                         .frame(width: slot, height: 34)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            if selected.wrappedValue == i { editingColor = tag + i } else { selected.wrappedValue = i }
-                        }
-                        .popover(isPresented: Binding(get: { editingColor == tag + i },
-                                                      set: { if !$0 { editingColor = nil } })) {
-                            ColorPaletteView(hex: colors[i])
-                                .presentationCompactAdaptation(.popover)
+                            // 2e toucher : la fenêtre des couleurs (modifier cette couleur, palettes…).
+                            if selected.wrappedValue == i { showQuickColors = true } else { selected.wrappedValue = i }
                         }
                         .accessibilityLabel("Couleur \(i + 1)")
                         .accessibilityHint("Touche à nouveau pour la modifier")
@@ -715,6 +748,7 @@ private struct EditorScreen: View {
                 .popover(isPresented: Binding(get: { editingWidth == tag + 9 }, set: { if !$0 { editingWidth = nil } })) {
                     WidthPresetsPicker(widths: widths, selected: selected, color: color, range: range, dot: dot)
                         .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
                 }
                 .accessibilityLabel("Épaisseur")
         } else {
@@ -734,6 +768,7 @@ private struct EditorScreen: View {
                         .popover(isPresented: Binding(get: { editingWidth == tag + i }, set: { if !$0 { editingWidth = nil } })) {
                             WidthSlider(value: widths[i], range: range, color: color)
                                 .presentationCompactAdaptation(.popover)
+                                .lavenderPanel()
                         }
                         .accessibilityLabel("Épaisseur \(i + 1)")
                         .accessibilityHint("Touche à nouveau pour l'ajuster")
@@ -1150,4 +1185,29 @@ private struct PullToAddIndicator: View {
         .animation(Motion.snappy, value: progress >= 1)
         .allowsHitTesting(false)
     }
+}
+
+/// Désactive le glissement depuis le bord gauche qui ramène à l'accueil, tant que le carnet est ouvert.
+private struct BackSwipeBlocker: UIViewControllerRepresentable {
+    final class Controller: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            setPopGestures(enabled: false)
+        }
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            setPopGestures(enabled: true)
+        }
+        /// Glissement depuis le bord, et (iOS 26) glissement depuis n'importe où sur l'écran.
+        private func setPopGestures(enabled: Bool) {
+            guard let nav = navigationController else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = enabled
+            let key = "interactiveContentPopGestureRecognizer"
+            if nav.responds(to: NSSelectorFromString(key)), let g = nav.value(forKey: key) as? UIGestureRecognizer {
+                g.isEnabled = enabled
+            }
+        }
+    }
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ c: Controller, context: Context) {}
 }

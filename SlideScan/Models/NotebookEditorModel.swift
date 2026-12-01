@@ -132,6 +132,8 @@ final class NotebookEditorModel {
     // Outils (préférences mémorisées)
     var tool: EditorTool = .pen {
         didSet {
+            if tool != .lasso { returnTool = nil }
+            if captionEdit != nil { endCaptionEdit() }
             if tool != .text {
                 deselectBox()
                 if activeRichPage != nil { activeTextView?.resignFirstResponder(); activeRichPage = nil }
@@ -428,6 +430,102 @@ final class NotebookEditorModel {
         guard let id = selectedBoxID,
               let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return }
         deleteBox(id, on: page)
+    }
+
+    // MARK: Diapo touchée au doigt, texte reconnu modifié sur place
+
+    struct CaptionEdit: Equatable { var photo: UUID; var page: UUID; var point: CGPoint }
+    /// Texte reconnu en cours de modification, directement sur la page (pas de fenêtre).
+    var captionEdit: CaptionEdit?
+    /// Outil à reprendre quand la diapo touchée au doigt est désélectionnée.
+    @ObservationIgnored private var returnTool: EditorTool?
+
+    /// Doigt sur une diapo : son texte → modification sur place ; son image → sélection et mini-barre d'options.
+    func touchPhoto(at p: CGPoint, on page: UUID) {
+        if let id = photoTextHit(at: p, on: page) {
+            beginCaptionEdit(id, page: page, at: p)
+            return
+        }
+        guard (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) }) else { return }
+        if tool != .lasso {
+            let previous = tool
+            tool = .lasso
+            returnTool = previous
+        }
+        selectElement(at: p, on: page)
+    }
+
+    /// Fin de sélection voulue par l'utilisateur (toucher ailleurs, ✓) : on revient à l'outil d'avant.
+    func dismissSelection() {
+        finalizeSelection()
+        if let t = returnTool { returnTool = nil; tool = t }
+    }
+
+    func beginCaptionEdit(_ id: UUID, page: UUID, at p: CGPoint) {
+        finalizeSelection()
+        captionEdit = CaptionEdit(photo: id, page: page, point: p)
+    }
+
+    /// Texte affiché sous la photo (sans la partie « schéma » masquée).
+    func captionText(_ id: UUID) -> String { photo(id)?.displayedText ?? "" }
+
+    func setCaption(_ id: UUID, _ new: String) {
+        updatePhoto(id) { p in
+            let parts = p.text.components(separatedBy: TextRecognizer.diagramMarker)
+            if p.schemaHandled, parts.count > 1 {
+                // Rien n'est perdu : la partie « Texte du schéma » masquée est conservée telle quelle.
+                p.text = new + "\n\n" + TextRecognizer.diagramMarker + parts.dropFirst().joined(separator: TextRecognizer.diagramMarker)
+            } else {
+                p.text = new
+            }
+        }
+    }
+
+    func endCaptionEdit() {
+        guard captionEdit != nil else { return }
+        captionEdit = nil
+        commit()
+        relayout()
+    }
+
+    // MARK: Couleurs rapides et palettes
+
+    /// Palette d'origine des couleurs rapides (intégrée ou personnelle).
+    var penPaletteID: UUID? { didSet { savePrefs() } }
+    var highlighterPaletteID: UUID? { didSet { savePrefs() } }
+
+    /// Remplace toutes les couleurs rapides par celles d'une palette.
+    func applyPalette(_ p: UserPalette, highlighter: Bool) {
+        guard !p.colors.isEmpty else { return }
+        if highlighter {
+            highlighterColors = p.colors; highlighterColorIndex = 0; highlighterPaletteID = p.id
+        } else {
+            penColors = p.colors; penColorIndex = 0; penPaletteID = p.id
+        }
+    }
+
+    /// Modifie les couleurs rapides. Une palette intégrée n'est jamais modifiée : une palette personnelle est créée
+    /// (copie) ; une palette personnelle est modifiée directement.
+    func editQuickColors(highlighter: Bool, _ change: (inout [String]) -> Void) {
+        var colors = highlighter ? highlighterColors : penColors
+        change(&colors)
+        guard !colors.isEmpty else { return }
+        let palettes = PaletteStore.shared
+        let currentID = highlighter ? highlighterPaletteID : penPaletteID
+        if let id = currentID, palettes.custom.contains(where: { $0.id == id }) {
+            palettes.setColors(colors, for: id)
+        } else {
+            let n = palettes.custom.count + 1
+            let p = palettes.create(named: "Ma palette \(n)", colors: colors)
+            if highlighter { highlighterPaletteID = p.id } else { penPaletteID = p.id }
+        }
+        if highlighter {
+            highlighterColors = colors
+            highlighterColorIndex = min(highlighterColorIndex, colors.count - 1)
+        } else {
+            penColors = colors
+            penColorIndex = min(penColorIndex, colors.count - 1)
+        }
     }
 
     // MARK: Pages « écriture clavier »
@@ -1001,7 +1099,7 @@ final class NotebookEditorModel {
             var c = b
             c.center = map(b.center)
             c.width = max(40, b.width * s)
-            c.fontSize = min(max(6, b.fontSize * s), 120)
+            // La police garde sa taille : la zone change de largeur et le texte se réorganise.
             return c
         }
         sel.photos = sel.photos.map { p in
@@ -1322,6 +1420,8 @@ final class NotebookEditorModel {
         d.set(highlighterStraight, forKey: "tool.hlStraight")
         d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
         d.set(true, forKey: "tool.v2")
+        d.set(penPaletteID?.uuidString, forKey: "tool.penPalette")
+        d.set(highlighterPaletteID?.uuidString, forKey: "tool.hlPalette")
         d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
         d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
         d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
@@ -1336,6 +1436,8 @@ final class NotebookEditorModel {
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
         if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
         highlighterStraight = d.bool(forKey: "tool.hlStraight")
+        penPaletteID = d.string(forKey: "tool.penPalette").flatMap(UUID.init(uuidString:))
+        highlighterPaletteID = d.string(forKey: "tool.hlPalette").flatMap(UUID.init(uuidString:))
         // Les anciennes couleurs par défaut sont remplacées ; les couleurs choisies sont gardées et complétées jusqu'à 8.
         if let c = d.stringArray(forKey: "tool.penColors"), !c.isEmpty, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] {
             penColors = Swatches.filled(c, with: Swatches.penDefaults)

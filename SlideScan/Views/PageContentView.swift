@@ -55,7 +55,7 @@ struct PageContentView: View {
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
             PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
-                        pendingNotes: content.pendingNotes)
+                        pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption)
         }
         .background {                                  // …le reste de la page porte le papier choisi
             if let pdf = content.pdfPage {
@@ -96,12 +96,13 @@ struct PhotosLayer: View {
     let files: [UUID: UIImage]
     var pending: Set<UUID> = []
     var pendingNotes: Set<UUID> = []
+    var hiddenCaption: UUID? = nil
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(photos) { photo in
                 PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id),
-                                 writingNotes: pendingNotes.contains(photo.id))
+                                 writingNotes: pendingNotes.contains(photo.id), captionHidden: hiddenCaption == photo.id)
                     .position(x: photo.frame.midX, y: photo.frame.midY)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
@@ -117,6 +118,7 @@ struct PhotoElementView: View {
     let image: UIImage?
     var recognizing = false
     var writingNotes = false
+    var captionHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: photo.spacing) {
@@ -147,6 +149,7 @@ struct PhotoElementView: View {
                     .foregroundStyle(.black)
                     .frame(width: photo.width, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .opacity(captionHidden ? 0 : 1)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if photo.showNotes, let diagram = photo.diagram {

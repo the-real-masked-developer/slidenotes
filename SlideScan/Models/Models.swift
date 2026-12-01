@@ -111,7 +111,12 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
 
     var imageHeight: CGFloat { width / max(aspect, 0.01) }
     var scale: CGFloat { width / Self.baseWidth }
-    var fontSize: CGFloat { max(6, 11.5 * scale) }
+    /// Taille du texte reconnu : celle du document (Réglages › Pages), la même quelle que soit la taille de la photo.
+    var fontSize: CGFloat { Self.captionSize }
+    static var captionSize: CGFloat {
+        let s = UserDefaults.standard.double(forKey: "keyboard.size")
+        return s >= 8 ? CGFloat(s) : 13
+    }
     var spacing: CGFloat { 8 * scale }
 
     /// Le schéma est pris en charge (redessiné ou expliqué en détail) : ses étiquettes brutes ne sont plus affichées.
