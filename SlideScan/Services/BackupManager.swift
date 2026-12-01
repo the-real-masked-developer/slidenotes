@@ -44,7 +44,10 @@ final class BackupManager {
     private func backupDestination(_ selected: URL) -> URL {
         let source = StorageManager.shared.root.standardizedFileURL.resolvingSymlinksInPath()
         let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()
-        return chosen.path == source.path ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
+        let isNotebookFolder = chosen.deletingLastPathComponent().path == source.path
+            && UUID(uuidString: chosen.lastPathComponent) != nil
+        return chosen.path == source.path || isNotebookFolder
+            ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
     }
     var folderDescription: String {
         _ = folderVersion

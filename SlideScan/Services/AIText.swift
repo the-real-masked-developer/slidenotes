@@ -117,7 +117,9 @@ enum FlashcardGenerator {
     static func content(of doc: ScanDocument, pages: [UUID], limit: Int) -> String {
         var parts: [String] = []
         for (n, slide) in doc.slides.enumerated() where pages.contains(slide.id) && !slide.isCover {
-            let texts = slide.allText + slide.photos.flatMap { $0.notes.map(\.details) }
+            let texts = slide.allText + slide.photos.flatMap { photo in
+                photo.notes.map(\.details) + (photo.diagram?.nodes.map(\.label) ?? [])
+            }
             let joined = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
             if !joined.isEmpty { parts.append("— Page \(n + 1) —\n" + joined) }
         }

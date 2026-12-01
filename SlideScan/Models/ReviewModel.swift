@@ -67,6 +67,7 @@ final class ReviewModel: Identifiable {
     var pendingText: String?
     var isProcessing = false
     var isRecognizing = false
+    var processingError: String?
     @ObservationIgnored private var cropRevision = UUID()
     @ObservationIgnored private var ocrRevision = UUID()
 
@@ -184,6 +185,7 @@ final class ReviewModel: Identifiable {
     func runOCR() async {
         guard let cg = cropped?.cgImage else { isRecognizing = false; return }
         isRecognizing = true
+        processingError = nil
         let revision = UUID()
         ocrRevision = revision
         let startText = text, previousOCR = ocrText
@@ -193,7 +195,7 @@ final class ReviewModel: Identifiable {
             isRecognizing = false
             let userEdited = text != startText || startText != previousOCR
             guard !result.isEmpty || previousOCR.isEmpty else {
-                error = "Aucun texte reconnu. L'ancienne lecture est conservée."
+                processingError = "Aucun texte reconnu. L'ancienne lecture est conservée."
                 return
             }
             ocrText = result
@@ -203,13 +205,14 @@ final class ReviewModel: Identifiable {
         } catch {
             guard ocrRevision == revision else { return }
             isRecognizing = false
-            self.error = "Lecture du texte impossible : " + error.localizedDescription
+            processingError = "Lecture du texte impossible : " + error.localizedDescription
         }
     }
 
     func recrop(thenOCR: Bool = true) async {
         guard let cg = original else { return }
         isProcessing = true
+        processingError = nil
         let revision = UUID()
         cropRevision = revision
         ocrRevision = UUID()
@@ -218,7 +221,7 @@ final class ReviewModel: Identifiable {
         let img = await Task.detached(priority: .userInitiated) { ImageProcessor.crop(cg, quad: q, enhance: e) }.value
         guard cropRevision == revision else { return }
         isProcessing = false
-        guard let img else { error = "Recadrage impossible. La photo précédente est conservée."; return }
+        guard let img else { processingError = "Recadrage impossible. La photo précédente est conservée."; return }
         cropped = img
         if thenOCR { await runOCR() }
     }
