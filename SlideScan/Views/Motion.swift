@@ -38,7 +38,9 @@ extension View {
 
     @ViewBuilder
     func zoomDestination(_ id: some Hashable, in ns: Namespace.ID) -> some View {
-        if #available(iOS 18.0, *) { self.navigationTransition(.zoom(sourceID: id, in: ns)) } else { self }
+        // Ouverture classique : la transition « zoom » d'iOS permettait de quitter le carnet en pinçant ou en
+        // glissant, ce que l'utilisateur ne veut pas (on quitte seulement par le bouton Accueil).
+        self
     }
 
     /// Petit rebond d'icône à chaque changement de `value`.

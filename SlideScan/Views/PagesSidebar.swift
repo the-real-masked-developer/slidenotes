@@ -26,7 +26,7 @@ struct PagesSidebar: View {
                 .font(.subheadline.weight(.semibold))
                 Button { onClose() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
-                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .background(Theme.ink.opacity(0.1), in: Circle())
                 }
                 .accessibilityLabel("Fermer le volet des pages")
             }
@@ -54,7 +54,10 @@ struct PagesSidebar: View {
         }
         .frame(width: 230)
         .frame(maxHeight: .infinity)
-        .background(.regularMaterial)
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.ink)
+        .background(Theme.panel)          // volet uni (pas de flou)
+        .environment(\.colorScheme, .light)
         .overlay(alignment: .trailing) { Divider() }
         .confirmationDialog("Supprimer \(selected.count) page\(selected.count > 1 ? "s" : "") ?", isPresented: $confirmDelete,
                             titleVisibility: .visible) {
@@ -125,7 +128,7 @@ struct PagesSidebar: View {
         }
         .disabled(selected.isEmpty)
         .padding(.horizontal, 8).padding(.vertical, 8)
-        .background(.bar)
+        .background(Theme.lavender)
     }
 
     private func action(_ icon: String, _ label: String) -> some View {

@@ -44,6 +44,49 @@ struct OneEuroFilter {
     }
 }
 
+/// Épaisseur réellement dessinée par PencilKit pour un point de taille donnée, mesurée une fois par type d'encre :
+/// l'aperçu en direct a ainsi exactement l'épaisseur du trait final.
+@MainActor
+enum InkCalibration {
+    private static var cache: [String: CGFloat] = [:]
+
+    static func ratio(_ type: PKInk.InkType) -> CGFloat {
+        if let r = cache[type.rawValue] { return r }
+        let size: CGFloat = 12
+        func measure(vertical: Bool) -> CGFloat? {
+            let pts = (0...24).map { i -> PKStrokePoint in
+                let d = 12 + CGFloat(i) * 4
+                return PKStrokePoint(location: vertical ? CGPoint(x: 60, y: d) : CGPoint(x: d, y: 60),
+                                     timeOffset: Double(i) * 0.01, size: CGSize(width: size, height: size),
+                                     opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            let stroke = PKStroke(ink: PKInk(type, color: .black), path: PKStrokePath(controlPoints: pts, creationDate: Date()),
+                                  transform: .identity, mask: nil)
+            var image = UIImage()
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                image = PKDrawing(strokes: [stroke]).image(from: CGRect(x: 0, y: 0, width: 120, height: 120), scale: 1)
+            }
+            guard let cg = image.cgImage else { return nil }
+            let w = cg.width, h = cg.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var count = 0
+            for k in 0..<(vertical ? w : h) {
+                let x = vertical ? k : w / 2, y = vertical ? h / 2 : k
+                if px[(y * w + x) * 4 + 3] > 100 { count += 1 }
+            }
+            return count > 0 ? CGFloat(count) * CGFloat(w) / 120 : nil
+        }
+        let values = [measure(vertical: false), measure(vertical: true)].compactMap { $0 }
+        let r = values.isEmpty ? 1 : min(max(values.reduce(0, +) / CGFloat(values.count) / size, 0.2), 2.5)
+        cache[type.rawValue] = r
+        return r
+    }
+}
+
 /// Capte le stylet (et le doigt si « Dessiner avec le doigt ») pour le tracé stabilisé.
 final class InkCaptureGesture: UIGestureRecognizer {
     var onBegin: ((UITouch, UIEvent) -> Bool)?
@@ -101,6 +144,7 @@ final class LiveInkPreview: UIView {
     var predicted: [Sample] = []
     var color: UIColor = .black
     var zoom: CGFloat = 1
+    var widthRatio: CGFloat = 1   // épaisseur dessinée par PencilKit / taille du point (calibrée)
     var uniformWidth = false      // surligneur : un seul chemin d'épaisseur constante (pas de surimpression)
 
     override init(frame: CGRect) {
@@ -123,19 +167,19 @@ final class LiveInkPreview: UIView {
         ctx.setStrokeColor(color.cgColor)
         ctx.setFillColor(color.cgColor)
         if all.count == 1 {
-            let r = max(first.size * zoom / 2, 0.5)
+            let r = max(first.size * widthRatio * zoom / 2, 0.5)
             let c = local(first.p)
             ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
             return
         }
         if uniformWidth {
-            ctx.setLineWidth(max(first.size * zoom, 1))
+            ctx.setLineWidth(max(first.size * widthRatio * zoom, 1))
             ctx.addLines(between: all.map { local($0.p) })
             ctx.strokePath()
             return
         }
         for i in 1..<all.count {
-            ctx.setLineWidth(max((all[i - 1].size + all[i].size) / 2 * zoom, 0.6))
+            ctx.setLineWidth(max((all[i - 1].size + all[i].size) / 2 * widthRatio * zoom, 0.6))
             ctx.move(to: local(all[i - 1].p))
             ctx.addLine(to: local(all[i].p))
             ctx.strokePath()
@@ -240,6 +284,7 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
         preview.zoom = zoom
         preview.color = cfg.color
         preview.uniformWidth = cfg.inkType == .marker
+        preview.widthRatio = InkCalibration.ratio(cfg.inkType)
         if preview.superview !== canvas { canvas.addSubview(preview) }
         canvas.bringSubviewToFront(preview)
         render(predicted: [])
@@ -332,7 +377,7 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
             PKStrokePoint(location: CGPoint(x: pt.p.x / zoom, y: pt.p.y / zoom),
                           timeOffset: pt.t - t0,
                           size: CGSize(width: pt.size, height: pt.size),
-                          opacity: 1, force: pt.force, azimuth: pt.azimuth, altitude: pt.altitude)
+                          opacity: 1, force: 1, azimuth: pt.azimuth, altitude: pt.altitude)   // pression déjà dans la taille
         }
         var stroke = PKStroke(ink: PKInk(cfg.inkType, color: cfg.color),
                               path: PKStrokePath(controlPoints: pk, creationDate: Date()),
