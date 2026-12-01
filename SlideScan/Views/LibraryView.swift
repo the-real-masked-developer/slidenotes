@@ -51,8 +51,8 @@ struct FolderContentView: View {
         let kind: Kind
     }
 
-    static let coverColors = ["#5856D6", "#0A5BD7", "#30B0C7", "#34C759", "#FFB347", "#FF6B6B", "#D7263D", "#AF52DE", "#48484A", "#A2845E"]
-    static let coverNames = ["Indigo", "Bleu", "Turquoise", "Vert", "Orange", "Corail", "Rouge", "Violet", "Graphite", "Brun"]
+    static var coverColors: [String] { Swatches.covers }
+    static var coverNames: [String] { Swatches.coverNames }
     private let columns = [GridItem(.adaptive(minimum: 140), spacing: 20)]
 
     private var folder: LibraryFolder? { folderID.flatMap { store.folder(id: $0) } }
@@ -404,7 +404,7 @@ struct FolderEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var emoji = ""
 
-    static let colors = ["#5AA9F8", "#0A5BD7", "#5856D6", "#AF52DE", "#FF2D92", "#FF6B6B", "#FF9500", "#FFCC00", "#34C759", "#30B0C7", "#8E8E93", "#A2845E"]
+    static var colors: [String] { Swatches.covers }
     static let symbols = ["book.closed.fill", "books.vertical.fill", "graduationcap.fill", "text.book.closed.fill",
                           "function", "sum", "x.squareroot", "percent", "atom", "flask.fill", "testtube.2",
                           "leaf.fill", "globe.europe.africa.fill", "map.fill", "building.columns.fill", "scalemass.fill",

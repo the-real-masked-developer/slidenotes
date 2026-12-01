@@ -408,7 +408,7 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var name: String
     var icon = "book.closed.fill"  // nom de symbole SF, ou un emoji
-    var colorHex = "#5AA9F8"
+    var colorHex = "#4F6D8F"
     var parentID: UUID?
     var createdAt = Date()
 

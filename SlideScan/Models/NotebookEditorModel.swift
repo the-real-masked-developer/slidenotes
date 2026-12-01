@@ -109,16 +109,24 @@ final class NotebookEditorModel {
     }
     @ObservationIgnored private var previousTool: EditorTool = .pen
     var penStyle: PenStyle = .fountain { didSet { savePrefs() } }
-    var penColors = ["#1C1C1E", "#0A5BD7", "#D7263D"] { didSet { savePrefs() } }
+    var penColors = Swatches.penDefaults { didSet { savePrefs() } }
     var penColorIndex = 0 { didSet { savePrefs() } }
-    var penWidths: [CGFloat] = [1.5, 3, 5]
+    var penWidths: [CGFloat] = [1.5, 3, 5] { didSet { savePrefs() } }
     var penWidthIndex = 1 { didSet { savePrefs() } }
-    var highlighterColors = ["#FFE45C", "#8CE07A", "#7CCBFF"] { didSet { savePrefs() } }
+    var highlighterColors = Swatches.highlighterDefaults { didSet { savePrefs() } }
     var highlighterColorIndex = 0 { didSet { savePrefs() } }
-    var highlighterWidths: [CGFloat] = [10, 16, 24]
+    var highlighterWidths: [CGFloat] = [10, 16, 24] { didSet { savePrefs() } }
     var highlighterWidthIndex = 1 { didSet { savePrefs() } }
     var eraserPartial = false { didSet { savePrefs() } }
-    var eraserWidths: [CGFloat] = [8, 20, 40]
+    var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
+
+    /// Plage du curseur d'épaisseur pour chaque outil.
+    var penWidthRange: ClosedRange<CGFloat> {
+        let r = penStyle.inkType.validWidthRange
+        return max(r.lowerBound, 0.5)...min(r.upperBound, 30)
+    }
+    static let highlighterWidthRange: ClosedRange<CGFloat> = 4...48
+    static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
     var eraserWidthIndex = 1 { didSet { savePrefs() } }
     var shapeSnap = true { didSet { savePrefs() } }
     var dashed = false
@@ -1016,13 +1024,24 @@ final class NotebookEditorModel {
         d.set(eraserPartial, forKey: "tool.eraserPartial")
         d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
         d.set(shapeSnap, forKey: "tool.shapeSnap")
+        d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
+        d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
+        d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
     }
 
     private func loadPrefs() {
         let d = UserDefaults.standard
         if let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
-        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3 { penColors = c }
-        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3 { highlighterColors = c }
+        // Les anciennes couleurs par défaut sont remplacées par les nouvelles ; les couleurs choisies par l'utilisateur sont gardées.
+        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] { penColors = c }
+        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] { highlighterColors = c }
+        func widths(_ key: String) -> [CGFloat]? {
+            guard let a = d.array(forKey: key) as? [Double], a.count == 3 else { return nil }
+            return a.map { CGFloat($0) }
+        }
+        if let w = widths("tool.penWidths") { penWidths = w }
+        if let w = widths("tool.hlWidths") { highlighterWidths = w }
+        if let w = widths("tool.eraserWidths") { eraserWidths = w }
         penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), 2)
         highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), 2)
         if d.object(forKey: "tool.penWidthIndex") != nil { penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex"), 2) }

@@ -29,6 +29,10 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - Flash **désactivé par défaut**.
 - Flashcards générées par l'IA, avec choix du nombre et des consignes.
 - Sélecteur de modèles d'IA **à jour** (liste récupérée chez les fournisseurs).
+- Couleurs **modernes et harmonieuses** (tendances 2026 : calmes, naturelles, encres profondes) ; palettes personnelles.
+- Épaisseurs : 1er toucher = choisir, 2e toucher = **curseur visible en biseau**, valeur mémorisée par bouton.
+- Rien ne doit « traverser » les barres d'outils : elles sont touchables à tout moment.
+- Sur iPhone, pouvoir défiler au doigt sans écrire (outil ✋ Naviguer).
 - README **pédagogique** et toujours à jour, avec maquettes.
 
 ## Maquettes

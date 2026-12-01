@@ -54,6 +54,7 @@ private struct EditorScreen: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var editingColor: Int?
+    @State private var editingWidth: Int?
     @State private var showPhotoPicker = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
@@ -84,6 +85,14 @@ private struct EditorScreen: View {
             Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
             NotebookCanvas(model: model, topInset: chromeHeight + 10)
                 .ignoresSafeArea()
+            // Bouclier sous les barres du haut : aucun toucher (doigt ou Pencil) ne traverse jusqu'à la page.
+            Color.white.opacity(0.001)
+                .frame(height: chromeHeight + 6)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .ignoresSafeArea(edges: .top)
+                .accessibilityHidden(true)
             VStack(spacing: 8) {
                 topBar
                 toolBar
@@ -384,14 +393,16 @@ private struct EditorScreen: View {
                 Image(systemName: model.penStyle.icon).font(.system(size: 17)).frame(width: 34, height: 34)
             }
             colorPresets($model.penColors, selected: $model.penColorIndex, tag: 0)
-            widthPresets(model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]))
+            widthPresets($model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
+                         range: model.penWidthRange, dot: 1.2, tag: 0)
             toggle(model.dashed, icon: "line.diagonal", label: "Pointillés") { model.dashed.toggle() }
                 .overlay(alignment: .bottom) { if model.dashed { Text("- - -").font(.system(size: 8, weight: .black)) } }
             toggle(model.shapeSnap, icon: "triangle", label: "Formes (tracer puis maintenir)") { model.shapeSnap.toggle() }
         case .highlighter:
             colorPresets($model.highlighterColors, selected: $model.highlighterColorIndex, tag: 10)
-            widthPresets(model.highlighterWidths, selected: $model.highlighterWidthIndex,
-                         color: Color(hex: model.highlighterColors[model.highlighterColorIndex]))
+            widthPresets($model.highlighterWidths, selected: $model.highlighterWidthIndex,
+                         color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
+                         range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
             toggle(model.shapeSnap, icon: "triangle", label: "Formes") { model.shapeSnap.toggle() }
         case .eraser:
             Picker("Gomme", selection: $model.eraserPartial) {
@@ -401,7 +412,8 @@ private struct EditorScreen: View {
             .pickerStyle(.segmented)
             .frame(width: 190)
             if model.eraserPartial {
-                widthPresets(model.eraserWidths.map { $0 / 4 }, selected: $model.eraserWidthIndex, color: .gray)
+                widthPresets($model.eraserWidths, selected: $model.eraserWidthIndex, color: .gray,
+                             range: NotebookEditorModel.eraserWidthRange, dot: 0.3, tag: 20)
             }
         case .lasso:
             hint("Entoure pour sélectionner · touche une image ou un texte · les coins redimensionnent")
@@ -451,17 +463,28 @@ private struct EditorScreen: View {
         }
     }
 
-    private func widthPresets(_ widths: [CGFloat], selected: Binding<Int>, color: Color) -> some View {
+    /// 3 épaisseurs favorites : toucher = choisir ; toucher à nouveau = curseur pour l'ajuster (mémorisé).
+    private func widthPresets(_ widths: Binding<[CGFloat]>, selected: Binding<Int>, color: Color,
+                              range: ClosedRange<CGFloat>, dot: CGFloat, tag: Int) -> some View {
         HStack(spacing: 2) {
             ForEach(0..<3, id: \.self) { i in
+                let w = widths.wrappedValue[i]
                 Circle()
                     .fill(color)
-                    .frame(width: min(4 + widths[i] * 1.2, 20), height: min(4 + widths[i] * 1.2, 20))
+                    .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
                     .frame(width: 32, height: 32)
                     .background(selected.wrappedValue == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
                     .contentShape(Circle())
-                    .onTapGesture { selected.wrappedValue = i }
+                    .animation(Motion.snappy, value: w)
+                    .onTapGesture {
+                        if selected.wrappedValue == i { editingWidth = tag + i } else { selected.wrappedValue = i }
+                    }
+                    .popover(isPresented: Binding(get: { editingWidth == tag + i }, set: { if !$0 { editingWidth = nil } })) {
+                        WidthSlider(value: widths[i], range: range, color: color)
+                            .presentationCompactAdaptation(.popover)
+                    }
                     .accessibilityLabel("Épaisseur \(i + 1)")
+                    .accessibilityHint("Touche à nouveau pour l'ajuster")
             }
         }
     }

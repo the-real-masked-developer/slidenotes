@@ -1,0 +1,167 @@
+import SwiftUI
+import Observation
+
+/// Palette de couleurs : intégrée (modernes, harmonieuses) ou créée par l'utilisateur.
+struct UserPalette: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var colors: [String]
+    var builtIn = false
+}
+
+/// Couleurs de l'app, pensées pour 2026 : tons calmes et naturels, encres lisibles, accents profonds.
+enum Swatches {
+    static let essentials = ["#1E2430", "#5B6472", "#2E5BBA", "#1F7A6D", "#C2502E", "#B23A48", "#7A4FB3", "#8A6A55"]
+    static let earth = ["#8A6A55", "#B8735A", "#D9A441", "#6F7D4E", "#3E6B5A", "#1F5A55", "#A3877A", "#E6D8C3"]
+    static let pastels = ["#FFE07A", "#FFC3A0", "#F5B3C4", "#CDB8F0", "#A9DFBF", "#A8D8F0", "#E8E2D6", "#D8E8A8"]
+    static let vivid = ["#FF5A5F", "#FF9F1C", "#FFD23F", "#2EC4B6", "#3A86FF", "#8338EC", "#FF006E", "#06D6A0"]
+    static let night = ["#0F172A", "#1E293B", "#334155", "#475569", "#0B3C5D", "#2F2440", "#3B2F2F", "#14342B"]
+
+    /// Stylo : encre, bleu, terracotta. Surligneur : beurre, menthe, lilas.
+    static let penDefaults = ["#1E2430", "#2E5BBA", "#C2502E"]
+    static let highlighterDefaults = ["#FFE07A", "#A9DFBF", "#CDB8F0"]
+
+    /// Couvertures et dossiers : teintes douces et modernes.
+    static let covers = ["#4F6D8F", "#1F6F5C", "#8FA98A", "#C4704F", "#8A6A55", "#9C8FC9",
+                         "#E3A5AE", "#D9A441", "#1F5F66", "#6F7D4E", "#D8C3A0", "#2B3240"]
+    static let coverNames = ["Ardoise", "Phtalo", "Sauge", "Terracotta", "Moka", "Lavande",
+                             "Rose poudré", "Ocre", "Pétrole", "Olive", "Sable", "Encre"]
+}
+
+@MainActor @Observable
+final class PaletteStore {
+    static let shared = PaletteStore()
+    private let customKey = "palettes.custom"
+    private let selectedKey = "palettes.selected"
+
+    static let builtIns: [UserPalette] = [
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, name: "Essentiels", colors: Swatches.essentials, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!, name: "Terre & nature", colors: Swatches.earth, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!, name: "Pastels calmes", colors: Swatches.pastels, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A4")!, name: "Vif moderne", colors: Swatches.vivid, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A5")!, name: "Nuit", colors: Swatches.night, builtIn: true)
+    ]
+
+    private(set) var custom: [UserPalette] = []
+    var selectedID: UUID { didSet { UserDefaults.standard.set(selectedID.uuidString, forKey: selectedKey) } }
+
+    var all: [UserPalette] { Self.builtIns + custom }
+    var selected: UserPalette { all.first { $0.id == selectedID } ?? Self.builtIns[0] }
+
+    private init() {
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: customKey), let list = try? JSONDecoder().decode([UserPalette].self, from: data) { custom = list }
+        selectedID = d.string(forKey: selectedKey).flatMap(UUID.init(uuidString:)) ?? Self.builtIns[0].id
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(custom) { UserDefaults.standard.set(data, forKey: customKey) }
+    }
+
+    @discardableResult
+    func create(named name: String, colors: [String] = []) -> UserPalette {
+        let p = UserPalette(name: name.isEmpty ? "Ma palette" : name, colors: colors)
+        custom.append(p)
+        save()
+        selectedID = p.id
+        return p
+    }
+
+    func rename(_ id: UUID, to name: String) {
+        guard let i = custom.firstIndex(where: { $0.id == id }), !name.isEmpty else { return }
+        custom[i].name = name
+        save()
+    }
+
+    func delete(_ id: UUID) {
+        custom.removeAll { $0.id == id }
+        save()
+        if selectedID == id { selectedID = Self.builtIns[0].id }
+    }
+
+    func add(_ hex: String, to id: UUID) {
+        guard let i = custom.firstIndex(where: { $0.id == id }), !custom[i].colors.contains(hex) else { return }
+        custom[i].colors.append(hex)
+        save()
+    }
+
+    func remove(_ hex: String, from id: UUID) {
+        guard let i = custom.firstIndex(where: { $0.id == id }) else { return }
+        custom[i].colors.removeAll { $0 == hex }
+        save()
+    }
+}
+
+/// Curseur d'épaisseur en biseau (fin → épais), avec aperçu du trait en direct.
+struct WidthSlider: View {
+    @Binding var value: CGFloat
+    let range: ClosedRange<CGFloat>
+    let color: Color
+    var previewScale: CGFloat = 1
+    private let trackWidth: CGFloat = 240
+    private let curve: CGFloat = 1.6           // plus de précision sur les traits fins
+
+    private var t: CGFloat {
+        let span = max(range.upperBound - range.lowerBound, 0.001)
+        return pow(min(max((value - range.lowerBound) / span, 0), 1), 1 / curve)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            // Aperçu du trait
+            Path { p in
+                p.move(to: CGPoint(x: 14, y: 26))
+                p.addCurve(to: CGPoint(x: 226, y: 26), control1: CGPoint(x: 80, y: -4), control2: CGPoint(x: 160, y: 56))
+            }
+            .stroke(color, style: StrokeStyle(lineWidth: min(max(value * previewScale, 1), 34), lineCap: .round))
+            .frame(width: trackWidth, height: 52)
+
+            Text(String(format: "%.1f pt", value)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+
+            GeometryReader { g in
+                let w = g.size.width, h = g.size.height
+                let knobX = t * w
+                ZStack(alignment: .leading) {
+                    Wedge().fill(Color.secondary.opacity(0.22))
+                    Wedge().fill(color.opacity(0.85))
+                        .mask(alignment: .leading) { Rectangle().frame(width: max(knobX, 0)) }
+                    Circle()
+                        .fill(.white)
+                        .overlay(Circle().stroke(color, lineWidth: 2.5))
+                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                        .frame(width: 18 + t * 12, height: 18 + t * 12)
+                        .position(x: knobX, y: h / 2)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    let nt = min(max(v.location.x / w, 0), 1)
+                    value = range.lowerBound + (range.upperBound - range.lowerBound) * pow(nt, curve)
+                })
+            }
+            .frame(width: trackWidth, height: 34)
+
+            HStack {
+                Text("Fin").font(.caption2)
+                Spacer()
+                Text("Épais").font(.caption2)
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: trackWidth)
+        }
+        .padding(18)
+        .sensoryFeedback(.selection, trigger: Int(value * 2))
+    }
+}
+
+/// Biseau : fin à gauche, épais à droite.
+private struct Wedge: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.midY - 1.5))
+        p.addLine(to: CGPoint(x: r.maxX - r.height / 2, y: r.minY + 2))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - r.height / 2, y: r.maxY - 2), control: CGPoint(x: r.maxX + 2, y: r.midY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.midY + 1.5))
+        p.closeSubpath()
+        return p
+    }
+}
