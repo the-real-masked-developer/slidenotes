@@ -148,6 +148,9 @@ private struct ResultCard: View {
             if let err = result.error {
                 Text(err).font(.footnote).foregroundStyle(.red)
             }
+            if let note = result.modelNote {
+                Label(note, systemImage: "cpu").font(.caption2).foregroundStyle(.secondary)
+            }
             if let cost = result.cost {
                 Label("Coût : \(Pricing.format(cost))", systemImage: "eurosign.circle")
                     .font(.caption2).foregroundStyle(.secondary)

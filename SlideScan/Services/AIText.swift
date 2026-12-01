@@ -5,6 +5,41 @@ enum AIText {
     struct Result {
         let text: String
         let cost: Double?
+        var modelNote: String? = nil     // « Gemini Flash-Lite · diapo textuelle »
+    }
+
+    /// Avec Gemini : choix automatique Flash / Flash-Lite selon `job`, et nouvel essai avec l'autre
+    /// (puis GitHub Models si un jeton est enregistré) quand le quota gratuit est épuisé.
+    @MainActor
+    static func complete(system: String, prompt: String, image: UIImage? = nil, job: GeminiRouter.Job?) async throws -> Result {
+        guard AIProvider.current == .gemini, let job else { return try await complete(system: system, prompt: prompt, image: image) }
+        var choice = GeminiRouter.choose(job)
+        for attempt in 0..<2 {
+            guard let client = OpenAIClient.gemini(choice) else { break }
+            do {
+                let text = try await collect(client, system: system, prompt: prompt, image: image)
+                GeminiRouter.record(choice)
+                return Result(text: text, cost: nil, modelNote: choice.note)
+            } catch OpenAIClient.APIError.freeLimit {
+                GeminiRouter.markExhausted(choice)
+                guard attempt == 0, let alt = GeminiRouter.alternative(to: choice) else { break }
+                choice = alt
+            }
+        }
+        // Dernier recours gratuit : GitHub Models.
+        if let gh = OpenAIClient.githubModels() {
+            let text = try await collect(gh, system: system, prompt: prompt, image: image)
+            return Result(text: text, cost: nil, modelNote: "GitHub Models · quota Gemini du jour épuisé")
+        }
+        throw OpenAIClient.APIError.freeLimit("Gemini")
+    }
+
+    private static func collect(_ client: OpenAIClient, system: String, prompt: String, image: UIImage?) async throws -> String {
+        var text = ""
+        for try await event in client.streamChat(system: system, prompt: prompt, image: image) {
+            if case .text(let t) = event { text += t }
+        }
+        return text
     }
 
     @MainActor

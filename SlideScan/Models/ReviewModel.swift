@@ -13,6 +13,7 @@ struct AIResult: Identifiable {
     var error: String?
     var addedToPage = false
     var cost: Double?          // coût réel (mode API)
+    var modelNote: String?     // modèle utilisé et pourquoi (Gemini automatique)
 }
 
 /// Contenu affiché sur une page (partagé entre l'écran et les exports).
@@ -333,6 +334,7 @@ final class ReviewModel: Identifiable {
     func runAI(_ kind: AIResult.Kind, question: String? = nil) {
         let provider = AIProvider.current
         var apiClient: OpenAIClient?
+        var geminiChoice: GeminiRouter.Choice?
         switch provider {
         case .shortcut:
             break
@@ -343,11 +345,12 @@ final class ReviewModel: Identifiable {
             }
             apiClient = c
         case .gemini:
-            guard let c = OpenAIClient.gemini() else {
+            guard OpenAIClient.gemini() != nil else {
                 aiError = "Ajoute ta clé Gemini dans Réglages pour utiliser Google Gemini (gratuit)."
                 return
             }
-            apiClient = c
+            geminiChoice = GeminiRouter.choose(.action(kind, slideText: text, question: question))
+            apiClient = OpenAIClient.gemini(geminiChoice!)
         case .api:
             guard let c = client() else { return }
             apiClient = c
@@ -360,16 +363,36 @@ final class ReviewModel: Identifiable {
         let image = cropped
         Task {
             do {
-                if let apiClient {
-                    for try await event in apiClient.streamChat(system: AIPrompts.system, prompt: prompt, image: image) {
-                        switch event {
-                        case .text(let chunk):
-                            update(id) { $0.text += chunk }
-                        case .usage(let input, let output):
-                            guard !apiClient.isFree else { break }
-                            let cost = Pricing.chatCost(input: input, output: output)
-                            CostTracker.add(cost)
-                            update(id) { $0.cost = cost }
+                if var client = apiClient {
+                    var attempt = 0
+                    while true {
+                        do {
+                            for try await event in client.streamChat(system: AIPrompts.system, prompt: prompt, image: image) {
+                                switch event {
+                                case .text(let chunk):
+                                    update(id) { $0.text += chunk }
+                                case .usage(let input, let output):
+                                    guard !client.isFree else { break }
+                                    let cost = Pricing.chatCost(input: input, output: output)
+                                    CostTracker.add(cost)
+                                    update(id) { $0.cost = cost }
+                                }
+                            }
+                            if let c = geminiChoice {
+                                GeminiRouter.record(c)
+                                if GeminiRouter.mode == .auto { update(id) { $0.modelNote = c.note } }
+                            }
+                            break
+                        } catch OpenAIClient.APIError.freeLimit where geminiChoice != nil && attempt == 0 {
+                            // Quota Gemini épuisé pour ce modèle : on réessaie avec l'autre.
+                            GeminiRouter.markExhausted(geminiChoice!)
+                            guard let alt = GeminiRouter.alternative(to: geminiChoice!), let c = OpenAIClient.gemini(alt) else {
+                                throw OpenAIClient.APIError.freeLimit("Gemini")
+                            }
+                            geminiChoice = alt
+                            client = c
+                            attempt += 1
+                            update(id) { $0.text = "" }
                         }
                     }
                 } else {

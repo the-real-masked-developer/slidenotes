@@ -52,10 +52,11 @@ struct NotebookCanvas: UIViewRepresentable {
         canvas.drawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
         let textMode = model.tool == .text
         let lassoMode = model.tool == .lasso       // notre lasso (avec redimensionnement), pas celui de PencilKit
-        canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode)
+        let handMode = model.tool == .hand         // naviguer : un doigt fait défiler, rien n'est dessiné
+        canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode || handMode)
         c.container?.isUserInteractionEnabled = textMode || lassoMode
         // En mode lasso, un doigt sélectionne : on fait défiler avec deux doigts.
-        canvas.panGestureRecognizer.minimumNumberOfTouches = (lassoMode || model.fingerDrawing) ? 2 : 1
+        canvas.panGestureRecognizer.minimumNumberOfTouches = handMode ? 1 : ((lassoMode || model.fingerDrawing) ? 2 : 1)
         canvas.delaysContentTouches = false
 
         if c.drawingRevision != model.drawingRevision {

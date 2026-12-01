@@ -32,6 +32,16 @@ struct OpenAIClient {
                             chatFallbacks: SettingsKeys.geminiFallbacks, chatModelKey: SettingsKeys.geminiModel)
     }
 
+    /// Gemini avec un modèle imposé par la sélection automatique (Flash / Flash-Lite).
+    @MainActor
+    static func gemini(_ choice: GeminiRouter.Choice) -> OpenAIClient? {
+        guard var c = gemini() else { return nil }
+        guard let tier = choice.tier else { return c }          // mode « modèle choisi » : réglage habituel
+        c = OpenAIClient(apiKey: c.apiKey, chatModel: choice.model, imageModel: "", baseURL: c.baseURL, isFree: true,
+                         providerName: "Gemini", chatFallbacks: GeminiRouter.fallbacks(for: tier), chatModelKey: nil)
+        return c
+    }
+
     /// Client texte du mode choisi (nil pour le mode Raccourcis ou si la clé manque).
     static func forTextProvider(_ provider: AIProvider) -> OpenAIClient? {
         switch provider {
