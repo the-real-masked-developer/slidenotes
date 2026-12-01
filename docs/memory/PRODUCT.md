@@ -36,6 +36,7 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - README **pédagogique** et toujours à jour, avec maquettes.
 
 ## Identité visuelle
+- 01/12/2026 : **présenter systématiquement les propositions graphiques en HTML/CSS** sous forme de maquettes consultables ; SVG autorisé pour le symbole vectoriel. Ne pas remplacer les maquettes par de simples images générées ou du code seul.
 - 01/12/2026 : préférence explicite pour le concept de logo 03 — Knowledge Flow. Géométrie et palette de l'esquisse de référence conservées dans `docs/design/references/knowledge-flow-concept-03.svg`. Rendu Liquid Glass définitif non validé, aucune refonte de l'interface impliquée.
 
 ## Maquettes

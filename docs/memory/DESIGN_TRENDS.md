@@ -50,3 +50,8 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 - Parmi les trois esquisses, préférence exprimée explicitement pour **03 — Knowledge Flow** (« le 03 j'aime bien »). Retenir sa géométrie comme direction de travail ; référence exacte du symbole et de la palette : [knowledge-flow-concept-03.svg](../design/references/knowledge-flow-concept-03.svg).
 - Les concepts 01 et 02 restent des explorations non retenues à ce stade ; ils ne sont pas déclarés définitivement refusés. Les anciennes icônes illustratives ne sont pas validées.
 - Proposition ChatGPT, non encore validée : déclinaison Liquid Glass sobre, jade et nacre sur graphite, sans crayon ni néon. Le rendu final multicouche, les variantes et l'intégration iOS/SideStore restent à valider. Aucune refonte de l'interface autorisée par cette préférence.
+
+## Planche de finitions — 01/12/2026
+- Demande explicite : toujours présenter les propositions graphiques en HTML/CSS. Fournir une maquette visuelle consultable, pas seulement du code ou une image générée.
+- [Planche Knowledge Flow](../design/references/knowledge-flow-variants.html) : six finitions sur la géométrie exacte du concept 03 (01 Référence, 02 Jade Glass, 03 Porcelain, 04 Graphite Glass, 05 Luminous Blue, 06 Mono/Teinté), échelles 24/32/60/120 px, aperçu d'écran d'accueil et logotypes clair/sombre.
+- Jade Glass est la proposition recommandée par ChatGPT ; aucune finition ni modification globale de la palette n'est validée. Simulation CSS/SVG seulement. Contrôle Chromium effectué à 1120 et 390 px : six cartes, pas de débordement horizontal. Pas de validation sur iOS.
