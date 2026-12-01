@@ -36,6 +36,7 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - README **pédagogique** et toujours à jour, avec maquettes.
 
 ## Identité visuelle
+- 01/12/2026 : l'utilisateur souhaite désormais conserver l'icône telle quelle et explorer les couleurs lavande. Maquette de travail fondée sur le concept 03 original, sans déplacement ; palette finale à valider.
 - 01/12/2026 : choix du logo via atelier interactif HTML/CSS, couleurs des blocs indépendantes et déplacements par curseurs ; utiliser le JSON final transmis par l'utilisateur, pas une approximation visuelle. Palette et positions encore à choisir.
 - 01/12/2026 : demande d'un S plus reconnaissable tout en conservant la notion de blocs. Couleur jade questionnée, palette finale non validée. Nouvelles variantes exploratoires dans `docs/design/references/knowledge-flow-s-blocks.html` ; ne pas remplacer le logo de référence avant validation.
 - 01/12/2026 : **présenter systématiquement les propositions graphiques en HTML/CSS** sous forme de maquettes consultables ; SVG autorisé pour le symbole vectoriel. Ne pas remplacer les maquettes par de simples images générées ou du code seul.
