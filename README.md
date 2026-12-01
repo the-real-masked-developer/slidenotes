@@ -186,6 +186,12 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
 - **Une seule requête IA par photo**, quel que soit le nombre de notes : c'est économe en quota.
 - Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
 - Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
+- **Quand la diapo contient un schéma**, au choix (*Réglages › Notes en marge › Quand un schéma est détecté*) :
+  - **schéma refait à neuf** : l'app le redessine elle-même, en vectoriel et en couleurs, avec **le même texte** que la diapo. C'est net à tous les zooms et dans le PDF, et gratuit (même requête que les notes) ;
+  - **explication détaillée** : la note « 📊 Le schéma expliqué » s'affiche en entier, étape par étape, jusqu'à ce qu'il faut retenir pour l'examen ;
+  - **les deux** (par défaut).
+
+  La liste grise des étiquettes brutes est alors masquée ; elle reste enregistrée, donc rien n'est perdu.
 - Pour choisir les types de notes ou couper l'automatique : **Réglages › Notes en marge**.
 - **Langue et niveau** (*Réglages › Personnaliser l'IA*) :
   - notes en **français** même si la diapo est en anglais (les termes techniques d'origine sont gardés entre parenthèses), en anglais, ou dans la langue de la diapo ;
@@ -365,6 +371,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | **Schémas** : redessinés à neuf avec le même texte, et/ou expliqués en détail, étape par étape. |
 | 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |
 | 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |
 | 01/12/2026 | **Notes en marge automatiques** après chaque photo : complément d'information, réexplication pédagogique, schéma expliqué, correction. |

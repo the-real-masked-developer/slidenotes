@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
     @AppStorage(SideNotes.enabledKey) private var autoNotes = true
+    @AppStorage(SideNotes.diagramModeKey) private var diagramMode = SideNotes.DiagramMode.both.rawValue
     @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "perPage"
     @AppStorage(AIPrompts.languageKey) private var notesLanguage = "fr"
     @AppStorage(AIPrompts.fieldKey) private var studyField = ""
@@ -319,6 +320,9 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Notes en marge après chaque photo", isOn: $autoNotes)
+                    Picker("Quand un schéma est détecté", selection: $diagramMode) {
+                        ForEach(SideNotes.DiagramMode.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
                     if autoNotes {
                         ForEach(SideNote.Kind.allCases) { kind in
                             Toggle(isOn: Binding(get: { noteKinds.contains(kind) },

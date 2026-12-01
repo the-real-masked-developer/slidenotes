@@ -932,8 +932,9 @@ final class NotebookEditorModel {
             do {
                 let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image)
                 let notes = SideNotes.parse(r.text, kinds: kinds)
-                guard !notes.isEmpty else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
-                updatePhoto(id) { $0.notes = notes; $0.showNotes = true }
+                let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
+                guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
+                updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
                 commit()
                 relayout()
             } catch {

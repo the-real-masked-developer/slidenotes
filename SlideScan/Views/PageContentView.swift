@@ -123,9 +123,9 @@ struct PhotoElementView: View {
                         .background(.black.opacity(0.55), in: Capsule()).padding(6)
                 }
             }
-            if photo.showText, !photo.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if photo.showText, !photo.displayedText.isEmpty {
                 // Le texte apparaît en fondu dès que la lecture est terminée.
-                let full = photo.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let full = photo.displayedText
                 let split = full.components(separatedBy: TextRecognizer.diagramMarker)
                 let t = split[0].trimmingCharacters(in: .whitespacesAndNewlines)
                 let aside = split.count > 1 ? TextRecognizer.diagramMarker + split.dropFirst().joined(separator: TextRecognizer.diagramMarker) : ""
@@ -137,6 +137,11 @@ struct PhotoElementView: View {
                     .frame(width: photo.width, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if photo.showNotes, let diagram = photo.diagram {
+                DiagramCard(spec: diagram, width: photo.width, scale: photo.scale)
+                    .padding(.top, SideNoteLayout.topGap * photo.scale - photo.spacing)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
             if photo.showNotes, !photo.notes.isEmpty {
                 VStack(alignment: .leading, spacing: SideNoteLayout.cardGap * photo.scale) {
@@ -163,6 +168,94 @@ struct PhotoElementView: View {
     }
 }
 
+/// Schéma refait à neuf, dessiné en vectoriel (net à tous les zooms et dans le PDF).
+struct DiagramCard: View {
+    let spec: DiagramSpec
+    let width: CGFloat
+    let scale: CGFloat
+
+    var body: some View {
+        let color = Color(hex: SideNote.Kind.schema.colorHex)
+        let inner = width - 2 * SideNoteLayout.padding * scale
+        let layout = DiagramLayout.make(spec, width: inner, scale: scale)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6 * scale) {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: 8.5 * scale, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 16 * scale, height: 16 * scale).background(color, in: Circle())
+                Text("SCHÉMA REFAIT").font(.system(size: max(5.5, 8.5 * scale), weight: .heavy))
+                    .tracking(0.6 * scale).foregroundStyle(color)
+            }
+            .frame(height: SideNoteLayout.header * scale, alignment: .topLeading)
+            DiagramCanvas(layout: layout, title: spec.title, scale: scale, color: color)
+                .frame(width: inner, height: layout.size.height)
+        }
+        .padding(SideNoteLayout.padding * scale)
+        .frame(width: width, alignment: .leading)
+        .background(color.opacity(0.04), in: RoundedRectangle(cornerRadius: 9 * scale, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).stroke(color.opacity(0.18), lineWidth: 0.6))
+    }
+}
+
+struct DiagramCanvas: View {
+    let layout: DiagramLayout
+    let title: String?
+    let scale: CGFloat
+    let color: Color
+
+    private func fill(_ kind: String?) -> Color {
+        switch kind?.lowercased() {
+        case "source": return Color(hex: "#E8F1FF")
+        case "resultat", "résultat", "result": return Color(hex: "#FFF1E6")
+        default: return Color(hex: "#F1F0FF")
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let title, !title.isEmpty {
+                Text(title).font(.system(size: 10.5 * scale, weight: .bold)).foregroundStyle(.black.opacity(0.8))
+                    .frame(width: layout.size.width, alignment: .center)
+            }
+            // Flèches
+            Path { p in
+                for a in layout.arrows {
+                    p.move(to: a.from); p.addLine(to: a.to)
+                    let angle = atan2(a.to.y - a.from.y, a.to.x - a.from.x)
+                    let len = 6 * scale
+                    p.move(to: a.to)
+                    p.addLine(to: CGPoint(x: a.to.x - len * cos(angle - .pi / 7), y: a.to.y - len * sin(angle - .pi / 7)))
+                    p.move(to: a.to)
+                    p.addLine(to: CGPoint(x: a.to.x - len * cos(angle + .pi / 7), y: a.to.y - len * sin(angle + .pi / 7)))
+                }
+            }
+            .stroke(color.opacity(0.75), style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round, lineJoin: .round))
+            ForEach(Array(layout.arrows.enumerated()), id: \.offset) { _, a in
+                if let label = a.label {
+                    Text(label).font(.system(size: max(5, 7.5 * scale), weight: .medium)).foregroundStyle(color)
+                        .padding(.horizontal, 3 * scale)
+                        .background(Color.white.opacity(0.9), in: Capsule())
+                        .position(x: (a.from.x + a.to.x) / 2, y: (a.from.y + a.to.y) / 2)
+                }
+            }
+            // Boîtes
+            ForEach(Array(layout.boxes.enumerated()), id: \.offset) { _, b in
+                Text(b.label)
+                    .font(.system(size: DiagramLayout.fontSize(scale), weight: .semibold))
+                    .foregroundStyle(.black.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.7)
+                    .padding(7 * scale)
+                    .frame(width: b.rect.width, height: b.rect.height)
+                    .background(fill(b.kind), in: RoundedRectangle(cornerRadius: 7 * scale, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 7 * scale, style: .continuous).stroke(color.opacity(0.35), lineWidth: 0.8))
+                    .position(x: b.rect.midX, y: b.rect.midY)
+            }
+        }
+    }
+}
+
 /// Carte de note en marge (titre coloré + texte).
 struct SideNoteCard: View {
     let note: SideNote
@@ -184,7 +277,14 @@ struct SideNoteCard: View {
                     .foregroundStyle(color)
             }
             .frame(height: SideNoteLayout.header * scale - SideNoteLayout.bulletGap * scale, alignment: .leading)
-            ForEach(Array(note.bullets.enumerated()), id: \.offset) { _, b in
+            if note.showsDetailOnPage {
+                Text(Self.styled(note.details))
+                    .font(.system(size: fontSize * 0.95))
+                    .lineSpacing(1.5 * scale)
+                    .foregroundStyle(.black.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array((note.showsDetailOnPage ? [] : note.bullets).enumerated()), id: \.offset) { _, b in
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Circle().fill(color.opacity(0.7))
                         .frame(width: 4 * scale, height: 4 * scale)

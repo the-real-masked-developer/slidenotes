@@ -90,6 +90,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var version = 0
     var notes: [SideNote] = []          // notes en marge générées par l'IA
     var showNotes = true
+    var diagram: DiagramSpec?           // schéma refait à neuf (structure + texte exact de la diapo)
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
@@ -98,9 +99,29 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var fontSize: CGFloat { max(6, 11.5 * scale) }
     var spacing: CGFloat { 8 * scale }
 
+    /// Le schéma est pris en charge (redessiné ou expliqué en détail) : ses étiquettes brutes ne sont plus affichées.
+    var schemaHandled: Bool {
+        (diagram != nil && showNotes) || (showNotes && notes.contains { $0.kind == .schema && !$0.details.isEmpty })
+    }
+
+    /// Texte affiché sous la photo (le texte complet reste toujours enregistré).
+    var displayedText: String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard schemaHandled else { return t }
+        return t.components(separatedBy: TextRecognizer.diagramMarker)[0].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Hauteur du schéma refait (carte comprise).
+    var diagramHeight: CGFloat {
+        guard showNotes, let diagram else { return 0 }
+        let inner = width - 2 * SideNoteLayout.padding * scale
+        return SideNoteLayout.topGap * scale + DiagramLayout.make(diagram, width: inner, scale: scale).size.height
+            + SideNoteLayout.header * scale + 2 * SideNoteLayout.padding * scale
+    }
+
     /// Hauteur du texte affiché sous l'image.
     var textHeight: CGFloat {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = displayedText
         guard showText, !t.isEmpty else { return 0 }
         let rect = (t as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
@@ -117,6 +138,14 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         var total = SideNoteLayout.topGap * scale
         for n in notes {
             var h = SideNoteLayout.header * scale + 2 * SideNoteLayout.padding * scale
+            if n.showsDetailOnPage {
+                let plain = n.details.replacingOccurrences(of: "**", with: "") as NSString
+                let r = plain.boundingRect(with: CGSize(width: width - 2 * SideNoteLayout.padding * scale, height: .greatestFiniteMagnitude),
+                                           options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                           attributes: [.font: font], context: nil)
+                total += h + ceil(r.height * 1.18) + SideNoteLayout.cardGap * scale
+                continue
+            }
             for b in n.bullets {
                 let plain = b.replacingOccurrences(of: "**", with: "") as NSString
                 let r = plain.boundingRect(with: CGSize(width: bulletWidth, height: .greatestFiniteMagnitude),
@@ -130,7 +159,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     }
 
     var frame: CGRect {
-        CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight + notesHeight)
+        CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight + diagramHeight + notesHeight)
     }
 }
 
@@ -179,6 +208,9 @@ struct SideNote: Codable, Identifiable, Equatable {
     var text: String                    // l'essentiel : 2 à 4 puces courtes, affichées sur la page
     var details = ""                    // l'explication complète, dans la fiche de la photo
 
+    /// L'explication du schéma s'affiche en entier sur la page (réglage « explication détaillée »).
+    var showsDetailOnPage: Bool { kind == .schema && !details.isEmpty && SideNotes.diagramMode != .redraw }
+
     /// Puces de l'essentiel, sans les marqueurs « • » / « - ».
     var bullets: [String] {
         text.split(separator: "\n").map {
@@ -207,7 +239,7 @@ extension SideNote {
 /// Lecture tolérante : les photos enregistrées avant l'ajout des notes restent lisibles.
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
-        case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes
+        case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram
     }
 
     init(from decoder: Decoder) throws {
@@ -225,6 +257,7 @@ extension SlidePhoto {
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
         notes = try c.decodeIfPresent([SideNote].self, forKey: .notes) ?? []
         showNotes = try c.decodeIfPresent(Bool.self, forKey: .showNotes) ?? true
+        diagram = try c.decodeIfPresent(DiagramSpec.self, forKey: .diagram)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -236,6 +269,7 @@ extension SlidePhoto {
         try c.encode(detectedQuad, forKey: .detectedQuad); try c.encode(enhance, forKey: .enhance)
         try c.encode(version, forKey: .version); try c.encode(notes, forKey: .notes)
         try c.encode(showNotes, forKey: .showNotes)
+        try c.encodeIfPresent(diagram, forKey: .diagram)
     }
 }
 
@@ -380,4 +414,79 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }
+}
+
+
+/// Schéma refait à neuf : boîtes (texte exact de la diapo), niveaux de haut en bas, flèches.
+struct DiagramSpec: Codable, Equatable {
+    struct Node: Codable, Equatable { var id: String; var label: String; var level: Int; var kind: String? }
+    struct Edge: Codable, Equatable { var from: String; var to: String; var label: String? }
+    var title: String?
+    var nodes: [Node]
+    var edges: [Edge]
+}
+
+/// Mise en page du schéma (partagée entre l'affichage et le calcul de hauteur de la page).
+struct DiagramLayout {
+    struct Box { let id: String; let label: String; let rect: CGRect; let kind: String? }
+    struct Arrow { let from: CGPoint; let to: CGPoint; let label: String? }
+    let boxes: [Box]
+    let arrows: [Arrow]
+    let size: CGSize
+    let titleHeight: CGFloat
+
+    static func fontSize(_ scale: CGFloat) -> CGFloat { max(6, 9.5 * scale) }
+
+    static func textSize(_ s: String, width: CGFloat, font: UIFont) -> CGSize {
+        let r = (s as NSString).boundingRect(with: CGSize(width: max(width, 10), height: .greatestFiniteMagnitude),
+                                             options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                             attributes: [.font: font], context: nil)
+        return CGSize(width: ceil(r.width), height: ceil(r.height * 1.1))
+    }
+
+    static func make(_ spec: DiagramSpec, width: CGFloat, scale: CGFloat) -> DiagramLayout {
+        let font = UIFont.systemFont(ofSize: fontSize(scale), weight: .semibold)
+        let pad = 7 * scale, hGap = 10 * scale, vGap = 30 * scale
+        var titleH: CGFloat = 0
+        if let t = spec.title, !t.isEmpty {
+            titleH = textSize(t, width: width, font: .systemFont(ofSize: 10.5 * scale, weight: .bold)).height + 10 * scale
+        }
+        let levels = Array(Set(spec.nodes.map(\.level))).sorted()
+        var y = titleH
+        var boxes: [Box] = []
+        for lv in levels {
+            let row = spec.nodes.filter { $0.level == lv }
+            let n = CGFloat(row.count)
+            let maxW = max(54 * scale, min(width * 0.48, (width - hGap * (n - 1)) / n))
+            let sizes = row.map { node -> CGSize in
+                let t = textSize(node.label, width: maxW - 2 * pad, font: font)
+                return CGSize(width: min(maxW, t.width + 2 * pad), height: t.height + 2 * pad)
+            }
+            let rowH = sizes.map(\.height).max() ?? 0
+            let total = sizes.map(\.width).reduce(0, +) + hGap * (n - 1)
+            var x = max(0, (width - total) / 2)
+            for (i, node) in row.enumerated() {
+                boxes.append(Box(id: node.id, label: node.label,
+                                 rect: CGRect(x: x, y: y + (rowH - sizes[i].height) / 2, width: sizes[i].width, height: sizes[i].height),
+                                 kind: node.kind))
+                x += sizes[i].width + hGap
+            }
+            y += rowH + vGap
+        }
+        let height = boxes.isEmpty ? titleH : y - vGap
+        var arrows: [Arrow] = []
+        for e in spec.edges {
+            guard let a = boxes.first(where: { $0.id == e.from })?.rect, let b = boxes.first(where: { $0.id == e.to })?.rect else { continue }
+            if b.minY >= a.maxY {
+                arrows.append(Arrow(from: CGPoint(x: a.midX, y: a.maxY), to: CGPoint(x: b.midX, y: b.minY), label: e.label))
+            } else if a.minY >= b.maxY {
+                arrows.append(Arrow(from: CGPoint(x: a.midX, y: a.minY), to: CGPoint(x: b.midX, y: b.maxY), label: e.label))
+            } else if b.minX >= a.maxX {
+                arrows.append(Arrow(from: CGPoint(x: a.maxX, y: a.midY), to: CGPoint(x: b.minX, y: b.midY), label: e.label))
+            } else {
+                arrows.append(Arrow(from: CGPoint(x: a.minX, y: a.midY), to: CGPoint(x: b.maxX, y: b.midY), label: e.label))
+            }
+        }
+        return DiagramLayout(boxes: boxes, arrows: arrows, size: CGSize(width: width, height: height), titleHeight: titleH)
+    }
 }
