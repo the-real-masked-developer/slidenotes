@@ -387,6 +387,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | **iPad** : correction du plantage au premier lancement quand on choisit le dossier de la bibliothèque. |
 | 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |
 | 01/12/2026 | Nouvel outil **✋ Naviguer** : sur iPhone, on défile au doigt sans écrire (actif par défaut à l'ouverture d'un carnet). |
 | 01/12/2026 | Gemini : **choix automatique Flash / Flash-Lite** selon la tâche, réserve de quota et nouvel essai automatique (à valider). |
