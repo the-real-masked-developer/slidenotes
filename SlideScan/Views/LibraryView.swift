@@ -230,10 +230,12 @@ struct FolderContentView: View {
             }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.slideNotes]) { result in
-            if case .success(let url) = result, let id = try? store.importNotebook(from: url) {
+            do {
+                let url = try result.get()
+                let id = try store.importNotebook(from: url)
                 store.moveDocument(id, to: folderID)
                 path.append(.notebook(id))
-            }
+            } catch { store.reportError("Import du carnet impossible : " + error.localizedDescription) }
         }
         .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
             TextField("Titre", text: $renameText)

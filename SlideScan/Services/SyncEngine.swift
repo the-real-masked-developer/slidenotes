@@ -224,13 +224,24 @@ enum SyncIO {
         return result
     }
 
-    static func write<T: Encodable>(_ value: T, to url: URL) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
-            try? data.write(to: u, options: .atomic)
+    static func writeData(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var coordinationError: NSError?
+        var writeError: Error?
+        var wrote = false
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { u in
+            do { try data.write(to: u, options: .atomic); wrote = true }
+            catch { writeError = error }
         }
+        if let error = coordinationError { throw error }
+        if let error = writeError { throw error }
+        guard wrote else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    @discardableResult
+    static func write<T: Encodable>(_ value: T, to url: URL) -> Bool {
+        do { try writeData(JSONEncoder().encode(value), to: url); return true }
+        catch { return false }
     }
 
     static func modificationDate(_ url: URL) -> Date? {
@@ -247,27 +258,43 @@ enum SyncIO {
         for url in urls {
             guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty else { continue }
             for v in versions {
-                guard let other = try? Data(contentsOf: v.url), let mine = try? Data(contentsOf: url) else { v.isResolved = true; continue }
+                guard let other = try? Data(contentsOf: v.url), let mine = try? Data(contentsOf: url) else { continue }
+                // Une fusion sans base commune peut perdre des champs. Conserver les deux versions
+                // dans le carnet avant toute résolution ; copies immuables, dédupliquées par contenu.
+                let recovery = dir.appendingPathComponent("conflict-recovery", isDirectory: true)
+                do {
+                    try fm.createDirectory(at: recovery, withIntermediateDirectories: true)
+                    for data in [mine, other] {
+                        let saved = recovery.appendingPathComponent(url.lastPathComponent + "-" + hash(data))
+                        if fm.fileExists(atPath: saved.path) {
+                            guard try Data(contentsOf: saved) == data else { throw CocoaError(.fileReadCorruptFile) }
+                        } else { try data.write(to: saved, options: .atomic) }
+                    }
+                } catch { continue }
+                var mergedSuccessfully = false
                 if url.lastPathComponent == "document.json",
                    let a = try? JSONDecoder().decode(StoredNotebook.self, from: mine),
                    let b = try? JSONDecoder().decode(StoredNotebook.self, from: other) {
                     var empty = a; empty.pageOrder = []; empty.decks = []
                     var m = Merge.meta(base: empty, ours: b, theirs: a, deleted: [])
                     m.rev = newRev()
-                    write(m, to: url)
+                    mergedSuccessfully = write(m, to: url)
                 } else if url.pathExtension == "json",
                           let a = try? JSONDecoder().decode(StoredPage.self, from: mine),
                           let b = try? JSONDecoder().decode(StoredPage.self, from: other) {
                     var empty = a.slide; empty.textBoxes = []; empty.images = []; empty.photos = []; empty.blocks = []
                     let merged = Merge.slide(base: empty, ours: b.slide, theirs: a.slide)
-                    write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
+                    mergedSuccessfully = write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
                 } else if url.pathExtension == "pk",
                           let a = try? PKDrawing(data: mine), let b = try? PKDrawing(data: other) {
-                    try? Merge.ink(base: PKDrawing(), ours: b, theirs: a).dataRepresentation().write(to: url, options: .atomic)
+                    do {
+                        try writeData(Merge.ink(base: PKDrawing(), ours: b, theirs: a).dataRepresentation(), to: url)
+                        mergedSuccessfully = true
+                    } catch { /* laisser le conflit intact */ }
                 }
-                v.isResolved = true
+                if mergedSuccessfully { v.isResolved = true }
             }
-            try? NSFileVersion.removeOtherVersionsOfItem(at: url)
+            // Ne jamais supprimer globalement les autres versions : certaines sont encore illisibles.
         }
     }
 

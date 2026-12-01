@@ -22,7 +22,7 @@ enum PageExporter {
     /// PDF avec sommaire (onglet « Plan » de GoodNotes) : une entrée par page, titrée par la 1re ligne.
     static func pdf(title: String, pages: [Page], to url: URL) throws {
         try renderPDF(title: title, pages: pages, to: url)
-        guard let doc = PDFDocument(url: url) else { return }
+        guard let doc = PDFDocument(url: url), doc.pageCount == pages.count else { throw CocoaError(.fileReadCorruptFile) }
         let root = PDFOutline()
         for (n, page) in pages.enumerated() {
             guard let pdfPage = doc.page(at: n) else { continue }
@@ -36,7 +36,7 @@ enum PageExporter {
             root.insertChild(item, at: root.numberOfChildren)
         }
         doc.outlineRoot = root
-        doc.write(to: url)
+        guard doc.write(to: url), PDFDocument(url: url)?.pageCount == pages.count else { throw CocoaError(.fileWriteUnknown) }
     }
 
     private static func renderPDF(title: String, pages: [Page], to url: URL) throws {

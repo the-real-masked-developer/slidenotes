@@ -41,15 +41,25 @@ final class BackupManager {
     }
 
     var usesExternalFolder: Bool { _ = folderVersion; return externalFolder != nil }
+    private func backupDestination(_ selected: URL) -> URL {
+        let source = StorageManager.shared.root.standardizedFileURL.resolvingSymlinksInPath()
+        let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()
+        return chosen.path == source.path ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
+    }
     var folderDescription: String {
         _ = folderVersion
-        return externalFolder?.lastPathComponent ?? "Sur mon iPhone › SlideScan › Sauvegardes"
+        if let external = externalFolder {
+            let folder = backupDestination(external)
+            return folder.path == external.path ? external.lastPathComponent : external.lastPathComponent + " › Sauvegardes"
+        }
+        return UserDefaults.standard.data(forKey: Self.bookmarkKey) == nil ? "Sur mon iPhone › SlideScan › Sauvegardes" : "Dossier à reconnecter"
     }
 
     func setExternalFolder(_ url: URL) throws {
         guard !isRunning, !updateSnapshotRunning else { throw CocoaError(.fileWriteUnknown) }
         guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
         defer { url.stopAccessingSecurityScopedResource() }
+        try FileManager.default.createDirectory(at: backupDestination(url), withIntermediateDirectories: true)
         let data = try url.bookmarkData()
         UserDefaults.standard.set(data, forKey: Self.bookmarkKey)
         folderVersion += 1
@@ -90,7 +100,7 @@ final class BackupManager {
     }
 
     func backupAll() async {
-        guard let store, isEnabled, !isRunning, !updateSnapshotRunning else { return }
+        guard let store, !isRunning, !updateSnapshotRunning else { return }
         isRunning = true
         defer { isRunning = false }
         var failures: [String] = []
@@ -130,6 +140,7 @@ final class BackupManager {
                 NSLocalizedDescriptionKey: "Choisis un dossier extérieur à l’app et distinct de la bibliothèque."
             ])
         }
+        guard !store.hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
         guard !StorageManager.shared.needsReconnect else {
             throw NSError(domain: "SlideNotes.Update", code: 3, userInfo: [
                 NSLocalizedDescriptionKey: "Reconnecte la bibliothèque avant la sauvegarde."
@@ -228,8 +239,9 @@ final class BackupManager {
             let data = try await store.archiveData(docID)
             let external = externalFolder
             if UserDefaults.standard.data(forKey: Self.bookmarkKey) != nil, external == nil { throw CocoaError(.fileReadNoPermission) }
-            let folder = external ?? internalFolder
-            let tag = "[\(docID.uuidString.prefix(6))]"
+            let folder = external.map(backupDestination) ?? internalFolder
+            // Identifiant complet : aucun risque de rotation d'un autre carnet par collision de préfixe.
+            let tag = "[\(docID.uuidString)]"
             let safeTitle = doc.title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
             let name = "\(safeTitle) \(tag)"
 
@@ -259,8 +271,11 @@ final class BackupManager {
         NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: &coordError) { dir in
             do {
                 let existing = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-                let mine = existing.filter { $0.lastPathComponent.contains(tag) && $0.pathExtension == "slidenotes" }
-                let current = mine.first { !$0.lastPathComponent.contains("(précédent)") }
+                let mine = existing.filter {
+                    let name = $0.deletingPathExtension().lastPathComponent
+                    return $0.pathExtension == "slidenotes" && (name.hasSuffix(tag) || name.hasSuffix(tag + " (précédent)"))
+                }
+                let current = mine.first { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
                 // Préparer la nouvelle archive et la précédente avant de remplacer la version actuelle.
                 let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
                 defer { try? fm.removeItem(at: temporary) }

@@ -76,11 +76,15 @@ final class StorageManager {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let bookmark = try picked.bookmarkData()     // signet sur le dossier choisi (droit d'accès accordé)
         try prepare(root)   // l'ancien accès reste valide jusqu'à la fin de la copie
-        Keychain.set(isLibrary ? "0" : "1", for: Self.childKey)
+        let previousChild = Keychain.data(Self.childKey)
+        guard Keychain.set(isLibrary ? "0" : "1", for: Self.childKey) else { throw CocoaError(.fileWriteNoPermission) }
+        guard Keychain.setData(bookmark, for: Self.bookmarkKey) else {
+            Keychain.setData(previousChild, for: Self.childKey)
+            throw CocoaError(.fileWriteNoPermission)
+        }
         accessing?.stopAccessingSecurityScopedResource()
         committed = true
         accessing = picked
-        Keychain.setData(bookmark, for: Self.bookmarkKey)
         markConfigured()
         externalRoot = root
         needsReconnect = false
