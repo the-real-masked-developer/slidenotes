@@ -6,9 +6,16 @@
 ## Travaux en cours
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|
-| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ⏳ Pas de conflit avec `main` au 01/12/2026 (7 commits de retard) |
+| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ⏳ Implémenté sur branche, PR brouillon ; compilation non validée (jobs annulés) |
 | ChatGPT | Accompagnement de l'installation sur l'iPhone de l'utilisateur | — | ⏳ |
-| Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune` | ⏳ |
+| Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune`, PR #2 | Fusionnée dans `main` le 01/12/2026 |
+
+## Point de reprise distribution — 01/12/2026 (ChatGPT)
+- Demande utilisateur : versioning automatique, IPA dans GitHub Releases, catalogue SideStore pour les amis, updater Liquid Glass, sauvegarde préalable et contrôle des accès après mise à jour, renouvellement de signature avec le moins d'interventions possible. Répartition acceptée : Claude gère le pédagogique, ChatGPT gère installation/distribution/mises à jour et protection associée ; architecture et mémoire communes.
+- PR #1, commit inspecté `805bad1f16a88690cb550ccb0afa3c7dc8ded93f` : code écrit, pas fusionné, pas livré. Deux exécutions (46493211937 et 46493508721) affichent failure au niveau workflow et cancelled au niveau build ; release skipped ; aucun diagnostic de compilation établi, téléchargement du journal indisponible (404).
+- Dernier artefact main vérifié avant fusion documentaire : run 46578614667, artifact 15453593048, SlideScan-ipa non expiré ; aucune GitHub Release au dernier contrôle.
+- Prochaines étapes : intégrer les derniers changements de main sans écraser Claude, vérifier les contrats SideStore (catalogue, URL d'installation/ajout, renouvellement), valider versioning et workflow, puis obtenir compilation verte sur la PR. Tester sur appareil avec carnets factices (installation, refresh, mise à jour sur place, lecture des fichiers, clés et autorisations, panne réseau, iCloud incomplet, restauration), avant de qualifier de vérifié. Pas de fusion de PR #1 avant contrôle de compilation et décision de livraison.
+- Limites : SideStore signe et installe ; iOS ne permet pas à SlideNotes de s'auto-installer. Sauvegarde préalable intégrée uniquement si le parcours commence dans SlideNotes ; un lancement depuis SideStore la contourne. Keychain et autorisations non garantis après changement de compte/identité ou suppression. L'icône du catalogue est provisoire. Ne pas exposer les clés API ou les signets d'accès dans les fichiers publics.
 
 ## Fonctionnalités : compilées, mais aucune encore vérifiée sur appareil
 Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'app n'a encore jamais tourné sur un appareil.
