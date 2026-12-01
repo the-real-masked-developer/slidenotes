@@ -35,5 +35,8 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - Sur iPhone, pouvoir défiler au doigt sans écrire (outil ✋ Naviguer).
 - README **pédagogique** et toujours à jour, avec maquettes.
 
+## Identité visuelle
+- 01/12/2026 : préférence explicite pour le concept de logo 03 — Knowledge Flow. Géométrie et palette de l'esquisse de référence conservées dans `docs/design/references/knowledge-flow-concept-03.svg`. Rendu Liquid Glass définitif non validé, aucune refonte de l'interface impliquée.
+
 ## Maquettes
 - `docs/images/*.png` : maquettes HTML fidèles (bibliothèque, caméra, carnet, lasso, IA, flashcards, bannière). **Pas encore validées sur appareil**, à remplacer par de vraies captures.

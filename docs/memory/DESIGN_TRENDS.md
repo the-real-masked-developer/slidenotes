@@ -45,3 +45,8 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 - W3C, [WCAG 2.2](https://www.w3.org/TR/WCAG22/); DTCG, [2025.10](https://www.designtokens.org/tr/2025.10/format/).
 - MDN, [Container queries](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries), [OKLCH](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/oklch), [Anchor positioning](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Anchor_positioning), [View Transition API](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API).
 - web.dev, [Designing view transitions](https://web.dev/articles/designing-view-transitions) (19/11/2026), [Web Vitals](https://web.dev/articles/vitals).
+
+## Retour utilisateur — 01/12/2026
+- Parmi les trois esquisses, préférence exprimée explicitement pour **03 — Knowledge Flow** (« le 03 j'aime bien »). Retenir sa géométrie comme direction de travail ; référence exacte du symbole et de la palette : [knowledge-flow-concept-03.svg](../design/references/knowledge-flow-concept-03.svg).
+- Les concepts 01 et 02 restent des explorations non retenues à ce stade ; ils ne sont pas déclarés définitivement refusés. Les anciennes icônes illustratives ne sont pas validées.
+- Proposition ChatGPT, non encore validée : déclinaison Liquid Glass sobre, jade et nacre sur graphite, sans crayon ni néon. Le rendu final multicouche, les variantes et l'intégration iOS/SideStore restent à valider. Aucune refonte de l'interface autorisée par cette préférence.
