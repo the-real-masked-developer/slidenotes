@@ -112,7 +112,7 @@ final class AppUpdater {
     }
 
     func prepareUpdate() async -> URL? {
-        guard let manifest, !preparing else { return nil }
+        guard let manifest, !preparing, !checking else { return nil }
         preparing = true
         defer { preparing = false }
         do {
@@ -200,7 +200,7 @@ struct UpdateSection: View {
                     }
                     .buttonStyle(PressStyle())
                     .glassCapsule(tint: .indigo.opacity(0.18), interactive: true)
-                    .disabled(updater.preparing)
+                    .disabled(updater.preparing || updater.checking)
                     if let url = updater.releaseURL { Link("Notes de version", destination: url) }
                 }
             }
@@ -216,6 +216,7 @@ struct UpdateSection: View {
             if let status = updater.status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             if let verification = updater.verification { Text(verification).font(.footnote) }
             Link("Ajouter le catalogue à SideStore", destination: updater.sourceURL)
+                .disabled(updater.preparing)
             Link("Installer et configurer SideStore", destination: URL(string: "https://docs.sidestore.io/docs/installation/prerequisites")!)
         } header: {
             Text("Mises à jour")

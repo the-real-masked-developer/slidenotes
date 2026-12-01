@@ -14,9 +14,16 @@ struct SettingsView: View {
     @State private var githubToken = ""
     @State private var hasGithub = SettingsKeys.hasGithubToken
     @AppStorage(SettingsKeys.geminiModel) private var geminiModel = SettingsKeys.defaultGeminiModel
+    @AppStorage(GeminiRouter.modeKey) private var geminiRouting = GeminiRouter.Mode.auto.rawValue
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
+    @AppStorage(SideNotes.enabledKey) private var autoNotes = true
+    @AppStorage(SideNotes.diagramModeKey) private var diagramMode = SideNotes.DiagramMode.both.rawValue
+    @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "perPage"
+    @AppStorage(AIPrompts.languageKey) private var notesLanguage = "fr"
+    @AppStorage(AIPrompts.fieldKey) private var studyField = ""
+    @State private var noteKinds = Set(SideNotes.enabledKinds)
     @AppStorage(SettingsKeys.geminiImageModel) private var geminiImageModel = SettingsKeys.defaultGeminiImageModel
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
     @State private var apiKey = ""
@@ -209,7 +216,17 @@ struct SettingsView: View {
                             }
                             .disabled(geminiKey.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
+                        Picker("Choix du modèle", selection: $geminiRouting) {
+                            ForEach(GeminiRouter.Mode.allCases) { Text($0.label).tag($0.rawValue) }
+                        }
+                        if geminiRouting == GeminiRouter.Mode.manual.rawValue {
+                            ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
+                        }
+                        Text(GeminiRouter.usageSummary).font(.footnote).foregroundStyle(.secondary)
+                        if geminiRouting == GeminiRouter.Mode.auto.rawValue {
+                            Text("**Flash** pour les schémas, les exercices à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve, et si un quota est épuisé, l'app réessaie avec l'autre modèle, puis avec GitHub Models.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         DisclosureGroup("Obtenir une clé gratuite (1 minute)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("1. Ouvre **Google AI Studio** et connecte-toi avec ton compte Google.")
@@ -286,6 +303,54 @@ struct SettingsView: View {
                     Text(provider == AIProvider.api.rawValue ? "Clé API OpenAI" : "Clé API OpenAI (optionnelle, payante, pour les images)")
                 } footer: {
                     Text("La clé est stockée dans le trousseau de l'appareil. L'abonnement ChatGPT ne donne pas accès à l'API : c'est un compte séparé, facturé à l'usage.")
+                }
+
+                Section {
+                    Picker("Placement des diapos", selection: $slideLayout) {
+                        Text("Une par page, à la suite").tag("perPage")
+                        Text("Sous le contenu de la page affichée").tag("flow")
+                    }
+                } header: {
+                    Text("Photos de diapo")
+                } footer: {
+                    Text(slideLayout == "perPage"
+                         ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur) avec ses notes dessous. Le reste de la page est libre pour écrire."
+                         : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
+                }
+
+                Section {
+                    Picker("Langue des réponses", selection: $notesLanguage) {
+                        Text("Français").tag("fr")
+                        Text("Langue de la diapo").tag("slide")
+                        Text("Anglais").tag("en")
+                    }
+                    TextField("Ma filière (ex. : Médecine, 3e année)", text: $studyField)
+                } header: {
+                    Text("Personnaliser l'IA")
+                } footer: {
+                    Text("En français, les termes techniques d'origine utiles pour l'examen sont gardés entre parenthèses. Ta filière aide l'IA à choisir le bon niveau et le bon vocabulaire.")
+                }
+
+                Section {
+                    Toggle("Notes en marge après chaque photo", isOn: $autoNotes)
+                    Picker("Quand un schéma est détecté", selection: $diagramMode) {
+                        ForEach(SideNotes.DiagramMode.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    if autoNotes {
+                        ForEach(SideNote.Kind.allCases) { kind in
+                            Toggle(isOn: Binding(get: { noteKinds.contains(kind) },
+                                                 set: { on in
+                                                     if on { noteKinds.insert(kind) } else { noteKinds.remove(kind) }
+                                                     SideNotes.setEnabled(kind, on)
+                                                 })) {
+                                Label(kind.title, systemImage: kind.icon)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Notes en marge (IA)")
+                } footer: {
+                    Text("Une seule requête IA par photo, quel que soit le nombre de notes. Avec Gemini gratuit, préfère un modèle « Flash-Lite » (≈ 500 requêtes/jour) au modèle « Flash » (≈ 20/jour). Les notes ne sont pas créées automatiquement en mode « Compte ChatGPT » (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.")
                 }
 
                 CostSection()

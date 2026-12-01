@@ -117,6 +117,16 @@ struct SelectionLayer: View {
                         .frame(width: 38, height: 34)
                 }
                 .accessibilityLabel(photo.showText ? "Masquer le texte" : "Afficher le texte")
+                Button {
+                    if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.togglePhotoNotes(photo.id) }
+                } label: {
+                    Image(systemName: photo.notes.isEmpty ? "note.text.badge.plus"
+                                      : (photo.showNotes ? "note.text" : "note"))
+                        .frame(width: 38, height: 34)
+                        .symbolEffect(.bounce, value: photo.showNotes)
+                }
+                .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes en marge"
+                                    : (photo.showNotes ? "Masquer les notes en marge" : "Afficher les notes en marge"))
                 Button { model.finalizeSelection(); model.photoRequest = .crop(photo.id) } label: {
                     Image(systemName: "crop").frame(width: 38, height: 34)
                 }

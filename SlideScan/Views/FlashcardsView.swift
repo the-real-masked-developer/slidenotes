@@ -192,7 +192,8 @@ struct GenerateFlashcardsSheet: View {
         let title = (store.document(docID)?.title ?? "Flashcards") + (scope == .page ? " — page" : "")
         Task {
             do {
-                let result = try await AIText.complete(system: FlashcardGenerator.system, prompt: prompt)
+                let result = try await AIText.complete(system: FlashcardGenerator.system, prompt: prompt,
+                                                       job: .flashcards(contentLength: content.count, count: count))
                 let cards = FlashcardGenerator.parse(result.text)
                 if cards.isEmpty {
                     error = "Réponse illisible, réessaie (ou change de modèle dans Réglages)."

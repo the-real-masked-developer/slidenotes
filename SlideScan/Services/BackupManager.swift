@@ -17,6 +17,7 @@ final class BackupManager {
     private(set) var lastError: String?
     private(set) var isRunning = false
     @ObservationIgnored private var pending: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var updateSnapshotRunning = false
     private var folderVersion = 0   // force le rafraîchissement de l'affichage du dossier
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -95,9 +96,11 @@ final class BackupManager {
     /// Snapshot indépendant : ne fait pas tourner les deux sauvegardes courantes.
     /// Une erreur bloque l'ouverture de SideStore.
     func backupBeforeUpdate() async throws {
-        guard let store, store.openNotebookID == nil else {
-            throw CocoaError(.fileWriteUnknown)
+        guard !updateSnapshotRunning, !isRunning, let store, store.openNotebookID == nil else {
+            throw NSError(domain: "SlideNotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
         }
+        updateSnapshotRunning = true
+        defer { updateSnapshotRunning = false }
         guard let external = externalFolder, external.startAccessingSecurityScopedResource() else {
             throw NSError(domain: "SlideNotes.Update", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
@@ -141,7 +144,7 @@ final class BackupManager {
             var operationError: Error?
             NSFileCoordinator().coordinate(readingItemAt: root, options: [], writingItemAt: snapshot, options: [], error: &coordinatorError) { from, to in
                 do {
-                    let keys: [URLResourceKey] = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isRegularFileKey, .fileSizeKey]
+                    let keys: [URLResourceKey] = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey]
                     var enumerationError: Error?
                     guard let items = fm.enumerator(at: from, includingPropertiesForKeys: keys, errorHandler: { _, error in enumerationError = error; return false }) else {
                         throw CocoaError(.fileReadUnknown)
@@ -149,6 +152,7 @@ final class BackupManager {
                     var files: [(String, Int)] = []
                     for case let file as URL in items {
                         let values = try file.resourceValues(forKeys: Set(keys))
+                        guard values.isSymbolicLink != true else { throw CocoaError(.fileReadUnsupportedScheme) }
                         if file.pathExtension == "icloud" ||
                             (values.isRegularFile == true && values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current &&
                              values.ubiquitousItemDownloadingStatus != .downloaded) {
@@ -198,6 +202,7 @@ final class BackupManager {
     func backup(_ docID: UUID) async {
         pending[docID] = nil
         guard isEnabled, let store, let doc = store.document(docID) else { return }
+        if updateSnapshotRunning { schedule(docID); return }
         isRunning = true
         defer { isRunning = false }
         do {

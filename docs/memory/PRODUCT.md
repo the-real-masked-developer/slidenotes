@@ -1,0 +1,39 @@
+# Produit : vision, exigences, préférences
+
+> Mémoire commune Claude + ChatGPT. Mettre à jour dès qu'une préférence est exprimée ou une maquette validée.
+
+## Vision
+Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec diapos projetées. On photographie la diapo, et elle arrive **sur la page**, recadrée, avec son texte retapé et des **notes en marge** écrites par l'IA. On écrit par-dessus au stylet, on révise avec des flashcards, et tout est synchronisé entre l'iPhone et l'iPad.
+
+## L'utilisateur
+- Étudiant (cours de médecine/biologie en **anglais** vus jusqu'ici : oncologie, carcinogenèse). Il veut des notes **en français** par défaut.
+- iPhone + iPad, **PC Windows**, **pas de Mac**. Compte Apple gratuit (signature 7 jours) ; priorité confirmée à la distribution gratuite via SideStore, sans abonnement développeur payant.
+- Utilise **GoodNotes** pour centraliser ses cours (export PDF « nouvelles pages » vers GoodNotes).
+- App **personnelle**, partage avec les amis via catalogue SideStore et GitHub Releases prévu ; pas de publication App Store demandée.
+
+## Exigences (par ordre d'importance)
+1. **Aucune perte de données** : bibliothèque hors de l'app (iCloud Drive), corbeille, sauvegardes, réinstallation transparente, sessions simultanées iPhone/iPad fusionnées.
+2. **Aucune perte d'information** : ne jamais ignorer du texte de la diapo (les étiquettes de schéma sont conservées, éventuellement masquées à l'affichage).
+3. **Précis, performant, rapide, simple**.
+4. **Ergonomie GoodNotes** : pages qui défilent, outils en haut, stylo/surligneur/gomme/lasso/texte, formes, redimensionnement au lasso **sans changer l'épaisseur des traits**.
+5. **Interface moderne, plate et « verre »** (Liquid Glass), **ultra intuitive et minimaliste**, **animations légères partout**.
+6. **Gratuit d'abord** : IA Gemini gratuite par défaut ; chaque option payante annonce son coût.
+7. Tout doit rester **aéré et bien organisé**, même quand les notes IA sont longues.
+
+## Préférences validées
+- Photo de diapo : **pré-rognée**, posée automatiquement **à la suite** (une diapo par page, en haut, pleine largeur), texte affichable ou masquable, redimensionnable.
+- Notes en marge automatiques après chaque photo : **complément d'information, réexplication pédagogique, schéma expliqué, correction**. Une seule requête IA par photo. Sur la page : l'essentiel (2 à 4 puces) ; le détail dans la fiche.
+- Schéma détecté : **schéma refait à neuf avec le même texte** et/ou **explication pédagogique détaillée** (par défaut : les deux), au lieu de la liste brute des étiquettes.
+- Papiers : blanc, granuleux, crème × vierge, ligné, quadrillé, pointillé ; couverture optionnelle.
+- Dossiers avec **icône personnalisable au centre** (symbole ou emoji).
+- Flash **désactivé par défaut**.
+- Flashcards générées par l'IA, avec choix du nombre et des consignes.
+- Sélecteur de modèles d'IA **à jour** (liste récupérée chez les fournisseurs).
+- Couleurs **modernes et harmonieuses** (tendances 2026 : calmes, naturelles, encres profondes) ; palettes personnelles.
+- Épaisseurs : 1er toucher = choisir, 2e toucher = **curseur visible en biseau**, valeur mémorisée par bouton.
+- Rien ne doit « traverser » les barres d'outils : elles sont touchables à tout moment.
+- Sur iPhone, pouvoir défiler au doigt sans écrire (outil ✋ Naviguer).
+- README **pédagogique** et toujours à jour, avec maquettes.
+
+## Maquettes
+- `docs/images/*.png` : maquettes HTML fidèles (bibliothèque, caméra, carnet, lasso, IA, flashcards, bannière). **Pas encore validées sur appareil**, à remplacer par de vraies captures.

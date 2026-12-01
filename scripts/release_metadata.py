@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import json
 import pathlib
+import os
 import plistlib
 import re
 import sys
@@ -42,7 +43,7 @@ def main(version, build):
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     url = f"{BASE}/download/v{version}/SlideScan.ipa"
-    description = f"SlideNotes {version} — voir les notes de version sur GitHub."
+    description = os.environ.get("RELEASE_DESCRIPTION", "").strip() or f"SlideNotes {version} — voir les notes de version sur GitHub."
     entry = {
         "version": version,
         "date": date,
@@ -65,6 +66,11 @@ def main(version, build):
             "iconURL": f"https://raw.githubusercontent.com/{REPO}/main/docs/images/library.png",
             "tintColor": "#5856D6",
             "versions": [entry],
+            "version": version,
+            "versionDate": date,
+            "versionDescription": description,
+            "downloadURL": url,
+            "size": entry["size"],
         }],
         "news": [],
     })

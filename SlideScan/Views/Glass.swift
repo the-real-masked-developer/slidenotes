@@ -16,11 +16,13 @@ extension View {
     func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(makeGlass(tint: tint, interactive: interactive), in: shape)
+                .contentShape(shape)                       // pas de toucher qui « traverse » une barre
         } else {
             self
                 .background(tint ?? .clear, in: shape)
                 .background(.ultraThinMaterial, in: shape)
                 .overlay(shape.stroke(.white.opacity(0.25), lineWidth: 0.7))
+                .contentShape(shape)
         }
     }
 

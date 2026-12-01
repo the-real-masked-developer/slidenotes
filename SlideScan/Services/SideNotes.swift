@@ -1,0 +1,142 @@
+import UIKit
+
+/// Notes en marge générées par l'IA pour chaque photo de diapo, en UNE seule requête (économe en quota).
+enum SideNotes {
+    static let enabledKey = "autoSideNotes"            // notes automatiques après chaque photo (défaut : oui)
+    static let kindsKey = "autoSideNotesKinds"         // types de notes choisis
+
+    static var autoEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    /// Quand un schéma est détecté : le refaire, l'expliquer en détail, ou les deux (défaut).
+    enum DiagramMode: String, CaseIterable, Identifiable {
+        case both, redraw, explain
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .both: return "Schéma refait + explication détaillée"
+            case .redraw: return "Schéma refait à neuf"
+            case .explain: return "Explication détaillée"
+            }
+        }
+    }
+    static let diagramModeKey = "diagramMode"
+    static var diagramMode: DiagramMode {
+        DiagramMode(rawValue: UserDefaults.standard.string(forKey: diagramModeKey) ?? "") ?? .both
+    }
+
+    static var enabledKinds: [SideNote.Kind] {
+        guard let raw = UserDefaults.standard.string(forKey: kindsKey) else { return SideNote.Kind.allCases }
+        let kinds = raw.split(separator: ",").compactMap { SideNote.Kind(rawValue: String($0)) }
+        return kinds.isEmpty ? SideNote.Kind.allCases : kinds
+    }
+
+    static func setEnabled(_ kind: SideNote.Kind, _ on: Bool) {
+        var kinds = Set(enabledKinds)
+        if on { kinds.insert(kind) } else { kinds.remove(kind) }
+        let ordered = SideNote.Kind.allCases.filter { kinds.contains($0) }
+        UserDefaults.standard.set(ordered.map(\.rawValue).joined(separator: ","), forKey: kindsKey)
+    }
+
+    static func prompt(slideText: String, kinds: [SideNote.Kind]) -> String {
+        var fields: [String] = []
+        for k in kinds {
+            switch k {
+            case .complement:
+                fields.append("\"complement\": compléments d'information utiles pour comprendre et réviser (contexte, définitions des notions clés, un exemple concret), 3 à 5 puces « • »")
+            case .reexplain:
+                fields.append("\"reexplication\": réexplique le contenu simplement et pédagogiquement, avec une analogie si elle aide, en 3 à 5 phrases")
+            case .schema:
+                if diagramMode != .redraw {
+                    fields.append("\"schema\": s'il y a un schéma, un graphique ou un tableau : explication PÉDAGOGIQUE ET DÉTAILLÉE dans \"detail\" (de quoi il s'agit, puis chaque élément et chaque flèche étape par étape, dans l'ordre logique, puis ce qu'il faut en retenir pour l'examen ; paragraphes courts) ; sinon null")
+                }
+                if diagramMode != .explain {
+                    fields.append("\"diagramme\": si la diapositive contient un schéma (boîtes, flèches, voie, cycle, organigramme), reproduis-le pour qu'on le redessine : {\"titre\": \"...\", \"noeuds\": [{\"id\": \"n1\", \"texte\": \"libellé EXACT de la diapo, même langue\", \"niveau\": 0, \"type\": \"source|processus|resultat\"}], \"liens\": [{\"de\": \"n1\", \"vers\": \"n2\", \"texte\": \"libellé de la flèche ou null\"}]} ; niveau = rang de haut en bas (0 en haut), au plus 6 nœuds par niveau, 30 nœuds maximum ; garde TOUT le texte du schéma ; sinon null (ce champ n'utilise pas le format essentiel/detail)")
+                }
+            case .correction:
+                fields.append("\"correction\": si la diapositive contient un exercice ou une question, donne la correction détaillée ; sinon signale les erreurs ou imprécisions éventuelles (y compris les mots mal lus dans le texte reconnu) ; null s'il n'y a rien à corriger")
+            }
+        }
+        return """
+        Voici la photo d'une diapositive de cours et le texte reconnu automatiquement :
+        \"\"\"
+        \(slideText.prefix(4000))
+        \"\"\"
+
+        Rédige des notes en marge pour un étudiant. Réponds UNIQUEMENT avec un objet JSON, sans texte autour.
+        Pour chaque clé ci-dessous, donne un objet {"essentiel": [...], "detail": "..."} (ou null si la note ne s'applique pas) :
+        - "essentiel" : 2 à 4 puces TRÈS courtes (20 mots maximum chacune), sans symbole de puce ; mets 1 ou 2 mots-clés par puce en **gras** ;
+        - "detail" : l'explication complète, claire et structurée (paragraphes courts, puces « • » si utile).
+        Clés attendues :
+        \(fields.map { "- " + $0 }.joined(separator: "\n"))
+        Contenu exact, n'invente rien : si tu n'es pas sûr, dis-le.
+        """
+    }
+
+    private static func jsonObject(_ text: String) -> [String: Any]? {
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
+              let data = String(text[start...end]).data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// Schéma refait : lu dans le champ « diagramme » (nil s'il n'y a pas de schéma).
+    static func parseDiagram(_ text: String) -> DiagramSpec? {
+        let root = jsonObject(text)
+        guard let obj = (root?["diagramme"] ?? root?["diagram"]) as? [String: Any] else { return nil }
+        let rawNodes = obj["noeuds"] as? [[String: Any]] ?? obj["nodes"] as? [[String: Any]] ?? []
+        var seen = Set<String>()
+        let nodes: [DiagramSpec.Node] = rawNodes.prefix(30).compactMap { n in
+            let id = (n["id"] as? String) ?? (n["id"] as? Int).map(String.init) ?? UUID().uuidString
+            let label = ((n["texte"] ?? n["label"]) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !label.isEmpty, seen.insert(id).inserted else { return nil }
+            let level = (n["niveau"] as? Int) ?? (n["level"] as? Int) ?? Int((n["niveau"] as? String) ?? "") ?? 0
+            return DiagramSpec.Node(id: id, label: label, level: max(0, min(level, 12)), kind: n["type"] as? String)
+        }
+        guard nodes.count >= 2 else { return nil }
+        let ids = Set(nodes.map(\.id))
+        let rawEdges = obj["liens"] as? [[String: Any]] ?? obj["edges"] as? [[String: Any]] ?? []
+        let edges: [DiagramSpec.Edge] = rawEdges.compactMap { e in
+            guard let from = (e["de"] ?? e["from"]) as? String, let to = (e["vers"] ?? e["to"]) as? String,
+                  ids.contains(from), ids.contains(to), from != to else { return nil }
+            let label = ((e["texte"] ?? e["label"]) as? String).flatMap { $0.lowercased() == "null" || $0.isEmpty ? nil : $0 }
+            return DiagramSpec.Edge(from: from, to: to, label: label)
+        }
+        // Niveaux compactés (0, 1, 2… sans trou).
+        let levels = Array(Set(nodes.map(\.level))).sorted()
+        let compact = nodes.map { var n = $0; n.level = levels.firstIndex(of: $0.level) ?? 0; return n }
+        return DiagramSpec(title: (obj["titre"] ?? obj["title"]) as? String, nodes: compact, edges: edges)
+    }
+
+    static func parse(_ text: String, kinds: [SideNote.Kind]) -> [SideNote] {
+        guard let json = jsonObject(text) else { return [] }
+        return kinds.compactMap { k in
+            let keys: [String]
+            switch k {
+            case .complement: keys = ["complement", "complément", "complements"]
+            case .reexplain: keys = ["reexplication", "réexplication", "explication"]
+            case .schema: keys = ["schema", "schéma"]
+            case .correction: keys = ["correction", "corrections"]
+            }
+            let value = keys.lazy.compactMap { json[$0] }.first
+            var essentiel: [String] = []
+            var detail = ""
+            if let obj = value as? [String: Any] {
+                if let a = obj["essentiel"] as? [String] { essentiel = a }
+                else if let s = obj["essentiel"] as? String { essentiel = s.components(separatedBy: "\n") }
+                detail = (obj["detail"] as? String) ?? (obj["détail"] as? String) ?? ""
+            } else if let s = value as? String {
+                // Réponse en texte simple : les premières lignes servent d'essentiel.
+                let lines = s.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                essentiel = Array(lines.prefix(4))
+                detail = s
+            } else if let a = value as? [String] {
+                essentiel = Array(a.prefix(4))
+                detail = a.map { "• " + $0 }.joined(separator: "\n")
+            }
+            essentiel = essentiel.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "•-–* ").union(.whitespacesAndNewlines)) }
+                .filter { !$0.isEmpty && $0.lowercased() != "null" }
+            guard !essentiel.isEmpty else { return nil }
+            return SideNote(kind: k, text: essentiel.prefix(4).joined(separator: "\n"),
+                            details: detail.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+}

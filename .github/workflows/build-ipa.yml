@@ -2,10 +2,8 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/sidestore-distribution]
     paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +28,9 @@ jobs:
           echo "VERSION=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Tester les métadonnées de distribution
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
@@ -67,6 +68,7 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/SlideScan.app Payload/
           zip -qr SlideScan.ipa Payload
+          export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
       - name: Conserver l'IPA et le catalogue
@@ -87,6 +89,7 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
 
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

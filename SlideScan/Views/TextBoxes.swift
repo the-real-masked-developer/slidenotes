@@ -160,34 +160,89 @@ struct TextBoxStyleBar: View {
 
 /// Palette de couleurs (préréglages modifiables).
 enum ColorPalette {
-    static let quick = ["#1C1C1E", "#8E8E93", "#D7263D", "#FF9500", "#FFCC00", "#34C759", "#0A5BD7", "#5856D6", "#AF52DE"]
-    static let full = [
-        "#000000", "#1C1C1E", "#48484A", "#8E8E93", "#C7C7CC", "#FFFFFF",
-        "#D7263D", "#FF3B30", "#FF6B6B", "#FF9500", "#FFB347", "#FFCC00",
-        "#FFE45C", "#34C759", "#8CE07A", "#00A86B", "#30B0C7", "#7CCBFF",
-        "#0A5BD7", "#007AFF", "#5856D6", "#AF52DE", "#FF2D92", "#A2845E"
-    ]
+    static var quick: [String] { Swatches.essentials }
+    static var full: [String] { Swatches.essentials + Swatches.earth + Swatches.pastels }
 }
 
+/// Choix d'une couleur : palettes intégrées et palettes personnelles (créer, compléter, renommer, supprimer).
 struct ColorPaletteView: View {
     @Binding var hex: String
+    @State private var renaming = false
+    @State private var renameExisting = false      // false : nouvelle palette ; true : renommer la palette affichée
+    @State private var newName = ""
+    private var store: PaletteStore { PaletteStore.shared }
     private let columns = Array(repeating: GridItem(.fixed(34), spacing: 10), count: 6)
 
     var body: some View {
+        let palette = store.selected
         VStack(alignment: .leading, spacing: 14) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(store.all) { p in
+                        Button { withAnimation(Motion.snappy) { store.selectedID = p.id } } label: {
+                            Text(p.name).font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .foregroundStyle(p.id == palette.id ? Color.white : Color.primary)
+                                .background(p.id == palette.id ? Color.indigo : Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    Button { newName = ""; renameExisting = false; renaming = true } label: {
+                        Label("Nouvelle", systemImage: "plus").font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                    }
+                }
+            }
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(ColorPalette.full, id: \.self) { h in
+                ForEach(palette.colors, id: \.self) { h in
                     Circle().fill(Color(hex: h))
                         .frame(width: 34, height: 34)
                         .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 0.5))
                         .overlay(Circle().stroke(Color.accentColor, lineWidth: hex == h ? 3 : 0).padding(-4))
+                        .scaleEffect(hex == h ? 1.06 : 1)
+                        .animation(Motion.bouncy, value: hex)
                         .onTapGesture { hex = h }
+                        .contextMenu {
+                            if !palette.builtIn {
+                                Button("Retirer de la palette", systemImage: "minus.circle", role: .destructive) {
+                                    store.remove(h, from: palette.id)
+                                }
+                            }
+                        }
+                }
+                if !palette.builtIn {
+                    Button { store.add(hex, to: palette.id) } label: {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold))
+                            .frame(width: 34, height: 34)
+                            .background(Circle().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])).foregroundStyle(.secondary))
+                    }
+                    .accessibilityLabel("Ajouter la couleur actuelle à la palette")
                 }
             }
-            ColorPicker("Couleur personnalisée", selection: Binding(get: { Color(hex: hex) }, set: { hex = $0.hexString }))
-                .font(.subheadline)
+            HStack {
+                ColorPicker("Couleur personnalisée", selection: Binding(get: { Color(hex: hex) }, set: { hex = $0.hexString }))
+                    .font(.subheadline)
+                if !palette.builtIn {
+                    Menu {
+                        Button("Renommer", systemImage: "pencil") { newName = palette.name; renameExisting = true; renaming = true }
+                        Button("Supprimer la palette", systemImage: "trash", role: .destructive) { store.delete(palette.id) }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+            if !palette.builtIn {
+                Text("Choisis une couleur personnalisée puis touche ＋ pour l'ajouter. Appui long sur une couleur pour la retirer.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .padding(18)
-        .frame(width: 300)
+        .frame(width: 320)
+        .alert(renameExisting ? "Renommer la palette" : "Nouvelle palette", isPresented: $renaming) {
+            TextField("Nom", text: $newName)
+            Button("Annuler", role: .cancel) {}
+            Button("OK") {
+                if renameExisting { store.rename(palette.id, to: newName) }
+                else { store.create(named: newName, colors: [hex]) }   // démarre avec la couleur actuelle
+            }
+        }
     }
 }

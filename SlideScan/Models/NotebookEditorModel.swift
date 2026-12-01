@@ -3,10 +3,11 @@ import PencilKit
 import Observation
 
 enum EditorTool: String, CaseIterable {
-    case pen, highlighter, eraser, lasso, text
+    case hand, pen, highlighter, eraser, lasso, text
 
     var icon: String {
         switch self {
+        case .hand: return "hand.raised"
         case .pen: return "pencil.tip"
         case .highlighter: return "highlighter"
         case .eraser: return "eraser"
@@ -16,6 +17,7 @@ enum EditorTool: String, CaseIterable {
     }
     var label: String {
         switch self {
+        case .hand: return "Naviguer"
         case .pen: return "Stylo"
         case .highlighter: return "Surligneur"
         case .eraser: return "Gomme"
@@ -79,6 +81,7 @@ final class NotebookEditorModel {
     var pageImages: [UUID: [PageImage]] = [:]
     var pagePhotos: [UUID: [SlidePhoto]] = [:]
     var pendingOCR: Set<UUID> = []
+    var pendingNotes: Set<UUID> = []
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 
@@ -106,16 +109,24 @@ final class NotebookEditorModel {
     }
     @ObservationIgnored private var previousTool: EditorTool = .pen
     var penStyle: PenStyle = .fountain { didSet { savePrefs() } }
-    var penColors = ["#1C1C1E", "#0A5BD7", "#D7263D"] { didSet { savePrefs() } }
+    var penColors = Swatches.penDefaults { didSet { savePrefs() } }
     var penColorIndex = 0 { didSet { savePrefs() } }
-    var penWidths: [CGFloat] = [1.5, 3, 5]
+    var penWidths: [CGFloat] = [1.5, 3, 5] { didSet { savePrefs() } }
     var penWidthIndex = 1 { didSet { savePrefs() } }
-    var highlighterColors = ["#FFE45C", "#8CE07A", "#7CCBFF"] { didSet { savePrefs() } }
+    var highlighterColors = Swatches.highlighterDefaults { didSet { savePrefs() } }
     var highlighterColorIndex = 0 { didSet { savePrefs() } }
-    var highlighterWidths: [CGFloat] = [10, 16, 24]
+    var highlighterWidths: [CGFloat] = [10, 16, 24] { didSet { savePrefs() } }
     var highlighterWidthIndex = 1 { didSet { savePrefs() } }
     var eraserPartial = false { didSet { savePrefs() } }
-    var eraserWidths: [CGFloat] = [8, 20, 40]
+    var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
+
+    /// Plage du curseur d'épaisseur pour chaque outil.
+    var penWidthRange: ClosedRange<CGFloat> {
+        let r = penStyle.inkType.validWidthRange
+        return max(r.lowerBound, 0.5)...min(r.upperBound, 30)
+    }
+    static let highlighterWidthRange: ClosedRange<CGFloat> = 4...48
+    static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
     var eraserWidthIndex = 1 { didSet { savePrefs() } }
     var shapeSnap = true { didSet { savePrefs() } }
     var dashed = false
@@ -148,6 +159,8 @@ final class NotebookEditorModel {
         let d = UserDefaults.standard
         fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
         loadPrefs()
+        // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
+        if UIDevice.current.userInterfaceIdiom == .phone && fingerDrawing { tool = .hand }
         reload(keepInk: false)
     }
 
@@ -170,6 +183,7 @@ final class NotebookEditorModel {
         }
         var c = store.paths.content(live, in: doc, load: load)
         c.pendingOCR = pendingOCR
+        c.pendingNotes = pendingNotes
         return c
     }
 
@@ -292,7 +306,7 @@ final class NotebookEditorModel {
             return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
         case .eraser:
             return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
-        case .lasso, .text:
+        case .lasso, .text, .hand:
             return PKLassoTool()
         }
     }
@@ -814,6 +828,11 @@ final class NotebookEditorModel {
                 let text = await TextRecognizer.recognize(cg)
                 pendingOCR.remove(id)
                 updatePhoto(id) { $0.text = text; $0.ocrText = text }
+                relayout()
+                // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
+                if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
+                    generateNotes(for: id)
+                }
             } else {
                 pendingOCR.remove(id)
             }
@@ -821,9 +840,14 @@ final class NotebookEditorModel {
     }
 
     /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.
+    /// Mise en page des diapos : « une par page » (défaut) ou « à la suite sur la page affichée ».
+    static let layoutKey = "slideLayout"
+    static var onePerPage: Bool { UserDefaults.standard.string(forKey: layoutKey) != "flow" }
+
     private func place(_ photo: inout SlidePhoto, preferring page: UUID) -> UUID {
         let m = PageMetrics.margin
         photo.origin = CGPoint(x: m, y: m)
+        if Self.onePerPage { return placeOnOwnPage(&photo) }
         guard let slide = slide(page), !slide.isCover else { return newPageFor(&photo, after: page) }
         let legacyContent = slide.hasPhoto || !slide.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if legacyContent { return newPageFor(&photo, after: page) }
@@ -838,6 +862,24 @@ final class NotebookEditorModel {
             return page
         }
         return newPageFor(&photo, after: page)
+    }
+
+    /// Une diapo par page, toujours à la suite (fin du carnet), toujours au même endroit : en haut, pleine largeur.
+    /// La dernière page est réutilisée si elle est encore vierge.
+    private func placeOnOwnPage(_ photo: inout SlidePhoto) -> UUID {
+        photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
+        photo.width = SlidePhoto.baseWidth
+        guard let last = pageIDs.last else { return newPageFor(&photo, after: UUID()) }
+        if isBlank(last) { return last }
+        return newPageFor(&photo, after: last)
+    }
+
+    /// Page vierge : pas une couverture, ni diapo, ni texte, ni encre, ni élément posé.
+    private func isBlank(_ id: UUID) -> Bool {
+        guard let s = slide(id), !s.isCover, !s.hasPhoto,
+              s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.blocks.isEmpty else { return false }
+        return (pagePhotos[id] ?? []).isEmpty && (pageImages[id] ?? []).isEmpty && (textBoxes[id] ?? []).isEmpty
+            && (splitDrawing()[id]?.strokes.isEmpty ?? true)
     }
 
     private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
@@ -887,6 +929,38 @@ final class NotebookEditorModel {
 
     func photo(_ id: UUID) -> SlidePhoto? {
         selection?.photos.first { $0.id == id } ?? pagePhotos.values.flatMap { $0 }.first { $0.id == id }
+    }
+
+    /// Notes en marge (complément, réexplication, schéma, correction) : une seule requête IA par photo.
+    func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds) {
+        guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
+        guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
+        pendingNotes.insert(id)
+        inkVersion += 1
+        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
+        let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
+        Task {
+            defer { pendingNotes.remove(id); inkVersion += 1 }
+            do {
+                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
+                                                  job: .sideNotes(slideText: p.text))
+                if let note = r.modelNote, GeminiRouter.mode == .auto { toast = "Notes en marge · \(note)" }
+                let notes = SideNotes.parse(r.text, kinds: kinds)
+                let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
+                guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
+                updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
+                commit()
+                relayout()
+            } catch {
+                toast = "Notes IA : \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func togglePhotoNotes(_ id: UUID) {
+        updatePhoto(id) { $0.showNotes.toggle() }
+        commit()
+        relayout()
     }
 
     func togglePhotoText(_ id: UUID) {
@@ -950,13 +1024,24 @@ final class NotebookEditorModel {
         d.set(eraserPartial, forKey: "tool.eraserPartial")
         d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
         d.set(shapeSnap, forKey: "tool.shapeSnap")
+        d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
+        d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
+        d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
     }
 
     private func loadPrefs() {
         let d = UserDefaults.standard
         if let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
-        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3 { penColors = c }
-        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3 { highlighterColors = c }
+        // Les anciennes couleurs par défaut sont remplacées par les nouvelles ; les couleurs choisies par l'utilisateur sont gardées.
+        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] { penColors = c }
+        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] { highlighterColors = c }
+        func widths(_ key: String) -> [CGFloat]? {
+            guard let a = d.array(forKey: key) as? [Double], a.count == 3 else { return nil }
+            return a.map { CGFloat($0) }
+        }
+        if let w = widths("tool.penWidths") { penWidths = w }
+        if let w = widths("tool.hlWidths") { highlighterWidths = w }
+        if let w = widths("tool.eraserWidths") { eraserWidths = w }
         penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), 2)
         highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), 2)
         if d.object(forKey: "tool.penWidthIndex") != nil { penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex"), 2) }

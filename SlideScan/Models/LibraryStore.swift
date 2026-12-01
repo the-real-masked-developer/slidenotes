@@ -375,7 +375,7 @@ final class LibraryStore {
 
     /// Nouveau carnet : avec ou sans page de couverture, papier par défaut choisi.
     @discardableResult
-    func createDocument(title: String? = nil, cover: Bool = false, coverHex: String = "#5856D6",
+    func createDocument(title: String? = nil, cover: Bool = false, coverHex: String = Swatches.covers[0],
                         paper: PaperStyle = .defaultStyle, tone: PaperTone = .defaultTone,
                         folderID: UUID? = nil) -> ScanDocument {
         let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

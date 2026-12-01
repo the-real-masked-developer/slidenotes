@@ -29,7 +29,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 | Tu veux… | Tu fais… |
 |---|---|
-| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée et avec son texte. |
+| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
 | Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
@@ -55,19 +55,15 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêté gratuitement par GitHub**, puis ton **PC** pour l'installer.
 
-### Installation recommandée : SideStore
+### Installation et mises à jour recommandées : SideStore
 
-1. Suis le [guide officiel SideStore](https://docs.sidestore.io/docs/installation/prerequisites) sur ton PC et ton iPhone (compte Apple gratuit, LocalDevVPN, mode développeur).
-2. Dans SideStore, ajoute cette source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`.
-3. Installe SlideNotes depuis le catalogue. Chaque ami utilise son propre compte Apple.
-4. Dans SlideNotes, choisis un dossier de bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct.
-5. Les nouvelles versions apparaissent dans **Réglages › Mises à jour**. Touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, avec le VPN actif. Ne désinstalle pas l'app.
+1. Installe SideStore avec le [guide officiel](https://docs.sidestore.io/docs/installation/prerequisites), sur ton PC et ton iPhone/iPad. Utilise le même compte Apple dédié à la signature ; garde ton compte iCloud habituel.
+2. Après la première publication réussie, ajoute la source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`. Les amis installent avec leur propre compte Apple.
+3. Installe SlideNotes depuis le catalogue. Si tu as déjà l'app, mets-la à jour par-dessus, sans la supprimer.
+4. Choisis une bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct. Dans **Réglages › Mises à jour**, touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, LocalDevVPN actif.
+5. Le renouvellement des signatures reste indépendant des mises à jour : vérifie les jours restants et renouvelle dans SideStore avant expiration.
 
-Le [catalogue](https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json) et les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) seront accessibles après la première publication réussie. Chaque mise à jour possède une version unique et un fichier IPA non signé, signé localement par SideStore.
-
-### Étape 1 : récupérer le fichier IPA (alternative manuelle)
-
-Télécharge `SlideScan.ipa` dans les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases). Les compilations de test restent dans Actions › Artifacts.
+Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **SlideScan-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
 
 ### Étape 2 : l'installer sur l'iPhone ou l'iPad depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
@@ -79,7 +75,7 @@ Télécharge `SlideScan.ipa` dans les [Releases](https://github.com/the-real-mas
 7. Recommence pour l'iPad.
 
 ### ⚠️ À savoir avec un compte Apple gratuit
-- L'app **expire au bout de 7 jours**. Pour limiter les interventions, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** peut renouveler directement depuis l'iPhone. Le VPN et une connexion Wi-Fi sont nécessaires ; vérifie régulièrement les jours restants et renouvelle manuellement si besoin.
+- L'app **expire au bout de 7 jours**. Pour limiter les interventions, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
 - Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
 - 3 apps installées de cette façon au maximum par appareil.
 
@@ -139,13 +135,19 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
-| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. |
+| ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Actif par défaut à l'ouverture d'un carnet sur **iPhone**. Touche ✏️ pour écrire, ✋ pour revenir. |
+| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. **Touche une épaisseur déjà choisie** pour ouvrir un curseur et l'ajuster : le réglage est mémorisé. |
 | 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
 | 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
 | ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Entoure, ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
 | ┄ **Pointillés** | Trait en tirets | Bouton à côté des couleurs du stylo. |
+
+### Palettes de couleurs 🎨
+- **5 palettes intégrées**, modernes et harmonieuses : *Essentiels* (encres lisibles), *Terre & nature* (moka, argile, ocre, olive, pin), *Pastels calmes* (pour surligner), *Vif moderne*, *Nuit*.
+- **Tes propres palettes** : dans la palette d'un outil, touche **+ Nouvelle**, choisis une couleur personnalisée puis **＋** pour l'ajouter. Un appui long sur une couleur la retire. Le menu **⋯** permet de renommer ou supprimer la palette.
+- Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
 ### Ajouter du contenu (bouton **+**)
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
@@ -163,6 +165,49 @@ Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
 | I | **Modifier le texte** : fusionner les lignes coupées, relire la photo |
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
+
+### Lecture du texte de la diapo 🔤
+L'app retape le texte de la diapo **sans rien perdre** et dans le bon ordre :
+- le **titre** d'abord, puis le texte **colonne par colonne**, même quand un schéma occupe la moitié de la diapo ;
+- les phrases coupées par la largeur de la diapo sont **recollées** (« proto- / oncogenes » donne « proto-oncogenes ») ;
+- les **étiquettes et légendes du schéma** sont gardées dans une section grise **« Texte du schéma »**, et le numéro de diapo à la fin (« Diapo 12 »).
+
+### Placement automatique des diapos 📐
+Par défaut, **une diapo par page, à la suite** :
+- chaque photo va **à la fin du carnet**, quelle que soit la page affichée, sur **sa propre page** ;
+- toujours **au même endroit** : en haut, pleine largeur, son texte et ses notes en marge dessous, puis le reste de la page **libre pour écrire** ;
+- si la dernière page est encore vierge, elle est utilisée.
+
+Tu préfères tout enchaîner sur la page affichée ? Va dans **Réglages › Photos de diapo › Placement**.
+
+### Notes en marge automatiques ✨
+Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge** en cartes colorées :
+
+| Note | Ce qu'elle contient |
+|---|---|
+| 🔍 **Complément d'information** | Contexte, définitions des notions clés, un exemple concret |
+| 💡 **Réexpliqué simplement** | La même chose en plus clair, avec une analogie si elle aide |
+| 📊 **Le schéma expliqué** | Seulement s'il y a un schéma, un graphique ou un tableau |
+| ✅ **Correction** | La solution détaillée si la diapo contient un exercice ; sinon les erreurs ou imprécisions repérées |
+
+- **Page aérée** : sur la page, chaque note ne montre que **l'essentiel**, en 2 à 4 puces courtes avec les mots-clés en **gras**. Le **détail complet** se déplie dans la fiche de la photo (bouton **I**).
+- **Une seule requête IA par photo**, quel que soit le nombre de notes : c'est économe en quota.
+- Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
+- Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
+- **Quand la diapo contient un schéma**, au choix (*Réglages › Notes en marge › Quand un schéma est détecté*) :
+  - **schéma refait à neuf** : l'app le redessine elle-même, en vectoriel et en couleurs, avec **le même texte** que la diapo. C'est net à tous les zooms et dans le PDF, et gratuit (même requête que les notes) ;
+  - **explication détaillée** : la note « 📊 Le schéma expliqué » s'affiche en entier, étape par étape, jusqu'à ce qu'il faut retenir pour l'examen ;
+  - **les deux** (par défaut).
+
+  La liste grise des étiquettes brutes est alors masquée ; elle reste enregistrée, donc rien n'est perdu.
+- Pour choisir les types de notes ou couper l'automatique : **Réglages › Notes en marge**.
+- **Langue et niveau** (*Réglages › Personnaliser l'IA*) :
+  - notes en **français** même si la diapo est en anglais (les termes techniques d'origine sont gardés entre parenthèses), en anglais, ou dans la langue de la diapo ;
+  - ta **filière** (« Médecine, 3e année »…), pour que l'IA adapte le niveau et le vocabulaire.
+
+> **Choix automatique Flash / Flash-Lite** (*Réglages › Google Gemini › Choix du modèle*, « Automatique » par défaut) : **Flash** pour les diapos avec **schéma**, les **exercices** à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve. Si un quota est épuisé, l'app réessaie avec l'autre modèle, puis avec GitHub Models. Sous chaque réponse : le modèle utilisé et pourquoi. Dans les Réglages : la consommation du jour.
+>
+> **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
@@ -243,7 +288,7 @@ Ce qu'il faut savoir :
 | Protection | Ce qu'elle fait |
 |---|---|
 | **Bibliothèque dans iCloud Drive** | Tes carnets vivent **hors de l'app** : ni une suppression ni une réinstallation ne les touche. |
-| **Réinstallation transparente** | L'emplacement est mémorisé dans le **trousseau** de l'iPhone. Une mise à jour par-dessus l'installation existante conserve normalement les accès ; un changement de signature ou une réinstallation peut les rendre inaccessibles. Au pire, l'app te demande **une fois** de resélectionner le dossier. |
+| **Réinstallation transparente** | L'emplacement est mémorisé dans le **trousseau** de l'iPhone, qui survit à la suppression de l'app. À la réouverture, tout revient, réglages compris. Au pire, l'app te demande **une fois** de resélectionner le dossier. |
 | **Une page = un fichier** | Écrire sur des pages différentes sur l'iPhone et l'iPad en même temps ne crée **jamais** de conflit. |
 | **Fusion automatique** | Si la **même page** est modifiée des deux côtés, les deux versions sont **fusionnées** : traits, textes, images et photos des deux appareils sont gardés. |
 | **Synchro en direct** | Les changements de l'autre appareil apparaissent en quelques secondes, avec le message « Mis à jour depuis l'iPad ». |
@@ -253,7 +298,7 @@ Ce qu'il faut savoir :
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
-**Avant une mise à jour** : SlideNotes copie la bibliothèque dans un nouveau dossier externe, vérifie les tailles des fichiers copiés et la présence des médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas que tous les fichiers historiques étaient présents avant la copie. Si le trousseau ou les autorisations changent, l'app signale les écarts détectables au premier lancement. Les clés API ne sont pas copiées en clair. Une mise à jour lancée directement dans SideStore ne déclenche pas ce contrôle.
+**Avant une mise à jour** : SlideNotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une mise à jour lancée directement depuis SideStore contourne cette sauvegarde préalable.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
 
@@ -277,6 +322,12 @@ L'app te propose « Retrouve ta bibliothèque ». Choisis le dossier **SlideScan
 <summary><b>Je ne vois pas les changements faits sur l'iPad</b></summary>
 
 iCloud met parfois quelques secondes, voire une minute, à recopier. Dans un carnet, l'app vérifie toutes les 4 secondes. Dans la bibliothèque, **tire vers le bas**. Vérifie que les deux appareils utilisent bien le même dossier (*Réglages › Bibliothèque*).
+</details>
+
+<details>
+<summary><b>Sur iPhone, mon doigt écrit quand je veux défiler</b></summary>
+
+Touche **✋ Naviguer**, en premier dans la barre d'outils : un doigt fait alors défiler, deux doigts zooment, et rien ne s'écrit. C'est l'outil actif à l'ouverture d'un carnet sur iPhone. Pendant que tu écris (✏️), tu peux aussi défiler avec **deux doigts**.
 </details>
 
 <details>
@@ -329,18 +380,25 @@ SlideScan/
 | `Services/OpenAIClient.swift`, `AIText.swift`, `ShortcutBridge.swift`, `Pricing.swift` | IA : GitHub Models, API OpenAI, compte ChatGPT via Raccourcis, coûts |
 | `Services/PageExporter.swift` | PDF (avec sommaire) et PNG, même rendu qu'à l'écran |
 
+**Organisation du projet** : l'app est développée à deux IA (Claude et ChatGPT), qui suivent les mêmes règles ([`AGENTS.md`](AGENTS.md)) et partagent une mémoire commune dans [`docs/memory/`](docs/memory) (vision et préférences, décisions, travaux en cours).
+
 **Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature et publie le `.ipa`. Sideloadly le signe ensuite avec ton identifiant Apple.
 
 ---
 
 ## 📝 Journal des versions
 
-- **30 novembre 2026** — distribution SideStore, versions automatiques, vérification des mises à jour et sauvegarde de la bibliothèque avant installation (en cours de validation).
-
-
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, compilation et tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |
+| 01/12/2026 | Nouvel outil **✋ Naviguer** : sur iPhone, on défile au doigt sans écrire (actif par défaut à l'ouverture d'un carnet). |
+| 01/12/2026 | Gemini : **choix automatique Flash / Flash-Lite** selon la tâche, réserve de quota et nouvel essai automatique (à valider). |
+| 01/12/2026 | **Schémas** : redessinés à neuf avec le même texte, et/ou expliqués en détail, étape par étape. |
+| 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |
+| 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |
+| 01/12/2026 | **Notes en marge automatiques** après chaque photo : complément d'information, réexplication pédagogique, schéma expliqué, correction. |
 | 30/11/2026 | Sélecteur de modèles (texte et images) avec liste à jour chez chaque fournisseur ; images possibles avec Google Gemini. |
 | 30/11/2026 | **Google Gemini** devient le mode d'IA par défaut. |
 | 30/11/2026 | Nouveau mode d'IA **Google Gemini**, gratuit avec une clé Google AI Studio. |
