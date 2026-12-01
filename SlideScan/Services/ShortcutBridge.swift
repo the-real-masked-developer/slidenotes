@@ -41,12 +41,14 @@ final class ShortcutBridge {
     static let defaultName = "SlideScan ChatGPT"
 
     private var pending: [String: CheckedContinuation<String, Error>] = [:]
+    private var timeouts: [String: Task<Void, Never>] = [:]
 
     enum BridgeError: LocalizedError {
-        case busy, cancelled, cannotOpen, failed(String), empty
+        case busy, cancelled, cannotOpen, failed(String), empty, timeout
         var errorDescription: String? {
             switch self {
             case .busy: return "Une demande à ChatGPT est déjà en cours."
+            case .timeout: return "Aucune réponse du raccourci après 3 minutes. Tu peux réessayer."
             case .cancelled: return "Demande annulée dans Raccourcis."
             case .cannotOpen: return "Impossible d'ouvrir l'app Raccourcis."
             case .failed(let m):
@@ -66,7 +68,7 @@ final class ShortcutBridge {
 
         // La photo passe par le presse-papiers (le raccourci la lit avec « Obtenir le presse-papiers »).
         if let image, let jpeg = OpenAIClient.jpegData(image), let small = UIImage(data: jpeg) {
-            UIPasteboard.general.image = small
+            UIPasteboard.general.setObjects([small], localOnly: true, expirationDate: Date.now.addingTimeInterval(180))
         } else {
             UIPasteboard.general.items = []
         }
@@ -87,11 +89,20 @@ final class ShortcutBridge {
         ].joined(separator: "&")
         guard let url = URL(string: "shortcuts://x-callback-url/run-shortcut?\(query)") else { throw BridgeError.cannotOpen }
 
-        let answer = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
-            pending[id] = cont
-            UIApplication.shared.open(url) { ok in
-                if !ok { Task { @MainActor in self.finish(id, .failure(BridgeError.cannotOpen)) } }
+        let answer: String = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
+                if Task.isCancelled { cont.resume(throwing: CancellationError()); return }
+                pending[id] = cont
+                timeouts[id] = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(180)) } catch { return }
+                    self?.finish(id, .failure(BridgeError.timeout))
+                }
+                UIApplication.shared.open(url) { ok in
+                    if !ok { Task { @MainActor in self.finish(id, .failure(BridgeError.cannotOpen)) } }
+                }
             }
+        } onCancel: {
+            Task { @MainActor in self.finish(id, .failure(CancellationError())) }
         }
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { throw BridgeError.empty }
@@ -114,6 +125,7 @@ final class ShortcutBridge {
     }
 
     private func finish(_ id: String, _ result: Result<String, Error>) {
+        timeouts.removeValue(forKey: id)?.cancel()
         pending.removeValue(forKey: id)?.resume(with: result)
     }
 }

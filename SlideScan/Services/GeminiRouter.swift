@@ -38,6 +38,8 @@ enum GeminiRouter {
     }
 
     static let modeKey = "geminiRouting"
+    static let githubFallbackKey = "gemini.allowGitHubFallback"
+    static var allowsGitHubFallback: Bool { UserDefaults.standard.bool(forKey: githubFallbackKey) }
     static var mode: Mode { Mode(rawValue: UserDefaults.standard.string(forKey: modeKey) ?? "") ?? .auto }
 
     // MARK: Complexité
@@ -108,7 +110,7 @@ enum GeminiRouter {
                 return Choice(model: model(for: .lite), tier: .lite, reason: "\(reason), quota Flash du jour préservé")
             }
             if tier == .lite, exhausted(.lite), !exhausted(.flash) {
-                return Choice(model: model(for: .flash), tier: .flash, reason: "quota Flash-Lite épuisé")
+                return Choice(model: model(for: .flash), tier: .flash, reason: "limite Flash-Lite temporaire")
             }
             return Choice(model: model(for: tier), tier: tier, reason: reason)
         }
@@ -116,10 +118,10 @@ enum GeminiRouter {
 
     /// Autre modèle à essayer quand le quota du premier est épuisé (erreur 429).
     static func alternative(to choice: Choice) -> Choice? {
-        guard let tier = choice.tier else { return nil }
+        guard mode == .auto, let tier = choice.tier else { return nil }
         let other: Tier = tier == .flash ? .lite : .flash
         guard !exhausted(other) else { return nil }
-        return Choice(model: model(for: other), tier: other, reason: "quota \(tier.label) épuisé")
+        return Choice(model: model(for: other), tier: other, reason: "limite \(tier.label) rencontrée")
     }
 
     // MARK: Compteurs du jour (remise à zéro à minuit, heure du Pacifique, comme chez Google)
@@ -132,7 +134,9 @@ enum GeminiRouter {
     }
 
     static func used(_ tier: Tier) -> Int { UserDefaults.standard.integer(forKey: "gemini.used.\(tier.rawValue).\(dayKey)") }
-    static func exhausted(_ tier: Tier) -> Bool { UserDefaults.standard.bool(forKey: "gemini.out.\(tier.rawValue).\(dayKey)") }
+    static func exhausted(_ tier: Tier) -> Bool {
+        (UserDefaults.standard.object(forKey: "gemini.cooldown.\(tier.rawValue)") as? Date ?? .distantPast) > .now
+    }
 
     static func record(_ choice: Choice) {
         guard let tier = choice.tier else { return }
@@ -142,7 +146,7 @@ enum GeminiRouter {
 
     static func markExhausted(_ choice: Choice) {
         guard let tier = choice.tier else { return }
-        UserDefaults.standard.set(true, forKey: "gemini.out.\(tier.rawValue).\(dayKey)")
+        UserDefaults.standard.set(Date.now.addingTimeInterval(60), forKey: "gemini.cooldown.\(tier.rawValue)")
     }
 
     /// « Aujourd'hui : Flash 7/~20 · Flash-Lite 43/~500 »

@@ -67,6 +67,8 @@ final class ReviewModel: Identifiable {
     var pendingText: String?
     var isProcessing = false
     var isRecognizing = false
+    @ObservationIgnored private var cropRevision = UUID()
+    @ObservationIgnored private var ocrRevision = UUID()
 
     // Notes
     var drawing: PKDrawing
@@ -182,24 +184,42 @@ final class ReviewModel: Identifiable {
     func runOCR() async {
         guard let cg = cropped?.cgImage else { isRecognizing = false; return }
         isRecognizing = true
-        let result = await TextRecognizer.recognize(cg)
-        isRecognizing = false
-        let userEdited = !text.isEmpty && text != ocrText
-        ocrText = result
-        if userEdited {
-            if result != text { pendingText = result }   // on ne jette jamais tes modifications
-        } else {
-            text = result
+        let revision = UUID()
+        ocrRevision = revision
+        let startText = text, previousOCR = ocrText
+        do {
+            let result = try await TextRecognizer.recognizeChecked(cg)
+            guard ocrRevision == revision else { return }
+            isRecognizing = false
+            let userEdited = text != startText || startText != previousOCR
+            guard !result.isEmpty || previousOCR.isEmpty else {
+                error = "Aucun texte reconnu. L'ancienne lecture est conservée."
+                return
+            }
+            ocrText = result
+            if userEdited {
+                if result != text { pendingText = result }
+            } else { text = result }
+        } catch {
+            guard ocrRevision == revision else { return }
+            isRecognizing = false
+            self.error = "Lecture du texte impossible : " + error.localizedDescription
         }
     }
 
     func recrop(thenOCR: Bool = true) async {
         guard let cg = original else { return }
         isProcessing = true
+        let revision = UUID()
+        cropRevision = revision
+        ocrRevision = UUID()
+        isRecognizing = false
         let q = quad, e = enhance
         let img = await Task.detached(priority: .userInitiated) { ImageProcessor.crop(cg, quad: q, enhance: e) }.value
-        if let img { cropped = img }
+        guard cropRevision == revision else { return }
         isProcessing = false
+        guard let img else { error = "Recadrage impossible. La photo précédente est conservée."; return }
+        cropped = img
         if thenOCR { await runOCR() }
     }
 

@@ -86,7 +86,7 @@ struct OpenAIClient {
                 return "Limite gratuite \(name) atteinte pour le moment. Réessaie plus tard, ou passe temporairement en mode Compte ChatGPT ou API (payant) dans Réglages."
             case .http(401, _): return "Clé API invalide. Vérifie-la dans Réglages."
             case .http(429, let m): return "Quota ou limite atteinte (429). \(m)"
-            case .http(let c, let m): return "Erreur OpenAI \(c) : \(m)"
+            case .http(let c, let m): return "Erreur du fournisseur IA \(c) : \(m)"
             case .noImage: return "Aucune image reçue."
             }
         }
@@ -169,6 +169,12 @@ struct OpenAIClient {
                         if payload == "[DONE]" { break }
                         guard let data = payload.data(using: .utf8),
                               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+                        if json["error"] != nil { throw APIError.http(502, Self.message(from: data)) }
+                        if let choices = json["choices"] as? [[String: Any]],
+                           let reason = choices.first?["finish_reason"] as? String,
+                           reason == "length" || reason == "content_filter" {
+                            throw APIError.http(422, "Réponse incomplète (\(reason)). Réduis le contenu ou change de modèle.")
+                        }
                         if let usage = json["usage"] as? [String: Any],
                            let input = usage["prompt_tokens"] as? Int, let output = usage["completion_tokens"] as? Int {
                             continuation.yield(.usage(input: input, output: output))

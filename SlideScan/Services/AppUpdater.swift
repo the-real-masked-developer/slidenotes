@@ -96,8 +96,7 @@ final class AppUpdater {
             lastCheck = .now
         } catch {
             if Task.isCancelled { return }
-            manifest = nil
-            status = "Impossible de vérifier les mises à jour. Réessaie plus tard."
+            status = manifest == nil ? "Impossible de vérifier les mises à jour. Réessaie plus tard." : "Dernière mise à jour connue conservée ; vérification réseau impossible."
         }
     }
 
