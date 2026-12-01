@@ -80,7 +80,7 @@ struct AddPagePanel: View {
                         ForEach(PaperTone.allCases) { t in
                             Button { withAnimation(Motion.snappy) { tone = t } } label: {
                                 VStack(spacing: 5) {
-                                    PaperBackground(style: .blank, tone: t)
+                                    PaperPreview(style: .blank, tone: t)
                                         .frame(width: 44, height: 30)
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                         .overlay(RoundedRectangle(cornerRadius: 6)
@@ -97,15 +97,7 @@ struct AddPagePanel: View {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(PaperStyle.allCases) { p in
                             tile(p.label) {
-                                ZStack {
-                                    PaperBackground(style: p, tone: tone)
-                                        .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
-                                        .scaleEffect(0.1)
-                                        .frame(width: 60, height: 84)
-                                    if p == .keyboard {
-                                        Text("Aa").font(.system(size: 20, weight: .bold, design: .serif)).foregroundStyle(Theme.ink)
-                                    }
-                                }
+                                PaperPreview(style: p, tone: tone)
                             } action: {
                                 model.addBlankPage(p, tone: tone)
                                 onDone()
@@ -233,20 +225,18 @@ struct MorePanel: View {
                     HStack(spacing: 8) {
                         ForEach(PaperStyle.allCases) { p in
                             Button { model.setPaper(p, for: id) } label: {
-                                PaperBackground(style: p, tone: spec.tone)
-                                    .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
-                                    .scaleEffect(0.06).frame(width: 36, height: 50)
+                                PaperPreview(style: p, tone: spec.tone)
+                                    .frame(width: 36, height: 50)
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                                     .overlay(RoundedRectangle(cornerRadius: 4)
                                         .stroke(spec.style == p ? Theme.ink : Theme.ink.opacity(0.2), lineWidth: spec.style == p ? 2 : 1))
-                                    .overlay { if p == .keyboard { Text("Aa").font(.system(size: 12, weight: .bold, design: .serif)) } }
                             }
                             .accessibilityLabel(p.label)
                         }
                         Divider().frame(height: 36)
                         ForEach(PaperTone.allCases) { t in
                             Button { model.setPaper(nil, tone: t, for: id) } label: {
-                                PaperBackground(style: .blank, tone: t)
+                                PaperPreview(style: .blank, tone: t)
                                     .frame(width: 30, height: 30)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(spec.tone == t ? Theme.ink : Theme.ink.opacity(0.2), lineWidth: spec.tone == t ? 2 : 1))
@@ -265,147 +255,197 @@ struct MorePanel: View {
 
 // MARK: - Couleurs rapides et palettes
 
-/// Toutes les couleurs rapides (modifier, ajouter avec le sélecteur complet et sa pipette, supprimer) et les palettes.
+/// Toutes les couleurs rapides (modifier avec pipette, ajouter, supprimer, réorganiser) et les palettes.
 /// Modifier une palette intégrée en crée une copie personnelle ; une palette personnelle est modifiée directement.
 struct QuickColorsPanel: View {
     @Bindable var model: NotebookEditorModel
     let highlighter: Bool
     @State private var editing = false
     @State private var newColor = Color(hex: "#5B6472")
+    @State private var addingIndex: Int?            // couleur en cours d'ajout (le sélecteur envoie plusieurs valeurs)
     private var palettes: PaletteStore { PaletteStore.shared }
     private let columns = Array(repeating: GridItem(.fixed(38), spacing: 10), count: 6)
 
     private var colors: [String] { highlighter ? model.highlighterColors : model.penColors }
-    private var selected: Int {
-        get { highlighter ? model.highlighterColorIndex : model.penColorIndex }
-    }
+    private var selected: Int { highlighter ? model.highlighterColorIndex : model.penColorIndex }
     private func select(_ i: Int) {
         if highlighter { model.highlighterColorIndex = i } else { model.penColorIndex = i }
     }
     private var currentPaletteID: UUID? { highlighter ? model.highlighterPaletteID : model.penPaletteID }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Text("Couleurs rapides").font(.headline)
-                    Spacer()
-                    Button(editing ? "OK" : "Supprimer…") { withAnimation(Motion.snappy) { editing.toggle() } }
-                        .font(.subheadline.weight(.semibold))
-                }
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(Array(colors.enumerated()), id: \.offset) { i, hex in
-                        Circle().fill(Color(hex: hex))
-                            .frame(width: 34, height: 34)
-                            .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
-                            .overlay(Circle().stroke(Theme.ink, lineWidth: selected == i && !editing ? 2.5 : 0).padding(-4))
-                            .overlay(alignment: .topTrailing) {
-                                if editing && colors.count > 1 {
-                                    Image(systemName: "minus.circle.fill").font(.system(size: 16))
-                                        .foregroundStyle(.white, Color(hex: "#B23A48"))
-                                        .offset(x: 5, y: -5)
-                                        .transition(.scale.combined(with: .opacity))
-                                }
-                            }
-                            .frame(width: 38, height: 38)
-                            .contentShape(Circle())
-                            .onTapGesture {
-                                if editing {
-                                    guard colors.count > 1 else { return }
-                                    withAnimation(Motion.snappy) { model.editQuickColors(highlighter: highlighter) { $0.remove(at: i) } }
-                                } else {
-                                    select(i)
-                                }
-                            }
-                            .accessibilityLabel(editing ? "Supprimer la couleur \(i + 1)" : "Couleur \(i + 1)")
-                    }
-                }
-
-                VStack(spacing: 10) {
+        NavigationStack {
+            List {
+                Section {
+                    colorsGrid
                     ColorPicker(selection: Binding(
                         get: { Color(hex: colors[min(selected, colors.count - 1)]) },
                         set: { c in let i = selected; model.editQuickColors(highlighter: highlighter) { $0[i] = c.hexString } }),
                                 supportsOpacity: false) {
                         Label("Modifier la couleur choisie", systemImage: "eyedropper")
                     }
+                } header: {
                     HStack {
-                        ColorPicker(selection: $newColor, supportsOpacity: false) {
-                            Label("Nouvelle couleur", systemImage: "plus.circle")
-                        }
-                        Button("Ajouter") {
-                            withAnimation(Motion.snappy) {
-                                model.editQuickColors(highlighter: highlighter) { $0.append(newColor.hexString) }
-                                select(colors.count - 1)
-                            }
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Theme.ink, in: Capsule())
-                        .foregroundStyle(Theme.panel)
+                        Text("Couleurs rapides")
+                        Spacer()
+                        Button(editing ? "OK" : "Modifier") { withAnimation(Motion.snappy) { editing.toggle(); addingIndex = nil } }
+                            .font(.subheadline.weight(.semibold)).textCase(nil)
                     }
-                    Text("Le sélecteur de couleur contient une pipette pour prendre une couleur à l'écran.")
-                        .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                } footer: {
+                    Text(editing ? "Touche ⊖ pour retirer une couleur. Maintiens une couleur et glisse-la pour la déplacer."
+                                 : "Le cercle ＋ ajoute une couleur (le sélecteur contient une pipette).")
                 }
-                .padding(12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .listRowBackground(Theme.card)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Palettes").font(.headline)
-                    Text("Touche une palette : elle remplace toutes tes couleurs rapides. Modifier une palette intégrée crée ta propre palette.")
-                        .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
-                    ForEach(palettes.all) { p in
-                        Button { withAnimation(Motion.snappy) { model.applyPalette(p, highlighter: highlighter) } } label: {
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 6) {
-                                        Text(p.name).font(.subheadline.weight(.semibold))
-                                        if !p.builtIn {
-                                            Text("PERSO").font(.system(size: 9, weight: .heavy))
-                                                .padding(.horizontal, 5).padding(.vertical, 2)
-                                                .background(Theme.lavender, in: Capsule())
-                                        }
-                                    }
-                                    HStack(spacing: 3) {
-                                        ForEach(Array(p.colors.prefix(12).enumerated()), id: \.offset) { _, h in
-                                            Circle().fill(Color(hex: h)).frame(width: 14, height: 14)
-                                                .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 0.5))
-                                        }
-                                    }
-                                }
-                                Spacer(minLength: 0)
-                                if currentPaletteID == p.id {
-                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 18))
-                                }
-                            }
-                            .padding(10)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressStyle())
-                        .contextMenu {
-                            if !p.builtIn {
-                                Button("Supprimer la palette", systemImage: "trash", role: .destructive) { palettes.delete(p.id) }
-                            }
-                        }
-                    }
+                paletteSection("Mes palettes", list: palettes.custom, emptyText: "Aucune palette personnelle pour l'instant.")
+                paletteSection("Palettes standards", list: PaletteStore.builtIns, emptyText: nil)
+
+                Section {
                     Button {
                         let n = palettes.custom.count + 1
                         let p = palettes.create(named: "Ma palette \(n)", colors: colors)
                         if highlighter { model.highlighterPaletteID = p.id } else { model.penPaletteID = p.id }
                     } label: {
                         Label("Enregistrer ces couleurs comme palette", systemImage: "square.and.arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity).frame(height: 40)
-                            .background(Theme.lavender, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(PressStyle())
                 }
+                .listRowBackground(Theme.card)
             }
-            .padding(18)
+            .scrollContentBackground(.hidden)
+            .background(Theme.panel)
+            .navigationTitle("Couleurs")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .foregroundStyle(Theme.ink)
-        .frame(width: 340)
-        .frame(maxHeight: 620)
+        .frame(width: 360, height: 600)
+        .onDisappear { addingIndex = nil }
+    }
+
+    // MARK: Couleurs rapides
+
+    private var colorsGrid: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(Array(colors.enumerated()), id: \.offset) { i, hex in
+                Circle().fill(Color(hex: hex))
+                    .frame(width: 34, height: 34)
+                    .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
+                    .overlay(Circle().stroke(Theme.ink, lineWidth: selected == i && !editing ? 2.5 : 0).padding(-4))
+                    .overlay(alignment: .topTrailing) {
+                        if editing && colors.count > 1 {
+                            Button {
+                                withAnimation(Motion.snappy) { model.editQuickColors(highlighter: highlighter) { $0.remove(at: i) } }
+                            } label: {
+                                Image(systemName: "minus.circle.fill").font(.system(size: 17))
+                                    .foregroundStyle(.white, Color(hex: "#B23A48"))
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: 6, y: -6)
+                            .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .rotationEffect(.degrees(editing ? (i.isMultiple(of: 2) ? -3 : 3) : 0))
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+                    .onTapGesture { if !editing { select(i); addingIndex = nil } }
+                    .draggable("\(i)")
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let s = items.first, let from = Int(s), from != i else { return false }
+                        withAnimation(Motion.snappy) { model.moveQuickColor(from: from, to: i, highlighter: highlighter) }
+                        return true
+                    }
+                    .accessibilityLabel("Couleur \(i + 1)")
+            }
+            // Cercle en pointillés « + » : il ouvre le sélecteur de couleur (avec pipette) et ajoute la couleur.
+            ZStack {
+                ColorPicker("", selection: Binding(get: { newColor }, set: { c in
+                    newColor = c
+                    let hex = c.hexString
+                    if let i = addingIndex, i < colors.count {
+                        model.editQuickColors(highlighter: highlighter) { $0[i] = hex }
+                    } else {
+                        model.editQuickColors(highlighter: highlighter) { $0.append(hex) }
+                        addingIndex = colors.count - 1
+                        select(colors.count - 1)
+                    }
+                }), supportsOpacity: false)
+                .labelsHidden()
+                .opacity(0.02)
+                .scaleEffect(1.4)
+                Image(systemName: "plus").font(.system(size: 14, weight: .bold))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().strokeBorder(Theme.ink.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 38, height: 38)
+            .accessibilityLabel("Ajouter une couleur")
+        }
+        .padding(.vertical, 6)
+    }
+
+    // MARK: Palettes
+
+    @ViewBuilder
+    private func paletteSection(_ title: String, list: [UserPalette], emptyText: String?) -> some View {
+        Section(title) {
+            if list.isEmpty, let emptyText {
+                Text(emptyText).font(.footnote).foregroundStyle(Theme.ink.opacity(0.6))
+            }
+            ForEach(list.prefix(2)) { p in paletteRow(p) }
+            if list.count > 2 {
+                NavigationLink {
+                    PaletteListView(title: title, palettes: list, row: { p in AnyView(paletteRow(p)) })
+                } label: {
+                    Label("Voir toutes (\(list.count))", systemImage: "square.grid.2x2")
+                }
+            }
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private func paletteRow(_ p: UserPalette) -> some View {
+        Button { withAnimation(Motion.snappy) { model.applyPalette(p, highlighter: highlighter) } } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(p.name).font(.subheadline.weight(.semibold))
+                    HStack(spacing: 3) {
+                        ForEach(Array(p.colors.prefix(12).enumerated()), id: \.offset) { _, h in
+                            Circle().fill(Color(hex: h)).frame(width: 14, height: 14)
+                                .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 0.5))
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if currentPaletteID == p.id { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !p.builtIn {
+                Button(role: .destructive) { palettes.delete(p.id) } label: { Label("Supprimer", systemImage: "trash") }
+            }
+            Button { palettes.create(named: p.name + " (copie)", colors: p.colors) } label: {
+                Label("Dupliquer", systemImage: "plus.square.on.square")
+            }
+            .tint(Theme.ink)
+        }
+    }
+}
+
+/// Volet « toutes les palettes » d'un groupe.
+private struct PaletteListView: View {
+    let title: String
+    let palettes: [UserPalette]
+    let row: (UserPalette) -> AnyView
+
+    var body: some View {
+        List {
+            ForEach(palettes) { p in row(p) }
+                .listRowBackground(Theme.card)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.panel)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

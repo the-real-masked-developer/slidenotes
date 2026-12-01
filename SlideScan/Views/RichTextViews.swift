@@ -162,6 +162,8 @@ struct RichTextEditor: UIViewRepresentable {
 struct RichTextToolbar: View {
     @Bindable var model: NotebookEditorModel
     @State private var showColors = false
+    @State private var showStyles = false
+    @State private var showFonts = false
 
     private var s: RichStyle { model.typingStyle }
     private static let spacings: [(CGFloat, String)] = [(1.0, "Simple"), (1.2, "1,2 (par défaut)"), (1.5, "1,5"), (2.0, "Double")]
@@ -170,20 +172,35 @@ struct RichTextToolbar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                Menu {
-                    ForEach(NoteFonts.all) { f in
-                        Button { model.applyRichStyle { $0.font = f.id } } label: {
-                            if f.id == s.font { Label(f.label, systemImage: "checkmark") } else { Text(f.label) }
-                        }
+                // Styles de paragraphe, comme dans un traitement de texte.
+                Button { showStyles = true } label: {
+                    HStack(spacing: 4) {
+                        Text(ParagraphKind.detect(s).label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     }
-                } label: {
-                    Text(NoteFonts.label(s.font))
-                        .font(NoteFonts.font(s.font, size: 14))
-                        .lineLimit(1)
-                        .padding(.horizontal, 10).frame(height: 32)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
+                    .padding(.horizontal, 10).frame(height: 32)
+                    .background(Theme.lavender, in: RoundedRectangle(cornerRadius: 9))
+                }
+                .help("Styles")
+                .popover(isPresented: $showStyles) {
+                    ParagraphStylePanel(model: model) { showStyles = false }
+                        .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
+                }
+                Button { showFonts = true } label: {
+                    HStack(spacing: 4) {
+                        Text(NoteFonts.label(s.font)).font(NoteFonts.font(s.font, size: 14)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .padding(.horizontal, 10).frame(height: 32)
+                    .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
                 }
                 .help("Police")
+                .popover(isPresented: $showFonts) {
+                    FontPanel(selected: s.font) { id in model.applyRichStyle { $0.font = id }; showFonts = false }
+                        .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
+                }
 
                 Button { model.applyRichStyle { $0.size = max(8, $0.size - 1) } } label: { icon("minus") }
                 Text("\(Int(s.size))").font(.subheadline.monospacedDigit().weight(.semibold)).frame(minWidth: 24)
@@ -203,6 +220,7 @@ struct RichTextToolbar: View {
                     ColorPaletteView(hex: Binding(get: { model.typingStyle.colorHex },
                                                   set: { h in model.applyRichStyle { $0.colorHex = h } }))
                         .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
                 }
                 divider
                 Menu {
@@ -318,5 +336,140 @@ struct InlineCaptionEditor: UIViewRepresentable {
         func textViewDidEndEditing(_ tv: UITextView) {
             if model.captionEdit?.photo == photoID { model.endCaptionEdit() }
         }
+    }
+}
+
+// MARK: - Styles de paragraphe et polices
+
+/// Styles de paragraphe prêts à l'emploi (comme les « styles » d'un traitement de texte).
+enum ParagraphKind: String, CaseIterable, Identifiable {
+    case title, subtitle, heading1, heading2, body, quote, caption
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .title: return "Titre"
+        case .subtitle: return "Sous-titre"
+        case .heading1: return "Titre 1"
+        case .heading2: return "Titre 2"
+        case .body: return "Normal"
+        case .quote: return "Citation"
+        case .caption: return "Légende"
+        }
+    }
+
+    private var base: CGFloat { max(RichText.defaultStyle.size, 8) }
+
+    /// Taille, graisse, couleur et retrait du style (la police choisie est conservée).
+    func apply(_ s: inout RichStyle) {
+        s.italic = false; s.underline = false; s.strike = false; s.indent = 0; s.bullet = false
+        switch self {
+        case .title:    s.size = (base * 2).rounded(); s.bold = true; s.colorHex = "#1E2430"; s.lineMultiple = 1.05
+        case .subtitle: s.size = (base * 1.35).rounded(); s.bold = false; s.colorHex = "#5B6472"; s.lineMultiple = 1.1
+        case .heading1: s.size = (base * 1.45).rounded(); s.bold = true; s.colorHex = "#2E5BBA"; s.lineMultiple = 1.1
+        case .heading2: s.size = (base * 1.15).rounded(); s.bold = true; s.colorHex = "#1E2430"; s.lineMultiple = 1.15
+        case .body:     s.size = base; s.bold = false; s.colorHex = "#1E2430"; s.lineMultiple = 1.2
+        case .quote:    s.size = base; s.bold = false; s.italic = true; s.colorHex = "#5B6472"; s.indent = 28; s.lineMultiple = 1.2
+        case .caption:  s.size = (base * 0.8).rounded(); s.bold = false; s.colorHex = "#5B6472"; s.lineMultiple = 1.15
+        }
+    }
+
+    /// Style reconnu à l'endroit du curseur.
+    static func detect(_ s: RichStyle) -> ParagraphKind {
+        for k in allCases {
+            var t = s
+            k.apply(&t)
+            if abs(t.size - s.size) < 0.5, t.bold == s.bold, t.italic == s.italic, t.colorHex == s.colorHex, abs(t.indent - s.indent) < 0.5 {
+                return k
+            }
+        }
+        return .body
+    }
+}
+
+/// Liste des styles, chacun affiché avec son vrai rendu.
+struct ParagraphStylePanel: View {
+    let model: NotebookEditorModel
+    let onDone: () -> Void
+
+    var body: some View {
+        let current = ParagraphKind.detect(model.typingStyle)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Styles").font(.headline).padding(.bottom, 4)
+                ForEach(ParagraphKind.allCases) { k in
+                    let preview = styled(k)
+                    Button {
+                        model.applyRichStyle(paragraph: true) { k.apply(&$0) }
+                        onDone()
+                    } label: {
+                        HStack {
+                            Text(k.label)
+                                .font(NoteFonts.font(preview.font, size: min(preview.size, 26), bold: preview.bold))
+                                .italic(preview.italic)
+                                .foregroundStyle(Color(hex: preview.colorHex))
+                                .lineLimit(1)
+                                .padding(.leading, preview.indent / 2)
+                            Spacer()
+                            if k == current { Image(systemName: "checkmark").foregroundStyle(Theme.ink) }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(k == current ? Theme.lavender.opacity(0.6) : Theme.card,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                Text("Le style s'applique au paragraphe où se trouve le curseur.")
+                    .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6)).padding(.top, 4)
+            }
+            .padding(16)
+        }
+        .foregroundStyle(Theme.ink)
+        .frame(width: 300)
+        .frame(maxHeight: 520)
+    }
+
+    private func styled(_ k: ParagraphKind) -> RichStyle {
+        var s = model.typingStyle
+        k.apply(&s)
+        return s
+    }
+}
+
+/// Choix de la police, chaque police affichée dans son propre dessin.
+struct FontPanel: View {
+    let selected: String
+    let onPick: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Police").font(.headline).padding(.bottom, 4)
+                ForEach(NoteFonts.all) { f in
+                    Button { onPick(f.id) } label: {
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.label).font(NoteFonts.font(f.id, size: 19))
+                                Text("La cellule est l'unité du vivant — 0123").font(NoteFonts.font(f.id, size: 13))
+                                    .foregroundStyle(Theme.ink.opacity(0.7))
+                                Text(f.detail).font(.caption2).foregroundStyle(Theme.ink.opacity(0.5))
+                            }
+                            Spacer()
+                            if f.id == selected { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)) }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(f.id == selected ? Theme.lavender.opacity(0.6) : Theme.card,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(16)
+        }
+        .foregroundStyle(Theme.ink)
+        .frame(width: 320)
+        .frame(maxHeight: 560)
     }
 }

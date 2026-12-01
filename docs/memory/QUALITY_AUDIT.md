@@ -16,7 +16,7 @@ Fusion c7eb208de172fdda3820071cc96869d23a4f0958 ; compilation + contrôle d'arte
 
 ## Lot IA/révisions (PR #17)
 
-Branche chatgpt/quality-learning, base main après fusion #15. Correction de l'erreur Swift ReviewModel (run 46653265984) par processingError affiché. Compilation du dernier commit à vérifier avant fusion.
+Branche chatgpt/quality-learning, base main après fusion #15. Correction de l'erreur Swift ReviewModel (run 46653265984) par processingError affiché. Compilation du dernier commit f1a0e68 réussie (46655028700). Intégration commune avec Claude en cours ; tests physiques non réalisés.
 
 | IDs | État / limite |
 |---|---|
@@ -27,7 +27,7 @@ Branche chatgpt/quality-learning, base main après fusion #15. Correction de l'e
 
 ## Coordination Claude
 
-Dernière note lue : PR #15 commentaire 7311747533. Claude demande le sous-dossier Sauvegardes pour la racine bibliothèque ET les dossiers de carnet ; la racine est traitée dans #15, l'extension et les tests dans #17. Confirmer les sauvegardes automatiques après un crash et une restauration effective, pas seulement la présence du fichier. Branche claude/retours-v38 encore distincte : capture PencilKit native, stabilisation, sélection inter-page, accueil et glyphes vétérinaires, styles de paragraphe, papier Nuit, palettes, capture automatique par défaut. Ne pas écraser ces changements dans LibraryView et SettingsView. Le moteur d'encre doit rester sous la responsabilité de Claude durant son chantier.
+Dernière note lue : PR #15 commentaire 7311747533. Claude demande le sous-dossier Sauvegardes pour la racine bibliothèque ET les dossiers de carnet ; la racine est traitée dans #15, l'extension et les tests dans #17. Confirmer les sauvegardes automatiques après un crash et une restauration effective, pas seulement la présence du fichier. Branche claude/retours-v38 (706d16d, run 46654678770 réussi) intégrée dans le candidat commun : capture PencilKit native, stabilisation, sélection inter-page, accueil et glyphes vétérinaires, styles de paragraphe, papier Nuit, palettes, capture automatique par défaut. Ne pas écraser ces changements dans LibraryView et SettingsView. Le moteur d'encre doit rester sous la responsabilité de Claude durant son chantier.
 
 ## Lots restant à réaliser
 

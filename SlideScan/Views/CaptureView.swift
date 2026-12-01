@@ -41,7 +41,13 @@ struct CaptureView: View {
         .statusBarHidden()
         .onAppear {
             camera.onPhoto = handlePhoto
-            camera.autoCapture = UserDefaults.standard.bool(forKey: SettingsKeys.autoCaptureDefault)
+            // Capture automatique activée par défaut ; flash toujours éteint par défaut (remis à zéro une fois).
+            let d = UserDefaults.standard
+            camera.autoCapture = d.object(forKey: SettingsKeys.autoCaptureDefault) as? Bool ?? true
+            if !d.bool(forKey: "flash.offByDefault") {
+                d.set(0, forKey: SettingsKeys.flashMode)
+                d.set(true, forKey: "flash.offByDefault")
+            }
             camera.start()
         }
         .onDisappear { camera.stop() }
