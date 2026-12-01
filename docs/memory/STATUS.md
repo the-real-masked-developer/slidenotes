@@ -14,6 +14,7 @@
 - Compilation PR #9 réussie (run 46610323632) ; sélection sur iPhone/iPad signé SideStore non encore vérifiée ; vérifier aussi les variantes d'écran d'accueil iOS, le retour à Lavande et la persistance du thème, sans perte de données. Le quatrième logo évoqué antérieurement n'est pas ajouté sans référence exacte validée.
 
 ## Travaux en cours
+- **01/12/2026 — Livré v1.0.34** (PR #13, inclut #11) : toile par page, stabilisation en temps réel, outils, pages/onglets, écriture clavier, import PDF, accueil, réglages en onglets. ✅ compilé et publié (run 46632092769) ; 📱 tout reste à vérifier sur appareil.
 - Claude : **une toile PencilKit par page** (`claude/toile-par-page`, basée sur la PR #11), pour que l'ajout d'un trait stabilisé ne dépende plus de la taille du carnet. ⏳ compilation puis 📱 à vérifier (écriture, zoom net, défilement, gomme, lasso, annuler, synchro).
 - Issue #10 (sélecteur de dossier vide sur iPad, Réglages) : cause non confirmée, aucun correctif tant que le diagnostic sur appareil (Fichiers › iCloud Drive) n'est pas fait.
 | Qui | Sujet | Branche / PR | État |
