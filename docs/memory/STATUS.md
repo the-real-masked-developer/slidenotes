@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Identité de marque — 01/12/2026 (ChatGPT)
+- Nom SlideNotes confirmé ; signature « Make knowledge yours. » validée. Documentation uniquement ; aucun changement de code ni nouvelle release nécessaire.
+
 ## Validation de livraison — 01/12/2026
 - Feu vert utilisateur pour fusion et première publication. Run 46612246951 (commit 4be4c06ff9fc8fd2f1bbcc6e20edaec6d327b744) : build macOS et verify-artifact Linux réussis, tous les contrôles d’icônes, de versions, de métadonnées et de SHA-256 passés ; release ignorée car branche. Artefact 15468217714.
 - PR #1 contient déjà #9 ; intégrer la mémoire et les références historiques de #8 sans remplacer le code ni les décisions récentes. Cette intégration est documentaire uniquement. Publication automatique après fusion main ; à confirmer via le résultat réel du job release. Tests sur appareils toujours nécessaires.
