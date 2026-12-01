@@ -55,3 +55,8 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 - Demande explicite : toujours présenter les propositions graphiques en HTML/CSS. Fournir une maquette visuelle consultable, pas seulement du code ou une image générée.
 - [Planche Knowledge Flow](../design/references/knowledge-flow-variants.html) : six finitions sur la géométrie exacte du concept 03 (01 Référence, 02 Jade Glass, 03 Porcelain, 04 Graphite Glass, 05 Luminous Blue, 06 Mono/Teinté), échelles 24/32/60/120 px, aperçu d'écran d'accueil et logotypes clair/sombre.
 - Jade Glass est la proposition recommandée par ChatGPT ; aucune finition ni modification globale de la palette n'est validée. Simulation CSS/SVG seulement. Contrôle Chromium effectué à 1120 et 390 px : six cartes, pas de débordement horizontal. Pas de validation sur iOS.
+
+## Étude du S modulaire — 01/12/2026
+- L'utilisateur demande une silhouette plus proche de la lettre S tout en conservant les blocs de Knowledge Flow. Il a aussi questionné le choix du jade : ne pas considérer la palette validée.
+- [Planche HTML/CSS du S modulaire](../design/references/knowledge-flow-s-blocks.html) : 00 référence, 01 Flow (deux blocs, joint diagonal), 02 Modular (deux blocs, joint droit), 03 Stack (trois blocs). La géométrie d'origine est conservée comme référence, pas écrasée. Proposition 01 préférée par ChatGPT, aucune des nouvelles géométries validée par l'utilisateur.
+- Rendu vérifié sous Chromium à 1120 et 390 px sans débordement horizontal. Effets de verre simulés, tailles de comparaison 24/40/60 px. Pas d'intégration iOS ni de refonte.
