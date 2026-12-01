@@ -1,0 +1,28 @@
+# AGENTS.md — Règles communes (Claude + ChatGPT)
+
+SlideNotes est développé **à deux IA** (Claude et ChatGPT) pour un seul utilisateur, étudiant, sans Mac. **GitHub est la source de vérité et la mémoire commune.** Ces règles valent pour les deux IA, à chaque intervention.
+
+## Avant d'intervenir
+1. Lire **ce fichier**, `CLAUDE.md` et la mémoire du projet dans `docs/memory/` :
+   - [`PRODUCT.md`](docs/memory/PRODUCT.md) : vision, exigences et préférences de l'utilisateur ;
+   - [`DECISIONS.md`](docs/memory/DECISIONS.md) : décisions d'architecture et leur raison ;
+   - [`STATUS.md`](docs/memory/STATUS.md) : travaux en cours (qui, quoi, quelle branche), ce qui est vérifié, bugs et limites connus.
+2. Vérifier l'état réel : `git log origin/main`, branches distantes, pull requests ouvertes (API REST GitHub).
+
+## Pendant
+- **Une branche par sujet**, préfixée par l'IA : `claude/<sujet>` ou `chatgpt/<sujet>` (les branches existantes gardent leur nom). Pas de commit direct sur `main`, sauf correctif trivial et urgent.
+- **Annoncer le travail en cours** dans `STATUS.md` (sur sa branche) pour éviter que les deux IA touchent au même endroit.
+- **Ne jamais écraser, annuler ou réécrire** le travail de l'autre IA sans justification écrite (dans la PR ou `DECISIONS.md`) et validation de l'utilisateur. En cas de désaccord technique : le noter dans la PR et laisser l'utilisateur trancher.
+- Garder la même architecture et le même style (voir `DECISIONS.md`) : SwiftUI natif, interface et textes **en français**, design « verre » (Liquid Glass iOS 26, repli matériau sur iOS 17/18), animations légères.
+
+## Avant de livrer
+- **Compilation verte** sur GitHub Actions (`.github/workflows/build-ipa.yml`) pour la branche ou la PR. Aucune IA ne dispose d'un Mac ni d'un iPhone : la compilation est la seule vérification automatique possible.
+- **Une fonctionnalité n'est « terminée » que vérifiée** : compilée ET testée par l'utilisateur sur son appareil. Tant que ce n'est pas le cas, elle est notée « à vérifier sur appareil » dans `STATUS.md`.
+- **README.md à jour dans le même commit** (section concernée + ligne au **Journal des versions**), écrit pour l'utilisateur final.
+- **Mémoire à jour** : nouvelle décision → `DECISIONS.md` ; travail commencé, fini, bug, préférence, maquette validée → `STATUS.md` / `PRODUCT.md`.
+- Pull request vers `main`, avec le résumé, ce qui a été vérifié et ce qui reste à vérifier.
+
+## Ne jamais
+- Mettre une clé ou un jeton (Gemini, OpenAI, GitHub) dans le dépôt : ils vivent uniquement dans le trousseau de l'appareil.
+- Supprimer des données utilisateur ou changer un format de fichier sans lecture tolérante de l'ancien format (voir `DECISIONS.md`, « Données »).
+- Ignorer du texte de la diapo : l'utilisateur ne veut **aucune perte d'information**.
