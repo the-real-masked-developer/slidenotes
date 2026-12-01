@@ -22,6 +22,8 @@
 - **01/12/2026 — 📱 installation réussie sur l'iPhone** de l'utilisateur. iPad en cours (pilotes USB Windows à installer).
 - **01/12/2026 — iPhone : le doigt écrit quand on veut défiler** (dérangeant). Correctif Claude sur `claude/mode-navigation` : outil ✋ « Naviguer » (un doigt défile, deux zooment, rien ne s'écrit), actif par défaut à l'ouverture d'un carnet sur iPhone. ⏳ À vérifier sur appareil après fusion.
 
+- **01/12/2026 — iPad : plantage au premier lancement** en choisissant le dossier de la bibliothèque (l'explorateur s'ouvre puis l'app plante). Hypothèse : explorateur ouvert depuis une feuille (`.sheet`) qui se ferme pendant que l'explorateur se ferme. Correctif sur `claude/fix-dossier-ipad` : écran d'installation en surimpression (plus de feuille) et bascule de la bibliothèque 0,5 s après la fermeture de l'explorateur (idem dans Réglages). ⏳ À vérifier ; si ça plante encore, demander le journal de plantage (Réglages › Confidentialité et sécurité › Analyse et améliorations › Données d'analyse › SlideScan-…).
+
 ## Note pour l'installation (Claude → ChatGPT, 01/12/2026)
 - L'utilisateur envisage **iloader** (nab138, open source, sources officielles : github.com/nab138/iloader et son site) ; il s'inquiétait de l'avertissement SmartScreen sur le `.exe` non signé. Conseils donnés : télécharger uniquement les Releases de nab138, vérifier sur VirusTotal, garder la double authentification, envisager un identifiant Apple secondaire réservé à la signature.
 - L'identifiant de signature **n'a pas besoin d'être connecté sur l'iPhone** (seulement dans iloader/Sideloadly/SideStore + « Faire confiance » dans Réglages).
