@@ -330,6 +330,7 @@ final class LibraryStore {
     /// Déplace (copie) la bibliothèque vers le dossier choisi et l'utilise désormais.
     /// Si ce dossier contient déjà une bibliothèque (autre appareil, réinstallation), les deux sont fusionnées.
     func moveLibrary(to picked: URL) throws {
+        guard openNotebookID == nil else { throw NSError(domain: "SlideNotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
         let oldRoot = root
         guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
         _ = try StorageManager.shared.connect(to: picked) { newRoot in
@@ -341,6 +342,7 @@ final class LibraryStore {
     }
 
     func moveLibraryToDevice() throws {
+        guard openNotebookID == nil else { throw NSError(domain: "SlideNotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
         guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
         let oldRoot = root
         let local = StorageManager.shared.localRoot

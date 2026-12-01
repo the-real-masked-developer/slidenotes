@@ -32,7 +32,8 @@ struct SettingsView: View {
     @State private var testStatus: String?
     @State private var testing = false
     @AppStorage(BackupManager.enabledKey) private var autoBackup = true
-    var chooseDataFolder: (DataFolderPurpose) -> Void
+    // Les réglages ouverts depuis un carnet restent accessibles, mais les opérations de données se font à l'accueil.
+    var chooseDataFolder: ((DataFolderPurpose) -> Void)?
     @Binding var storageError: String?
     @AppStorage("settings.tab") private var tab: SettingsTab = .capture
     private var storage: StorageManager { StorageManager.shared }
@@ -73,19 +74,25 @@ struct SettingsView: View {
                 }
 
                 if tab == .data {
+                if chooseDataFolder == nil {
+                    Section {
+                        Label("Ferme le carnet puis ouvre Réglages depuis la bibliothèque pour déplacer les données ou lancer une sauvegarde.", systemImage: "info.circle")
+                            .font(.footnote)
+                    }
+                }
                 Section {
                     LabeledContent("Emplacement", value: storage.locationDescription)
                     Button(storage.isExternal ? "Changer de dossier…" : "Déplacer vers iCloud Drive / un dossier…") {
                         storageError = nil
-                        chooseDataFolder(.library)
+                        chooseDataFolder?(.library)
                     }
-                    .disabled(backup.isRunning)
+                    .disabled(backup.isRunning || chooseDataFolder == nil)
                     if storage.isExternal {
                         Button("Ramener sur cet appareil") {
                             do { try BackupManager.shared.store?.moveLibraryToDevice(); storageError = nil }
                             catch { storageError = error.localizedDescription }
                         }
-                        .disabled(backup.isRunning)
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                     }
                     if let storageError { Text(storageError).font(.footnote).foregroundStyle(.red) }
                 } header: {
@@ -100,16 +107,17 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Sauvegarde automatique (.slidenotes)", isOn: $autoBackup)
+                        .disabled(chooseDataFolder == nil)
                     if autoBackup {
                         LabeledContent("Dossier", value: backup.folderDescription)
                         Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {
                             storageError = nil
-                            chooseDataFolder(.backup)
+                            chooseDataFolder?(.backup)
                         }
-                        .disabled(backup.isRunning)
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                         if backup.usesExternalFolder {
                             Button("Revenir au dossier de l'app") { backup.useInternalFolder() }
-                                .disabled(backup.isRunning)
+                                .disabled(backup.isRunning || chooseDataFolder == nil)
                         }
                         Button {
                             Task { await backup.backupAll() }
@@ -119,7 +127,7 @@ struct SettingsView: View {
                                 if backup.isRunning { Spacer(); ProgressView() }
                             }
                         }
-                        .disabled(backup.isRunning)
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                         if let date = backup.lastBackup {
                             LabeledContent("Dernière sauvegarde", value: date.formatted(date: .omitted, time: .shortened))
                         }

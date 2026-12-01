@@ -4,6 +4,7 @@
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
 ## Correctif Données — 01/12/2026 (ChatGPT)
+- Run 46634797352 : échec Swift dans AIPanel.swift:93, appel SettingsView() sans les nouveaux paramètres. Le panneau IA conserve tous les onglets ; opérations de données désactivées depuis un carnet, indication de revenir à la bibliothèque. Vérification également dans LibraryStore avant changement de racine. Rotation des sauvegardes par copie disque plutôt que chargement supplémentaire de l'ancienne archive en RAM. Nouveau build requis.
 - Retours utilisateur : « Déplacer vers iCloud », « Choisir un dossier hors de l'app », « Sauvegarder maintenant » plantent. Issue #10 liée. Cause exacte non confirmée sans journal iOS. Branche `chatgpt/data-settings-fix` basée sur main 76d99fc (dernière livraison Claude conservée).
 - Sélecteur UIKit de dossier présenté après fermeture de la feuille Réglages, puis retour dans Données ; erreurs affichées. Sauvegardes sérialisées, bouton désactivé pendant l'opération ; fichiers référencés obligatoires vérifiés dont PDF ; copie de bibliothèque avant bascule, accès de l'ancien dossier conservé pendant la copie. Si un carnet de destination diffère, refus conservateur au lieu d'écrasement ; source intacte. Aucune fusion automatique des conflits de migration ajoutée. Compilation et tests physiques à réaliser. Le traitement des archives volumineuses et les autres risques SyncEngine restent à auditer.
 

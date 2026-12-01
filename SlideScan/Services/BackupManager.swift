@@ -266,8 +266,11 @@ final class BackupManager {
                 defer { try? fm.removeItem(at: temporary) }
                 try data.write(to: temporary, options: .atomic)
                 if let current {
-                    let prior = try Data(contentsOf: current)
-                    try prior.write(to: previous, options: .atomic)
+                    let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
+                    defer { try? fm.removeItem(at: prior) }
+                    try fm.copyItem(at: current, to: prior)
+                    if fm.fileExists(atPath: previous.path) { _ = try fm.replaceItemAt(previous, withItemAt: prior) }
+                    else { try fm.moveItem(at: prior, to: previous) }
                 }
                 if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
                 else { try fm.moveItem(at: temporary, to: target) }
