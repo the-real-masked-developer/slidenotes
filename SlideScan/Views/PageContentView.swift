@@ -47,7 +47,8 @@ struct PageContentView: View {
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
-            PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR)
+            PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
+                        pendingNotes: content.pendingNotes)
         }
         .background {                                  // …le reste de la page porte le papier choisi
             PaperBackground(style: content.paper, tone: content.tone)
@@ -83,11 +84,13 @@ struct PhotosLayer: View {
     let photos: [SlidePhoto]
     let files: [UUID: UIImage]
     var pending: Set<UUID> = []
+    var pendingNotes: Set<UUID> = []
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(photos) { photo in
-                PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id))
+                PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id),
+                                 writingNotes: pendingNotes.contains(photo.id))
                     .position(x: photo.frame.midX, y: photo.frame.midY)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
@@ -102,6 +105,7 @@ struct PhotoElementView: View {
     let photo: SlidePhoto
     let image: UIImage?
     var recognizing = false
+    var writingNotes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: photo.spacing) {
@@ -130,10 +134,51 @@ struct PhotoElementView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if photo.showNotes {
+                ForEach(photo.notes) { note in
+                    SideNoteCard(note: note, scale: photo.scale, fontSize: photo.fontSize)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            if writingNotes {
+                Label("L'IA rédige les notes en marge…", systemImage: "sparkles")
+                    .font(.system(size: max(7, 10 * photo.scale), weight: .semibold))
+                    .foregroundStyle(Color.indigo)
+                    .symbolEffect(.pulse, options: .repeating)
+                    .transition(.opacity)
+            }
         }
         .animation(Motion.gentle, value: photo.text.isEmpty)
+        .animation(Motion.bouncy, value: photo.notes.map(\.id))
+        .animation(Motion.gentle, value: writingNotes)
         .frame(width: photo.width, alignment: .topLeading)
         .environment(\.colorScheme, .light)
+    }
+}
+
+/// Carte de note en marge (titre coloré + texte).
+struct SideNoteCard: View {
+    let note: SideNote
+    let scale: CGFloat
+    let fontSize: CGFloat
+
+    var body: some View {
+        let color = Color(hex: note.kind.colorHex)
+        VStack(alignment: .leading, spacing: 5 * scale) {
+            Label(note.kind.title, systemImage: note.kind.icon)
+                .font(.system(size: max(6, 9.5 * scale), weight: .bold))
+                .foregroundStyle(color)
+            Text(note.text)
+                .font(.system(size: fontSize * 0.92))
+                .foregroundStyle(.black.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10 * scale)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.07), in: RoundedRectangle(cornerRadius: 8 * scale))
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3 * scale)
+        }
     }
 }
 

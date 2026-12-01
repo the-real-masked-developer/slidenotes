@@ -29,7 +29,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 | Tu veux… | Tu fais… |
 |---|---|
-| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée et avec son texte. |
+| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
 | Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
@@ -157,6 +157,23 @@ Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
 | I | **Modifier le texte** : fusionner les lignes coupées, relire la photo |
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
+
+### Notes en marge automatiques ✨
+Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge** en cartes colorées :
+
+| Note | Ce qu'elle contient |
+|---|---|
+| 🔍 **Complément d'information** | Contexte, définitions des notions clés, un exemple concret |
+| 💡 **Réexpliqué simplement** | La même chose en plus clair, avec une analogie si elle aide |
+| 📊 **Le schéma expliqué** | Seulement s'il y a un schéma, un graphique ou un tableau |
+| ✅ **Correction** | La solution détaillée si la diapo contient un exercice ; sinon les erreurs ou imprécisions repérées |
+
+- **Une seule requête IA par photo**, quel que soit le nombre de notes : c'est économe en quota.
+- Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
+- Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
+- Pour choisir les types de notes ou couper l'automatique : **Réglages › Notes en marge**.
+
+> **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
@@ -330,6 +347,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | **Notes en marge automatiques** après chaque photo : complément d'information, réexplication pédagogique, schéma expliqué, correction. |
 | 30/11/2026 | Sélecteur de modèles (texte et images) avec liste à jour chez chaque fournisseur ; images possibles avec Google Gemini. |
 | 30/11/2026 | **Google Gemini** devient le mode d'IA par défaut. |
 | 30/11/2026 | Nouveau mode d'IA **Google Gemini**, gratuit avec une clé Google AI Studio. |

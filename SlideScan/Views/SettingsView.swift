@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
+    @AppStorage(SideNotes.enabledKey) private var autoNotes = true
+    @State private var noteKinds = Set(SideNotes.enabledKinds)
     @AppStorage(SettingsKeys.geminiImageModel) private var geminiImageModel = SettingsKeys.defaultGeminiImageModel
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
     @State private var apiKey = ""
@@ -284,6 +286,25 @@ struct SettingsView: View {
                     Text(provider == AIProvider.api.rawValue ? "Clé API OpenAI" : "Clé API OpenAI (optionnelle, payante, pour les images)")
                 } footer: {
                     Text("La clé est stockée dans le trousseau de l'appareil. L'abonnement ChatGPT ne donne pas accès à l'API : c'est un compte séparé, facturé à l'usage.")
+                }
+
+                Section {
+                    Toggle("Notes en marge après chaque photo", isOn: $autoNotes)
+                    if autoNotes {
+                        ForEach(SideNote.Kind.allCases) { kind in
+                            Toggle(isOn: Binding(get: { noteKinds.contains(kind) },
+                                                 set: { on in
+                                                     if on { noteKinds.insert(kind) } else { noteKinds.remove(kind) }
+                                                     SideNotes.setEnabled(kind, on)
+                                                 })) {
+                                Label(kind.title, systemImage: kind.icon)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Notes en marge (IA)")
+                } footer: {
+                    Text("Une seule requête IA par photo, quel que soit le nombre de notes. Avec Gemini gratuit, préfère un modèle « Flash-Lite » (≈ 500 requêtes/jour) au modèle « Flash » (≈ 20/jour). Les notes ne sont pas créées automatiquement en mode « Compte ChatGPT » (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.")
                 }
 
                 CostSection()

@@ -69,7 +69,8 @@ struct Slide: Codable, Identifiable, Equatable {
 
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
     var allText: [String] {
-        [text] + photos.map(\.text) + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
+        [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
+            + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
     }
 }
 
@@ -87,6 +88,8 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var detectedQuad = Quad.full
     var enhance = true
     var version = 0
+    var notes: [SideNote] = []          // notes en marge générées par l'IA
+    var showNotes = true
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
@@ -106,7 +109,92 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         return ceil(rect.height * 1.12) + spacing
     }
 
-    var frame: CGRect { CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight) }
+    /// Hauteur des notes en marge (cartes colorées sous la photo).
+    var notesHeight: CGFloat {
+        guard showNotes, !notes.isEmpty else { return 0 }
+        let inner = width - 20 * scale
+        return notes.reduce(0) { sum, n in
+            let rect = (n.text as NSString).boundingRect(
+                with: CGSize(width: inner, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: UIFont.systemFont(ofSize: fontSize * 0.92)], context: nil)
+            return sum + ceil(rect.height * 1.14) + 34 * scale
+        }
+    }
+
+    var frame: CGRect {
+        CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight + notesHeight)
+    }
+}
+
+/// Note en marge d'une diapo : complément, réexplication, schéma, correction.
+struct SideNote: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case complement, reexplain, schema, correction
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .complement: return "Complément d'information"
+            case .reexplain: return "Réexpliqué simplement"
+            case .schema: return "Le schéma expliqué"
+            case .correction: return "Correction"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .complement: return "plus.magnifyingglass"
+            case .reexplain: return "lightbulb"
+            case .schema: return "chart.bar.doc.horizontal"
+            case .correction: return "checkmark.seal"
+            }
+        }
+        var colorHex: String {
+            switch self {
+            case .complement: return "#0A5BD7"
+            case .reexplain: return "#C77700"
+            case .schema: return "#5856D6"
+            case .correction: return "#1F9D48"
+            }
+        }
+    }
+    var id = UUID()
+    var kind: Kind
+    var text: String
+}
+
+/// Lecture tolérante : les photos enregistrées avant l'ajout des notes restent lisibles.
+extension SlidePhoto {
+    private enum CodingKeys: String, CodingKey {
+        case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id),
+                  origin: try c.decode(CGPoint.self, forKey: .origin),
+                  width: try c.decode(CGFloat.self, forKey: .width),
+                  aspect: try c.decode(CGFloat.self, forKey: .aspect))
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        ocrText = try c.decodeIfPresent(String.self, forKey: .ocrText) ?? ""
+        showText = try c.decodeIfPresent(Bool.self, forKey: .showText) ?? true
+        quad = try c.decodeIfPresent(Quad.self, forKey: .quad) ?? .full
+        detectedQuad = try c.decodeIfPresent(Quad.self, forKey: .detectedQuad) ?? .full
+        enhance = try c.decodeIfPresent(Bool.self, forKey: .enhance) ?? true
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
+        notes = try c.decodeIfPresent([SideNote].self, forKey: .notes) ?? []
+        showNotes = try c.decodeIfPresent(Bool.self, forKey: .showNotes) ?? true
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(origin, forKey: .origin)
+        try c.encode(width, forKey: .width); try c.encode(aspect, forKey: .aspect)
+        try c.encode(text, forKey: .text); try c.encode(ocrText, forKey: .ocrText)
+        try c.encode(showText, forKey: .showText); try c.encode(quad, forKey: .quad)
+        try c.encode(detectedQuad, forKey: .detectedQuad); try c.encode(enhance, forKey: .enhance)
+        try c.encode(version, forKey: .version); try c.encode(notes, forKey: .notes)
+        try c.encode(showNotes, forKey: .showNotes)
+    }
 }
 
 /// Motif du papier.

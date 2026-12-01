@@ -29,6 +29,7 @@ struct PageContent {
     var photos: [SlidePhoto] = []
     var photoFiles: [UUID: UIImage] = [:]
     var pendingOCR: Set<UUID> = []
+    var pendingNotes: Set<UUID> = []
 
     /// Bas du contenu libre (photos, images) : la page s'allonge si besoin.
     var elementsBottom: CGFloat {

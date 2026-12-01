@@ -79,6 +79,7 @@ final class NotebookEditorModel {
     var pageImages: [UUID: [PageImage]] = [:]
     var pagePhotos: [UUID: [SlidePhoto]] = [:]
     var pendingOCR: Set<UUID> = []
+    var pendingNotes: Set<UUID> = []
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 
@@ -170,6 +171,7 @@ final class NotebookEditorModel {
         }
         var c = store.paths.content(live, in: doc, load: load)
         c.pendingOCR = pendingOCR
+        c.pendingNotes = pendingNotes
         return c
     }
 
@@ -814,6 +816,11 @@ final class NotebookEditorModel {
                 let text = await TextRecognizer.recognize(cg)
                 pendingOCR.remove(id)
                 updatePhoto(id) { $0.text = text; $0.ocrText = text }
+                relayout()
+                // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
+                if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
+                    generateNotes(for: id)
+                }
             } else {
                 pendingOCR.remove(id)
             }
@@ -887,6 +894,35 @@ final class NotebookEditorModel {
 
     func photo(_ id: UUID) -> SlidePhoto? {
         selection?.photos.first { $0.id == id } ?? pagePhotos.values.flatMap { $0 }.first { $0.id == id }
+    }
+
+    /// Notes en marge (complément, réexplication, schéma, correction) : une seule requête IA par photo.
+    func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds) {
+        guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
+        guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
+        pendingNotes.insert(id)
+        inkVersion += 1
+        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
+        let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
+        Task {
+            defer { pendingNotes.remove(id); inkVersion += 1 }
+            do {
+                let r = try await AIText.complete(system: AIPrompts.system, prompt: prompt, image: image)
+                let notes = SideNotes.parse(r.text, kinds: kinds)
+                guard !notes.isEmpty else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
+                updatePhoto(id) { $0.notes = notes; $0.showNotes = true }
+                commit()
+                relayout()
+            } catch {
+                toast = "Notes IA : \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func togglePhotoNotes(_ id: UUID) {
+        updatePhoto(id) { $0.showNotes.toggle() }
+        commit()
+        relayout()
     }
 
     func togglePhotoText(_ id: UUID) {
