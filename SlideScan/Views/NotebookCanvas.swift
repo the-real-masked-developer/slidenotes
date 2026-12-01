@@ -124,7 +124,7 @@ struct NotebookCanvas: UIViewRepresentable {
         scroll.addSubview(container)
 
         let pencil = UIPencilInteraction()
-        pencil.delegate = c
+        pencilSeen.delegate = c
         scroll.addInteraction(pencil)
 
         c.scroll = scroll
@@ -144,13 +144,13 @@ struct NotebookCanvas: UIViewRepresentable {
         scroll.addGestureRecognizer(tap)
         c.fingerTap = tap
         // Repère qu'un Apple Pencil est utilisé (masque ✋ Naviguer), sans rien intercepter.
-        let pencil = PencilSeenGesture { [weak c] in c?.pencilDetected() }
-        pencil.cancelsTouchesInView = false
-        pencil.delaysTouchesBegan = false
-        pencil.delaysTouchesEnded = false
-        pencil.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
-        pencil.delegate = c
-        scroll.addGestureRecognizer(pencil)
+        let pencilSeen = PencilSeenGesture { [weak c] in c?.pencilDetected() }
+        pencilSeen.cancelsTouchesInView = false
+        pencilSeen.delaysTouchesBegan = false
+        pencilSeen.delaysTouchesEnded = false
+        pencilSeen.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        pencilSeen.delegate = c
+        scroll.addGestureRecognizer(pencilSeen)
         scroll.onLayout = { [weak c] in c?.layout() }
         return scroll
     }
