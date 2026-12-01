@@ -3,6 +3,18 @@ import PencilKit
 
 final class NotebookCanvasView: PKCanvasView {
     var onLayout: (() -> Void)?
+    weak var pagesContainer: UIView?
+    /// Lasso, texte, naviguer : les touchers vont aux pages (poignées, mini-barre, texte) et non à la couche d'encre,
+    /// qui est posée au-dessus d'elles. Le défilement à deux doigts et le zoom restent gérés par la toile.
+    var routesTouchesToPages = false
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if routesTouchesToPages, let container = pagesContainer {
+            let p = convert(point, to: container)
+            if let v = container.hitTest(p, with: event), v !== container { return v }
+        }
+        return super.hitTest(point, with: event)
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         onLayout?()
@@ -40,6 +52,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         c.canvas = canvas
         c.container = container
+        canvas.pagesContainer = container
         c.strokeCount = model.drawing.strokes.count
         canvas.onLayout = { [weak c] in c?.layout() }
         return canvas
@@ -54,7 +67,8 @@ struct NotebookCanvas: UIViewRepresentable {
         let lassoMode = model.tool == .lasso       // notre lasso (avec redimensionnement), pas celui de PencilKit
         let handMode = model.tool == .hand         // naviguer : un doigt fait défiler, rien n'est dessiné
         canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode || handMode)
-        c.container?.isUserInteractionEnabled = textMode || lassoMode
+        c.container?.isUserInteractionEnabled = textMode || lassoMode || handMode
+        canvas.routesTouchesToPages = textMode || lassoMode || handMode
         // En mode lasso, un doigt sélectionne : on fait défiler avec deux doigts.
         canvas.panGestureRecognizer.minimumNumberOfTouches = handMode ? 1 : ((lassoMode || model.fingerDrawing) ? 2 : 1)
         canvas.delaysContentTouches = false
@@ -237,6 +251,16 @@ struct EditorPageView: View {
 
     var body: some View {
         PageContentView(content: model.content(for: pageID))
+            .overlay {
+                // Mode Naviguer : toucher le texte d'une diapo l'ouvre pour le modifier.
+                if model.tool == .hand {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(coordinateSpace: .local) { p in
+                            if let id = model.photoTextHit(at: p, on: pageID) { model.photoRequest = .editText(id) }
+                        }
+                }
+            }
             .overlay {
                 if model.tool == .lasso, model.slide(pageID)?.isCover == false {
                     SelectionLayer(model: model, pageID: pageID)

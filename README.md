@@ -32,6 +32,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
 | Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
+| Corriger le texte lu sur une diapo | **Touche le texte** sous la photo (outil ✋ Naviguer ou ➰ Lasso) : il s'ouvre pour être modifié. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
@@ -176,7 +177,11 @@ Le curseur est dans les **options du stylo** et dans celles du **surligneur** (t
 - **Image (sans texte)** : une image simple, à placer au lasso.
 
 ### La photo de diapo
-Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
+Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
+
+**Corriger le texte lu** : touche simplement le **texte sous la photo** (en mode ✋ Naviguer ou ➰ Lasso), et il s'ouvre pour être modifié.
+
+La mini-barre :
 
 | Icône | Action |
 |---|---|
@@ -410,7 +415,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
-| 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. |
+| 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |

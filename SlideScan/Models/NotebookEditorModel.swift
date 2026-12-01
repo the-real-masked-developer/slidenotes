@@ -638,6 +638,16 @@ final class NotebookEditorModel {
     }
 
     /// Toucher une image ou une zone de texte la sélectionne seule.
+    /// Photo de diapo dont le **texte reconnu** (sous l'image) est à cet endroit.
+    func photoTextHit(at p: CGPoint, on page: UUID) -> UUID? {
+        var all = pagePhotos[page] ?? []
+        if let sel = selection, sel.pageID == page { all += sel.photos }
+        return all.last {
+            let top = $0.origin.y + $0.imageHeight
+            return $0.showText && !$0.displayedText.isEmpty && $0.frame.contains(p) && p.y > top && p.y < top + $0.textHeight + 6
+        }?.id
+    }
+
     func selectElement(at point: CGPoint, on page: UUID) {
         if let photo = pagePhotos[page]?.last(where: { $0.frame.contains(point) }) {
             finalizeSelection()
