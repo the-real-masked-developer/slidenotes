@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var githubToken = ""
     @State private var hasGithub = SettingsKeys.hasGithubToken
     @AppStorage(SettingsKeys.geminiModel) private var geminiModel = SettingsKeys.defaultGeminiModel
+    @AppStorage(GeminiRouter.modeKey) private var geminiRouting = GeminiRouter.Mode.auto.rawValue
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
@@ -213,7 +214,17 @@ struct SettingsView: View {
                             }
                             .disabled(geminiKey.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
+                        Picker("Choix du modèle", selection: $geminiRouting) {
+                            ForEach(GeminiRouter.Mode.allCases) { Text($0.label).tag($0.rawValue) }
+                        }
+                        if geminiRouting == GeminiRouter.Mode.manual.rawValue {
+                            ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
+                        }
+                        Text(GeminiRouter.usageSummary).font(.footnote).foregroundStyle(.secondary)
+                        if geminiRouting == GeminiRouter.Mode.auto.rawValue {
+                            Text("**Flash** pour les schémas, les exercices à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve, et si un quota est épuisé, l'app réessaie avec l'autre modèle, puis avec GitHub Models.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         DisclosureGroup("Obtenir une clé gratuite (1 minute)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("1. Ouvre **Google AI Studio** et connecte-toi avec ton compte Google.")
