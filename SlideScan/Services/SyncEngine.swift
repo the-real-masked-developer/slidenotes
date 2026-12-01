@@ -119,6 +119,7 @@ enum Merge {
         pick(\Slide.exportedAt, base: base, ours: ours, into: &r)
         pick(\Slide.landscape, base: base, ours: ours, into: &r)
         pick(\Slide.richText, base: base, ours: ours, into: &r)
+        pick(\Slide.pdfAspect, base: base, ours: ours, into: &r)
         r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)

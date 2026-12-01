@@ -130,6 +130,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
 - **Nouveau carnet** : titre, couleur et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), **orientation** (portrait/paysage) et **sens de défilement**.
 - **Appui long** sur un carnet ou un dossier : favori, renommer, couleur, police de couverture, déplacer, supprimer.
+- **📄 Importer un PDF** (bouton ＋ en haut › *Importer un PDF*) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*. **Chaque page du PDF devient une page du carnet**, nette à tous les zooms, sur laquelle tu écris au stylet. Le texte du PDF est pris en compte par la recherche, les flashcards et l'IA.
 - **Corbeille** : les carnets supprimés y restent **30 jours** (glisse vers la droite pour restaurer).
 - **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
 
@@ -205,6 +206,7 @@ La police et la taille de départ se règlent dans **Réglages › Pages › Éc
 
 ### Ajouter du contenu (boutons 🖼 et **+**)
 - **🖼 Galerie photo** (barre du haut) : choisis *Diapo* (texte lu et notes en marge) ou *Image simple*.
+- **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
 - **Photo d'une diapo** : comme le bouton 📷.
 - **Diapo depuis la galerie** : même traitement (rognage et texte).
@@ -463,7 +465,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
-| 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. |
+| 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
 | 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |

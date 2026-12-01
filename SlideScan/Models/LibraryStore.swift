@@ -1,4 +1,5 @@
 import UIKit
+import PDFKit
 import PencilKit
 import Observation
 import UniformTypeIdentifiers
@@ -46,10 +47,12 @@ struct LibraryPaths: Sendable {
     func pageImage(_ d: UUID, _ i: UUID) -> URL { folder(d).appendingPathComponent("\(i.uuidString)-img.jpg") }
     func photoOriginal(_ d: UUID, _ p: UUID) -> URL { folder(d).appendingPathComponent("\(p.uuidString)-photo-original") }
     func photoCropped(_ d: UUID, _ p: UUID) -> URL { folder(d).appendingPathComponent("\(p.uuidString)-photo.jpg") }
+    func pdfPage(_ d: UUID, _ s: UUID) -> URL { folder(d).appendingPathComponent("\(s.uuidString)-page.pdf") }
 
     /// Tous les fichiers d'une page, indexés par leur nom.
     func files(_ d: UUID, _ slide: Slide) -> [String: URL] {
         var urls = [original(d, slide.id), cropped(d, slide.id), drawing(d, slide.id)]
+        if slide.isPDF { urls.append(pdfPage(d, slide.id)) }
         urls += slide.blocks.filter { $0.kind == .image }.map { blockImage(d, $0.id) }
         urls += slide.images.map { pageImage(d, $0.id) }
         urls += slide.photos.flatMap { [photoOriginal(d, $0.id), photoCropped(d, $0.id)] }
@@ -76,6 +79,7 @@ struct LibraryPaths: Sendable {
         c.minHeight = slide.pageMinHeight
         c.richText = slide.isKeyboard ? RichText.decode(slide.richText) : nil
         c.cover?.font = doc.coverFont
+        if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
         return c
     }
 }
@@ -881,6 +885,65 @@ final class LibraryStore {
     // MARK: Import
 
     @discardableResult
+    // MARK: Import PDF
+
+    /// Découpe un PDF page par page : chaque page devient une page du carnet (fichier PDF d'une page, net à tous les zooms).
+    private func pdfSlides(from url: URL, docID: UUID) throws -> [Slide] {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let pdf = PDFDocument(url: url), pdf.pageCount > 0 else { throw PDFImportError.unreadable }
+        if pdf.isLocked { throw PDFImportError.locked }
+        try FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+        var slides: [Slide] = []
+        for n in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: n) else { continue }
+            let box = page.bounds(for: .cropBox)
+            let rotated = page.rotation % 180 != 0
+            let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
+            guard w > 1, h > 1 else { continue }
+            var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                              text: "", ocrText: page.string ?? "", createdAt: .now, version: 0,
+                              paper: PaperStyle.blank.rawValue)
+            slide.landscape = w > h ? true : nil
+            slide.pdfAspect = h / w
+            let single = PDFDocument()
+            single.insert(page.copy() as? PDFPage ?? page, at: 0)
+            guard single.write(to: paths.pdfPage(docID, slide.id)) else { throw PDFImportError.unreadable }
+            slides.append(slide)
+        }
+        guard !slides.isEmpty else { throw PDFImportError.unreadable }
+        return slides
+    }
+
+    /// Nouveau carnet à partir d'un PDF (couverture en option).
+    func importPDF(from url: URL, title: String, cover: Bool, coverHex: String, folderID: UUID?) throws -> UUID {
+        let id = UUID()
+        let slides = try pdfSlides(from: url, docID: id)
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var doc = ScanDocument(id: id, title: t.isEmpty ? url.deletingPathExtension().lastPathComponent : t,
+                               createdAt: .now, updatedAt: .now, slides: [], coverHex: coverHex, folderID: folderID,
+                               defaultPaper: PaperStyle.defaultStyle.rawValue, defaultTone: PaperTone.defaultTone.rawValue)
+        if cover {
+            doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                                    text: "", ocrText: "", createdAt: .now, version: 0, isCover: true))
+        }
+        doc.slides += slides
+        documents.append(doc)
+        persist(documents.count - 1)
+        return id
+    }
+
+    /// Ajoute les pages d'un PDF dans un carnet, à la suite de la page indiquée.
+    @discardableResult
+    func insertPDF(from url: URL, into docID: UUID, after: UUID?) throws -> [UUID] {
+        guard let i = index(docID) else { return [] }
+        let slides = try pdfSlides(from: url, docID: docID)
+        let at = insertionIndex(i, after: after)
+        documents[i].slides.insert(contentsOf: slides, at: at)
+        persist(i)
+        return slides.map(\.id)
+    }
+
     func importNotebook(from url: URL) throws -> UUID {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -898,5 +961,26 @@ final class LibraryStore {
         documents.append(doc)
         persist(documents.count - 1)
         return doc.id
+    }
+}
+
+enum PDFImportError: LocalizedError {
+    case unreadable, locked
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: return "Ce PDF n'a pas pu être lu."
+        case .locked: return "Ce PDF est protégé par un mot de passe : déverrouille-le d'abord (par exemple dans Fichiers)."
+        }
+    }
+}
+
+/// Pages PDF déjà ouvertes (évite de relire le fichier à chaque affichage).
+enum PDFPageCache {
+    private static let cache = NSCache<NSURL, CGPDFDocument>()
+    static func page(_ url: URL) -> CGPDFPage? {
+        if let d = cache.object(forKey: url as NSURL) { return d.page(at: 1) }
+        guard let d = CGPDFDocument(url as CFURL) else { return nil }
+        cache.setObject(d, forKey: url as NSURL)
+        return d.page(at: 1)
     }
 }

@@ -68,11 +68,16 @@ struct Slide: Codable, Identifiable, Equatable {
     var photos: [SlidePhoto] = []  // photos de diapo posées sur la page (rognées, avec leur texte)
     // Champs optionnels (lecture tolérante : absents des anciens fichiers).
     var landscape: Bool?           // page en paysage
-    var richText: Data?            // page « écriture clavier » : texte mis en forme (RTF)
+    var richText: Data?            // page « écriture clavier » : texte mis en forme (JSON)
+    var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
 
     var isLandscape: Bool { landscape ?? false }
+    var isPDF: Bool { pdfAspect != nil }
     var pageWidth: CGFloat { isLandscape ? PageMetrics.minHeight : PageMetrics.width }
-    var pageMinHeight: CGFloat { isLandscape ? PageMetrics.width : PageMetrics.minHeight }
+    var pageMinHeight: CGFloat {
+        if let a = pdfAspect { return (pageWidth * a).rounded() }      // la page garde les proportions du PDF
+        return isLandscape ? PageMetrics.width : PageMetrics.minHeight
+    }
     var isKeyboard: Bool { paper == PaperStyle.keyboard.rawValue }
 
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
@@ -80,6 +85,7 @@ struct Slide: Codable, Identifiable, Equatable {
         [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
             + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
             + (isKeyboard ? [RichText.plainText(richText)] : [])
+            + (isPDF ? [ocrText] : [])                     // texte du PDF importé (recherche, flashcards, IA)
     }
 }
 

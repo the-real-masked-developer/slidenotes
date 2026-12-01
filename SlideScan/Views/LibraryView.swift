@@ -1,4 +1,5 @@
 import SwiftUI
+import PDFKit
 import UniformTypeIdentifiers
 
 enum LibraryRoute: Hashable {
@@ -52,6 +53,8 @@ struct FolderContentView: View {
     @State private var showSettings = false
     @State private var showImporter = false
     @State private var newNotebookIn: LibraryFolder?
+    @State private var showPDFImporter = false
+    @State private var pdfToImport: PDFImportItem?
 
     struct MoveItem: Identifiable {
         enum Kind { case document, folder }
@@ -70,6 +73,17 @@ struct FolderContentView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             AppBackground()
+                // Sélecteur PDF posé ici : deux sélecteurs de fichiers sur la même vue ne fonctionnent pas.
+                .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+                    guard case .success(let url) = result else { return }
+                    // Copie locale : l'accès au fichier choisi ne dure pas jusqu'à la validation.
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+                    if (try? FileManager.default.copyItem(at: url, to: tmp)) != nil {
+                        pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
+                    }
+                }
             if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty {
                 emptyState
             } else {
@@ -137,6 +151,7 @@ struct FolderContentView: View {
                     Button(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier", systemImage: "folder.badge.plus") {
                         editingFolder = LibraryFolder(name: "", parentID: folderID)
                     }
+                    Button("Importer un PDF", systemImage: "doc.richtext") { showPDFImporter = true }
                     Button("Importer un carnet (.slidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 if folderID == nil {
@@ -161,6 +176,13 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $editingFolder) { f in FolderEditor(folder: f).environment(store) }
+        .sheet(item: $pdfToImport) { item in
+            PDFImportSheet(item: item, folderID: folderID) { id in
+                pdfToImport = nil
+                path.append(.notebook(id))
+            }
+            .environment(store)
+        }
         .sheet(item: $newNotebookIn) { f in
             NewNotebookSheet(folderID: f.id) { id in
                 newNotebookIn = nil
@@ -735,6 +757,85 @@ struct StorageSetupView: View {
                     error = e.localizedDescription
                 }
             }
+        }
+    }
+}
+
+// MARK: - Import PDF
+
+struct PDFImportItem: Identifiable {
+    let id = UUID()
+    let url: URL
+    let name: String
+}
+
+/// Nouveau carnet à partir d'un PDF : une page du PDF = une page du carnet, couverture en option.
+struct PDFImportSheet: View {
+    let item: PDFImportItem
+    let folderID: UUID?
+    let onCreate: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var cover = false
+    @State private var coverHex = FolderContentView.coverColors[0]
+    @State private var error: String?
+    @State private var working = false
+
+    private var pageCount: Int { PDFDocument(url: item.url)?.pageCount ?? 0 }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Titre du carnet", text: $title)
+                } footer: {
+                    Text("\(pageCount) page\(pageCount > 1 ? "s" : "") : chacune devient une page du carnet, sur laquelle tu peux écrire.")
+                }
+                Section {
+                    Toggle("Ajouter une page de couverture", isOn: $cover.animation(Motion.snappy))
+                    if cover {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(FolderContentView.coverColors, id: \.self) { hex in
+                                    Circle().fill(Color(hex: hex)).frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(Color.primary, lineWidth: coverHex == hex ? 2.5 : 0).padding(-4))
+                                        .onTapGesture { coverHex = hex }
+                                }
+                            }
+                            .padding(.vertical, 6).padding(.horizontal, 4)
+                        }
+                    }
+                } header: { Text("Couverture") } footer: {
+                    Text("La couleur sert aussi pour la tuile du carnet dans la bibliothèque.")
+                }
+            }
+            .navigationTitle("Importer un PDF")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if working { ProgressView() } else {
+                        Button("Créer") {
+                            working = true
+                            do {
+                                let id = try store.importPDF(from: item.url, title: title, cover: cover,
+                                                             coverHex: coverHex, folderID: folderID)
+                                try? FileManager.default.removeItem(at: item.url)
+                                onCreate(id)
+                            } catch let e {
+                                error = e.localizedDescription
+                            }
+                            working = false
+                        }
+                        .bold()
+                    }
+                }
+            }
+            .alert("Import impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(error ?? "") }
+            .onAppear { if title.isEmpty { title = item.name } }
         }
     }
 }

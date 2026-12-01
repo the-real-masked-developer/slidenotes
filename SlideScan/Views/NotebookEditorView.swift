@@ -142,6 +142,7 @@ private struct EditorScreen: View {
     @State private var editingColor: Int?
     @State private var editingWidth: Int?
     @State private var showPhotoPicker = false
+    @State private var showPDFImporter = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
     @State private var showFlashcards = false
@@ -277,6 +278,9 @@ private struct EditorScreen: View {
             }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result { model.insertPDF(from: url) }
+        }
         .onChange(of: photoItem) { _, item in importPhoto(item) }
         .alert("Renommer le carnet", isPresented: $renaming) {
             TextField("Titre", text: $newTitle)
@@ -447,6 +451,9 @@ private struct EditorScreen: View {
                 Button("Image (sans texte)", systemImage: "photo.badge.plus") {
                     photoAsImage = true; showPhotoPicker = true
                 }
+            }
+            Section("Document") {
+                Button("Importer un PDF (après cette page)", systemImage: "doc.richtext") { showPDFImporter = true }
             }
         } label: {
             Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38)

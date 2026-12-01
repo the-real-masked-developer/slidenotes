@@ -34,6 +34,7 @@ struct PageContent {
     var width: CGFloat = PageMetrics.width          // paysage : 842
     var minHeight: CGFloat = PageMetrics.minHeight
     var richText: NSAttributedString? = nil          // page « écriture clavier »
+    var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
 
     /// Bas du contenu libre (photos, images) : la page s'allonge si besoin.
     var elementsBottom: CGFloat {

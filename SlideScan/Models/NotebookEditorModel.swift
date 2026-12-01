@@ -733,6 +733,19 @@ final class NotebookEditorModel {
         if defaultPaper == .keyboard { startTyping(on: id) }
     }
 
+    /// Pages d'un PDF ajoutées à la suite de la page affichée.
+    func insertPDF(from url: URL) {
+        saveNow()
+        do {
+            let ids = try store.insertPDF(from: url, into: docID, after: currentPageID)
+            reload()
+            if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
+            toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
     func setLandscape(_ on: Bool, pages: [UUID]) {
         saveNow()
         store.setLandscape(on, pages: pages, in: docID)

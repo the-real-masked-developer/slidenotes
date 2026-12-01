@@ -58,7 +58,11 @@ struct PageContentView: View {
                         pendingNotes: content.pendingNotes)
         }
         .background {                                  // …le reste de la page porte le papier choisi
-            PaperBackground(style: content.paper, tone: content.tone)
+            if let pdf = content.pdfPage {
+                PDFPageCanvas(page: pdf)               // page importée d'un PDF
+            } else {
+                PaperBackground(style: content.paper, tone: content.tone)
+            }
         }
         .environment(\.colorScheme, .light)
     }
@@ -459,5 +463,32 @@ private struct DotsShape: Shape {
             y += spacing
         }
         return p
+    }
+}
+
+/// Page d'un PDF importé, dessinée en vectoriel (nette au zoom et dans le PDF exporté).
+struct PDFPageCanvas: View {
+    let page: CGPDFPage
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.withCGContext { cg in
+                cg.setFillColor(UIColor.white.cgColor)
+                cg.fill(CGRect(origin: .zero, size: size))
+                let box = page.getBoxRect(.cropBox)
+                let rotated = page.rotationAngle % 180 != 0
+                let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
+                guard w > 0, h > 0 else { return }
+                cg.saveGState()
+                // Repère PDF (origine en bas à gauche) → repère de la vue.
+                cg.translateBy(x: 0, y: size.height)
+                cg.scaleBy(x: size.width / w, y: -size.height / h)
+                let t = page.getDrawingTransform(.cropBox, rect: CGRect(x: 0, y: 0, width: w, height: h),
+                                                 rotate: 0, preserveAspectRatio: true)
+                cg.concatenate(t)
+                cg.drawPDFPage(page)
+                cg.restoreGState()
+            }
+        }
     }
 }
