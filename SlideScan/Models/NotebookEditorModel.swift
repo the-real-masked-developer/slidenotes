@@ -934,7 +934,9 @@ final class NotebookEditorModel {
         Task {
             defer { pendingNotes.remove(id); inkVersion += 1 }
             do {
-                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image)
+                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
+                                                  job: .sideNotes(slideText: p.text))
+                if let note = r.modelNote, GeminiRouter.mode == .auto { toast = "Notes en marge · \(note)" }
                 let notes = SideNotes.parse(r.text, kinds: kinds)
                 let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
                 guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
