@@ -54,15 +54,18 @@ struct SelectionLayer: View {
                 .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("selpage"))
                     .onChanged { v in
                         if lasso.isEmpty { model.finalizeSelection() }
-                        lasso.append(v.location)
+                        if model.lassoShape == .rectangle {
+                            let o = v.startLocation, p = v.location
+                            lasso = [o, CGPoint(x: p.x, y: o.y), p, CGPoint(x: o.x, y: p.y), o]
+                        } else {
+                            lasso.append(v.location)
+                        }
                     }
                     .onEnded { _ in
                         model.select(polygon: lasso, on: pageID)
                         lasso = []
                     })
-                .onTapGesture(coordinateSpace: .named("selpage")) { p in
-                    if model.selection != nil { model.finalizeSelection() } else { model.selectElement(at: p, on: pageID) }
-                }
+                .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
 
             if lasso.count > 1 {
                 Path { p in p.addLines(lasso) }
@@ -83,6 +86,7 @@ struct SelectionLayer: View {
                     .overlay(Rectangle().stroke(Color.indigo, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
+                    .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
                     .gesture(DragGesture(coordinateSpace: .named("selpage"))
                         .onChanged { v in live = sel.bounds.offsetBy(dx: v.translation.width, dy: v.translation.height) }
                         .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
@@ -98,8 +102,10 @@ struct SelectionLayer: View {
                             .onChanged { v in live = resized(sel.bounds, corner: i, to: v.location) }
                             .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
                 }
+                // Mini-barre au-dessus ; s'il n'y a pas la place (photo en haut de page), juste à l'intérieur,
+                // centrée, loin des poignées des coins.
                 menu
-                    .position(x: rect.midX, y: max(rect.minY - 34, 24))
+                    .position(x: rect.midX, y: rect.minY >= 64 ? rect.minY - 34 : rect.minY + 34)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
@@ -155,6 +161,18 @@ struct SelectionLayer: View {
         .background(.regularMaterial, in: Capsule())
         .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
         .environment(\.colorScheme, .light)
+    }
+
+    /// Toucher : texte d'une diapo → le modifier ; sinon sélectionner / désélectionner.
+    private func tap(_ p: CGPoint) {
+        if let id = model.photoTextHit(at: p, on: pageID) {
+            model.finalizeSelection()
+            model.photoRequest = .editText(id)
+        } else if model.selection != nil {
+            model.finalizeSelection()
+        } else {
+            model.selectElement(at: p, on: pageID)
+        }
     }
 
     private func corner(_ i: Int, of r: CGRect) -> CGPoint {

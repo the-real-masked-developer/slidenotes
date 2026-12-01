@@ -1,4 +1,5 @@
 import SwiftUI
+import PDFKit
 import UniformTypeIdentifiers
 
 enum LibraryRoute: Hashable {
@@ -51,6 +52,9 @@ struct FolderContentView: View {
     @State private var moving: MoveItem?
     @State private var showSettings = false
     @State private var showImporter = false
+    @State private var newNotebookIn: LibraryFolder?
+    @State private var showPDFImporter = false
+    @State private var pdfToImport: PDFImportItem?
 
     struct MoveItem: Identifiable {
         enum Kind { case document, folder }
@@ -69,10 +73,22 @@ struct FolderContentView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             AppBackground()
+                // Sélecteur PDF posé ici : deux sélecteurs de fichiers sur la même vue ne fonctionnent pas.
+                .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+                    guard case .success(let url) = result else { return }
+                    // Copie locale : l'accès au fichier choisi ne dure pas jusqu'à la validation.
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+                    if (try? FileManager.default.copyItem(at: url, to: tmp)) != nil {
+                        pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
+                    }
+                }
             if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty {
                 emptyState
             } else {
                 ScrollView {
+                    if folderID == nil { favoritesRow }
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
                             Button { path.append(.folder(f.id)) } label: {
@@ -80,7 +96,15 @@ struct FolderContentView: View {
                             }
                             .buttonStyle(PressStyle())
                             .contextMenu {
-                                Button("Modifier", systemImage: "paintbrush") { editingFolder = f }
+                                Button(f.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+                                       systemImage: f.favorite == true ? "star.slash" : "star") {
+                                    store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
+                                }
+                                Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
+                                Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
+                                    editingFolder = LibraryFolder(name: "", parentID: f.id)
+                                }
+                                Button("Modifier (nom, couleur, icône)", systemImage: "paintbrush") { editingFolder = f }
                                 Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: f.id, kind: .folder) }
                                 Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { deleteFolderID = f.id }
                             }
@@ -124,9 +148,10 @@ struct FolderContentView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
                     Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
-                    Button("Nouveau dossier", systemImage: "folder.badge.plus") {
+                    Button(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier", systemImage: "folder.badge.plus") {
                         editingFolder = LibraryFolder(name: "", parentID: folderID)
                     }
+                    Button("Importer un PDF", systemImage: "doc.richtext") { showPDFImporter = true }
                     Button("Importer un carnet (.slidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 if folderID == nil {
@@ -151,6 +176,21 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $editingFolder) { f in FolderEditor(folder: f).environment(store) }
+        .sheet(item: $pdfToImport) { item in
+            PDFImportSheet(item: item, folderID: folderID) { id in
+                pdfToImport = nil
+                path.append(.notebook(id))
+            }
+            .environment(store)
+        }
+        .sheet(item: $newNotebookIn) { f in
+            NewNotebookSheet(folderID: f.id) { id in
+                newNotebookIn = nil
+                path.append(.folder(f.id))
+                path.append(.notebook(id))
+            }
+            .environment(store)
+        }
         .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
         .sheet(isPresented: $showSettings) { SettingsView().environment(store) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.slideNotes]) { result in
@@ -180,9 +220,60 @@ struct FolderContentView: View {
         }
     }
 
+    /// Favoris : carnets et dossiers épinglés en haut de l'accueil.
+    @ViewBuilder
+    private var favoritesRow: some View {
+        let favDocs = store.favoriteDocuments
+        let favFolders = store.favoriteFolders
+        if !favDocs.isEmpty || !favFolders.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Favoris", systemImage: "star.fill")
+                    .font(.headline).foregroundStyle(.primary)
+                    .symbolRenderingMode(.multicolor)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 16) {
+                        ForEach(favFolders) { f in
+                            Button { path.append(.folder(f.id)) } label: {
+                                FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
+                                    .frame(width: 110)
+                            }
+                            .buttonStyle(PressStyle())
+                            .contextMenu {
+                                Button("Retirer des favoris", systemImage: "star.slash") { store.setFolderFavorite(false, for: f.id) }
+                            }
+                        }
+                        ForEach(favDocs) { doc in
+                            Button { path.append(.notebook(doc.id)) } label: {
+                                NotebookCover(doc: doc).frame(width: 110)
+                            }
+                            .buttonStyle(PressStyle())
+                            .contextMenu { menu(for: doc) }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                Divider().padding(.top, 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
     @ViewBuilder
     private func menu(for doc: ScanDocument) -> some View {
+        Button(doc.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+               systemImage: doc.favorite == true ? "star.slash" : "star") {
+            store.setFavorite(!(doc.favorite ?? false), for: doc.id)
+        }
         Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
+        Menu("Police de couverture", systemImage: "textformat") {
+            ForEach(NoteFonts.all) { f in
+                Button(f.label, systemImage: (doc.coverFont ?? "") == f.id ? "checkmark.circle.fill" : "circle") {
+                    store.setCoverFont(f.id, for: doc.id)
+                }
+            }
+        }
         Menu("Couleur de couverture", systemImage: "paintpalette") {
             ForEach(Self.coverColors.indices, id: \.self) { i in
                 let hex = Self.coverColors[i]
@@ -250,6 +341,12 @@ private struct FolderTile: View {
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .aspectRatio(3 / 4, contentMode: .fit)
+                .overlay(alignment: .topTrailing) {
+                    if folder.favorite == true {
+                        Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.yellow)
+                            .padding(5).background(.black.opacity(0.25), in: Circle()).padding(4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(folder.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text("\(count) élément\(count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
@@ -310,7 +407,7 @@ struct NotebookCover: View {
                             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
                     }
                     Text(doc.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(doc.coverFont == nil ? .system(size: 13, weight: .semibold) : NoteFonts.font(doc.coverFont, size: 13, bold: true))
                         .foregroundStyle(.black.opacity(0.8))
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
@@ -322,6 +419,13 @@ struct NotebookCover: View {
             }
             .aspectRatio(3 / 4, contentMode: .fit)
             .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+            .overlay(alignment: .topTrailing) {
+                if doc.favorite == true {
+                    Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.yellow)
+                        .padding(5).background(.black.opacity(0.25), in: Circle()).padding(6)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(doc.title).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -345,6 +449,9 @@ struct NewNotebookSheet: View {
     @State private var coverHex = FolderContentView.coverColors[0]
     @State private var paper: PaperStyle = .defaultStyle
     @State private var tone: PaperTone = .defaultTone
+    @State private var coverFont: String = "system-serif"
+    @State private var landscape = false
+    @State private var horizontal = false
 
     var body: some View {
         NavigationStack {
@@ -364,6 +471,9 @@ struct NewNotebookSheet: View {
                         }
                         .padding(.vertical, 6).padding(.horizontal, 4)
                     }
+                    Picker("Police du titre", selection: $coverFont) {
+                        ForEach(NoteFonts.all) { f in Text(f.label).font(NoteFonts.font(f.id, size: 17)).tag(f.id) }
+                    }
                 } header: { Text("Couverture") } footer: {
                     Text("La couleur sert aussi pour la tuile du carnet dans la bibliothèque.")
                 }
@@ -372,14 +482,25 @@ struct NewNotebookSheet: View {
                         ForEach(PaperTone.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Picker("Motif", selection: $paper) {
-                        ForEach(PaperStyle.allCases) { Text($0.label).tag($0) }
+                    Picker("Type de page", selection: $paper) {
+                        ForEach(PaperStyle.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    Picker("Orientation", selection: $landscape) {
+                        Label("Portrait", systemImage: "rectangle.portrait").tag(false)
+                        Label("Paysage", systemImage: "rectangle").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Défilement", selection: $horizontal) {
+                        Text("Vertical").tag(false)
+                        Text("Horizontal").tag(true)
                     }
                     .pickerStyle(.segmented)
                     HStack(spacing: 16) {
                         Spacer()
                         if cover {
-                            CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now), tone: tone)
+                            CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now,
+                                                           font: coverFont), tone: tone)
                                 .scaleEffect(0.2).frame(width: 119, height: 168)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                                 .shadow(radius: 3)
@@ -401,7 +522,8 @@ struct NewNotebookSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Créer") {
                         let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
-                                                       paper: paper, tone: tone, folderID: folderID)
+                                                       paper: paper, tone: tone, folderID: folderID,
+                                                       coverFont: coverFont, landscape: landscape, horizontal: horizontal)
                         onCreate(doc.id)
                     }
                     .bold()
@@ -635,6 +757,85 @@ struct StorageSetupView: View {
                     error = e.localizedDescription
                 }
             }
+        }
+    }
+}
+
+// MARK: - Import PDF
+
+struct PDFImportItem: Identifiable {
+    let id = UUID()
+    let url: URL
+    let name: String
+}
+
+/// Nouveau carnet à partir d'un PDF : une page du PDF = une page du carnet, couverture en option.
+struct PDFImportSheet: View {
+    let item: PDFImportItem
+    let folderID: UUID?
+    let onCreate: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var cover = false
+    @State private var coverHex = FolderContentView.coverColors[0]
+    @State private var error: String?
+    @State private var working = false
+
+    private var pageCount: Int { PDFDocument(url: item.url)?.pageCount ?? 0 }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Titre du carnet", text: $title)
+                } footer: {
+                    Text("\(pageCount) page\(pageCount > 1 ? "s" : "") : chacune devient une page du carnet, sur laquelle tu peux écrire.")
+                }
+                Section {
+                    Toggle("Ajouter une page de couverture", isOn: $cover.animation(Motion.snappy))
+                    if cover {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(FolderContentView.coverColors, id: \.self) { hex in
+                                    Circle().fill(Color(hex: hex)).frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(Color.primary, lineWidth: coverHex == hex ? 2.5 : 0).padding(-4))
+                                        .onTapGesture { coverHex = hex }
+                                }
+                            }
+                            .padding(.vertical, 6).padding(.horizontal, 4)
+                        }
+                    }
+                } header: { Text("Couverture") } footer: {
+                    Text("La couleur sert aussi pour la tuile du carnet dans la bibliothèque.")
+                }
+            }
+            .navigationTitle("Importer un PDF")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if working { ProgressView() } else {
+                        Button("Créer") {
+                            working = true
+                            do {
+                                let id = try store.importPDF(from: item.url, title: title, cover: cover,
+                                                             coverHex: coverHex, folderID: folderID)
+                                try? FileManager.default.removeItem(at: item.url)
+                                onCreate(id)
+                            } catch let e {
+                                error = e.localizedDescription
+                            }
+                            working = false
+                        }
+                        .bold()
+                    }
+                }
+            }
+            .alert("Import impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(error ?? "") }
+            .onAppear { if title.isEmpty { title = item.name } }
         }
     }
 }

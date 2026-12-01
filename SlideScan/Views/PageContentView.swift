@@ -42,16 +42,27 @@ struct PageContentView: View {
         .padding(10)
         .background(hasContent ? Color(hex: content.tone.hex) : .clear)   // le contenu reste lisible…
         .padding(PageMetrics.margin - 10)
-        .frame(width: PageMetrics.width, alignment: .topLeading)
-        .frame(minHeight: PageMetrics.minHeight, alignment: .top)
+        .frame(width: content.width, alignment: .topLeading)
+        .frame(minHeight: content.minHeight, alignment: .top)
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
+        .overlay(alignment: .topLeading) {
+            if let rich = content.richText, rich.length > 0 {
+                RichTextStaticView(text: rich, width: content.width - 2 * PageMetrics.margin)
+                    .padding(PageMetrics.margin)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
             PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
                         pendingNotes: content.pendingNotes)
         }
         .background {                                  // …le reste de la page porte le papier choisi
-            PaperBackground(style: content.paper, tone: content.tone)
+            if let pdf = content.pdfPage {
+                PDFPageCanvas(page: pdf)               // page importée d'un PDF
+            } else {
+                PaperBackground(style: content.paper, tone: content.tone)
+            }
         }
         .environment(\.colorScheme, .light)
     }
@@ -382,7 +393,8 @@ struct CoverPageView: View {
             }
             VStack(spacing: 14) {
                 Text(cover.title)
-                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .font(cover.font == nil ? .system(size: 30, weight: .bold, design: .serif)
+                                            : NoteFonts.font(cover.font, size: 30, bold: true))
                     .multilineTextAlignment(.center)
                 Rectangle().frame(width: 60, height: 2).opacity(0.4)
                 Text(cover.date.formatted(.dateTime.month(.wide).year()))
@@ -416,6 +428,8 @@ struct PaperPattern: View {
                 .stroke(Color(white: 0.86), lineWidth: 0.5)
         case .dotted:
             DotsShape(spacing: spacing).fill(Color(white: 0.7))
+        case .keyboard:
+            Color.clear
         }
     }
 }
@@ -449,5 +463,32 @@ private struct DotsShape: Shape {
             y += spacing
         }
         return p
+    }
+}
+
+/// Page d'un PDF importé, dessinée en vectoriel (nette au zoom et dans le PDF exporté).
+struct PDFPageCanvas: View {
+    let page: CGPDFPage
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.withCGContext { cg in
+                cg.setFillColor(UIColor.white.cgColor)
+                cg.fill(CGRect(origin: .zero, size: size))
+                let box = page.getBoxRect(.cropBox)
+                let rotated = page.rotationAngle % 180 != 0
+                let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
+                guard w > 0, h > 0 else { return }
+                cg.saveGState()
+                // Repère PDF (origine en bas à gauche) → repère de la vue.
+                cg.translateBy(x: 0, y: size.height)
+                cg.scaleBy(x: size.width / w, y: -size.height / h)
+                let t = page.getDrawingTransform(.cropBox, rect: CGRect(x: 0, y: 0, width: w, height: h),
+                                                 rotate: 0, preserveAspectRatio: true)
+                cg.concatenate(t)
+                cg.drawPDFPage(page)
+                cg.restoreGState()
+            }
+        }
     }
 }

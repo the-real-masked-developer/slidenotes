@@ -34,15 +34,29 @@ struct SettingsView: View {
     @State private var showFolderPicker = false
     @State private var folderPurposeIsLibrary = false   // un seul sélecteur de dossier pour toute la vue
     @State private var storageError: String?
+    @AppStorage("settings.tab") private var tab: SettingsTab = .capture
     private var storage: StorageManager { StorageManager.shared }
     private var backup: BackupManager { BackupManager.shared }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Rubrique", selection: $tab) {
+                        ForEach(SettingsTab.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } footer: {
+                    Text(tab.summary)
+                }
+                if tab == .pages { KeyboardWritingSection() }
+                if tab == .app {
                 UpdateSection()
                 AppearanceSection()
+                }
 
+                if tab == .capture {
                 Section {
                     Picker("Flash", selection: $flashMode) {
                         Text("Désactivé").tag(0)
@@ -56,7 +70,9 @@ struct SettingsView: View {
                 } footer: {
                     Text("Le flash se reflète sur l'écran de projection : laisse-le désactivé pour les diapos projetées.")
                 }
+                }
 
+                if tab == .data {
                 Section {
                     LabeledContent("Emplacement", value: storage.locationDescription)
                     Button(storage.isExternal ? "Changer de dossier…" : "Déplacer vers iCloud Drive / un dossier…") {
@@ -122,7 +138,9 @@ struct SettingsView: View {
                         }
                     }
                 }
+                }
 
+                if tab == .pages {
                 Section {
                     Picker("Papier", selection: $paper) {
                         ForEach(PaperStyle.allCases) { Text($0.label).tag($0.rawValue) }
@@ -132,7 +150,9 @@ struct SettingsView: View {
                 } footer: {
                     Text("Le papier remplit l'espace libre des pages, pour continuer à écrire dans GoodNotes. Pour y envoyer tes pages : bouton Partager du cahier › « Nouvelles pages », puis GoodNotes. Dans GoodNotes, choisis « Importer dans un carnet existant » pour ajouter les pages à la suite de ton cours.")
                 }
+                }
 
+                if tab == .ia {
                 Section {
                     Picker("Connexion", selection: $provider) {
                         ForEach(AIProvider.allCases) { Text($0.label).tag($0.rawValue) }
@@ -308,7 +328,9 @@ struct SettingsView: View {
                 } footer: {
                     Text("La clé est stockée dans le trousseau de l'appareil. L'abonnement ChatGPT ne donne pas accès à l'API : c'est un compte séparé, facturé à l'usage.")
                 }
+                }
 
+                if tab == .capture {
                 Section {
                     Picker("Placement des diapos", selection: $slideLayout) {
                         Text("Une par page, à la suite").tag("perPage")
@@ -321,7 +343,9 @@ struct SettingsView: View {
                          ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur) avec ses notes dessous. Le reste de la page est libre pour écrire."
                          : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
                 }
+                }
 
+                if tab == .ia {
                 Section {
                     Picker("Langue des réponses", selection: $notesLanguage) {
                         Text("Français").tag("fr")
@@ -383,6 +407,7 @@ struct SettingsView: View {
                     Text("Modèle OpenAI (mode API)")
                 } footer: {
                     Text("Les listes de modèles sont récupérées chez chaque fournisseur avec tes clés et actualisées chaque jour : les nouveaux modèles apparaissent tout seuls.")
+                }
                 }
             }
             .navigationTitle("Réglages")
@@ -525,5 +550,63 @@ private struct RateField: View {
         }
         .onAppear { value = rate.value }
         .onChange(of: value) { _, v in UserDefaults.standard.set(v, forKey: rate.key) }
+    }
+}
+
+
+/// Rubriques des réglages (onglets).
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case capture, pages, ia, data, app
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .capture: return "Photo"
+        case .pages: return "Pages"
+        case .ia: return "IA"
+        case .data: return "Données"
+        case .app: return "App"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .capture: return "camera"
+        case .pages: return "doc.text"
+        case .ia: return "sparkles"
+        case .data: return "externaldrive"
+        case .app: return "app.badge"
+        }
+    }
+    var summary: String {
+        switch self {
+        case .capture: return "Appareil photo, flash, capture automatique et placement des diapos."
+        case .pages: return "Papier par défaut, écriture au clavier et envoi vers GoodNotes."
+        case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
+        case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
+        case .app: return "Mises à jour, icône et thème de l'app."
+        }
+    }
+}
+
+/// Police et taille par défaut des pages « écriture clavier ».
+private struct KeyboardWritingSection: View {
+    @AppStorage("keyboard.font") private var font = NoteFonts.defaultID
+    @AppStorage("keyboard.size") private var size = 14.0
+
+    var body: some View {
+        Section {
+            Picker("Police", selection: $font) {
+                ForEach(NoteFonts.all) { f in
+                    Text(f.label).font(NoteFonts.font(f.id, size: 17)).tag(f.id)
+                }
+            }
+            Stepper("Taille : \(Int(size)) pt", value: $size, in: 8...36)
+            Text("Aperçu : la cellule est l'unité de base du vivant.")
+                .font(NoteFonts.font(font, size: size))
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Écriture au clavier")
+        } footer: {
+            Text("Style de départ des pages « Écriture clavier ». Tu peux tout changer ensuite dans la barre clavier (police, taille, gras, souligné, interligne, marges, alignement).")
+        }
     }
 }

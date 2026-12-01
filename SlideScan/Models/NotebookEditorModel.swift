@@ -25,35 +25,59 @@ enum EditorTool: String, CaseIterable {
         case .text: return "Texte"
         }
     }
+    /// Bulle d'aide (appui long).
+    var tip: String {
+        switch self {
+        case .hand: return "Faire défiler et zoomer au doigt, sans rien écrire."
+        case .pen: return "Écrire et dessiner. Touche à nouveau pour choisir bille, plume ou pinceau et la stabilisation."
+        case .highlighter: return "Surligner en transparence, avec stabilisation et « lignes droites »."
+        case .eraser: return "Effacer une partie du trait (partielle) ou le trait entier."
+        case .lasso: return "Entourer pour sélectionner, déplacer et redimensionner (libre ou rectangle)."
+        case .text: return "Toucher la page pour ajouter une zone de texte."
+        }
+    }
 }
 
+/// Types d'écriture proposés (l'ancien « crayon » enregistré est relu comme « bille »).
 enum PenStyle: String, CaseIterable, Identifiable {
-    case fountain, ballpoint, brush, pencil
+    case ballpoint, fountain, brush
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .fountain: return "Plume"
-        case .ballpoint: return "Bille"
-        case .brush: return "Pinceau"
-        case .pencil: return "Crayon"
+        case .ballpoint: return "Stylo bille"
+        case .fountain: return "Stylo plume"
+        case .brush: return "Stylo pinceau"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .ballpoint: return "Trait régulier et net, idéal pour écrire vite."
+        case .fountain: return "Trait qui varie avec l'angle et la pression."
+        case .brush: return "Trait souple qui s'épaissit en appuyant."
         }
     }
     var icon: String {
         switch self {
-        case .fountain: return "pencil.tip"
-        case .ballpoint: return "pencil"
+        case .ballpoint: return "pencil.tip"
+        case .fountain: return "pencil.and.outline"
         case .brush: return "paintbrush.pointed"
-        case .pencil: return "pencil.and.scribble"
         }
     }
     var inkType: PKInk.InkType {
         switch self {
-        case .fountain: return .fountainPen
         case .ballpoint: return .monoline
+        case .fountain: return .fountainPen
         case .brush: return .pen
-        case .pencil: return .pencil
         }
     }
+}
+
+/// Lasso : à main levée ou rectangle.
+enum LassoShape: String, CaseIterable, Identifiable {
+    case freehand, rectangle
+    var id: String { rawValue }
+    var label: String { self == .freehand ? "Libre" : "Rectangle" }
+    var icon: String { self == .freehand ? "lasso" : "rectangle.dashed" }
 }
 
 /// Carnet ouvert : toutes les pages empilées verticalement sur une seule toile d'encre.
@@ -66,16 +90,22 @@ final class NotebookEditorModel {
 
     // Mise en page
     private(set) var pageIDs: [UUID] = []
-    private(set) var offsets: [CGFloat] = []
+    private(set) var origins: [CGPoint] = []      // coin haut-gauche de chaque page (coordonnées carnet)
+    private(set) var widths: [CGFloat] = []
     private(set) var heights: [CGFloat] = []
-    private(set) var totalHeight: CGFloat = PageMetrics.minHeight
+    private(set) var totalSize = CGSize(width: PageMetrics.width, height: PageMetrics.minHeight)
+    /// Sens de défilement utilisé par la mise en page actuelle (pages à la suite vers le bas, ou côte à côte).
+    private(set) var layoutHorizontal = false
+    /// Tirer au-delà de la dernière page : progression (0…1) avant la création d'une nouvelle page.
+    var pullProgress: CGFloat = 0
     private(set) var layoutRevision = 0
     private(set) var currentPage = 0
     private(set) var scrollRequest: (index: Int, token: Int)?
 
     // Encre et zones de texte
-    var drawing = PKDrawing()
-    private(set) var drawingRevision = 0     // pousse `drawing` vers la toile (annuler, réorganisation…)
+    /// Encre de chaque page, en coordonnées de page (une toile PencilKit par page).
+    var inks: [UUID: PKDrawing] = [:]
+    private(set) var drawingRevision = 0     // pousse l'encre vers les toiles (annuler, sélection, synchro…)
     private(set) var inkVersion = 0          // change à chaque tracé (miniatures)
     var textBoxes: [UUID: [TextBox]] = [:]
     var pageImages: [UUID: [PageImage]] = [:]
@@ -102,13 +132,31 @@ final class NotebookEditorModel {
     // Outils (préférences mémorisées)
     var tool: EditorTool = .pen {
         didSet {
-            if tool != .text { deselectBox() }
+            if tool != .text {
+                deselectBox()
+                if activeRichPage != nil { activeTextView?.resignFirstResponder(); activeRichPage = nil }
+                flushRichText()
+            }
             if tool != .lasso { finalizeSelection() }
             if oldValue != .eraser && tool != oldValue { previousTool = oldValue }
         }
     }
     @ObservationIgnored private var previousTool: EditorTool = .pen
-    var penStyle: PenStyle = .fountain { didSet { savePrefs() } }
+    var penStyle: PenStyle = .ballpoint { didSet { savePrefs() } }
+    /// Stabilisation du trait (0 = brut, 1 = très lissé).
+    var penStabilization: Double = 0.45 { didSet { savePrefs() } }
+    var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
+    var highlighterStraight = false { didSet { savePrefs() } }
+    var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
+
+    /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
+    var liveStabilization: Bool {
+        switch tool {
+        case .pen: return penStabilization > 0.02
+        case .highlighter: return highlighterStabilization > 0.02 || highlighterStraight
+        default: return false
+        }
+    }
     var penColors = Swatches.penDefaults { didSet { savePrefs() } }
     var penColorIndex = 0 { didSet { savePrefs() } }
     var penWidths: [CGFloat] = [1.5, 3, 5] { didSet { savePrefs() } }
@@ -117,7 +165,7 @@ final class NotebookEditorModel {
     var highlighterColorIndex = 0 { didSet { savePrefs() } }
     var highlighterWidths: [CGFloat] = [10, 16, 24] { didSet { savePrefs() } }
     var highlighterWidthIndex = 1 { didSet { savePrefs() } }
-    var eraserPartial = false { didSet { savePrefs() } }
+    var eraserPartial = true { didSet { savePrefs() } }
     var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
 
     /// Plage du curseur d'épaisseur pour chaque outil.
@@ -134,14 +182,14 @@ final class NotebookEditorModel {
 
     // Historique
     private struct Snapshot {
-        var drawing: PKDrawing
+        var inks: [UUID: PKDrawing]
         var boxes: [UUID: [TextBox]]
         var images: [UUID: [PageImage]]
         var photos: [UUID: [SlidePhoto]]
     }
     @ObservationIgnored private var undoStack: [Snapshot] = []
     @ObservationIgnored private var redoStack: [Snapshot] = []
-    @ObservationIgnored private var current = Snapshot(drawing: PKDrawing(), boxes: [:], images: [:], photos: [:])
+    @ObservationIgnored private var current = Snapshot(inks: [:], boxes: [:], images: [:], photos: [:])
     private(set) var historyVersion = 0
     var canUndo: Bool { _ = historyVersion; return !undoStack.isEmpty }
     var canRedo: Bool { _ = historyVersion; return !redoStack.isEmpty }
@@ -149,7 +197,6 @@ final class NotebookEditorModel {
     // Caches
     @ObservationIgnored private var images: [String: UIImage] = [:]
     @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
-    @ObservationIgnored private var splitCache: (version: Int, pages: [UUID: PKDrawing])?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var scrollToken = 0
 
@@ -182,6 +229,7 @@ final class NotebookEditorModel {
             self.image(url, key: "\(id.uuidString)|\(url.lastPathComponent)|\(versions)")
         }
         var c = store.paths.content(live, in: doc, load: load)
+        if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
         c.pendingOCR = pendingOCR
         c.pendingNotes = pendingNotes
         return c
@@ -203,12 +251,12 @@ final class NotebookEditorModel {
     private func measure(_ id: UUID) -> CGFloat {
         let c = content(for: id)
         let host = UIHostingController(rootView: PageContentView(content: c))
-        let size = host.sizeThatFits(in: CGSize(width: PageMetrics.width, height: .greatestFiniteMagnitude))
+        let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
         releaseImages(for: id)
         // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
         let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0
         let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
-        return max(PageMetrics.minHeight, ceil(size.height), ceil(elements))
+        return max(c.minHeight, ceil(size.height), ceil(elements))
     }
 
     // MARK: Mise en page & synchronisation
@@ -216,7 +264,10 @@ final class NotebookEditorModel {
     /// Recharge les pages depuis le stockage (après ajout, suppression, réorganisation, édition du texte…).
     /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
     func reload(keepInk: Bool = true) {
-        let inkByPage = keepInk ? splitDrawing() : [:]
+        if !keepInk {
+            richCache = richCache.filter { richDirty.contains($0.key) }   // version de l'autre appareil
+            savedInkPrint = [:]                                             // tout revérifier au prochain enregistrement
+        }
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
         pageIDs = slides.map(\.id)
@@ -232,21 +283,13 @@ final class NotebookEditorModel {
         pagePhotos = pagePhotos.filter { pageIDs.contains($0.key) }
 
         heights = pageIDs.map(measure)
-        var y: CGFloat = 0
-        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
-        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
+        computeOrigins()
 
-        var merged = PKDrawing()
-        for (i, id) in pageIDs.enumerated() {
-            let pageInk: PKDrawing
-            if keepInk, oldIDs.contains(id) {
-                pageInk = inkByPage[id] ?? PKDrawing()
-            } else {
-                pageInk = store.loadInk(docID, id)
-            }
-            merged.append(pageInk.transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
+        var fresh: [UUID: PKDrawing] = [:]
+        for id in pageIDs {
+            fresh[id] = (keepInk && oldIDs.contains(id)) ? (inks[id] ?? PKDrawing()) : store.loadInk(docID, id)
         }
-        drawing = merged
+        inks = fresh
         drawingRevision += 1
         inkVersion += 1
         layoutRevision += 1
@@ -254,14 +297,37 @@ final class NotebookEditorModel {
         if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
     }
 
-    func pageIndex(atY y: CGFloat) -> Int {
-        guard !offsets.isEmpty else { return 0 }
-        for i in offsets.indices.reversed() where y >= offsets[i] - Self.gap / 2 { return i }
+    /// Place les pages : à la suite vers le bas (centrées), ou côte à côte (défilement horizontal).
+    private func computeOrigins() {
+        layoutHorizontal = document?.horizontal ?? false
+        widths = pageIDs.map { slide($0)?.pageWidth ?? PageMetrics.width }
+        let maxW = widths.max() ?? PageMetrics.width
+        var p: CGFloat = 0
+        if layoutHorizontal {
+            origins = widths.map { w in defer { p += w + Self.gap }; return CGPoint(x: p, y: 0) }
+            totalSize = CGSize(width: max(p - Self.gap, PageMetrics.width), height: max(heights.max() ?? 0, PageMetrics.minHeight))
+        } else {
+            origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
+            totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
+        }
+    }
+
+    func pageFrame(_ i: Int) -> CGRect? {
+        guard origins.indices.contains(i), widths.indices.contains(i), heights.indices.contains(i) else { return nil }
+        return CGRect(origin: origins[i], size: CGSize(width: widths[i], height: heights[i]))
+    }
+
+    func pageIndex(at pt: CGPoint) -> Int {
+        guard !origins.isEmpty else { return 0 }
+        for i in origins.indices.reversed() {
+            let start = layoutHorizontal ? origins[i].x : origins[i].y
+            if (layoutHorizontal ? pt.x : pt.y) >= start - Self.gap / 2 { return i }
+        }
         return 0
     }
 
-    func updateCurrentPage(centerY: CGFloat) {
-        let i = pageIndex(atY: centerY)
+    func updateCurrentPage(center: CGPoint) {
+        let i = pageIndex(at: center)
         if i != currentPage { currentPage = i }
     }
 
@@ -272,25 +338,19 @@ final class NotebookEditorModel {
         currentPage = index
     }
 
-    /// Découpe l'encre du carnet en dessins par page (coordonnées de page).
+    /// Encre de chaque page, sélection en cours comprise (coordonnées de page).
     func splitDrawing() -> [UUID: PKDrawing] {
-        if let c = splitCache, c.version == inkVersion { return c.pages }
-        var pages: [UUID: PKDrawing] = [:]
-        for stroke in fullDrawing.strokes {
-            let i = pageIndex(atY: stroke.renderBounds.midY)
-            guard pageIDs.indices.contains(i) else { continue }
-            var s = stroke
-            s.transform = stroke.transform.concatenating(CGAffineTransform(translationX: 0, y: -offsets[i]))
-            pages[pageIDs[i], default: PKDrawing()].strokes.append(s)
-        }
-        splitCache = (inkVersion, pages)
-        return pages
+        guard let sel = selection, !sel.strokes.isEmpty else { return inks }
+        var r = inks
+        r[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+        return r
     }
 
     // MARK: Encre
 
-    func drawingChanged(_ d: PKDrawing) {
-        drawing = d
+    /// Un trait a été ajouté ou effacé sur la toile d'une page.
+    func drawingChanged(_ d: PKDrawing, page: UUID) {
+        inks[page] = d
         inkVersion += 1
         commit()
     }
@@ -370,12 +430,175 @@ final class NotebookEditorModel {
         deleteBox(id, on: page)
     }
 
+    // MARK: Pages « écriture clavier »
+
+    struct RichFocus: Equatable { var page: UUID; var location: Int; var token: Int }
+    @ObservationIgnored private var richCache: [UUID: NSAttributedString] = [:]
+    @ObservationIgnored private var richDirty: Set<UUID> = []
+    @ObservationIgnored private var richSaveTask: Task<Void, Never>?
+    @ObservationIgnored weak var activeTextView: UITextView?
+    private(set) var richVersion = 0
+    var activeRichPage: UUID?                  // page clavier en cours d'écriture
+    var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
+    var richFocus: RichFocus?                  // curseur à placer (passage à la page suivante)
+    var textEditing: Bool { activeRichPage != nil }
+
+    var currentIsKeyboard: Bool { currentPageID.flatMap(slide)?.isKeyboard ?? false }
+
+    func richText(_ id: UUID) -> NSAttributedString {
+        if let r = richCache[id] { return r }
+        let r = RichText.decode(slide(id)?.richText)
+        richCache[id] = r
+        return r
+    }
+
+    private func richSize(_ id: UUID) -> CGSize {
+        let s = slide(id)
+        return RichText.textSize(pageWidth: s?.pageWidth ?? PageMetrics.width, pageHeight: s?.pageMinHeight ?? PageMetrics.minHeight)
+    }
+
+    private func storeRich(_ id: UUID, _ text: NSAttributedString) {
+        richCache[id] = text
+        richDirty.insert(id)
+    }
+
+    private func nextKeyboardPage(after id: UUID) -> UUID? {
+        guard let i = pageIDs.firstIndex(of: id), pageIDs.indices.contains(i + 1) else { return nil }
+        let n = pageIDs[i + 1]
+        return slide(n)?.isKeyboard == true ? n : nil
+    }
+
+    /// Le texte d'une page clavier a changé : il « coule » de page en page. Le surplus passe à la page suivante
+    /// (créée si besoin) ; s'il reste de la place, le texte de la page suivante remonte.
+    /// Renvoie le texte qui reste sur cette page.
+    @discardableResult
+    func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int) -> NSAttributedString {
+        var pageID = id
+        var current = text
+        var cursorPage = id, cursorLoc = cursor
+        var result = text
+        var created = false
+        for step in 0..<200 {
+            let next = nextKeyboardPage(after: pageID)
+            let combined = NSMutableAttributedString(attributedString: current)
+            if let next { combined.append(richText(next)) }
+            let (fit, rest) = RichText.split(combined, size: richSize(pageID))
+            if step == 0 { result = fit }
+            let samePage = step > 0 && richText(pageID).isEqual(to: fit)
+            storeRich(pageID, fit)
+            if rest.length == 0 {
+                // Tout le texte de la page suivante est remonté : elle se vide, et la suite remonte à son tour.
+                guard let next else { break }
+                storeRich(next, NSAttributedString())
+                guard let after = nextKeyboardPage(after: next), richText(after).length > 0 else { break }
+                current = NSAttributedString()
+                pageID = next
+                continue
+            }
+            var target = next
+            if target == nil {
+                saveNow(reloadOnMerge: false)
+                target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
+                if let t = target { richCache[t] = NSAttributedString(); created = true; reload() }
+            }
+            guard let t = target else { break }
+            if cursorPage == pageID && cursorLoc > fit.length { cursorPage = t; cursorLoc -= fit.length }
+            if samePage && richText(t).isEqual(to: rest) { break }      // plus rien ne change plus loin
+            current = rest
+            pageID = t
+        }
+        richVersion += 1
+        scheduleRichSave()
+        if cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+            scrollTo(i)
+            richFocus = RichFocus(page: cursorPage, location: max(cursorLoc, 0), token: (richFocus?.token ?? 0) + 1)
+        }
+        if created { inkVersion += 1 }
+        return result
+    }
+
+    private func scheduleRichSave() {
+        richSaveTask?.cancel()
+        richSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.flushRichText()
+        }
+    }
+
+    func flushRichText() {
+        richSaveTask?.cancel()
+        for id in richDirty {
+            if let t = richCache[id], pageIDs.contains(id) { store.setRichText(RichText.encode(t), page: id, in: docID) }
+        }
+        richDirty = []
+    }
+
+    /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
+    func applyRichStyle(paragraph: Bool = false, _ change: (inout RichStyle) -> Void) {
+        change(&typingStyle)
+        UserDefaults.standard.set(typingStyle.font, forKey: "keyboard.font")
+        UserDefaults.standard.set(Double(typingStyle.size), forKey: "keyboard.size")
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let ns = tv.attributedText.string as NSString
+        var range = tv.selectedRange
+        if paragraph { range = ns.paragraphRange(for: range) }
+        if range.length > 0 {
+            let m = NSMutableAttributedString(attributedString: tv.attributedText)
+            m.enumerateAttributes(in: range) { attrs, r, _ in
+                var s = RichStyle.of(attrs)
+                change(&s)
+                m.setAttributes(s.attributes, range: r)
+            }
+            let sel = tv.selectedRange
+            tv.attributedText = m
+            tv.selectedRange = sel
+            let kept = richTextChanged(page, m, cursor: sel.location)
+            if kept.length != m.length { tv.attributedText = kept; tv.selectedRange = NSRange(location: min(sel.location, kept.length), length: 0) }
+        }
+        tv.typingAttributes = typingStyle.attributes
+    }
+
+    /// Puces : ajoute ou retire « • » au début des paragraphes sélectionnés.
+    func toggleBullets() {
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let m = NSMutableAttributedString(attributedString: tv.attributedText)
+        let ns = m.string as NSString
+        let range = ns.paragraphRange(for: tv.selectedRange)
+        var starts: [Int] = []
+        ns.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, r, _, _ in starts.append(r.location) }
+        if starts.isEmpty { starts = [range.location] }
+        let allBulleted = starts.allSatisfy { ns.length >= $0 + 2 && ns.substring(with: NSRange(location: $0, length: 2)) == "• " }
+        var shift = 0
+        for s in starts {
+            let at = s + shift
+            if allBulleted {
+                m.deleteCharacters(in: NSRange(location: at, length: 2)); shift -= 2
+            } else if !(m.length >= at + 2 && (m.string as NSString).substring(with: NSRange(location: at, length: 2)) == "• ") {
+                var style = at < m.length ? RichStyle.of(m.attributes(at: at, effectiveRange: nil)) : typingStyle
+                style.bullet = true
+                m.insert(NSAttributedString(string: "• ", attributes: style.attributes), at: at); shift += 2
+            }
+        }
+        let cursor = max(0, min(tv.selectedRange.location + (allBulleted ? -2 : 2), m.length))
+        tv.attributedText = m
+        tv.selectedRange = NSRange(location: cursor, length: 0)
+        let kept = richTextChanged(page, m, cursor: cursor)
+        if kept.length != m.length { tv.attributedText = kept }
+    }
+
+    /// Nouvelle page clavier : on passe directement en écriture au clavier.
+    func startTyping(on page: UUID) {
+        tool = .text
+        richFocus = RichFocus(page: page, location: richText(page).length, token: (richFocus?.token ?? 0) + 1)
+    }
+
     // MARK: Annuler / rétablir
 
     private func resetHistory() {
         undoStack.removeAll()
         redoStack.removeAll()
-        current = Snapshot(drawing: drawing, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        current = Snapshot(inks: inks, boxes: textBoxes, images: pageImages, photos: pagePhotos)
         historyVersion += 1
     }
 
@@ -383,12 +606,15 @@ final class NotebookEditorModel {
         undoStack.append(current)
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
-        current = Snapshot(drawing: drawing, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        current = Snapshot(inks: inks, boxes: textBoxes, images: pageImages, photos: pagePhotos)
         historyVersion += 1
         scheduleSave()
     }
 
     func undo() {
+        if let tv = activeTextView, tv.isFirstResponder, tv.undoManager?.canUndo == true {
+            tv.undoManager?.undo(); return
+        }
         finalizeSelection()
         guard let prev = undoStack.popLast() else { return }
         redoStack.append(current)
@@ -396,6 +622,9 @@ final class NotebookEditorModel {
     }
 
     func redo() {
+        if let tv = activeTextView, tv.isFirstResponder, tv.undoManager?.canRedo == true {
+            tv.undoManager?.redo(); return
+        }
         finalizeSelection()
         guard let next = redoStack.popLast() else { return }
         undoStack.append(current)
@@ -403,7 +632,7 @@ final class NotebookEditorModel {
     }
 
     private func apply(_ s: Snapshot) {
-        drawing = s.drawing
+        inks = s.inks
         textBoxes = s.boxes
         pageImages = s.images
         pagePhotos = s.photos
@@ -452,7 +681,24 @@ final class NotebookEditorModel {
 
     func saveNow() { saveNow(reloadOnMerge: true) }
 
+    @ObservationIgnored private var savedInkPrint: [UUID: Int] = [:]
+
+    /// Empreinte rapide d'un dessin : nombre de traits, positions, couleurs, nombre de points.
+    private static func inkPrint(_ d: PKDrawing) -> Int {
+        var h = Hasher()
+        h.combine(d.strokes.count)
+        for s in d.strokes {
+            let b = s.renderBounds
+            h.combine(b.minX); h.combine(b.minY); h.combine(b.width); h.combine(b.height)
+            h.combine(s.path.count)
+            h.combine(s.ink.color.hashValue)
+            h.combine(s.ink.inkType.rawValue)
+        }
+        return h.finalize()
+    }
+
     func saveNow(reloadOnMerge: Bool) {
+        flushRichText()
         saveTask?.cancel()
         saveTask = nil
         let ink = splitDrawing()
@@ -466,7 +712,12 @@ final class NotebookEditorModel {
                 images += sel.images
                 photos += sel.photos
             }
-            notes[id] = PageNotes(drawing: ink[id] ?? PKDrawing(), boxes: boxes, images: images, photos: photos)
+            // Empreinte légère de l'encre : seules les pages modifiées sont sérialisées (pas d'à-coup en écrivant).
+            let drawingPage = ink[id] ?? PKDrawing()
+            let print = Self.inkPrint(drawingPage)
+            let dirty = savedInkPrint[id] != print
+            notes[id] = PageNotes(drawing: drawingPage, boxes: boxes, images: images, photos: photos, inkDirty: dirty)
+            savedInkPrint[id] = print
         }
         let merged = store.saveNotes(docID, notes)
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
@@ -481,9 +732,66 @@ final class NotebookEditorModel {
 
     func addBlankPage(_ paper: PaperStyle, tone: PaperTone? = nil) {
         saveNow()
+        store.setDefaultPaperStyle(paper, for: docID)        // les pages suivantes seront du même type
         guard let id = store.addBlankPage(to: docID, after: currentPageID, paper: paper, tone: tone) else { return }
         reload()
         if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if paper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
+    var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
+
+    /// Nouvelle page à la fin du carnet, du type courant du carnet (tirer au-delà de la dernière page).
+    func addPageAtEnd() {
+        saveNow()
+        guard let id = store.addBlankPage(to: docID, after: pageIDs.last, paper: defaultPaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        toast = "Nouvelle page ajoutée"
+        if defaultPaper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Pages d'un PDF ajoutées à la suite de la page affichée.
+    func insertPDF(from url: URL) {
+        saveNow()
+        do {
+            let ids = try store.insertPDF(from: url, into: docID, after: currentPageID)
+            reload()
+            if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
+            toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    func setLandscape(_ on: Bool, pages: [UUID]) {
+        saveNow()
+        store.setLandscape(on, pages: pages, in: docID)
+        reload()
+    }
+
+    var horizontalScroll: Bool {
+        get { document?.horizontal ?? false }
+        set {
+            saveNow()
+            let page = currentPage
+            store.setHorizontal(newValue, for: docID)
+            reload()
+            scrollTo(page)
+        }
+    }
+
+    func deletePages(_ ids: [UUID]) {
+        saveNow()
+        store.deleteSlides(ids, in: docID)
+        reload()
+    }
+
+    func movePages(fromOffsets source: IndexSet, toOffset destination: Int) {
+        saveNow()
+        store.moveSlides(fromOffsets: source, toOffset: destination, in: docID)
+        reload()
     }
 
     func duplicatePage(_ id: UUID) {
@@ -507,8 +815,10 @@ final class NotebookEditorModel {
 
     func setPaper(_ paper: PaperStyle?, tone: PaperTone? = nil, for id: UUID) {
         saveNow()
+        if let paper { store.setDefaultPaperStyle(paper, for: docID) }   // toutes les nouvelles pages suivent
         store.setPaper(paper, tone: tone, page: id, in: docID)
         reload()
+        if paper == .keyboard { startTyping(on: id) }
     }
 
     /// Après une modification externe (scan, texte de la diapo, IA…).
@@ -520,12 +830,12 @@ final class NotebookEditorModel {
     // MARK: Miniatures (avec l'encre)
 
     func thumbnail(for id: UUID) -> UIImage? {
-        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)"
+        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)-\(richVersion)-\(slide(id)?.isLandscape ?? false)-\(slide(id)?.paper ?? "")"
         if let t = thumbnails[key] { return t }
         let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
                               drawing: splitDrawing()[id] ?? PKDrawing())
         let renderer = ImageRenderer(content: PageRenderView(page: page))
-        renderer.proposedSize = ProposedViewSize(width: PageMetrics.width, height: nil)
+        renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
         renderer.scale = 0.45
         let img = renderer.uiImage
         thumbnails = thumbnails.filter { !$0.key.hasPrefix(id.uuidString) }
@@ -563,37 +873,20 @@ final class NotebookEditorModel {
         var preview: UIImage?
     }
 
-    /// Encre complète (y compris la sélection en cours), en coordonnées carnet.
-    var fullDrawing: PKDrawing {
-        guard let sel = selection, let i = pageIDs.firstIndex(of: sel.pageID) else { return drawing }
-        var d = drawing
-        d.strokes += sel.strokes.map { shifted($0, dy: offsets[i]) }
-        return d
-    }
-
-    private func shifted(_ s: PKStroke, dy: CGFloat) -> PKStroke {
-        var c = s
-        c.transform = s.transform.concatenating(CGAffineTransform(translationX: 0, y: dy))
-        return c
-    }
-
     /// Sélection au lasso (polygone en coordonnées de page).
     func select(polygon: [CGPoint], on page: UUID) {
         finalizeSelection()
-        guard polygon.count > 2, let pi = pageIDs.firstIndex(of: page) else { return }
+        guard polygon.count > 2, pageIDs.contains(page) else { return }
         let path = CGMutablePath()
         path.addLines(between: polygon)
         path.closeSubpath()
-        let offset = offsets[pi]
 
         var keep: [PKStroke] = []
         var picked: [PKStroke] = []
-        for stroke in drawing.strokes {
-            guard pageIndex(atY: stroke.renderBounds.midY) == pi else { keep.append(stroke); continue }
-            let local = shifted(stroke, dy: -offset)
-            let pts = local.path.map { $0.location.applying(local.transform) }
+        for stroke in inks[page]?.strokes ?? [] {
+            let pts = stroke.path.map { $0.location.applying(stroke.transform) }
             let inside = pts.filter { path.contains($0) }.count
-            if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(local) } else { keep.append(stroke) }
+            if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(stroke) } else { keep.append(stroke) }
         }
         let boxes = (textBoxes[page] ?? []).filter { path.contains($0.center) }
         let images = (pageImages[page] ?? []).filter { path.contains($0.center) }
@@ -603,12 +896,22 @@ final class NotebookEditorModel {
 
         textBoxes[page]?.removeAll { b in boxes.contains { $0.id == b.id } }
         pageImages[page]?.removeAll { m in images.contains { $0.id == m.id } }
-        drawing = PKDrawing(strokes: keep)
+        inks[page] = PKDrawing(strokes: keep)
         drawingRevision += 1
         startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, bounds: .zero))
     }
 
     /// Toucher une image ou une zone de texte la sélectionne seule.
+    /// Photo de diapo dont le **texte reconnu** (sous l'image) est à cet endroit.
+    func photoTextHit(at p: CGPoint, on page: UUID) -> UUID? {
+        var all = pagePhotos[page] ?? []
+        if let sel = selection, sel.pageID == page { all += sel.photos }
+        return all.last {
+            let top = $0.origin.y + $0.imageHeight
+            return $0.showText && !$0.displayedText.isEmpty && $0.frame.contains(p) && p.y > top && p.y < top + $0.textHeight + 6
+        }?.id
+    }
+
     func selectElement(at point: CGPoint, on page: UUID) {
         if let photo = pagePhotos[page]?.last(where: { $0.frame.contains(point) }) {
             finalizeSelection()
@@ -738,7 +1041,7 @@ final class NotebookEditorModel {
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
         guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
-        drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+        inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
@@ -777,7 +1080,7 @@ final class NotebookEditorModel {
         guard let sel = selection else { return }
         selection = nil
         if let pi = pageIDs.firstIndex(of: sel.pageID) {
-            drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+            inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             pagePhotos[sel.pageID, default: []] += sel.photos
@@ -855,7 +1158,7 @@ final class NotebookEditorModel {
         bottom = max(bottom, (pagePhotos[page] ?? []).map(\.frame.maxY).max() ?? 0)
         bottom = max(bottom, (pageImages[page] ?? []).map(\.frame.maxY).max() ?? 0)
         bottom = max(bottom, (textBoxes[page] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0)
-        if let ink = splitDrawing()[page], !ink.strokes.isEmpty { bottom = max(bottom, ink.bounds.maxY) }
+        if let ink = inks[page], !ink.strokes.isEmpty { bottom = max(bottom, ink.bounds.maxY) }
         let y = bottom > 0 ? bottom + 24 : m
         if y + photo.frame.height <= PageMetrics.minHeight - m {
             photo.origin.y = y
@@ -879,7 +1182,7 @@ final class NotebookEditorModel {
         guard let s = slide(id), !s.isCover, !s.hasPhoto,
               s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.blocks.isEmpty else { return false }
         return (pagePhotos[id] ?? []).isEmpty && (pageImages[id] ?? []).isEmpty && (textBoxes[id] ?? []).isEmpty
-            && (splitDrawing()[id]?.strokes.isEmpty ?? true)
+            && (inks[id]?.strokes.isEmpty ?? true)
     }
 
     private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
@@ -894,21 +1197,11 @@ final class NotebookEditorModel {
 
     /// Recalcule la hauteur des pages (une photo agrandie peut allonger sa page).
     func relayout() {
-        let inkByPage = splitDrawing()
         heights = pageIDs.map(measure)
-        var y: CGFloat = 0
-        let old = offsets
-        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
-        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
-        guard old != offsets else { return }
-        var merged = PKDrawing()
-        for (i, id) in pageIDs.enumerated() {
-            merged.append((inkByPage[id] ?? PKDrawing()).transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
-        }
-        drawing = merged
-        drawingRevision += 1
-        inkVersion += 1
-        layoutRevision += 1
+        let old = origins, oldSize = totalSize
+        computeOrigins()
+        guard old != origins || oldSize != totalSize else { return }
+        layoutRevision += 1                      // l'encre est par page : rien à déplacer
     }
 
     /// Modifie une photo, qu'elle soit posée sur la page ou dans la sélection.
@@ -1024,6 +1317,11 @@ final class NotebookEditorModel {
         d.set(eraserPartial, forKey: "tool.eraserPartial")
         d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
         d.set(shapeSnap, forKey: "tool.shapeSnap")
+        d.set(penStabilization, forKey: "tool.penStab")
+        d.set(highlighterStabilization, forKey: "tool.hlStab")
+        d.set(highlighterStraight, forKey: "tool.hlStraight")
+        d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
+        d.set(true, forKey: "tool.v2")
         d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
         d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
         d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
@@ -1031,10 +1329,20 @@ final class NotebookEditorModel {
 
     private func loadPrefs() {
         let d = UserDefaults.standard
-        if let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
-        // Les anciennes couleurs par défaut sont remplacées par les nouvelles ; les couleurs choisies par l'utilisateur sont gardées.
-        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] { penColors = c }
-        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] { highlighterColors = c }
+        // v2 : nouvelles valeurs par défaut (bille, gomme partielle, 8 couleurs) appliquées une fois.
+        let v2 = d.bool(forKey: "tool.v2")
+        if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
+        if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
+        if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
+        if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
+        highlighterStraight = d.bool(forKey: "tool.hlStraight")
+        // Les anciennes couleurs par défaut sont remplacées ; les couleurs choisies sont gardées et complétées jusqu'à 8.
+        if let c = d.stringArray(forKey: "tool.penColors"), !c.isEmpty, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] {
+            penColors = Swatches.filled(c, with: Swatches.penDefaults)
+        }
+        if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
+            highlighterColors = Swatches.filled(c, with: Swatches.highlighterDefaults)
+        }
         func widths(_ key: String) -> [CGFloat]? {
             guard let a = d.array(forKey: key) as? [Double], a.count == 3 else { return nil }
             return a.map { CGFloat($0) }
@@ -1042,11 +1350,11 @@ final class NotebookEditorModel {
         if let w = widths("tool.penWidths") { penWidths = w }
         if let w = widths("tool.hlWidths") { highlighterWidths = w }
         if let w = widths("tool.eraserWidths") { eraserWidths = w }
-        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), 2)
-        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), 2)
+        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), penColors.count - 1)
+        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), highlighterColors.count - 1)
         if d.object(forKey: "tool.penWidthIndex") != nil { penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex"), 2) }
         if d.object(forKey: "tool.hlWidthIndex") != nil { highlighterWidthIndex = min(d.integer(forKey: "tool.hlWidthIndex"), 2) }
-        eraserPartial = d.bool(forKey: "tool.eraserPartial")
+        if v2 { eraserPartial = d.object(forKey: "tool.eraserPartial") as? Bool ?? true }
         if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
         shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
     }

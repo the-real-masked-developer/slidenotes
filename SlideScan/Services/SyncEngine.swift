@@ -28,17 +28,22 @@ struct StoredNotebook: Codable, Equatable {
     var rev = ""
     var device = ""
     var slides: [Slide]?          // ancien format (tout dans un fichier) : migré au chargement
+    var horizontal: Bool?
+    var landscape: Bool?
+    var favorite: Bool?
+    var coverFont: String?
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
         coverHex = d.coverHex; folderID = d.folderID; defaultPaper = d.defaultPaper; defaultTone = d.defaultTone
         deletedAt = d.deletedAt; decks = d.decks; pageOrder = d.slides.map(\.id)
+        horizontal = d.horizontal; landscape = d.landscape; favorite = d.favorite; coverFont = d.coverFont
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont
     }
 
     init(from decoder: Decoder) throws {
@@ -57,11 +62,16 @@ struct StoredNotebook: Codable, Equatable {
         rev = try c.decodeIfPresent(String.self, forKey: .rev) ?? ""
         device = try c.decodeIfPresent(String.self, forKey: .device) ?? ""
         slides = try c.decodeIfPresent([Slide].self, forKey: .slides)
+        horizontal = try c.decodeIfPresent(Bool.self, forKey: .horizontal)
+        landscape = try c.decodeIfPresent(Bool.self, forKey: .landscape)
+        favorite = try c.decodeIfPresent(Bool.self, forKey: .favorite)
+        coverFont = try c.decodeIfPresent(String.self, forKey: .coverFont)
     }
 
     func apply(to d: inout ScanDocument) {
         d.title = title; d.coverHex = coverHex; d.folderID = folderID; d.defaultPaper = defaultPaper
         d.defaultTone = defaultTone; d.deletedAt = deletedAt; d.decks = decks
+        d.horizontal = horizontal; d.landscape = landscape; d.favorite = favorite; d.coverFont = coverFont
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -107,6 +117,9 @@ enum Merge {
         pick(\Slide.tone, base: base, ours: ours, into: &r)
         pick(\Slide.isCover, base: base, ours: ours, into: &r)
         pick(\Slide.exportedAt, base: base, ours: ours, into: &r)
+        pick(\Slide.landscape, base: base, ours: ours, into: &r)
+        pick(\Slide.richText, base: base, ours: ours, into: &r)
+        pick(\Slide.pdfAspect, base: base, ours: ours, into: &r)
         r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
@@ -123,6 +136,10 @@ enum Merge {
         pick(\StoredNotebook.defaultPaper, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.defaultTone, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.deletedAt, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.horizontal, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.landscape, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.favorite, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.coverFont, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
         r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)
         r.updatedAt = max(ours.updatedAt, theirs.updatedAt)

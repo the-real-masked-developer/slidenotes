@@ -17,9 +17,17 @@ enum Swatches {
     static let vivid = ["#FF5A5F", "#FF9F1C", "#FFD23F", "#2EC4B6", "#3A86FF", "#8338EC", "#FF006E", "#06D6A0"]
     static let night = ["#0F172A", "#1E293B", "#334155", "#475569", "#0B3C5D", "#2F2440", "#3B2F2F", "#14342B"]
 
-    /// Stylo : encre, bleu, terracotta. Surligneur : beurre, menthe, lilas.
-    static let penDefaults = ["#1E2430", "#2E5BBA", "#C2502E"]
-    static let highlighterDefaults = ["#FFE07A", "#A9DFBF", "#CDB8F0"]
+    /// Stylo : encre, bleu, terracotta, sapin, prune, framboise, ardoise, ocre.
+    static let penDefaults = ["#1E2430", "#2E5BBA", "#C2502E", "#1F7A6D", "#7A4FB3", "#B23A48", "#5B6472", "#B8862B"]
+    /// Surligneur : beurre, menthe, lilas, pêche, rose, ciel, sauge, sable.
+    static let highlighterDefaults = ["#FFE07A", "#A9DFBF", "#CDB8F0", "#FFC3A0", "#F5B3C4", "#A8D8F0", "#D8E8A8", "#E8E2D6"]
+
+    /// Complète une liste de couleurs (anciennes préférences à 3 couleurs) jusqu'à 8, sans doublon.
+    static func filled(_ colors: [String], with defaults: [String]) -> [String] {
+        var out = Array(colors.prefix(8))
+        for c in defaults where out.count < 8 && !out.contains(c) { out.append(c) }
+        return out
+    }
 
     /// Couvertures et dossiers : teintes douces et modernes.
     static let covers = ["#4F6D8F", "#1F6F5C", "#8FA98A", "#C4704F", "#8A6A55", "#9C8FC9",

@@ -66,11 +66,26 @@ struct Slide: Codable, Identifiable, Equatable {
     var isCover = false            // page de couverture
     var images: [PageImage] = []   // images libres (déplaçables, redimensionnables)
     var photos: [SlidePhoto] = []  // photos de diapo posées sur la page (rognées, avec leur texte)
+    // Champs optionnels (lecture tolérante : absents des anciens fichiers).
+    var landscape: Bool?           // page en paysage
+    var richText: Data?            // page « écriture clavier » : texte mis en forme (JSON)
+    var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
+
+    var isLandscape: Bool { landscape ?? false }
+    var isPDF: Bool { pdfAspect != nil }
+    var pageWidth: CGFloat { isLandscape ? PageMetrics.minHeight : PageMetrics.width }
+    var pageMinHeight: CGFloat {
+        if let a = pdfAspect { return (pageWidth * a).rounded() }      // la page garde les proportions du PDF
+        return isLandscape ? PageMetrics.width : PageMetrics.minHeight
+    }
+    var isKeyboard: Bool { paper == PaperStyle.keyboard.rawValue }
 
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
     var allText: [String] {
         [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
             + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
+            + (isKeyboard ? [RichText.plainText(richText)] : [])
+            + (isPDF ? [ocrText] : [])                     // texte du PDF importé (recherche, flashcards, IA)
     }
 }
 
@@ -275,7 +290,7 @@ extension SlidePhoto {
 
 /// Motif du papier.
 enum PaperStyle: String, CaseIterable, Identifiable, Codable {
-    case blank, lined, grid, dotted
+    case blank, lined, grid, dotted, keyboard
     static let key = "paperStyle"
     var id: String { rawValue }
 
@@ -289,6 +304,7 @@ enum PaperStyle: String, CaseIterable, Identifiable, Codable {
         case .lined: return "line.3.horizontal"
         case .grid: return "grid"
         case .dotted: return "circle.grid.3x3"
+        case .keyboard: return "keyboard"
         }
     }
     var label: String {
@@ -297,6 +313,7 @@ enum PaperStyle: String, CaseIterable, Identifiable, Codable {
         case .lined: return "Ligné"
         case .grid: return "Quadrillé"
         case .dotted: return "Pointillé"
+        case .keyboard: return "Écriture clavier"
         }
     }
 }
@@ -401,6 +418,10 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var defaultTone: String?
     var deletedAt: Date?           // dans la corbeille depuis…
     var decks: [FlashcardDeck] = []
+    var horizontal: Bool?          // pages côte à côte (défilement horizontal)
+    var landscape: Bool?           // orientation des nouvelles pages
+    var favorite: Bool?            // carnet favori (accueil)
+    var coverFont: String?         // police du titre de la couverture
 }
 
 /// Dossier de la bibliothèque, avec icône personnalisable (symbole ou emoji) au centre.
@@ -411,6 +432,7 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var colorHex = "#4F6D8F"
     var parentID: UUID?
     var createdAt = Date()
+    var favorite: Bool?
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }

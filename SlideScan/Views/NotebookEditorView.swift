@@ -2,25 +2,105 @@ import SwiftUI
 import PhotosUI
 
 /// Carnet ouvert, façon GoodNotes : pages qui défilent, outils en haut, écriture directe.
+/// Onglets : plusieurs carnets ouverts, on passe de l'un à l'autre.
+struct EditorTabs {
+    var ids: [UUID]
+    var active: UUID
+    var select: (UUID) -> Void
+    var close: (UUID) -> Void
+    var add: () -> Void
+}
+
 struct NotebookEditorView: View {
     let docID: UUID
     @Environment(LibraryStore.self) private var store
     @State private var model: NotebookEditorModel?
+    @State private var tabs: [UUID] = []
+    @State private var pickingTab = false
 
     var body: some View {
         Group {
             if let model {
-                EditorScreen(model: model)
+                EditorScreen(model: model, tabs: EditorTabs(
+                    ids: tabs, active: model.docID,
+                    select: { open($0) },
+                    close: { close($0) },
+                    add: { pickingTab = true }))
+                    .id(model.docID)
+                    .transition(.opacity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .animation(Motion.snappy, value: model?.docID)
         .toolbar(.hidden, for: .navigationBar)
         .task {
             if model == nil {
-                store.prepare(docID)                 // fichiers iCloud éventuellement à télécharger
-                model = NotebookEditorModel(docID: docID, store: store)
+                tabs = [docID]
+                open(docID)
             }
+        }
+        .sheet(isPresented: $pickingTab) {
+            NotebookPicker(exclude: tabs) { id in
+                pickingTab = false
+                if !tabs.contains(id) { tabs.append(id) }
+                open(id)
+            }
+            .environment(store)
+        }
+    }
+
+    private func open(_ id: UUID) {
+        guard model?.docID != id else { return }
+        model?.saveNow()
+        store.prepare(id)                 // fichiers iCloud éventuellement à télécharger
+        model = NotebookEditorModel(docID: id, store: store)
+    }
+
+    private func close(_ id: UUID) {
+        guard tabs.count > 1 else { return }
+        tabs.removeAll { $0 == id }
+        if model?.docID == id, let next = tabs.last { open(next) }
+    }
+}
+
+/// Choisir un carnet à ouvrir dans un nouvel onglet.
+private struct NotebookPicker: View {
+    let exclude: [UUID]
+    let onPick: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var docs: [ScanDocument] {
+        store.sortedDocuments
+            .filter { !exclude.contains($0.id) }
+            .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+            .sorted { ($0.favorite ?? false) && !($1.favorite ?? false) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(docs) { doc in
+                Button { onPick(doc.id) } label: {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color(hex: doc.coverHex ?? Swatches.covers[0]))
+                            .frame(width: 26, height: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(doc.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                            Text(doc.updatedAt.formatted(.relative(presentation: .named)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if doc.favorite == true { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Rechercher un carnet")
+            .overlay { if docs.isEmpty { ContentUnavailableView("Aucun autre carnet", systemImage: "books.vertical") } }
+            .navigationTitle("Ouvrir dans un onglet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }
     }
 }
@@ -37,8 +117,14 @@ private struct ChromeHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+private struct HeaderHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 90
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 private struct EditorScreen: View {
     @Bindable var model: NotebookEditorModel
+    let tabs: EditorTabs
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -56,6 +142,7 @@ private struct EditorScreen: View {
     @State private var editingColor: Int?
     @State private var editingWidth: Int?
     @State private var showPhotoPicker = false
+    @State private var showPDFImporter = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
     @State private var showFlashcards = false
@@ -73,6 +160,8 @@ private struct EditorScreen: View {
     }
     @State private var confirmDeletePage = false
     @State private var chromeHeight: CGFloat = 120
+    @State private var headerHeight: CGFloat = 90
+    @State private var showToolOptions = false
     @State private var undoTaps = 0
     @State private var redoTaps = 0
     @Namespace private var toolNS
@@ -87,23 +176,22 @@ private struct EditorScreen: View {
                 .ignoresSafeArea()
             // Bouclier sous les barres du haut : aucun toucher (doigt ou Pencil) ne traverse jusqu'à la page.
             Color.white.opacity(0.001)
-                .frame(height: chromeHeight + 6)
+                .frame(height: headerHeight)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {}
                 .ignoresSafeArea(edges: .top)
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                topBar
-                toolBar
+                header
+                floatingBar
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
             .background(GeometryReader { g in
                 Color.clear.preference(key: ChromeHeightKey.self, value: g.frame(in: .global).maxY)
             })
         }
         .onPreferenceChange(ChromeHeightKey.self) { chromeHeight = $0 }
+        .onPreferenceChange(HeaderHeightKey.self) { headerHeight = $0 }
         .overlay(alignment: .top) {
             if let t = model.toast {
                 Text(t).font(.footnote.weight(.semibold))
@@ -155,12 +243,25 @@ private struct EditorScreen: View {
                                editing = nil
                            })
         }
-        .sheet(isPresented: $showPages) {
-            PagesOverview(model: model) { index in
-                showPages = false
-                model.scrollTo(index)
+        .overlay(alignment: .topLeading) {
+            // Volet des pages, à gauche, sous la barre fixe.
+            if showPages {
+                PagesSidebar(model: model,
+                             onSelect: { index in
+                                 model.scrollTo(index)
+                                 if compact { withAnimation(Motion.snappy) { showPages = false } }
+                             },
+                             onExport: { format, pages in export(format, pages: pages) },
+                             onClose: { withAnimation(Motion.snappy) { showPages = false } })
+                    .padding(.top, headerHeight)
+                    .ignoresSafeArea()
+                    .transition(.move(edge: .leading))
             }
         }
+        .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
+            if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
+        }
+        .animation(Motion.snappy, value: model.pullProgress > 0)
         .sheet(isPresented: $showSearch) {
             NotebookSearchView(model: model) { index in
                 showSearch = false
@@ -177,6 +278,9 @@ private struct EditorScreen: View {
             }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result { model.insertPDF(from: url) }
+        }
         .onChange(of: photoItem) { _, item in importPhoto(item) }
         .alert("Renommer le carnet", isPresented: $renaming) {
             TextField("Titre", text: $newTitle)
@@ -193,7 +297,10 @@ private struct EditorScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
         .onAppear { store.openNotebookID = model.docID }
-        .onDisappear { model.leave(); store.openNotebookID = nil }
+        .onDisappear {
+            model.leave()
+            if store.openNotebookID == model.docID { store.openNotebookID = nil }
+        }
         .task {
             // Synchro en direct avec l'autre appareil (toutes les 4 s).
             while !Task.isCancelled {
@@ -203,13 +310,72 @@ private struct EditorScreen: View {
         }
     }
 
-    // MARK: Barre du haut
+    // MARK: Barre du haut (fixe)
+
+    private var header: some View {
+        VStack(spacing: 2) {
+            if tabs.ids.count > 1 || !compact { tabStrip }
+            topBar
+            toolsRow
+        }
+        .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+        .background(.bar, ignoresSafeAreaEdges: .top)
+        .overlay(alignment: .bottom) { Divider() }
+        .background(GeometryReader { g in
+            Color.clear.preference(key: HeaderHeightKey.self, value: g.frame(in: .global).maxY)
+        })
+    }
+
+    /// Onglets des carnets ouverts (barre fixe).
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tabs.ids, id: \.self) { id in
+                    let on = id == tabs.active
+                    let doc = store.document(id)
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: doc?.coverHex ?? Swatches.covers[0])).frame(width: 8, height: 8)
+                        Text(doc?.title ?? "Carnet").font(.caption.weight(on ? .semibold : .regular)).lineLimit(1)
+                            .frame(maxWidth: 160)
+                        if tabs.ids.count > 1 {
+                            Button { tabs.close(id) } label: {
+                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 16, height: 16)
+                                    .background(Color.primary.opacity(0.08), in: Circle())
+                            }
+                            .accessibilityLabel("Fermer l'onglet")
+                        }
+                    }
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(on ? Color.primary.opacity(0.1) : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+                    .onTapGesture { if !on { model.saveNow(); tabs.select(id) } }
+                }
+                Button { model.saveNow(); tabs.add() } label: {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Ouvrir un autre carnet dans un onglet")
+                .tip("Nouvel onglet", "Ouvre un autre carnet à côté, pour passer de l'un à l'autre.", icon: "plus")
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(height: 30)
+    }
 
     private var topBar: some View {
         HStack(spacing: 2) {
-            iconButton("chevron.left", label: "Retour") { model.saveNow(); dismiss() }
-            iconButton("square.grid.2x2", label: "Pages") { showPages = true }
-            if !compact { iconButton("magnifyingglass", label: "Rechercher") { showSearch = true } }
+            iconButton("chevron.left", label: "Retour", tip: "Revenir à la bibliothèque (tout est enregistré).") {
+                model.saveNow(); dismiss()
+            }
+            iconButton("sidebar.left", label: "Pages",
+                       tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
+                withAnimation(Motion.snappy) { showPages.toggle() }
+            }
+            if !compact {
+                iconButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
+                    showSearch = true
+                }
+            }
             Spacer(minLength: 4)
             Button { newTitle = title; renaming = true } label: {
                 VStack(spacing: 0) {
@@ -224,16 +390,7 @@ private struct EditorScreen: View {
             }
             .foregroundStyle(.primary)
             Spacer(minLength: 4)
-            Button { undoTaps += 1; withAnimation(Motion.snappy) { model.undo() } } label: {
-                Image(systemName: "arrow.uturn.backward").font(.system(size: 17, weight: .medium))
-                    .frame(width: 38, height: 38).bounce(on: undoTaps)
-            }
-            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo)
-            Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
-                Image(systemName: "arrow.uturn.forward").font(.system(size: 17, weight: .medium))
-                    .frame(width: 38, height: 38).bounce(on: redoTaps)
-            }
-            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo)
+            galleryMenu
             addMenu
             Button { model.saveNow(); showPhotoCamera = true } label: {
                 Image(systemName: "camera.fill").font(.system(size: 16, weight: .semibold))
@@ -242,18 +399,32 @@ private struct EditorScreen: View {
             }
             .accessibilityLabel("Photographier une diapo sur cette page")
             .buttonStyle(PressStyle())
+            .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             moreMenu
         }
-        .padding(.horizontal, 6).padding(.vertical, 4)
-        .glassCapsule()
     }
 
-    private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ icon: String, label: String, tip: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(width: 38, height: 38)
         }
         .accessibilityLabel(label)
         .buttonStyle(PressStyle())
+        .tip(label, tip, icon: icon)
+    }
+
+    private var galleryMenu: some View {
+        Menu {
+            Section("Depuis la galerie photo") {
+                Button("Diapo (texte lu + notes)", systemImage: "text.viewfinder") {
+                    model.saveNow(); photoAsImage = false; showPhotoPicker = true
+                }
+                Button("Image simple", systemImage: "photo") { photoAsImage = true; showPhotoPicker = true }
+            }
+        } label: {
+            Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .medium)).frame(width: 38, height: 38)
+        }
+        .accessibilityLabel("Ajouter une photo de la galerie")
     }
 
     private var addMenu: some View {
@@ -280,6 +451,9 @@ private struct EditorScreen: View {
                 Button("Image (sans texte)", systemImage: "photo.badge.plus") {
                     photoAsImage = true; showPhotoPicker = true
                 }
+            }
+            Section("Document") {
+                Button("Importer un PDF (après cette page)", systemImage: "doc.richtext") { showPDFImporter = true }
             }
         } label: {
             Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38)
@@ -330,6 +504,23 @@ private struct EditorScreen: View {
                 Button(ExportFormat.native.label, systemImage: ExportFormat.native.icon) { export(.native) }
                 Button(ExportFormat.png.label, systemImage: ExportFormat.png.icon) { export(.png) }
             }
+            Section("Affichage") {
+                Picker(selection: Binding(get: { model.horizontalScroll }, set: { model.horizontalScroll = $0 })) {
+                    Label("Vertical", systemImage: "arrow.up.and.down").tag(false)
+                    Label("Horizontal", systemImage: "arrow.left.and.right").tag(true)
+                } label: { Label("Défilement des pages", systemImage: "scroll") }
+                .pickerStyle(.menu)
+                if let id = model.currentPageID, model.slide(id)?.isCover == false {
+                    let land = model.slide(id)?.isLandscape ?? false
+                    Button(land ? "Passer la page en portrait" : "Passer la page en paysage",
+                           systemImage: land ? "rectangle.portrait" : "rectangle") {
+                        model.setLandscape(!land, pages: [id])
+                    }
+                }
+                Button("Ouvrir un autre carnet (onglet)", systemImage: "plus.rectangle.on.rectangle") {
+                    model.saveNow(); tabs.add()
+                }
+            }
             Section {
                 if compact { Button("Rechercher", systemImage: "magnifyingglass") { showSearch = true } }
                 Toggle("Dessiner avec le doigt", systemImage: "hand.draw", isOn: $model.fingerDrawing)
@@ -344,81 +535,131 @@ private struct EditorScreen: View {
         .accessibilityLabel("Plus")
     }
 
-    // MARK: Barre d'outils
+    // MARK: Outils (barre fixe)
 
-    private var toolBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
-                ForEach(EditorTool.allCases, id: \.self) { t in
-                    Button { withAnimation(Motion.snappy) { model.tool = t } } label: {
-                        Image(systemName: t.icon)
-                            .font(.system(size: 18, weight: model.tool == t ? .bold : .regular))
-                            .foregroundStyle(model.tool == t ? Color.white : Color.primary)
-                            .frame(width: 40, height: 36)
-                            .background {
-                                // La pastille de l'outil actif glisse d'un outil à l'autre.
-                                if model.tool == t {
-                                    RoundedRectangle(cornerRadius: 10).fill(Color.indigo)
-                                        .matchedGeometryEffect(id: "tool", in: toolNS)
-                                }
-                            }
-                            .bounce(on: model.tool == t)
+    private var toolsRow: some View {
+        HStack(spacing: 2) {
+            ForEach(EditorTool.allCases, id: \.self) { t in
+                Button {
+                    // 2e toucher sur le stylo ou le surligneur : ses options (type, stabilisation…).
+                    if model.tool == t && (t == .pen || t == .highlighter) {
+                        showToolOptions = true
+                    } else {
+                        withAnimation(Motion.snappy) { model.tool = t }
                     }
-                    .accessibilityLabel(t.label)
+                } label: {
+                    Image(systemName: t == .pen ? model.penStyle.icon
+                          : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
+                        .font(.system(size: 18, weight: model.tool == t ? .bold : .regular))
+                        .foregroundStyle(model.tool == t ? Color.white : Color.primary)
+                        .frame(width: 44, height: 34)
+                        .background {
+                            // La pastille de l'outil actif glisse d'un outil à l'autre.
+                            if model.tool == t {
+                                RoundedRectangle(cornerRadius: 10).fill(Color.indigo)
+                                    .matchedGeometryEffect(id: "tool", in: toolNS)
+                            }
+                        }
+                        .bounce(on: model.tool == t)
                 }
-                Divider().frame(height: 26).padding(.horizontal, 6)
-                contextualTools
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                            removal: .opacity))
-                    .id(model.tool)
+                .accessibilityLabel(t.label)
+                .tip(t.label, t.tip, icon: t.icon)
             }
-            .animation(Motion.snappy, value: model.tool)
-            .padding(.horizontal, 8).padding(.vertical, 5)
         }
-        .fixedSize(horizontal: !compact, vertical: false)
+        .animation(Motion.snappy, value: model.tool)
+    }
+
+    // MARK: Barre flottante (propriétés de l'outil + annuler/rétablir)
+
+    private var floatingBar: some View {
+        HStack(spacing: 2) {
+            Button { undoTaps += 1; withAnimation(Motion.snappy) { model.undo() } } label: {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 16, weight: .medium))
+                    .frame(width: 34, height: 34).bounce(on: undoTaps)
+            }
+            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo && !model.textEditing)
+            .tip("Annuler", "Défait la dernière action.", icon: "arrow.uturn.backward")
+            Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
+                Image(systemName: "arrow.uturn.forward").font(.system(size: 16, weight: .medium))
+                    .frame(width: 34, height: 34).bounce(on: redoTaps)
+            }
+            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo && !model.textEditing)
+            .tip("Rétablir", "Refait l'action annulée.", icon: "arrow.uturn.forward")
+            Divider().frame(height: 24).padding(.horizontal, 4)
+            toolProperties
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                .id(model.tool)
+        }
+        .animation(Motion.snappy, value: model.tool)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .frame(maxWidth: compact ? .infinity : nil, alignment: .leading)
         .glassCapsule()
+        .padding(.horizontal, 10)
     }
 
     @ViewBuilder
-    private var contextualTools: some View {
+    private var toolProperties: some View {
         switch model.tool {
         case .hand:
-            hint("Un doigt pour défiler, deux pour zoomer · touche ✏️ pour écrire")
+            hint("Un doigt pour défiler, deux pour zoomer")
         case .pen:
-            Menu {
-                Picker("Type de stylo", selection: $model.penStyle) {
-                    ForEach(PenStyle.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
-                }
-            } label: {
-                Image(systemName: model.penStyle.icon).font(.system(size: 17)).frame(width: 34, height: 34)
-            }
+            toolOptionsButton(icon: model.penStyle.icon, color: Color(hex: model.penColors[model.penColorIndex]),
+                              label: model.penStyle.label)
             colorPresets($model.penColors, selected: $model.penColorIndex, tag: 0)
             widthPresets($model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
                          range: model.penWidthRange, dot: 1.2, tag: 0)
-            toggle(model.dashed, icon: "line.diagonal", label: "Pointillés") { model.dashed.toggle() }
-                .overlay(alignment: .bottom) { if model.dashed { Text("- - -").font(.system(size: 8, weight: .black)) } }
-            toggle(model.shapeSnap, icon: "triangle", label: "Formes (tracer puis maintenir)") { model.shapeSnap.toggle() }
         case .highlighter:
+            toolOptionsButton(icon: "highlighter", color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
+                              label: "Surligneur")
             colorPresets($model.highlighterColors, selected: $model.highlighterColorIndex, tag: 10)
             widthPresets($model.highlighterWidths, selected: $model.highlighterWidthIndex,
                          color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                          range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
-            toggle(model.shapeSnap, icon: "triangle", label: "Formes") { model.shapeSnap.toggle() }
         case .eraser:
             Picker("Gomme", selection: $model.eraserPartial) {
-                Text("Trait entier").tag(false)
                 Text("Partielle").tag(true)
+                Text("Trait entier").tag(false)
             }
             .pickerStyle(.segmented)
-            .frame(width: 190)
+            .frame(width: 180)
             if model.eraserPartial {
                 widthPresets($model.eraserWidths, selected: $model.eraserWidthIndex, color: .gray,
                              range: NotebookEditorModel.eraserWidthRange, dot: 0.3, tag: 20)
             }
         case .lasso:
-            hint("Entoure pour sélectionner · touche une image ou un texte · les coins redimensionnent")
+            Picker("Lasso", selection: $model.lassoShape) {
+                ForEach(LassoShape.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 190)
+            if !compact { hint("Les coins redimensionnent sans changer l'épaisseur") }
         case .text:
-            hint("Touche la page pour écrire")
+            if model.currentIsKeyboard {
+                RichTextToolbar(model: model)          // barre d'outils clavier
+            } else {
+                hint("Touche la page pour écrire")
+            }
+        }
+    }
+
+    /// Icône de l'outil, à gauche des couleurs : ouvre ses options (type d'écriture, stabilisation…).
+    private func toolOptionsButton(icon: String, color: Color, label: String) -> some View {
+        Button { showToolOptions = true } label: {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(.secondary)
+                        .padding(3)
+                }
+        }
+        .accessibilityLabel("Options : \(label)")
+        .tip(label, "Touche pour changer le type d'écriture et la stabilisation du trait.", icon: icon)
+        .popover(isPresented: $showToolOptions) {
+            ToolOptionsView(model: model)
+                .presentationCompactAdaptation(.popover)
         }
     }
 
@@ -426,65 +667,77 @@ private struct EditorScreen: View {
         Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 6)
     }
 
-    private func toggle(_ on: Bool, icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(on ? Color.indigo : Color.secondary)
-                .frame(width: 34, height: 34)
-                .background(on ? Color.indigo.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 9))
-        }
-        .accessibilityLabel(label)
-    }
-
-    /// 3 couleurs favorites : toucher = choisir ; toucher à nouveau = modifier la couleur.
+    /// 8 couleurs favorites, défilables : toucher = choisir ; toucher à nouveau = modifier la couleur.
     private func colorPresets(_ colors: Binding<[String]>, selected: Binding<Int>, tag: Int) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(Color(hex: colors.wrappedValue[i]))
-                    .frame(width: 24, height: 24)
-                    .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
-                    .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-4))
-                    .scaleEffect(selected.wrappedValue == i ? 1.08 : 1)
-                    .animation(Motion.bouncy, value: selected.wrappedValue)
-                    .frame(width: 34, height: 34)
-                    .contentShape(Circle())
-                    .onTapGesture {
-                        if selected.wrappedValue == i { editingColor = tag + i } else { selected.wrappedValue = i }
-                    }
-                    .popover(isPresented: Binding(get: { editingColor == tag + i },
-                                                  set: { if !$0 { editingColor = nil } })) {
-                        ColorPaletteView(hex: colors[i])
-                            .presentationCompactAdaptation(.popover)
-                    }
-                    .accessibilityLabel("Couleur \(i + 1)")
+        let slot: CGFloat = compact ? 27 : 31
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(colors.wrappedValue.indices, id: \.self) { i in
+                    Circle()
+                        .fill(Color(hex: colors.wrappedValue[i]))
+                        .frame(width: slot - 9, height: slot - 9)
+                        .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
+                        .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-3))
+                        .scaleEffect(selected.wrappedValue == i ? 1.06 : 1)
+                        .animation(Motion.bouncy, value: selected.wrappedValue)
+                        .frame(width: slot, height: 34)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if selected.wrappedValue == i { editingColor = tag + i } else { selected.wrappedValue = i }
+                        }
+                        .popover(isPresented: Binding(get: { editingColor == tag + i },
+                                                      set: { if !$0 { editingColor = nil } })) {
+                            ColorPaletteView(hex: colors[i])
+                                .presentationCompactAdaptation(.popover)
+                        }
+                        .accessibilityLabel("Couleur \(i + 1)")
+                        .accessibilityHint("Touche à nouveau pour la modifier")
+                }
             }
         }
+        .frame(maxWidth: slot * CGFloat(min(colors.wrappedValue.count, 8)))
+        .layoutPriority(-1)
     }
 
     /// 3 épaisseurs favorites : toucher = choisir ; toucher à nouveau = curseur pour l'ajuster (mémorisé).
+    /// Sur iPhone, une seule pastille (l'épaisseur active) ouvre les trois choix + le curseur.
+    @ViewBuilder
     private func widthPresets(_ widths: Binding<[CGFloat]>, selected: Binding<Int>, color: Color,
                               range: ClosedRange<CGFloat>, dot: CGFloat, tag: Int) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { i in
-                let w = widths.wrappedValue[i]
-                Circle()
-                    .fill(color)
-                    .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
-                    .frame(width: 32, height: 32)
-                    .background(selected.wrappedValue == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
-                    .contentShape(Circle())
-                    .animation(Motion.snappy, value: w)
-                    .onTapGesture {
-                        if selected.wrappedValue == i { editingWidth = tag + i } else { selected.wrappedValue = i }
-                    }
-                    .popover(isPresented: Binding(get: { editingWidth == tag + i }, set: { if !$0 { editingWidth = nil } })) {
-                        WidthSlider(value: widths[i], range: range, color: color)
-                            .presentationCompactAdaptation(.popover)
-                    }
-                    .accessibilityLabel("Épaisseur \(i + 1)")
-                    .accessibilityHint("Touche à nouveau pour l'ajuster")
+        if compact {
+            let w = widths.wrappedValue[selected.wrappedValue]
+            Circle().fill(color)
+                .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                .frame(width: 32, height: 32)
+                .background(Color.primary.opacity(0.08), in: Circle())
+                .contentShape(Circle())
+                .onTapGesture { editingWidth = tag + 9 }
+                .popover(isPresented: Binding(get: { editingWidth == tag + 9 }, set: { if !$0 { editingWidth = nil } })) {
+                    WidthPresetsPicker(widths: widths, selected: selected, color: color, range: range, dot: dot)
+                        .presentationCompactAdaptation(.popover)
+                }
+                .accessibilityLabel("Épaisseur")
+        } else {
+            HStack(spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    let w = widths.wrappedValue[i]
+                    Circle()
+                        .fill(color)
+                        .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                        .frame(width: 32, height: 32)
+                        .background(selected.wrappedValue == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
+                        .contentShape(Circle())
+                        .animation(Motion.snappy, value: w)
+                        .onTapGesture {
+                            if selected.wrappedValue == i { editingWidth = tag + i } else { selected.wrappedValue = i }
+                        }
+                        .popover(isPresented: Binding(get: { editingWidth == tag + i }, set: { if !$0 { editingWidth = nil } })) {
+                            WidthSlider(value: widths[i], range: range, color: color)
+                                .presentationCompactAdaptation(.popover)
+                        }
+                        .accessibilityLabel("Épaisseur \(i + 1)")
+                        .accessibilityHint("Touche à nouveau pour l'ajuster")
+                }
             }
         }
     }
@@ -497,7 +750,7 @@ private struct EditorScreen: View {
             TextBoxStyleBar(box: box, onCommit: { model.commit() }, onDelete: { model.deleteSelectedBox() })
                 .padding(.bottom, 12)
         } else if !model.pageIDs.isEmpty {
-            Button { showPages = true } label: {
+            Button { withAnimation(Motion.snappy) { showPages = true } } label: {
                 Text("\(model.currentPage + 1) / \(model.pageIDs.count)")
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: model.currentPage)
@@ -588,12 +841,12 @@ private struct EditorScreen: View {
         }
     }
 
-    private func export(_ format: ExportFormat, onlyNew: Bool = false) {
+    private func export(_ format: ExportFormat, onlyNew: Bool = false, pages: [UUID]? = nil) {
         model.saveNow()
         exporting = true
         Task {
             do {
-                let result = try await store.export(model.docID, as: format, onlyNew: onlyNew)
+                let result = try await store.export(model.docID, as: format, onlyNew: onlyNew, pages: pages)
                 shareItems = ShareItems(urls: result.urls, slideIDs: result.slideIDs)
             } catch {
                 exportError = error.localizedDescription
@@ -665,7 +918,7 @@ struct PagesOverview: View {
     }
 }
 
-private struct PageThumb: View {
+struct PageThumb: View {
     let model: NotebookEditorModel
     let pageID: UUID
     @State private var image: UIImage?
@@ -675,7 +928,10 @@ private struct PageThumb: View {
             Color.white
             if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() }
         }
-        .task(id: "\(pageID)-\(model.inkVersion)-\(model.slide(pageID)?.version ?? 0)") {
+        .task(id: "\(pageID)-\(model.inkVersion)-\(model.slide(pageID)?.version ?? 0)-\(model.richVersion)-\(model.slide(pageID)?.isLandscape ?? false)") {
+            // Petite attente : pendant l'écriture, les miniatures ne se recalculent pas à chaque trait.
+            if image != nil { try? await Task.sleep(for: .milliseconds(700)) }
+            guard !Task.isCancelled else { return }
             image = model.thumbnail(for: pageID)
         }
     }
@@ -751,4 +1007,147 @@ struct ShareSheet: UIViewControllerRepresentable {
         return vc
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - Options de l'outil
+
+/// Options du stylo ou du surligneur : type d'écriture, stabilisation, lignes droites, formes.
+private struct ToolOptionsView: View {
+    @Bindable var model: NotebookEditorModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if model.tool == .highlighter {
+                Text("Surligneur").font(.headline)
+                StabilizationSlider(value: $model.highlighterStabilization)
+                    .disabled(model.highlighterStraight)
+                    .opacity(model.highlighterStraight ? 0.4 : 1)
+                Toggle(isOn: $model.highlighterStraight) {
+                    Label("Lignes droites", systemImage: "line.diagonal")
+                }
+            } else {
+                Text("Type d'écriture").font(.headline)
+                VStack(spacing: 6) {
+                    ForEach(PenStyle.allCases) { style in
+                        Button { withAnimation(Motion.snappy) { model.penStyle = style } } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: style.icon).font(.system(size: 18)).frame(width: 28)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(style.label).font(.subheadline.weight(.semibold))
+                                    Text(style.detail).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if model.penStyle == style {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.indigo)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
+                            .padding(10)
+                            .background(model.penStyle == style ? Color.indigo.opacity(0.1) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Divider()
+                StabilizationSlider(value: $model.penStabilization)
+                Toggle(isOn: $model.dashed) { Label("Pointillés", systemImage: "line.horizontal.3") }
+            }
+            Toggle(isOn: $model.shapeSnap) { Label("Formes (tracer puis maintenir)", systemImage: "triangle") }
+        }
+        .tint(.indigo)
+        .padding(18)
+        .frame(width: 320)
+    }
+}
+
+/// Curseur « Stabilisation du trait » de 0 à 100 %.
+private struct StabilizationSlider: View {
+    @Binding var value: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label("Stabilisation du trait", systemImage: "scribble.variable").font(.subheadline)
+                Spacer()
+                Text("\(Int((value * 100).rounded())) %").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+            }
+            Slider(value: $value, in: 0...1, step: 0.05)
+            Text("0 % : trait brut · plus haut : trait plus lisse et régulier")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Sur iPhone : les 3 épaisseurs favorites et le curseur de l'épaisseur choisie.
+private struct WidthPresetsPicker: View {
+    @Binding var widths: [CGFloat]
+    @Binding var selected: Int
+    let color: Color
+    let range: ClosedRange<CGFloat>
+    let dot: CGFloat
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 14) {
+                ForEach(0..<3, id: \.self) { i in
+                    let w = widths[i]
+                    Circle().fill(color)
+                        .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                        .frame(width: 40, height: 40)
+                        .background(selected == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
+                        .contentShape(Circle())
+                        .onTapGesture { withAnimation(Motion.snappy) { selected = i } }
+                        .accessibilityLabel("Épaisseur \(i + 1)")
+                }
+            }
+            .padding(.top, 12)
+            WidthSlider(value: $widths[selected], range: range, color: color)
+        }
+    }
+}
+
+// MARK: - Bulles d'aide
+
+extension View {
+    /// Bulle d'aide : appui long sur l'icône (tablette et iPhone, sans survol), survol au pointeur sur iPad.
+    func tip(_ title: String, _ detail: String, icon: String) -> some View {
+        self
+            .help(title)
+            .contextMenu {
+                Section(title) {
+                    Label(detail, systemImage: icon)
+                }
+            }
+    }
+}
+
+/// Indicateur « tirer pour créer une page » : l'icône se remplit à mesure qu'on tire.
+private struct PullToAddIndicator: View {
+    let progress: CGFloat
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Color.indigo.opacity(0.18), lineWidth: 3)
+                Circle().trim(from: 0, to: progress)
+                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: progress >= 1 ? "doc.fill.badge.plus" : "doc.badge.plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.indigo)
+                    .scaleEffect(0.8 + 0.25 * progress)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: 46, height: 46)
+            Text(progress >= 1 ? "Relâche pour ajouter une page" : "Tire pour ajouter une page")
+                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .animation(Motion.snappy, value: progress >= 1)
+        .allowsHitTesting(false)
+    }
 }

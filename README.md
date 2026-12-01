@@ -15,7 +15,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 2. [Installer l'app (gratuit, sans Mac)](#-installer-lapp-gratuit-sans-mac)
 3. [Premier lancement](#-premier-lancement)
 4. [Une journée de cours avec SlideNotes](#-une-journée-de-cours-avec-slidenotes)
-5. [Toutes les fonctions](#-toutes-les-fonctions)
+5. [Toutes les fonctions](#-toutes-les-fonctions) · [Les réglages](#️-les-réglages)
 6. [L'assistant IA et ce qu'il coûte](#-lassistant-ia-et-ce-quil-coûte)
 7. [Continuer dans GoodNotes](#-continuer-dans-goodnotes)
 8. [Tes données : synchro et sécurité](#-tes-données--synchro-et-sécurité)
@@ -32,6 +32,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
 | Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
+| Corriger le texte lu sur une diapo | **Touche le texte** sous la photo (outil ✋ Naviguer ou ➰ Lasso) : il s'ouvre pour être modifié. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
@@ -122,46 +123,107 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 ## 🧰 Toutes les fonctions
 
-### Bibliothèque
+### Bibliothèque (accueil)
+- **⭐ Favoris** : appui long sur un carnet ou un dossier › *Ajouter aux favoris*. Ils s'affichent **en haut de l'accueil**, avec une petite étoile.
 - **Dossiers et sous-dossiers** avec couleur et **icône au centre**, au choix parmi une quarantaine de symboles ou n'importe quel emoji.
-- **Carnets** en couvertures colorées.
-- **Appui long** sur un carnet ou un dossier : renommer, couleur, déplacer, supprimer.
+- **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
+- **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
+- **Nouveau carnet** : titre, couleur et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), **orientation** (portrait/paysage) et **sens de défilement**.
+- **Appui long** sur un carnet ou un dossier : favori, renommer, couleur, police de couverture, déplacer, supprimer.
+- **📄 Importer un PDF** (bouton ＋ en haut › *Importer un PDF*) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*. **Chaque page du PDF devient une page du carnet**, nette à tous les zooms, sur laquelle tu écris au stylet. Le texte du PDF est pris en compte par la recherche, les flashcards et l'IA.
 - **Corbeille** : les carnets supprimés y restent **30 jours** (glisse vers la droite pour restaurer).
 - **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
 
 ### Le carnet
 - **Ouverture animée** : le carnet s'agrandit depuis sa couverture (iOS 18 et plus).
-- Les pages **défilent à la suite**. Pince pour zoomer, avec une encre toujours nette.
+- Les pages **défilent à la suite**, **vers le bas** ou **sur le côté** (au choix : *⋯ › Défilement des pages*, mémorisé par carnet). Pince pour zoomer, avec une encre toujours nette.
+- **Onglets** : ouvre **plusieurs carnets** et passe de l'un à l'autre d'un toucher (bouton **＋** à côté des onglets, ou *⋯ › Ouvrir un autre carnet*). Sur iPhone, les onglets apparaissent dès que deux carnets sont ouverts.
+- **Tirer pour ajouter une page** : arrivé à la dernière page, continue de tirer. Une icône se remplit ; **relâche quand elle est pleine** et une nouvelle page du type du carnet est créée.
+- **Type de page retenu** : la première page est **lignée** par défaut. Si tu changes le type d'une page (ou ajoutes une page d'un autre type), **toutes les nouvelles pages du carnet** prennent ce type.
+- **Portrait ou paysage** : *⋯ › Passer la page en paysage*, ou plusieurs pages d'un coup depuis le volet des pages. L'orientation est **retenue pour les nouvelles pages du carnet**.
 - **Sur iPad** : l'Apple Pencil écrit, le doigt fait défiler. **Sur iPhone** : un doigt écrit, deux doigts font défiler. Réglable dans *⋯ › Dessiner avec le doigt*.
-- **Annuler / Rétablir** en haut.
+- **Deux barres** :
+  - en haut, une **barre fixe** : retour, volet des pages, titre, galerie photo 🖼, ajout ＋, appareil photo 📷, menu ⋯, puis les **outils** ;
+  - juste dessous, une **barre flottante** avec **Annuler / Rétablir** et les **réglages de l'outil choisi** (type d'écriture, couleurs, épaisseurs…).
+- **Volet des pages** (icône ▤ en haut à gauche) : toutes les pages en miniature, à gauche de l'écran.
+  - Touche une page pour y aller.
+  - **Maintiens une page puis glisse-la** pour la déplacer.
+  - **Sélectionner** : coche plusieurs pages, puis **Exporter** (PDF, PNG, .slidenotes), **Pivoter** (portrait/paysage) ou **Plus** (tout sélectionner, dupliquer, type de page, supprimer).
+- **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
 - **Indicateur de page** en bas (« 3 / 12 ») : touche-le pour voir toutes les pages.
 
-### Les outils (barre du haut)
+### Les outils
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
 | ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Actif par défaut à l'ouverture d'un carnet sur **iPhone**. Touche ✏️ pour écrire, ✋ pour revenir. |
-| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. **Touche une épaisseur déjà choisie** pour ouvrir un curseur et l'ajuster : le réglage est mémorisé. |
-| 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
-| 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
-| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Entoure, ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
+| ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
+| 🖍 **Surligneur** | Trait transparent | 8 couleurs, 3 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
+| 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
+| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux formes : **Libre** (tu entoures) ou **Rectangle** (tu tires un cadre). Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
-| ┄ **Pointillés** | Trait en tirets | Bouton à côté des couleurs du stylo. |
+| ┄ **Pointillés** | Trait en tirets | Dans les options du stylo. |
+
+### Écriture plus douce : la stabilisation du trait ✍️
+Le trait est **lissé en direct, pendant que tu écris**. Le lissage est **adaptatif** :
+- quand tu écris **lentement**, les petits tremblements disparaissent ;
+- quand tu écris **vite**, il s'efface presque, pour que le trait suive ta pointe **sans retard**.
+
+L'app utilise tous les points mesurés par le stylet, et les points **anticipés** par iOS, pour que l'encre colle à la pointe. Épaisseur, pression et inclinaison restent celles de ton geste. À la levée du stylet, le trait finit exactement là où tu as levé la pointe.
+
+| Réglage | Effet |
+|---|---|
+| **0 %** | Tracé **natif** de l'iPad, sans aucun filtre : la réactivité maximale. |
+| **45 %** (par défaut, stylo) | Écriture nette et régulière : à vitesse normale, le trait reste à environ 1 pt de ton geste. |
+| **100 %** | Trait très lisse, pour les schémas et les grandes courbes (un léger « fil » suit la pointe quand tu écris lentement). |
+
+Avec le surligneur et **« Lignes droites »**, la ligne droite s'affiche en direct entre ton point de départ et la pointe.
+
+Le curseur est dans les **options du stylo** et dans celles du **surligneur** (touche l'icône de l'outil à gauche des couleurs).
+
+### Pages « écriture clavier » ⌨️
+Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gardant le stylet pour annoter.
+
+1. Ajoute une page **Écriture clavier** (bouton ＋), ou choisis ce type à la création du carnet.
+2. L'outil **Texte** devient **Clavier** ⌨️ et la barre flottante devient une **barre clavier** :
+
+| Bouton | Effet |
+|---|---|
+| **Police** | 14 polices soignées (SF, New York, Avenir Next, Charter, Georgia, Palatino, Didot, Noteworthy…) |
+| **− 14 +** | Taille du texte |
+| **B I U S** | Gras, italique, souligné, barré |
+| ● | Couleur du texte |
+| ≡ | Alignement : à gauche, centré, à droite, justifié |
+| ↕ | Interligne : simple, 1,2, 1,5, double |
+| ▤ | Marges du paragraphe : normales, moyennes, larges |
+| • | Liste à puces |
+
+3. **Arrivé en bas de la page, le texte continue tout seul sur la page suivante** (créée si besoin, elle aussi en écriture clavier). Si tu effaces du texte, la suite remonte.
+4. Pour **annoter au stylet**, choisis simplement le stylo ✒️ : l'encre se pose par-dessus le texte. Reviens sur ⌨️ pour taper.
+5. Les nouvelles pages du carnet sont aussi en écriture clavier, tant que tu ne changes pas de type.
+
+La police et la taille de départ se règlent dans **Réglages › Pages › Écriture au clavier**.
 
 ### Palettes de couleurs 🎨
 - **5 palettes intégrées**, modernes et harmonieuses : *Essentiels* (encres lisibles), *Terre & nature* (moka, argile, ocre, olive, pin), *Pastels calmes* (pour surligner), *Vif moderne*, *Nuit*.
 - **Tes propres palettes** : dans la palette d'un outil, touche **+ Nouvelle**, choisis une couleur personnalisée puis **＋** pour l'ajouter. Un appui long sur une couleur la retire. Le menu **⋯** permet de renommer ou supprimer la palette.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
-### Ajouter du contenu (bouton **+**)
+### Ajouter du contenu (boutons 🖼 et **+**)
+- **🖼 Galerie photo** (barre du haut) : choisis *Diapo* (texte lu et notes en marge) ou *Image simple*.
+- **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
 - **Photo d'une diapo** : comme le bouton 📷.
 - **Diapo depuis la galerie** : même traitement (rognage et texte).
 - **Image (sans texte)** : une image simple, à placer au lasso.
 
 ### La photo de diapo
-Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
+Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
+
+**Corriger le texte lu** : touche simplement le **texte sous la photo** (en mode ✋ Naviguer ou ➰ Lasso), et il s'ouvre pour être modifié.
+
+La mini-barre :
 
 | Icône | Action |
 |---|---|
@@ -228,6 +290,20 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
 5. Les cartes se **modifient** à la main, et le paquet s'**exporte** vers Anki ou Quizlet.
 
 > Pour l'instant, l'IA lit le texte des diapos, tes zones de texte et les réponses IA, mais **pas ton écriture manuscrite**.
+
+---
+
+## ⚙️ Les réglages
+
+Les réglages sont rangés en **onglets** en haut de l'écran :
+
+| Onglet | Contenu |
+|---|---|
+| **Photo** | Flash, capture automatique, amélioration de l'image, placement des diapos |
+| **Pages** | Papier par défaut, écriture au clavier (police, taille), envoi vers GoodNotes |
+| **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
+| **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes |
+| **App** | Mises à jour, icône, thème |
 
 ---
 
@@ -395,6 +471,9 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | **Réactivité** : chaque page a désormais sa propre toile d'encre. Ajouter un trait reste aussi rapide dans un carnet de 300 pages que dans un carnet vide, et l'encre est nette à tous les zooms. |
+| 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Stabilisation en temps réel** (filtre adaptatif, points anticipés, 0 % = tracé natif) et enregistrement plus léger (seules les pages modifiées sont réécrites : pas d'à-coup en écrivant). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
+| 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |

@@ -31,6 +31,10 @@ struct PageContent {
     var photoFiles: [UUID: UIImage] = [:]
     var pendingOCR: Set<UUID> = []
     var pendingNotes: Set<UUID> = []
+    var width: CGFloat = PageMetrics.width          // paysage : 842
+    var minHeight: CGFloat = PageMetrics.minHeight
+    var richText: NSAttributedString? = nil          // page « écriture clavier »
+    var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
 
     /// Bas du contenu libre (photos, images) : la page s'allonge si besoin.
     var elementsBottom: CGFloat {
@@ -43,6 +47,7 @@ struct CoverInfo {
     var title: String
     var colorHex: String
     var date: Date
+    var font: String? = nil
 }
 
 /// État d'édition d'une page : photo/rognage, texte, notes manuscrites, zones de texte, IA.
