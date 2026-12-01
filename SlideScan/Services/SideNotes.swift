@@ -40,9 +40,13 @@ enum SideNotes {
         \(slideText.prefix(4000))
         \"\"\"
 
-        Rédige des notes en marge pour un étudiant. Réponds UNIQUEMENT avec un objet JSON, sans texte autour, contenant :
+        Rédige des notes en marge pour un étudiant. Réponds UNIQUEMENT avec un objet JSON, sans texte autour.
+        Pour chaque clé ci-dessous, donne un objet {"essentiel": [...], "detail": "..."} (ou null si la note ne s'applique pas) :
+        - "essentiel" : 2 à 4 puces TRÈS courtes (20 mots maximum chacune), sans symbole de puce ; mets 1 ou 2 mots-clés par puce en **gras** ;
+        - "detail" : l'explication complète, claire et structurée (paragraphes courts, puces « • » si utile).
+        Clés attendues :
         \(fields.map { "- " + $0 }.joined(separator: "\n"))
-        Texte brut dans chaque champ (pas de Markdown), concis et exact. N'invente rien : si tu n'es pas sûr, dis-le.
+        Contenu exact, n'invente rien : si tu n'es pas sûr, dis-le.
         """
     }
 
@@ -59,11 +63,26 @@ enum SideNotes {
             case .correction: keys = ["correction", "corrections"]
             }
             let value = keys.lazy.compactMap { json[$0] }.first
-            let t: String?
-            if let s = value as? String { t = s } else if let a = value as? [String] { t = a.map { "• " + $0 }.joined(separator: "\n") } else { t = nil }
-            let clean = t?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !clean.isEmpty, clean.lowercased() != "null", clean.lowercased() != "aucune" else { return nil }
-            return SideNote(kind: k, text: clean)
+            var essentiel: [String] = []
+            var detail = ""
+            if let obj = value as? [String: Any] {
+                if let a = obj["essentiel"] as? [String] { essentiel = a }
+                else if let s = obj["essentiel"] as? String { essentiel = s.components(separatedBy: "\n") }
+                detail = (obj["detail"] as? String) ?? (obj["détail"] as? String) ?? ""
+            } else if let s = value as? String {
+                // Réponse en texte simple : les premières lignes servent d'essentiel.
+                let lines = s.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                essentiel = Array(lines.prefix(4))
+                detail = s
+            } else if let a = value as? [String] {
+                essentiel = Array(a.prefix(4))
+                detail = a.map { "• " + $0 }.joined(separator: "\n")
+            }
+            essentiel = essentiel.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "•-–* ").union(.whitespacesAndNewlines)) }
+                .filter { !$0.isEmpty && $0.lowercased() != "null" }
+            guard !essentiel.isEmpty else { return nil }
+            return SideNote(kind: k, text: essentiel.prefix(4).joined(separator: "\n"),
+                            details: detail.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
 }

@@ -134,11 +134,14 @@ struct PhotoElementView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            if photo.showNotes {
-                ForEach(photo.notes) { note in
-                    SideNoteCard(note: note, scale: photo.scale, fontSize: photo.fontSize)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+            if photo.showNotes, !photo.notes.isEmpty {
+                VStack(alignment: .leading, spacing: SideNoteLayout.cardGap * photo.scale) {
+                    ForEach(photo.notes) { note in
+                        SideNoteCard(note: note, scale: photo.scale, fontSize: photo.fontSize)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
+                .padding(.top, SideNoteLayout.topGap * photo.scale - photo.spacing)
             }
             if writingNotes {
                 Label("L'IA rédige les notes en marge…", systemImage: "sparkles")
@@ -164,21 +167,45 @@ struct SideNoteCard: View {
 
     var body: some View {
         let color = Color(hex: note.kind.colorHex)
-        VStack(alignment: .leading, spacing: 5 * scale) {
-            Label(note.kind.title, systemImage: note.kind.icon)
-                .font(.system(size: max(6, 9.5 * scale), weight: .bold))
-                .foregroundStyle(color)
-            Text(note.text)
-                .font(.system(size: fontSize * 0.92))
-                .foregroundStyle(.black.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: SideNoteLayout.bulletGap * scale) {
+            HStack(spacing: 6 * scale) {
+                Image(systemName: note.kind.icon)
+                    .font(.system(size: 8.5 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 16 * scale, height: 16 * scale)
+                    .background(color, in: Circle())
+                Text(note.kind.title.uppercased())
+                    .font(.system(size: max(5.5, 8.5 * scale), weight: .heavy))
+                    .tracking(0.6 * scale)
+                    .foregroundStyle(color)
+            }
+            .frame(height: SideNoteLayout.header * scale - SideNoteLayout.bulletGap * scale, alignment: .leading)
+            ForEach(Array(note.bullets.enumerated()), id: \.offset) { _, b in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Circle().fill(color.opacity(0.7))
+                        .frame(width: 4 * scale, height: 4 * scale)
+                        .frame(width: SideNoteLayout.indent * scale, alignment: .leading)
+                    Text(Self.styled(b))
+                        .font(.system(size: fontSize * 0.95))
+                        .lineSpacing(1.5 * scale)
+                        .foregroundStyle(.black.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
-        .padding(10 * scale)
+        .padding(SideNoteLayout.padding * scale)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color.opacity(0.07), in: RoundedRectangle(cornerRadius: 8 * scale))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3 * scale)
-        }
+        .background(color.opacity(0.06), in: RoundedRectangle(cornerRadius: 9 * scale, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
+                .stroke(color.opacity(0.18), lineWidth: 0.6)
+        )
+    }
+
+    /// Mots-clés en **gras** (Markdown simple renvoyé par l'IA).
+    static func styled(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(s)
     }
 }
 

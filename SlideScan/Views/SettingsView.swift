@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
     @AppStorage(SideNotes.enabledKey) private var autoNotes = true
+    @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "perPage"
     @State private var noteKinds = Set(SideNotes.enabledKinds)
     @AppStorage(SettingsKeys.geminiImageModel) private var geminiImageModel = SettingsKeys.defaultGeminiImageModel
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
@@ -286,6 +287,19 @@ struct SettingsView: View {
                     Text(provider == AIProvider.api.rawValue ? "Clé API OpenAI" : "Clé API OpenAI (optionnelle, payante, pour les images)")
                 } footer: {
                     Text("La clé est stockée dans le trousseau de l'appareil. L'abonnement ChatGPT ne donne pas accès à l'API : c'est un compte séparé, facturé à l'usage.")
+                }
+
+                Section {
+                    Picker("Placement des diapos", selection: $slideLayout) {
+                        Text("Une par page, à la suite").tag("perPage")
+                        Text("Sous le contenu de la page affichée").tag("flow")
+                    }
+                } header: {
+                    Text("Photos de diapo")
+                } footer: {
+                    Text(slideLayout == "perPage"
+                         ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur) avec ses notes dessous. Le reste de la page est libre pour écrire."
+                         : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
                 }
 
                 Section {

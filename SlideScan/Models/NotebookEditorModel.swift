@@ -828,9 +828,14 @@ final class NotebookEditorModel {
     }
 
     /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.
+    /// Mise en page des diapos : « une par page » (défaut) ou « à la suite sur la page affichée ».
+    static let layoutKey = "slideLayout"
+    static var onePerPage: Bool { UserDefaults.standard.string(forKey: layoutKey) != "flow" }
+
     private func place(_ photo: inout SlidePhoto, preferring page: UUID) -> UUID {
         let m = PageMetrics.margin
         photo.origin = CGPoint(x: m, y: m)
+        if Self.onePerPage { return placeOnOwnPage(&photo) }
         guard let slide = slide(page), !slide.isCover else { return newPageFor(&photo, after: page) }
         let legacyContent = slide.hasPhoto || !slide.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if legacyContent { return newPageFor(&photo, after: page) }
@@ -845,6 +850,24 @@ final class NotebookEditorModel {
             return page
         }
         return newPageFor(&photo, after: page)
+    }
+
+    /// Une diapo par page, toujours à la suite (fin du carnet), toujours au même endroit : en haut, pleine largeur.
+    /// La dernière page est réutilisée si elle est encore vierge.
+    private func placeOnOwnPage(_ photo: inout SlidePhoto) -> UUID {
+        photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
+        photo.width = SlidePhoto.baseWidth
+        guard let last = pageIDs.last else { return newPageFor(&photo, after: UUID()) }
+        if isBlank(last) { return last }
+        return newPageFor(&photo, after: last)
+    }
+
+    /// Page vierge : pas une couverture, ni diapo, ni texte, ni encre, ni élément posé.
+    private func isBlank(_ id: UUID) -> Bool {
+        guard let s = slide(id), !s.isCover, !s.hasPhoto,
+              s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.blocks.isEmpty else { return false }
+        return (pagePhotos[id] ?? []).isEmpty && (pageImages[id] ?? []).isEmpty && (textBoxes[id] ?? []).isEmpty
+            && (splitDrawing()[id]?.strokes.isEmpty ?? true)
     }
 
     private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {

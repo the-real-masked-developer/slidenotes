@@ -64,21 +64,29 @@ struct PhotoTextSheet: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(notes) { note in
-                            HStack(alignment: .top) {
-                                Label(note.kind.title, systemImage: note.kind.icon)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color(hex: note.kind.colorHex))
-                                Spacer()
-                                Button(role: .destructive) {
-                                    model.updatePhoto(photoID) { $0.notes.removeAll { $0.id == note.id } }
-                                } label: { Image(systemName: "trash").font(.footnote) }
+                            DisclosureGroup {
+                                Text(SideNoteCard.styled(note.details.isEmpty ? note.text : note.details))
+                                    .font(.footnote)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 4)
+                            } label: {
+                                HStack {
+                                    Label(note.kind.title, systemImage: note.kind.icon)
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Color(hex: note.kind.colorHex))
+                                    Spacer()
+                                    Button(role: .destructive) {
+                                        model.updatePhoto(photoID) { $0.notes.removeAll { $0.id == note.id } }
+                                    } label: { Image(systemName: "trash").font(.footnote) }
+                                }
                             }
                         }
                     }
                 }
-                .frame(maxHeight: 130)
+                .frame(maxHeight: 260)
             } else {
-                Text("Complément, réexplication, schéma, correction : générés par l'IA en une seule requête.")
+                Text("Complément, réexplication, schéma, correction : générés par l'IA en une seule requête. Sur la page : l'essentiel ; ici : le détail complet.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

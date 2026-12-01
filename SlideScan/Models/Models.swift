@@ -112,19 +112,36 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     /// Hauteur des notes en marge (cartes colorées sous la photo).
     var notesHeight: CGFloat {
         guard showNotes, !notes.isEmpty else { return 0 }
-        let inner = width - 20 * scale
-        return notes.reduce(0) { sum, n in
-            let rect = (n.text as NSString).boundingRect(
-                with: CGSize(width: inner, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: UIFont.systemFont(ofSize: fontSize * 0.92)], context: nil)
-            return sum + ceil(rect.height * 1.14) + 34 * scale
+        let font = UIFont.systemFont(ofSize: fontSize * 0.95)
+        let bulletWidth = width - 2 * SideNoteLayout.padding * scale - SideNoteLayout.indent * scale
+        var total = SideNoteLayout.topGap * scale
+        for n in notes {
+            var h = SideNoteLayout.header * scale + 2 * SideNoteLayout.padding * scale
+            for b in n.bullets {
+                let plain = b.replacingOccurrences(of: "**", with: "") as NSString
+                let r = plain.boundingRect(with: CGSize(width: bulletWidth, height: .greatestFiniteMagnitude),
+                                           options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                           attributes: [.font: font], context: nil)
+                h += ceil(r.height * 1.18) + SideNoteLayout.bulletGap * scale
+            }
+            total += h + SideNoteLayout.cardGap * scale
         }
+        return ceil(total)
     }
 
     var frame: CGRect {
         CGRect(x: origin.x, y: origin.y, width: width, height: imageHeight + textHeight + notesHeight)
     }
+}
+
+/// Mesures communes à l'affichage des notes et au calcul de leur hauteur (page aérée et régulière).
+enum SideNoteLayout {
+    static let topGap: CGFloat = 14      // espace entre la diapo (ou son texte) et les notes
+    static let cardGap: CGFloat = 12     // espace entre deux notes
+    static let padding: CGFloat = 12     // marge intérieure d'une note
+    static let header: CGFloat = 22      // titre de la note
+    static let indent: CGFloat = 14      // retrait des puces
+    static let bulletGap: CGFloat = 5    // espace entre deux puces
 }
 
 /// Note en marge d'une diapo : complément, réexplication, schéma, correction.
@@ -159,7 +176,32 @@ struct SideNote: Codable, Identifiable, Equatable {
     }
     var id = UUID()
     var kind: Kind
-    var text: String
+    var text: String                    // l'essentiel : 2 à 4 puces courtes, affichées sur la page
+    var details = ""                    // l'explication complète, dans la fiche de la photo
+
+    /// Puces de l'essentiel, sans les marqueurs « • » / « - ».
+    var bullets: [String] {
+        text.split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "•-–*· "))
+        }.filter { !$0.isEmpty }
+    }
+}
+
+extension SideNote {
+    private enum CodingKeys: String, CodingKey { case id, kind, text, details }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id), kind: try c.decode(Kind.self, forKey: .kind),
+                  text: try c.decode(String.self, forKey: .text))
+        details = try c.decodeIfPresent(String.self, forKey: .details) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(kind, forKey: .kind)
+        try c.encode(text, forKey: .text); try c.encode(details, forKey: .details)
+    }
 }
 
 /// Lecture tolérante : les photos enregistrées avant l'ajout des notes restent lisibles.

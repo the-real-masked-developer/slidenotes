@@ -158,6 +158,14 @@ Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
 
+### Placement automatique des diapos 📐
+Par défaut, **une diapo par page, à la suite** :
+- chaque photo va **à la fin du carnet**, quelle que soit la page affichée, sur **sa propre page** ;
+- toujours **au même endroit** : en haut, pleine largeur, son texte et ses notes en marge dessous, puis le reste de la page **libre pour écrire** ;
+- si la dernière page est encore vierge, elle est utilisée.
+
+Tu préfères tout enchaîner sur la page affichée ? Va dans **Réglages › Photos de diapo › Placement**.
+
 ### Notes en marge automatiques ✨
 Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge** en cartes colorées :
 
@@ -168,6 +176,7 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
 | 📊 **Le schéma expliqué** | Seulement s'il y a un schéma, un graphique ou un tableau |
 | ✅ **Correction** | La solution détaillée si la diapo contient un exercice ; sinon les erreurs ou imprécisions repérées |
 
+- **Page aérée** : sur la page, chaque note ne montre que **l'essentiel**, en 2 à 4 puces courtes avec les mots-clés en **gras**. Le **détail complet** se déplie dans la fiche de la photo (bouton **I**).
 - **Une seule requête IA par photo**, quel que soit le nombre de notes : c'est économe en quota.
 - Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
 - Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
@@ -347,6 +356,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |
 | 01/12/2026 | **Notes en marge automatiques** après chaque photo : complément d'information, réexplication pédagogique, schéma expliqué, correction. |
 | 30/11/2026 | Sélecteur de modèles (texte et images) avec liste à jour chez chaque fournisseur ; images possibles avec Google Gemini. |
 | 30/11/2026 | **Google Gemini** devient le mode d'IA par défaut. |
