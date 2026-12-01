@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Veille design
+- 01/12/2026 : [veille technologique et artistique 2026–2027](DESIGN_TRENDS.md), avec propositions de palette et de logo, critères de validation et sources. Direction non encore approuvée ; aucune refonte appliquée.
+
 ## Travaux en cours
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|
