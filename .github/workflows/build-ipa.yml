@@ -2,8 +2,8 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, feature/sidestore-distribution]
-    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**']
+    branches: [main, feature/sidestore-distribution, chatgpt/appearance-icons]
+    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'docs/design/approved/**']
   workflow_dispatch:
 
 permissions:
@@ -67,6 +67,8 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/SlideScan.app Payload/
+          python3 scripts/check_app_icons.py Payload/SlideScan.app
+          cp SlideScan/GeneratedIcons.xcassets/AppIcon.appiconset/Icon.png AppIcon.png
           zip -qr SlideScan.ipa Payload
           export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
@@ -80,6 +82,7 @@ jobs:
             source.json
             update.json
             SHA256SUMS
+            AppIcon.png
           retention-days: 30
           if-no-files-found: error
 
@@ -120,5 +123,5 @@ jobs:
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SlideNotes $VERSION" --generate-notes
           fi
-          gh release upload "$TAG" SlideScan.ipa source.json update.json SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" SlideScan.ipa source.json update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

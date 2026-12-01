@@ -41,6 +41,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 UpdateSection()
+                AppearanceSection()
 
                 Section {
                     Picker("Flash", selection: $flashMode) {
@@ -111,11 +112,14 @@ struct SettingsView: View {
                 }
                 .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
                     guard case .success(let url) = result else { return }
-                    if folderPurposeIsLibrary {
-                        do { try BackupManager.shared.store?.moveLibrary(to: url); storageError = nil }
-                        catch { storageError = error.localizedDescription }
-                    } else {
-                        try? backup.setExternalFolder(url)
+                    let library = folderPurposeIsLibrary
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {   // après la fermeture de l'explorateur
+                        if library {
+                            do { try BackupManager.shared.store?.moveLibrary(to: url); storageError = nil }
+                            catch { storageError = error.localizedDescription }
+                        } else {
+                            try? backup.setExternalFolder(url)
+                        }
                     }
                 }
 

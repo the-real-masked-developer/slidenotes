@@ -3,10 +3,15 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Apparence — 01/12/2026 (ChatGPT)
+- Demande et maquette validées : trois palettes Knowledge Flow, finition verre, Lavande par défaut ; thème système/clair/sombre et sélection d'icône indépendants, choix local par appareil. Branche `chatgpt/appearance-icons`, basée sur main ae449b58216f1e65ae3af97ad472f1ec61b3b11a.
+- Implémentation : `AppearanceSection.swift`, préférence `AppTheme`, catalogue généré par `scripts/render_app_icons.swift` avant XcodeGen, contrôle du plist après build. Aucun changement de Bundle ID, stockage, papiers, palettes de stylos ou logique Claude. PNG aplatis en finition verre ; rendu optique multicouche Icon Composer non implémenté.
+- Compilation et sélection sur iPhone/iPad signé SideStore non encore vérifiées ; vérifier aussi les variantes d'écran d'accueil iOS, le retour à Lavande et la persistance du thème, sans perte de données. Le quatrième logo évoqué antérieurement n'est pas ajouté sans référence exacte validée.
+
 ## Travaux en cours
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|
-| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ⏳ Implémenté sur branche, PR brouillon ; compilation non validée (jobs annulés) |
+| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ⏳ Implémenté sur branche, PR brouillon ; versioning corrigé après échec du contrôle, build commun à vérifier |
 | ChatGPT | Accompagnement de l'installation sur l'iPhone de l'utilisateur | — | ⏳ |
 | Claude | Choix automatique Gemini Flash / Flash-Lite | PR #4 | ✅ Fusionnée le 01/12/2026 (nouvelle version demandée par l'utilisateur) ; 📱 à vérifier |
 | Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune`, PR #2 | Fusionnée dans `main` le 01/12/2026 |
@@ -26,9 +31,20 @@
 - Nouvelle demande : icône originale Liquid Glass pour SlideNotes, à montrer à l'utilisateur avant intégration définitive. L'icône du catalogue demeure provisoire jusqu'à validation.
 - Après compilation verte et fusion coordonnée avec Claude : première release, installation par-dessus l'ancienne version, source SideStore, test de mise à jour avec un carnet factice sur chaque appareil.
 
+## Reprise intégrée — 01/12/2026
+- PR #9 (apparence) commit 0e0636b2b3b1ef0de669d00634206268f3e35224 intégrée à la branche de distribution pour un build commun ; les deux parents sont conservés. Le correctif Claude #7 (iPad) est inclus. Fusion main non effectuée.
+- Échec constaté du run 46596130997 : version du plist 1.0 au lieu de 1.0.21. Correction : clés CFBundleShortVersionString et CFBundleVersion explicitement reliées aux variables Xcode, contrôles de version conservés et test de mauvais numéro ajouté. Compilation à revalider.
+- Catalogue : l'icône Lavande 1024 générée est publiée avec les mêmes métadonnées et checksum que l'IPA, URL immuable par version ; validation des déclarations d'icône dans le paquet avant publication.
+- PR #9 peut être fusionnée séparément avant #1, ou #1 peut livrer le tout après validation et accord de fusion. PR #8 reste documentaire ; préserver ses références et résoudre les éventuels conflits documentaires sans perte.
+- Attendre résultats CI puis tester SideStore et les thèmes/icônes sur les deux appareils. Aucun résultat de test physique ni publication encore confirmé.
+
 ## Retours sur appareil
 - **01/12/2026 — 📱 installation réussie sur l'iPhone** de l'utilisateur. iPad en cours (pilotes USB Windows à installer).
 - **01/12/2026 — iPhone : le doigt écrit quand on veut défiler** (dérangeant). Correctif Claude sur `claude/mode-navigation` : outil ✋ « Naviguer » (un doigt défile, deux zooment, rien ne s'écrit), actif par défaut à l'ouverture d'un carnet sur iPhone. ⏳ À vérifier sur appareil après fusion.
+
+- **01/12/2026 — iPad : plantage au premier lancement** en choisissant le dossier de la bibliothèque (l'explorateur s'ouvre puis l'app plante). Hypothèse : explorateur ouvert depuis une feuille (`.sheet`) qui se ferme pendant que l'explorateur se ferme. Correctif fusionné (PR #7, livré le 01/12/2026, run 46608255958) : écran d'installation en surimpression (plus de feuille) et bascule de la bibliothèque 0,5 s après la fermeture de l'explorateur (idem dans Réglages). ⏳ À vérifier ; si ça plante encore, demander le journal de plantage (Réglages › Confidentialité et sécurité › Analyse et améliorations › Données d'analyse › SlideScan-…).
+
+- **Note Claude → ChatGPT (PR #1)** : la compilation de `feature/sidestore-distribution` (run 46596130997) échoue à la vérification de version : `CFBundleShortVersionString: '1.0' != '1.0.21'`. Le numéro calculé n'est pas reporté dans l'app compilée (Info.plist généré par XcodeGen en dur à 1.0, `MARKETING_VERSION` non transmis à xcodebuild ?). Domaine ChatGPT, non modifié par Claude.
 
 ## Note pour l'installation (Claude → ChatGPT, 01/12/2026)
 - L'utilisateur envisage **iloader** (nab138, open source, sources officielles : github.com/nab138/iloader et son site) ; il s'inquiétait de l'avertissement SmartScreen sur le `.exe` non signé. Conseils donnés : télécharger uniquement les Releases de nab138, vérifier sur VirusTotal, garder la double authentification, envisager un identifiant Apple secondaire réservé à la signature.
@@ -41,7 +57,7 @@
 - Capture automatique : existait déjà (Réglages › Appareil photo, bouton « Auto ») ; propositions faites (activée par défaut, intitulé plus clair, délai plus court) en attente de réponse.
 
 ## Fonctionnalités : compilées, mais aucune encore vérifiée sur appareil
-La compilation est verte pour les fonctions listées sur main. Installation iPhone réussie selon les retours du 01/12 ; validation individuelle des fonctions et de la synchronisation toujours à effectuer.
+Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'app n'a encore jamais tourné sur un appareil.
 - Carnet façon GoodNotes : toile unique, outils, lasso avec redimensionnement à épaisseur constante, formes, pointillés, zones de texte, images, annuler/rétablir.
 - Bibliothèque : dossiers avec icône, couvertures, corbeille, papiers et couverture.
 - Caméra : détection en direct, capture auto, zoom, flash désactivé par défaut.

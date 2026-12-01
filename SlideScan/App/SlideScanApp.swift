@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SlideScanApp: App {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @State private var store = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -10,6 +11,7 @@ struct SlideScanApp: App {
             LibraryView()
                 .environment(store)
                 .tint(.indigo)
+                .preferredColorScheme(AppTheme(rawValue: theme)?.colorScheme)
                 .onOpenURL { url in
                     // Réponse d'un raccourci ChatGPT…
                     if ShortcutBridge.shared.handle(url) { return }

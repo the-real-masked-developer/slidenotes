@@ -24,9 +24,16 @@ struct LibraryView: View {
                     }
                 }
         }
-        .sheet(isPresented: Binding(get: { showSetup }, set: { _ in })) {
-            StorageSetupView().environment(store).interactiveDismissDisabled()
+        // Écran d'installation affiché par-dessus (et non dans une feuille) : sur iPad, ouvrir l'explorateur
+        // de fichiers depuis une feuille qui se ferme ensuite faisait planter l'app.
+        .overlay {
+            if showSetup {
+                StorageSetupView().environment(store)
+                    .background(AppBackground())
+                    .transition(.opacity)
+            }
         }
+        .animation(Motion.gentle, value: showSetup)
     }
 }
 
@@ -620,7 +627,10 @@ struct StorageSetupView: View {
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let url):
-                    do { try store.moveLibrary(to: url) } catch { self.error = error.localizedDescription }
+                    // On laisse l'explorateur se fermer complètement avant de basculer la bibliothèque.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        do { try store.moveLibrary(to: url) } catch { self.error = error.localizedDescription }
+                    }
                 case .failure(let e):
                     error = e.localizedDescription
                 }

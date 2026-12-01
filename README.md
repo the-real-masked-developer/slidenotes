@@ -35,7 +35,12 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
+| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+
+### Apparence
+
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par SideStore.
 
 ### Aperçu
 
@@ -63,9 +68,9 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 4. Choisis une bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct. Dans **Réglages › Mises à jour**, touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, LocalDevVPN actif.
 5. Le renouvellement des signatures reste indépendant des mises à jour : vérifie les jours restants et renouvelle dans SideStore avant expiration.
 
-Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **SlideScan-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
+Le catalogue utilise la même icône Lavande que l'application. Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **SlideScan-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
 
-### Étape 2 : l'installer sur l'iPhone ou l'iPad depuis ton PC
+### Alternative : installation avec Sideloadly depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
 2. Installe **[Sideloadly](https://sideloadly.io)**.
 3. Branche l'iPhone en USB, puis touche **« Faire confiance »** sur l'iPhone.
@@ -392,6 +397,8 @@ SlideScan/
 |---|---|
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, compilation et tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | **Apparence** : icône Lavande par défaut, Prune et Porcelaine sélectionnables, thème système/clair/sombre (compilation et test appareil à valider). |
+| 01/12/2026 | **iPad** : correction du plantage au premier lancement quand on choisit le dossier de la bibliothèque. |
 | 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |
 | 01/12/2026 | Nouvel outil **✋ Naviguer** : sur iPhone, on défile au doigt sans écrire (actif par défaut à l'ouverture d'un carnet). |
 | 01/12/2026 | Gemini : **choix automatique Flash / Flash-Lite** selon la tâche, réserve de quota et nouvel essai automatique (à valider). |

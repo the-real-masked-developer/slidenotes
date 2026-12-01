@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import sys
+import struct
 import zipfile
 
 REPO = "the-real-masked-developer/slidenotes"
@@ -39,6 +40,11 @@ def main(version, build):
     }.items():
         if info.get(key) != expected:
             raise ValueError(f"{key}: {info.get(key)!r} != {expected!r}")
+    icon = pathlib.Path("AppIcon.png")
+    with icon.open("rb") as stream:
+        header = stream.read(33)
+    if len(header) != 33 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR" or struct.unpack(">II", header[16:24]) != (1024, 1024):
+        raise ValueError("Invalid 1024px catalogue icon")
     with ipa.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
@@ -63,8 +69,8 @@ def main(version, build):
             "developerName": "SlideNotes",
             "subtitle": "Tes cours, tes diapos et tes révisions",
             "localizedDescription": "Photographie les diapositives, annote tes cahiers et révise avec les flashcards.",
-            "iconURL": f"https://raw.githubusercontent.com/{REPO}/main/docs/images/library.png",
-            "tintColor": "#5856D6",
+            "iconURL": f"{BASE}/download/v{version}/AppIcon.png",
+            "tintColor": "#C8BCE6",
             "versions": [entry],
             "version": version,
             "versionDate": date,
@@ -80,7 +86,7 @@ def main(version, build):
         "bundleIdentifier": BUNDLE,
         "releaseURL": f"{BASE}/tag/v{version}",
     })
-    files = ("SlideScan.ipa", "source.json", "update.json")
+    files = ("SlideScan.ipa", "source.json", "update.json", "AppIcon.png")
     with open("SHA256SUMS", "w", encoding="utf-8") as output:
         for name in files:
             with open(name, "rb") as stream:
