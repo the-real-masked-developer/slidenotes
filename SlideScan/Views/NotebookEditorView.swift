@@ -373,6 +373,8 @@ private struct EditorScreen: View {
     @ViewBuilder
     private var contextualTools: some View {
         switch model.tool {
+        case .hand:
+            hint("Un doigt pour défiler, deux pour zoomer · touche ✏️ pour écrire")
         case .pen:
             Menu {
                 Picker("Type de stylo", selection: $model.penStyle) {

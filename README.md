@@ -133,6 +133,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
+| ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Actif par défaut à l'ouverture d'un carnet sur **iPhone**. Touche ✏️ pour écrire, ✋ pour revenir. |
 | ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. |
 | 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
 | 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
@@ -315,6 +316,12 @@ iCloud met parfois quelques secondes, voire une minute, à recopier. Dans un car
 </details>
 
 <details>
+<summary><b>Sur iPhone, mon doigt écrit quand je veux défiler</b></summary>
+
+Touche **✋ Naviguer**, en premier dans la barre d'outils : un doigt fait alors défiler, deux doigts zooment, et rien ne s'écrit. C'est l'outil actif à l'ouverture d'un carnet sur iPhone. Pendant que tu écris (✏️), tu peux aussi défiler avec **deux doigts**.
+</details>
+
+<details>
 <summary><b>La diapo est mal recadrée</b></summary>
 
 Touche la photo, puis ✂️ : déplace les coins (la loupe aide), ou touche **Auto** pour revenir à la détection, ou **Tout** pour garder la photo entière.
@@ -375,6 +382,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | Nouvel outil **✋ Naviguer** : sur iPhone, on défile au doigt sans écrire (actif par défaut à l'ouverture d'un carnet). |
 | 01/12/2026 | Gemini : **choix automatique Flash / Flash-Lite** selon la tâche, réserve de quota et nouvel essai automatique (à valider). |
 | 01/12/2026 | **Schémas** : redessinés à neuf avec le même texte, et/ou expliqués en détail, étape par étape. |
 | 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |

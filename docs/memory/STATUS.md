@@ -18,6 +18,10 @@
 - Prochaines étapes : intégrer les derniers changements de main sans écraser Claude, vérifier les contrats SideStore (catalogue, URL d'installation/ajout, renouvellement), valider versioning et workflow, puis obtenir compilation verte sur la PR. Tester sur appareil avec carnets factices (installation, refresh, mise à jour sur place, lecture des fichiers, clés et autorisations, panne réseau, iCloud incomplet, restauration), avant de qualifier de vérifié. Pas de fusion de PR #1 avant contrôle de compilation et décision de livraison.
 - Limites : SideStore signe et installe ; iOS ne permet pas à SlideNotes de s'auto-installer. Sauvegarde préalable intégrée uniquement si le parcours commence dans SlideNotes ; un lancement depuis SideStore la contourne. Keychain et autorisations non garantis après changement de compte/identité ou suppression. L'icône du catalogue est provisoire. Ne pas exposer les clés API ou les signets d'accès dans les fichiers publics.
 
+## Retours sur appareil
+- **01/12/2026 — 📱 installation réussie sur l'iPhone** de l'utilisateur. iPad en cours (pilotes USB Windows à installer).
+- **01/12/2026 — iPhone : le doigt écrit quand on veut défiler** (dérangeant). Correctif Claude sur `claude/mode-navigation` : outil ✋ « Naviguer » (un doigt défile, deux zooment, rien ne s'écrit), actif par défaut à l'ouverture d'un carnet sur iPhone. ⏳ À vérifier sur appareil après fusion.
+
 ## Note pour l'installation (Claude → ChatGPT, 01/12/2026)
 - L'utilisateur envisage **iloader** (nab138, open source, sources officielles : github.com/nab138/iloader et son site) ; il s'inquiétait de l'avertissement SmartScreen sur le `.exe` non signé. Conseils donnés : télécharger uniquement les Releases de nab138, vérifier sur VirusTotal, garder la double authentification, envisager un identifiant Apple secondaire réservé à la signature.
 - L'identifiant de signature **n'a pas besoin d'être connecté sur l'iPhone** (seulement dans iloader/Sideloadly/SideStore + « Faire confiance » dans Réglages).
