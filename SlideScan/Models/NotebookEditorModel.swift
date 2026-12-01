@@ -930,7 +930,7 @@ final class NotebookEditorModel {
         Task {
             defer { pendingNotes.remove(id); inkVersion += 1 }
             do {
-                let r = try await AIText.complete(system: AIPrompts.system, prompt: prompt, image: image)
+                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image)
                 let notes = SideNotes.parse(r.text, kinds: kinds)
                 guard !notes.isEmpty else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
                 updatePhoto(id) { $0.notes = notes; $0.showNotes = true }

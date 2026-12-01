@@ -158,6 +158,12 @@ Touche-la (en mode Lasso) pour faire apparaître sa mini-barre :
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
 
+### Lecture du texte de la diapo 🔤
+L'app retape le texte de la diapo **sans rien perdre** et dans le bon ordre :
+- le **titre** d'abord, puis le texte **colonne par colonne**, même quand un schéma occupe la moitié de la diapo ;
+- les phrases coupées par la largeur de la diapo sont **recollées** (« proto- / oncogenes » donne « proto-oncogenes ») ;
+- les **étiquettes et légendes du schéma** sont gardées dans une section grise **« Texte du schéma »**, et le numéro de diapo à la fin (« Diapo 12 »).
+
 ### Placement automatique des diapos 📐
 Par défaut, **une diapo par page, à la suite** :
 - chaque photo va **à la fin du carnet**, quelle que soit la page affichée, sur **sa propre page** ;
@@ -181,6 +187,9 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
 - Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
 - Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
 - Pour choisir les types de notes ou couper l'automatique : **Réglages › Notes en marge**.
+- **Langue et niveau** (*Réglages › Personnaliser l'IA*) :
+  - notes en **français** même si la diapo est en anglais (les termes techniques d'origine sont gardés entre parenthèses), en anglais, ou dans la langue de la diapo ;
+  - ta **filière** (« Médecine, 3e année »…), pour que l'IA adapte le niveau et le vocabulaire.
 
 > **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
@@ -356,6 +365,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |
 | 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |
 | 01/12/2026 | **Notes en marge automatiques** après chaque photo : complément d'information, réexplication pédagogique, schéma expliqué, correction. |
 | 30/11/2026 | Sélecteur de modèles (texte et images) avec liste à jour chez chaque fournisseur ; images possibles avec Google Gemini. |

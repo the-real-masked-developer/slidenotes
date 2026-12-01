@@ -118,7 +118,8 @@ final class StorageManager {
 enum SettingsMirror {
     private static let prefixes = ["tool.", "paper", "flash", "autoCapture", "enhance", "openai", "aiProvider",
                                    "shortcutName", "githubModel", "price_", "eur_rate", "monthly_budget",
-                                   "spent_", "fingerDrawing", "autoBackup"]
+                                   "spent_", "fingerDrawing", "autoBackup", "notesLanguage", "studyField",
+                                   "slideLayout", "autoSideNotes", "imageProvider", "gemini"]
     private static let fileName = "settings.json"
 
     @MainActor static func save() {

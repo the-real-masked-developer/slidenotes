@@ -19,6 +19,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
     @AppStorage(SideNotes.enabledKey) private var autoNotes = true
     @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "perPage"
+    @AppStorage(AIPrompts.languageKey) private var notesLanguage = "fr"
+    @AppStorage(AIPrompts.fieldKey) private var studyField = ""
     @State private var noteKinds = Set(SideNotes.enabledKinds)
     @AppStorage(SettingsKeys.geminiImageModel) private var geminiImageModel = SettingsKeys.defaultGeminiImageModel
     @AppStorage(SettingsKeys.shortcutName) private var shortcutName = ShortcutBridge.defaultName
@@ -300,6 +302,19 @@ struct SettingsView: View {
                     Text(slideLayout == "perPage"
                          ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur) avec ses notes dessous. Le reste de la page est libre pour écrire."
                          : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
+                }
+
+                Section {
+                    Picker("Langue des réponses", selection: $notesLanguage) {
+                        Text("Français").tag("fr")
+                        Text("Langue de la diapo").tag("slide")
+                        Text("Anglais").tag("en")
+                    }
+                    TextField("Ma filière (ex. : Médecine, 3e année)", text: $studyField)
+                } header: {
+                    Text("Personnaliser l'IA")
+                } footer: {
+                    Text("En français, les termes techniques d'origine utiles pour l'examen sont gardés entre parenthèses. Ta filière aide l'IA à choisir le bon niveau et le bon vocabulaire.")
                 }
 
                 Section {

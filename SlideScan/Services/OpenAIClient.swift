@@ -279,13 +279,34 @@ struct OpenAIClient {
 }
 
 enum AIPrompts {
-    static let system = """
+    static let languageKey = "notesLanguage"     // "fr" (défaut), "slide" (langue de la diapo), "en"
+    static let fieldKey = "studyField"           // filière / niveau, ex. « Médecine, 3e année »
+
+    /// Langue et niveau demandés à l'IA (réglages « Langue des notes » et « Ma filière »).
+    static var audience: String {
+        let d = UserDefaults.standard
+        let lang: String
+        switch d.string(forKey: languageKey) ?? "fr" {
+        case "slide": lang = "Réponds dans la langue de la diapositive."
+        case "en": lang = "Answer in English."
+        default: lang = "Réponds toujours en français, même si la diapositive est dans une autre langue (garde entre parenthèses les termes techniques d'origine utiles pour l'examen)."
+        }
+        let field = d.string(forKey: fieldKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return lang + (field.isEmpty ? "" : " L'étudiant suit : \(field). Adapte le niveau, le vocabulaire et les exemples à cette formation.")
+    }
+
+    private static let base = """
     Tu es un assistant pédagogique pour un étudiant qui photographie les diapositives de son cours. \
     Tu reçois la photo d'une diapositive et le texte reconnu automatiquement (il peut contenir des erreurs de lecture). \
-    Réponds toujours en français, de façon exacte, claire et concise. \
-    Écris en texte brut : pas de Markdown, pas de #, pas de **. Utilise des puces « • » pour les listes. \
-    Si une information est incertaine, dis-le explicitement.
+    Sois exact, clair et concis. Si une information est incertaine, dis-le explicitement.
     """
+
+    static var system: String {
+        base + " " + audience + " Écris en texte brut : pas de Markdown, pas de #, pas de **. Utilise des puces « • » pour les listes."
+    }
+
+    /// Pour les notes en marge : mots-clés en **gras** autorisés (affichés en gras sur la page).
+    static var sideNotesSystem: String { base + " " + audience }
 
     static func title(_ kind: AIResult.Kind, question: String? = nil) -> String {
         switch kind {

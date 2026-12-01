@@ -125,9 +125,13 @@ struct PhotoElementView: View {
             }
             if photo.showText, !photo.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 // Le texte apparaît en fondu dès que la lecture est terminée.
-                let t = photo.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let full = photo.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let split = full.components(separatedBy: TextRecognizer.diagramMarker)
+                let t = split[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                let aside = split.count > 1 ? TextRecognizer.diagramMarker + split.dropFirst().joined(separator: TextRecognizer.diagramMarker) : ""
                 let parts = t.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-                (Text(String(parts[0])).bold() + Text(parts.count > 1 ? "\n" + parts[1] : ""))
+                (Text(String(parts.first ?? "")).bold() + Text(parts.count > 1 ? "\n" + parts[1] : "")
+                    + Text(aside.isEmpty ? "" : "\n\n" + aside).foregroundColor(.gray))
                     .font(.system(size: photo.fontSize))
                     .foregroundStyle(.black)
                     .frame(width: photo.width, alignment: .leading)
