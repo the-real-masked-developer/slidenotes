@@ -166,13 +166,19 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 | ┄ **Pointillés** | Trait en tirets | Dans les options du stylo. |
 
 ### Écriture plus douce : la stabilisation du trait ✍️
-Quand tu lèves le stylet, l'app **lisse ton trait** : les petits tremblements disparaissent, l'épaisseur et la pression restent celles de ton geste.
+Le trait est **lissé en direct, pendant que tu écris**. Le lissage est **adaptatif** :
+- quand tu écris **lentement**, les petits tremblements disparaissent ;
+- quand tu écris **vite**, il s'efface presque, pour que le trait suive ta pointe **sans retard**.
+
+L'app utilise tous les points mesurés par le stylet, et les points **anticipés** par iOS, pour que l'encre colle à la pointe. Épaisseur, pression et inclinaison restent celles de ton geste. À la levée du stylet, le trait finit exactement là où tu as levé la pointe.
 
 | Réglage | Effet |
 |---|---|
-| **0 %** | Trait brut, exactement comme tracé. |
-| **45 %** (par défaut, stylo) | Écriture nette et régulière, sans déformer les lettres. |
-| **100 %** | Trait très lisse, idéal pour les schémas et les grandes courbes. |
+| **0 %** | Tracé **natif** de l'iPad, sans aucun filtre : la réactivité maximale. |
+| **45 %** (par défaut, stylo) | Écriture nette et régulière : à vitesse normale, le trait reste à environ 1 pt de ton geste. |
+| **100 %** | Trait très lisse, pour les schémas et les grandes courbes (un léger « fil » suit la pointe quand tu écris lentement). |
+
+Avec le surligneur et **« Lignes droites »**, la ligne droite s'affiche en direct entre ton point de départ et la pointe.
 
 Le curseur est dans les **options du stylo** et dans celles du **surligneur** (touche l'icône de l'outil à gauche des couleurs).
 
@@ -465,7 +471,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
-| 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
+| 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Stabilisation en temps réel** (filtre adaptatif, points anticipés, 0 % = tracé natif) et enregistrement plus léger (seules les pages modifiées sont réécrites : pas d'à-coup en écrivant). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
 | 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |

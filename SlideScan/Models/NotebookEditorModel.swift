@@ -147,6 +147,15 @@ final class NotebookEditorModel {
     var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
     var highlighterStraight = false { didSet { savePrefs() } }
     var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
+
+    /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
+    var liveStabilization: Bool {
+        switch tool {
+        case .pen: return penStabilization > 0.02
+        case .highlighter: return highlighterStabilization > 0.02 || highlighterStraight
+        default: return false
+        }
+    }
     var penColors = Swatches.penDefaults { didSet { savePrefs() } }
     var penColorIndex = 0 { didSet { savePrefs() } }
     var penWidths: [CGFloat] = [1.5, 3, 5] { didSet { savePrefs() } }
@@ -256,7 +265,10 @@ final class NotebookEditorModel {
     /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
     func reload(keepInk: Bool = true) {
         let inkByPage = keepInk ? splitDrawing() : [:]
-        if !keepInk { richCache = richCache.filter { richDirty.contains($0.key) } }   // version de l'autre appareil
+        if !keepInk {
+            richCache = richCache.filter { richDirty.contains($0.key) }   // version de l'autre appareil
+            savedInkPrint = [:]                                             // tout revérifier au prochain enregistrement
+        }
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
         pageIDs = slides.map(\.id)
@@ -683,6 +695,22 @@ final class NotebookEditorModel {
 
     func saveNow() { saveNow(reloadOnMerge: true) }
 
+    @ObservationIgnored private var savedInkPrint: [UUID: Int] = [:]
+
+    /// Empreinte rapide d'un dessin : nombre de traits, positions, couleurs, nombre de points.
+    private static func inkPrint(_ d: PKDrawing) -> Int {
+        var h = Hasher()
+        h.combine(d.strokes.count)
+        for s in d.strokes {
+            let b = s.renderBounds
+            h.combine(b.minX); h.combine(b.minY); h.combine(b.width); h.combine(b.height)
+            h.combine(s.path.count)
+            h.combine(s.ink.color.hashValue)
+            h.combine(s.ink.inkType.rawValue)
+        }
+        return h.finalize()
+    }
+
     func saveNow(reloadOnMerge: Bool) {
         flushRichText()
         saveTask?.cancel()
@@ -698,7 +726,12 @@ final class NotebookEditorModel {
                 images += sel.images
                 photos += sel.photos
             }
-            notes[id] = PageNotes(drawing: ink[id] ?? PKDrawing(), boxes: boxes, images: images, photos: photos)
+            // Empreinte légère de l'encre : seules les pages modifiées sont sérialisées (pas d'à-coup en écrivant).
+            let drawingPage = ink[id] ?? PKDrawing()
+            let print = Self.inkPrint(drawingPage)
+            let dirty = savedInkPrint[id] != print
+            notes[id] = PageNotes(drawing: drawingPage, boxes: boxes, images: images, photos: photos, inkDirty: dirty)
+            savedInkPrint[id] = print
         }
         let merged = store.saveNotes(docID, notes)
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.

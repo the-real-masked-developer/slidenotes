@@ -90,6 +90,7 @@ struct PageNotes {
     var boxes: [TextBox]
     var images: [PageImage]
     var photos: [SlidePhoto]
+    var inkDirty = true          // faux : encre identique au dernier enregistrement (rien à sérialiser)
 }
 
 @MainActor @Observable
@@ -636,9 +637,9 @@ final class LibraryStore {
             let id = documents[i].slides[j].id
             guard let n = notes[id] else { continue }
             let url = drawingURL(docID, id)
-            let oursHash = n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation())
+            let oursHash = !n.inkDirty ? "" : (n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation()))
             let baseHash = bases[docID]?.pages[id]?.inkHash ?? ""
-            if oursHash != (inkHashes[id] ?? baseHash) {
+            if n.inkDirty, oursHash != (inkHashes[id] ?? baseHash) {
                 var final = n.drawing
                 // L'autre appareil a aussi écrit sur cette page ? On fusionne les traits.
                 if let disk = SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, id)),

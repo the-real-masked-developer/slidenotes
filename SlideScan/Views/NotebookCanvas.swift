@@ -53,6 +53,12 @@ struct NotebookCanvas: UIViewRepresentable {
         c.canvas = canvas
         c.container = container
         canvas.pagesContainer = container
+        // Tracé stabilisé en temps réel (stabilisation > 0 %).
+        c.live.canvas = canvas
+        canvas.addGestureRecognizer(c.live.gesture)
+        c.defaultPanTypes = canvas.panGestureRecognizer.allowedTouchTypes
+        c.live.config = { [weak c] in c?.liveConfig() }
+        c.live.onFinish = { [weak c] stroke in c?.finishLive(stroke) }
         c.strokeCount = model.drawing.strokes.count
         canvas.onLayout = { [weak c] in c?.layout() }
         return canvas
@@ -66,7 +72,16 @@ struct NotebookCanvas: UIViewRepresentable {
         let textMode = model.tool == .text
         let lassoMode = model.tool == .lasso       // notre lasso (avec redimensionnement), pas celui de PencilKit
         let handMode = model.tool == .hand         // naviguer : un doigt fait défiler, rien n'est dessiné
-        canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode || handMode)
+        // Stabilisation > 0 % : notre capture (lissée en direct) remplace le tracé de PencilKit.
+        // À 0 % : tracé natif PencilKit, sans aucun filtre (réactivité maximale).
+        let live = !(textMode || lassoMode || handMode) && model.liveStabilization
+        canvas.drawingGestureRecognizer.isEnabled = !(textMode || lassoMode || handMode) && !live
+        c.live.gesture.isEnabled = live
+        c.live.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
+            .map { NSNumber(value: $0.rawValue) }
+        // Le stylet ne doit jamais faire défiler pendant qu'il écrit.
+        canvas.panGestureRecognizer.allowedTouchTypes = live
+            ? [NSNumber(value: UITouch.TouchType.direct.rawValue)] : c.defaultPanTypes
         c.container?.isUserInteractionEnabled = textMode || lassoMode || handMode
         canvas.routesTouchesToPages = textMode || lassoMode || handMode
         // En mode lasso, un doigt sélectionne : on fait défiler avec deux doigts.
@@ -97,6 +112,8 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var canvas: NotebookCanvasView?
         weak var container: UIView?
         var hosts: [UUID: UIHostingController<EditorPageView>] = [:]
+        let live = LiveInkController()
+        var defaultPanTypes: [NSNumber] = []
         var suppress = false
         var strokeCount = 0
         var drawingRevision: Int
@@ -242,19 +259,42 @@ struct NotebookCanvas: UIViewRepresentable {
 
         // MARK: Encre
 
+        /// Outil, couleur et épaisseur du trait stabilisé (mêmes valeurs que l'outil PencilKit).
+        func liveConfig() -> LiveInkController.Config? {
+            guard let ink = model.pkTool as? PKInkingTool else { return nil }
+            let hl = model.tool == .highlighter
+            return LiveInkController.Config(inkType: ink.inkType, color: ink.color, width: ink.width,
+                                            amount: hl ? model.highlighterStabilization : model.penStabilization,
+                                            straight: hl && model.highlighterStraight)
+        }
+
+        /// Trait stabilisé terminé : formes, pointillés, puis ajout au dessin (un seul « annuler »).
+        func finishLive(_ stroke: PKStroke) {
+            guard let canvas else { return }
+            var strokes = [stroke]
+            if model.shapeSnap, !(model.tool == .highlighter && model.highlighterStraight), let shape = ShapeSnapper.snap(stroke) {
+                strokes = [shape]
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            if model.dashed, model.tool == .pen { strokes = DashMaker.dashes(from: strokes[0]) }
+            var d = canvas.drawing
+            d.strokes.append(contentsOf: strokes)
+            suppress = true
+            canvas.drawing = d
+            suppress = false
+            strokeCount = d.strokes.count
+            model.drawingChanged(d)
+        }
+
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             guard !suppress else { return }
             var d = canvasView.drawing
+            // Tracé natif (stabilisation à 0 %) : formes et pointillés seulement, aucun lissage.
             if d.strokes.count == strokeCount + 1, canvasView.tool is PKInkingTool, let last = d.strokes.last {
                 var replacement: [PKStroke]?
                 if model.shapeSnap, let shape = ShapeSnapper.snap(last) {
                     replacement = [shape]
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } else if model.tool == .highlighter && model.highlighterStraight {
-                    replacement = [StrokeSmoother.straightened(last)]
-                } else {
-                    let amount = model.tool == .highlighter ? model.highlighterStabilization : model.penStabilization
-                    if amount > 0.02 { replacement = [StrokeSmoother.smooth(last, amount: amount)] }
                 }
                 if model.dashed, model.tool == .pen {
                     replacement = DashMaker.dashes(from: replacement?.first ?? last)

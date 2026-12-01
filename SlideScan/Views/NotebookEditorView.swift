@@ -929,6 +929,9 @@ struct PageThumb: View {
             if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() }
         }
         .task(id: "\(pageID)-\(model.inkVersion)-\(model.slide(pageID)?.version ?? 0)-\(model.richVersion)-\(model.slide(pageID)?.isLandscape ?? false)") {
+            // Petite attente : pendant l'écriture, les miniatures ne se recalculent pas à chaque trait.
+            if image != nil { try? await Task.sleep(for: .milliseconds(700)) }
+            guard !Task.isCancelled else { return }
             image = model.thumbnail(for: pageID)
         }
     }
