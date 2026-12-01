@@ -36,6 +36,7 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - README **pédagogique** et toujours à jour, avec maquettes.
 
 ## Identité visuelle
+- Historique des propositions et recherches : [DESIGN_TRENDS.md](DESIGN_TRENDS.md). Références exploratoires dans `docs/design/references/`, à distinguer des fichiers approuvés dans `docs/design/approved/`. Toujours présenter une maquette HTML/CSS interactive avant une modification graphique significative.
 - 01/12/2026 : géométrie Knowledge Flow originale, trois palettes lavande exactes, finition verre ; **Lavande par défaut** (demande explicite), Prune et Porcelaine alternatives. Thèmes système, clair et sombre indépendants du choix de l'icône. Référence approuvée : `docs/design/approved/knowledge-flow-appearance.html` et `knowledge-flow-palettes.json` dans le même dossier. Toujours proposer une maquette HTML/CSS avant changement de design. Pas de changement de couleurs d'encre ni des papiers.
 
 ## Maquettes

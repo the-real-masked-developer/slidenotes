@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Validation de livraison — 01/12/2026
+- Feu vert utilisateur pour fusion et première publication. Run 46612246951 (commit 4be4c06ff9fc8fd2f1bbcc6e20edaec6d327b744) : build macOS et verify-artifact Linux réussis, tous les contrôles d’icônes, de versions, de métadonnées et de SHA-256 passés ; release ignorée car branche. Artefact 15468217714.
+- PR #1 contient déjà #9 ; intégrer la mémoire et les références historiques de #8 sans remplacer le code ni les décisions récentes. Cette intégration est documentaire uniquement. Publication automatique après fusion main ; à confirmer via le résultat réel du job release. Tests sur appareils toujours nécessaires.
+- [Veille et historique des propositions graphiques](DESIGN_TRENDS.md) conservés, avec [maquette approuvée](../design/approved/knowledge-flow-appearance.html).
+
 ## Apparence — 01/12/2026 (ChatGPT)
 - Demande et maquette validées : trois palettes Knowledge Flow, finition verre, Lavande par défaut ; thème système/clair/sombre et sélection d'icône indépendants, choix local par appareil. Branche `chatgpt/appearance-icons`, basée sur main ae449b58216f1e65ae3af97ad472f1ec61b3b11a.
 - Implémentation : `AppearanceSection.swift`, préférence `AppTheme`, catalogue généré par `scripts/render_app_icons.swift` avant XcodeGen, contrôle du plist après build. Aucun changement de Bundle ID, stockage, papiers, palettes de stylos ou logique Claude. PNG aplatis en finition verre ; rendu optique multicouche Icon Composer non implémenté.
@@ -11,7 +16,7 @@
 ## Travaux en cours
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|
-| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ✅ Build commun précédent réussi (46610696440) ; modernisation CI à valider ; PR brouillon, aucune release publiée |
+| ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ✅ Build commun précédent réussi (46610696440) ; modernisation CI validée (46612246951) ; première publication à confirmer |
 | ChatGPT | Accompagnement de l'installation sur l'iPhone de l'utilisateur | — | ⏳ |
 | Claude | Choix automatique Gemini Flash / Flash-Lite | PR #4 | ✅ Fusionnée le 01/12/2026 (nouvelle version demandée par l'utilisateur) ; 📱 à vérifier |
 | Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune`, PR #2 | Fusionnée dans `main` le 01/12/2026 |
@@ -42,8 +47,8 @@
 - Demande utilisateur : retirer les actions Node 20 et moderniser le pipeline. Build commun précédent vert (run 46610696440, commit 88485e87861d7a36ea077f5695d06a09fc14314f, artefact 15469110537) : versioning, icônes et métadonnées validés automatiquement ; publication ignorée sur branche. Aucun test physique ni release officielle.
 - Versions stables officielles et action.yml vérifiés au 01/12/2026 : actions/checkout v7.0.1 (3d3c42e5aac5ba805825da76410c181273ba90b1); actions/setup-python v7.1.0 (6d4fd22b20465ccc0f7354476588e8df7c9ca0e0); actions/upload-artifact v7.0.2 (cf430e030ddbb5b0abf93d22962f4752f3646cd9); actions/download-artifact v8.0.2 (9000827ccba6bdab643e8b6fd33ac0654aef8333). Tous déclarent node24. Épinglage SHA complet, désactivation des identifiants persistants du checkout.
 - Job de vérification Linux supplémentaire : téléchargement de l'artefact macOS, digest GitHub bloquant et SHA256SUMS strict, contrôle des quatre fichiers ; release dépend de build et verify-artifact, permissions d'écriture réservées à la release main. Le téléchargement est donc testé aussi sur branche.
-- Dependabot hebdomadaire groupé pour les actions GitHub ; aucune fusion automatique. Python 3.12, Xcode 26, Swift, versioning, icônes et code iOS inchangés. Nouvelle exécution CI à vérifier avant fusion. Les versions de runner et XcodeGen restent dynamiques ; l'épinglage des actions n'implique pas un build bit-à-bit reproductible.
-- PR #1 est la branche de livraison commune et inclut PR #9. Le workflow plus ancien de PR #9 ne doit pas écraser la nouvelle version. Pas de fusion main pendant cette intervention.
+- Dependabot hebdomadaire groupé pour les actions GitHub ; aucune fusion automatique. Python 3.12, Xcode 26, Swift, versioning, icônes et code iOS inchangés. Nouvelle exécution CI 46612246951 réussie sur les deux jobs build et verify-artifact. Les versions de runner et XcodeGen restent dynamiques ; l'épinglage des actions n'implique pas un build bit-à-bit reproductible.
+- PR #1 est la branche de livraison commune et inclut PR #9. Le workflow plus ancien de PR #9 ne doit pas écraser la nouvelle version. Fusion autorisée par l’utilisateur lors de la reprise suivante.
 
 ## Retours sur appareil
 - **01/12/2026 — 📱 installation réussie sur l'iPhone** de l'utilisateur. iPad en cours (pilotes USB Windows à installer).
