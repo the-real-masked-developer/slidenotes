@@ -136,7 +136,6 @@ struct NotebookCanvas: UIViewRepresentable {
         c.layout()
     }
 
-    @MainActor
     /// Délégué des toiles de page : uniquement « le dessin a changé » (le défilement est celui du carnet).
     @MainActor
     final class InkDelegate: NSObject, PKCanvasViewDelegate {
@@ -144,6 +143,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { owner?.inkChanged(canvasView) }
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate {
         let model: NotebookEditorModel
         weak var scroll: NotebookScrollView?
