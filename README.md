@@ -197,6 +197,8 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
   - notes en **français** même si la diapo est en anglais (les termes techniques d'origine sont gardés entre parenthèses), en anglais, ou dans la langue de la diapo ;
   - ta **filière** (« Médecine, 3e année »…), pour que l'IA adapte le niveau et le vocabulaire.
 
+> **Choix automatique Flash / Flash-Lite** (*Réglages › Google Gemini › Choix du modèle*, « Automatique » par défaut) : **Flash** pour les diapos avec **schéma**, les **exercices** à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve. Si un quota est épuisé, l'app réessaie avec l'autre modèle, puis avec GitHub Models. Sous chaque réponse : le modèle utilisé et pourquoi. Dans les Réglages : la consommation du jour.
+>
 > **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
 ### Menu **⋯** (en haut à droite)
@@ -373,6 +375,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | Gemini : **choix automatique Flash / Flash-Lite** selon la tâche, réserve de quota et nouvel essai automatique (à valider). |
 | 01/12/2026 | **Schémas** : redessinés à neuf avec le même texte, et/ou expliqués en détail, étape par étape. |
 | 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |
 | 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |
