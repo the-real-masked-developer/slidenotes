@@ -35,7 +35,12 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
+| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+
+### Apparence
+
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par SideStore.
 
 ### Aperçu
 
@@ -386,6 +391,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | **Apparence** : icône Lavande par défaut, Prune et Porcelaine sélectionnables, thème système/clair/sombre (compilation et test appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
 | 01/12/2026 | **iPad** : correction du plantage au premier lancement quand on choisit le dossier de la bibliothèque. |
 | 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |

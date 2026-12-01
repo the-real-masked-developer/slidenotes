@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Apparence — 01/12/2026 (ChatGPT)
+- Demande et maquette validées : trois palettes Knowledge Flow, finition verre, Lavande par défaut ; thème système/clair/sombre et sélection d'icône indépendants, choix local par appareil. Branche `chatgpt/appearance-icons`, basée sur main ae449b58216f1e65ae3af97ad472f1ec61b3b11a.
+- Implémentation : `AppearanceSection.swift`, préférence `AppTheme`, catalogue généré par `scripts/render_app_icons.swift` avant XcodeGen, contrôle du plist après build. Aucun changement de Bundle ID, stockage, papiers, palettes de stylos ou logique Claude. PNG aplatis en finition verre ; rendu optique multicouche Icon Composer non implémenté.
+- Compilation et sélection sur iPhone/iPad signé SideStore non encore vérifiées ; vérifier aussi les variantes d'écran d'accueil iOS, le retour à Lavande et la persistance du thème, sans perte de données. Le quatrième logo évoqué antérieurement n'est pas ajouté sans référence exacte validée.
+
 ## Travaux en cours
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|

@@ -40,6 +40,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                AppearanceSection()
+
                 Section {
                     Picker("Flash", selection: $flashMode) {
                         Text("Désactivé").tag(0)

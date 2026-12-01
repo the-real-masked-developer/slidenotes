@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main]
+    branches: [main, chatgpt/appearance-icons]
   workflow_dispatch:
 
 jobs:
@@ -39,8 +39,10 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
+            | tee build.log
+
+      - name: Vérifier les icônes du paquet
+        run: python3 scripts/check_app_icons.py build/Build/Products/Release-iphoneos/SlideScan.app
 
       - name: Créer l'IPA
         run: |
@@ -61,3 +63,4 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
