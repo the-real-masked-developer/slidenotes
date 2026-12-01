@@ -4,6 +4,7 @@
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
 ## Veille design
+- 01/12/2026 : trois palettes exactes choisies par l'utilisateur, finition verre demandée, sélecteur d'icône et thème clair/sombre requis. Maquette interactive `docs/design/references/knowledge-flow-appearance.html` à valider avant intégration iOS ; pas de modification native.
 - 01/12/2026 : [veille technologique et artistique 2026–2027](DESIGN_TRENDS.md), avec propositions de palette et de logo, critères de validation et sources. Préférence utilisateur pour le concept 03 Knowledge Flow ; rendu Liquid Glass final à valider. Aucune refonte appliquée.
 
 ## Travaux en cours
