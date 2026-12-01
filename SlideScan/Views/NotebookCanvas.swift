@@ -104,6 +104,7 @@ struct NotebookCanvas: UIViewRepresentable {
         var scrollToken = 0
         var topInset: CGFloat = 0
         private var fittedWidth: CGFloat = 0
+        private var fittedPage: CGFloat = 0
         private var isLayingOut = false
 
         init(model: NotebookEditorModel) {
@@ -120,25 +121,29 @@ struct NotebookCanvas: UIViewRepresentable {
             defer { isLayingOut = false }
             let w = canvas.bounds.width
             guard w > 0 else { return }
-            let pageW = PageMetrics.width
-            let total = model.totalHeight
+            let total = model.totalSize
+            let pageW = total.width
 
-            if abs(w - fittedWidth) > 1 {
+            let widest = max(model.widths.max() ?? PageMetrics.width, PageMetrics.width)
+            if abs(w - fittedWidth) > 1 || widest != fittedPage {
                 fittedWidth = w
+                fittedPage = widest
                 let margin: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 16
-                let fit = (w - margin) / pageW
+                let fit = (w - margin) / widest
                 canvas.minimumZoomScale = fit * 0.5
                 canvas.maximumZoomScale = fit * 5
                 canvas.zoomScale = fit
             }
             let z = canvas.zoomScale
             container.transform = .identity
-            container.bounds = CGRect(x: 0, y: 0, width: pageW, height: total)
+            container.bounds = CGRect(origin: .zero, size: total)
             container.transform = CGAffineTransform(scaleX: z, y: z)
-            let scaled = CGSize(width: pageW * z, height: total * z)
+            let scaled = CGSize(width: pageW * z, height: total.height * z)
+            canvas.alwaysBounceHorizontal = model.layoutHorizontal
+            canvas.alwaysBounceVertical = !model.layoutHorizontal
             container.center = CGPoint(x: scaled.width / 2, y: scaled.height / 2)
             if canvas.contentSize != scaled { canvas.contentSize = scaled }
-            let insetX = max((canvas.bounds.width - scaled.width) / 2, 0)
+            let insetX = model.layoutHorizontal ? 12 : max((canvas.bounds.width - scaled.width) / 2, 0)
             let inset = UIEdgeInsets(top: topInset, left: insetX, bottom: canvas.safeAreaInsets.bottom + 90, right: insetX)
             if canvas.contentInset != inset { canvas.contentInset = inset }
             updateVisiblePages()
@@ -155,13 +160,11 @@ struct NotebookCanvas: UIViewRepresentable {
         private func updateVisiblePages() {
             guard let canvas, let container else { return }
             let z = max(canvas.zoomScale, 0.01)
-            let minY = canvas.contentOffset.y / z - 600
-            let maxY = (canvas.contentOffset.y + canvas.bounds.height) / z + 600
+            let visibleRect = CGRect(x: canvas.contentOffset.x / z, y: canvas.contentOffset.y / z,
+                                     width: canvas.bounds.width / z, height: canvas.bounds.height / z).insetBy(dx: -600, dy: -600)
             var visible = Set<UUID>()
             for (i, id) in model.pageIDs.enumerated() {
-                guard model.offsets.indices.contains(i), model.heights.indices.contains(i) else { continue }
-                let frame = CGRect(x: 0, y: model.offsets[i], width: PageMetrics.width, height: model.heights[i])
-                guard frame.maxY >= minY && frame.minY <= maxY else { continue }
+                guard let frame = model.pageFrame(i), frame.intersects(visibleRect) else { continue }
                 visible.insert(id)
                 let host: UIHostingController<EditorPageView>
                 if let h = hosts[id] {
@@ -187,18 +190,54 @@ struct NotebookCanvas: UIViewRepresentable {
                 hosts[id] = nil
                 model.releaseImages(for: id)
             }
-            let centerY = (canvas.contentOffset.y + canvas.bounds.height / 2) / z
-            DispatchQueue.main.async { [model] in model.updateCurrentPage(centerY: centerY) }
+            let center = CGPoint(x: (canvas.contentOffset.x + canvas.bounds.width / 2) / z,
+                                 y: (canvas.contentOffset.y + canvas.bounds.height / 2) / z)
+            DispatchQueue.main.async { [model] in model.updateCurrentPage(center: center) }
         }
 
         func scroll(to index: Int) {
-            guard let canvas, model.offsets.indices.contains(index) else { return }
-            let y = model.offsets[index] * canvas.zoomScale - canvas.contentInset.top + 8
-            let maxY = max(canvas.contentSize.height - canvas.bounds.height + canvas.contentInset.bottom, -canvas.contentInset.top)
-            canvas.setContentOffset(CGPoint(x: canvas.contentOffset.x, y: min(max(y, -canvas.contentInset.top), maxY)), animated: true)
+            guard let canvas, let frame = model.pageFrame(index) else { return }
+            let z = canvas.zoomScale
+            if model.layoutHorizontal {
+                let x = frame.minX * z - canvas.contentInset.left
+                let maxX = max(canvas.contentSize.width - canvas.bounds.width + canvas.contentInset.right, -canvas.contentInset.left)
+                canvas.setContentOffset(CGPoint(x: min(max(x, -canvas.contentInset.left), maxX), y: -canvas.contentInset.top),
+                                        animated: true)
+            } else {
+                let y = frame.minY * z - canvas.contentInset.top + 8
+                let maxY = max(canvas.contentSize.height - canvas.bounds.height + canvas.contentInset.bottom, -canvas.contentInset.top)
+                canvas.setContentOffset(CGPoint(x: canvas.contentOffset.x, y: min(max(y, -canvas.contentInset.top), maxY)), animated: true)
+            }
         }
 
-        func scrollViewDidScroll(_ scrollView: UIScrollView) { updateVisiblePages() }
+        // MARK: Tirer au-delà de la dernière page → nouvelle page
+
+        private static let pullDistance: CGFloat = 110
+
+        /// Distance tirée au-delà de la fin du carnet (vers le bas, ou vers la droite en défilement horizontal).
+        private func overscroll(_ s: UIScrollView) -> CGFloat {
+            if model.layoutHorizontal {
+                return s.contentOffset.x + s.bounds.width - (s.contentSize.width + s.contentInset.right)
+            }
+            return s.contentOffset.y + s.bounds.height - (s.contentSize.height + s.contentInset.bottom)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            updateVisiblePages()
+            let p = scrollView.isDragging ? min(max(overscroll(scrollView) / Self.pullDistance, 0), 1) : 0
+            if abs(p - model.pullProgress) > 0.02 || (p == 0) != (model.pullProgress == 0) {
+                if p >= 1 && model.pullProgress < 1 { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                model.pullProgress = p
+            }
+        }
+
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                       targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            if overscroll(scrollView) >= Self.pullDistance && !model.pageIDs.isEmpty {
+                DispatchQueue.main.async { [model] in model.addPageAtEnd() }
+            }
+            model.pullProgress = 0
+        }
         func scrollViewDidZoom(_ scrollView: UIScrollView) { layout() }
 
         // MARK: Encre
@@ -249,8 +288,26 @@ struct EditorPageView: View {
     let model: NotebookEditorModel
     let pageID: UUID
 
+    private var isKeyboard: Bool { model.slide(pageID)?.isKeyboard ?? false }
+    private var typing: Bool { isKeyboard && model.tool == .text }
+
+    private var pageContent: PageContent {
+        var c = model.content(for: pageID)
+        if typing { c.richText = nil }          // la zone d'écriture prend le relais
+        return c
+    }
+
     var body: some View {
-        PageContentView(content: model.content(for: pageID))
+        let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
+                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
+        PageContentView(content: pageContent)
+            .overlay(alignment: .topLeading) {
+                if typing {
+                    RichTextEditor(model: model, pageID: pageID)
+                        .frame(width: size.width, height: size.height)
+                        .padding(PageMetrics.margin)
+                }
+            }
             .overlay {
                 // Mode Naviguer : toucher le texte d'une diapo l'ouvre pour le modifier.
                 if model.tool == .hand {
@@ -270,12 +327,12 @@ struct EditorPageView: View {
                 TextBoxesLayer(boxes: model.boxesBinding(pageID),
                                selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
                                focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
-                               interactive: model.tool == .text,
+                               interactive: model.tool == .text && !isKeyboard,
                                onAdd: { model.addBox(on: pageID, at: $0) },
                                onFinish: { model.finishBox($0, on: pageID) },
                                onDelete: { model.deleteBox($0, on: pageID) },
                                onCommit: { model.commit() })
-                    .allowsHitTesting(model.tool == .text)
+                    .allowsHitTesting(model.tool == .text && !isKeyboard)
             }
     }
 }

@@ -65,13 +65,18 @@ struct LibraryPaths: Sendable {
         for img in slide.images { imageFiles[img.id] = load(pageImage(doc.id, img.id)) }
         var photoFiles: [UUID: UIImage] = [:]
         for ph in slide.photos { photoFiles[ph.id] = load(photoCropped(doc.id, ph.id)) }
-        return PageContent(cropped: slide.hasPhoto ? load(cropped(doc.id, slide.id)) : nil,
+        var c = PageContent(cropped: slide.hasPhoto ? load(cropped(doc.id, slide.id)) : nil,
                            text: slide.text, blocks: slide.blocks, blockImages: blockImages,
                            paper: paper.style, tone: paper.tone,
                            cover: slide.isCover ? CoverInfo(title: doc.title, colorHex: doc.coverHex ?? "#5856D6",
                                                             date: doc.createdAt) : nil,
                            images: slide.images, imageFiles: imageFiles,
                            photos: slide.photos, photoFiles: photoFiles)
+        c.width = slide.pageWidth
+        c.minHeight = slide.pageMinHeight
+        c.richText = slide.isKeyboard ? RichText.decode(slide.richText) : nil
+        c.cover?.font = doc.coverFont
+        return c
     }
 }
 
@@ -185,7 +190,8 @@ final class LibraryStore {
         let doc = ScanDocument(id: meta.id, title: meta.title, createdAt: meta.createdAt, updatedAt: meta.updatedAt,
                                slides: order.compactMap { pages[$0]?.slide }, coverHex: meta.coverHex,
                                folderID: meta.folderID, defaultPaper: meta.defaultPaper, defaultTone: meta.defaultTone,
-                               deletedAt: meta.deletedAt, decks: meta.decks)
+                               deletedAt: meta.deletedAt, decks: meta.decks, horizontal: meta.horizontal,
+                               landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -377,18 +383,23 @@ final class LibraryStore {
     @discardableResult
     func createDocument(title: String? = nil, cover: Bool = false, coverHex: String = Swatches.covers[0],
                         paper: PaperStyle = .defaultStyle, tone: PaperTone = .defaultTone,
-                        folderID: UUID? = nil) -> ScanDocument {
+                        folderID: UUID? = nil, coverFont: String? = nil, landscape: Bool = false,
+                        horizontal: Bool = false) -> ScanDocument {
         let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var doc = ScanDocument(id: UUID(),
                                title: t.isEmpty ? "Cours du " + Date.now.formatted(.dateTime.day().month(.wide).year()) : t,
                                createdAt: .now, updatedAt: .now, slides: [], coverHex: coverHex, folderID: folderID,
                                defaultPaper: paper.rawValue, defaultTone: tone.rawValue)
+        doc.coverFont = coverFont
+        if landscape { doc.landscape = true }
+        if horizontal { doc.horizontal = true }
         if cover {
             doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
                                     text: "", ocrText: "", createdAt: .now, version: 0, isCover: true))
         }
         doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
-                                text: "", ocrText: "", createdAt: .now, version: 0))
+                                text: "", ocrText: "", createdAt: .now, version: 0,
+                                landscape: landscape ? true : nil))
         documents.append(doc)
         persist(documents.count - 1)
         return doc
@@ -550,8 +561,9 @@ final class LibraryStore {
     @discardableResult
     func addBlankPage(to docID: UUID, after: UUID?, paper: PaperStyle, tone: PaperTone? = nil) -> UUID? {
         guard let i = index(docID) else { return nil }
-        let slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
+        var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
                           ocrText: "", createdAt: .now, version: 0, paper: paper.rawValue, tone: tone?.rawValue)
+        if documents[i].landscape == true { slide.landscape = true }     // orientation mémorisée par carnet
         documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
         persist(i)
         return slide.id
@@ -698,6 +710,72 @@ final class LibraryStore {
         persist(i)
     }
 
+    // MARK: Réglages du carnet (onglets, volet des pages, accueil)
+
+    /// Type de page par défaut du carnet : utilisé par toutes les nouvelles pages.
+    func setDefaultPaperStyle(_ paper: PaperStyle, for docID: UUID) {
+        guard let i = index(docID), documents[i].defaultPaper != paper.rawValue else { return }
+        documents[i].defaultPaper = paper.rawValue
+        persist(i)
+    }
+
+    /// Pivote des pages (portrait / paysage) ; l'orientation est retenue pour les nouvelles pages du carnet.
+    func setLandscape(_ on: Bool, pages: [UUID], in docID: UUID) {
+        guard let i = index(docID) else { return }
+        for j in documents[i].slides.indices where pages.contains(documents[i].slides[j].id) && !documents[i].slides[j].isCover {
+            documents[i].slides[j].landscape = on
+        }
+        documents[i].landscape = on
+        persist(i)
+    }
+
+    func setHorizontal(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].horizontal = on
+        persist(i)
+    }
+
+    func setFavorite(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].favorite = on
+        persist(i)
+    }
+
+    func setFolderFavorite(_ on: Bool, for folderID: UUID) {
+        guard let i = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        folders[i].favorite = on
+        saveFolders()
+    }
+
+    var favoriteDocuments: [ScanDocument] { sortedDocuments.filter { $0.favorite == true } }
+    var favoriteFolders: [LibraryFolder] { folders.filter { $0.favorite == true }.sorted { $0.name < $1.name } }
+
+    func setCoverFont(_ font: String?, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].coverFont = font
+        persist(i)
+    }
+
+    func setRichText(_ data: Data, page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }),
+              documents[i].slides[j].richText != data else { return }
+        documents[i].slides[j].richText = data
+        persist(i)
+    }
+
+    func deleteSlides(_ ids: [UUID], in docID: UUID) {
+        guard let i = index(docID) else { return }
+        for id in ids where documents[i].slides.contains(where: { $0.id == id }) { bases[docID]?.deleted.insert(id) }
+        documents[i].slides.removeAll { ids.contains($0.id) }
+        persist(i)
+    }
+
+    func moveSlides(fromOffsets source: IndexSet, toOffset destination: Int, in docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].slides.move(fromOffsets: source, toOffset: destination)
+        persist(i)
+    }
+
     func moveSlide(_ slideID: UUID, to targetID: UUID, in docID: UUID) {
         guard slideID != targetID, let i = index(docID),
               let from = documents[i].slides.firstIndex(where: { $0.id == slideID }),
@@ -742,8 +820,13 @@ final class LibraryStore {
     }
 
     /// Renvoie le(s) fichier(s) à partager et les pages incluses.
-    func export(_ docID: UUID, as format: ExportFormat, onlyNew: Bool = false) async throws -> (urls: [URL], slideIDs: [UUID]) {
+    func export(_ docID: UUID, as format: ExportFormat, onlyNew: Bool = false,
+                pages: [UUID]? = nil) async throws -> (urls: [URL], slideIDs: [UUID]) {
         guard var doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
+        if let pages {                                   // pages choisies dans le volet des pages
+            doc.slides = doc.slides.filter { pages.contains($0.id) }
+            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        }
         if onlyNew {
             doc.slides = doc.slides.filter { $0.exportedAt == nil }
             guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }

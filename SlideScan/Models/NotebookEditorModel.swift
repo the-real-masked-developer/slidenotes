@@ -90,9 +90,14 @@ final class NotebookEditorModel {
 
     // Mise en page
     private(set) var pageIDs: [UUID] = []
-    private(set) var offsets: [CGFloat] = []
+    private(set) var origins: [CGPoint] = []      // coin haut-gauche de chaque page (coordonnées carnet)
+    private(set) var widths: [CGFloat] = []
     private(set) var heights: [CGFloat] = []
-    private(set) var totalHeight: CGFloat = PageMetrics.minHeight
+    private(set) var totalSize = CGSize(width: PageMetrics.width, height: PageMetrics.minHeight)
+    /// Sens de défilement utilisé par la mise en page actuelle (pages à la suite vers le bas, ou côte à côte).
+    private(set) var layoutHorizontal = false
+    /// Tirer au-delà de la dernière page : progression (0…1) avant la création d'une nouvelle page.
+    var pullProgress: CGFloat = 0
     private(set) var layoutRevision = 0
     private(set) var currentPage = 0
     private(set) var scrollRequest: (index: Int, token: Int)?
@@ -126,7 +131,11 @@ final class NotebookEditorModel {
     // Outils (préférences mémorisées)
     var tool: EditorTool = .pen {
         didSet {
-            if tool != .text { deselectBox() }
+            if tool != .text {
+                deselectBox()
+                if activeRichPage != nil { activeTextView?.resignFirstResponder(); activeRichPage = nil }
+                flushRichText()
+            }
             if tool != .lasso { finalizeSelection() }
             if oldValue != .eraser && tool != oldValue { previousTool = oldValue }
         }
@@ -211,6 +220,7 @@ final class NotebookEditorModel {
             self.image(url, key: "\(id.uuidString)|\(url.lastPathComponent)|\(versions)")
         }
         var c = store.paths.content(live, in: doc, load: load)
+        if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
         c.pendingOCR = pendingOCR
         c.pendingNotes = pendingNotes
         return c
@@ -232,12 +242,12 @@ final class NotebookEditorModel {
     private func measure(_ id: UUID) -> CGFloat {
         let c = content(for: id)
         let host = UIHostingController(rootView: PageContentView(content: c))
-        let size = host.sizeThatFits(in: CGSize(width: PageMetrics.width, height: .greatestFiniteMagnitude))
+        let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
         releaseImages(for: id)
         // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
         let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0
         let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
-        return max(PageMetrics.minHeight, ceil(size.height), ceil(elements))
+        return max(c.minHeight, ceil(size.height), ceil(elements))
     }
 
     // MARK: Mise en page & synchronisation
@@ -246,6 +256,7 @@ final class NotebookEditorModel {
     /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
     func reload(keepInk: Bool = true) {
         let inkByPage = keepInk ? splitDrawing() : [:]
+        if !keepInk { richCache = richCache.filter { richDirty.contains($0.key) } }   // version de l'autre appareil
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
         pageIDs = slides.map(\.id)
@@ -261,9 +272,7 @@ final class NotebookEditorModel {
         pagePhotos = pagePhotos.filter { pageIDs.contains($0.key) }
 
         heights = pageIDs.map(measure)
-        var y: CGFloat = 0
-        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
-        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
+        computeOrigins()
 
         var merged = PKDrawing()
         for (i, id) in pageIDs.enumerated() {
@@ -273,7 +282,7 @@ final class NotebookEditorModel {
             } else {
                 pageInk = store.loadInk(docID, id)
             }
-            merged.append(pageInk.transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
+            merged.append(pageInk.transformed(using: CGAffineTransform(translationX: origins[i].x, y: origins[i].y)))
         }
         drawing = merged
         drawingRevision += 1
@@ -283,14 +292,37 @@ final class NotebookEditorModel {
         if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
     }
 
-    func pageIndex(atY y: CGFloat) -> Int {
-        guard !offsets.isEmpty else { return 0 }
-        for i in offsets.indices.reversed() where y >= offsets[i] - Self.gap / 2 { return i }
+    /// Place les pages : à la suite vers le bas (centrées), ou côte à côte (défilement horizontal).
+    private func computeOrigins() {
+        layoutHorizontal = document?.horizontal ?? false
+        widths = pageIDs.map { slide($0)?.pageWidth ?? PageMetrics.width }
+        let maxW = widths.max() ?? PageMetrics.width
+        var p: CGFloat = 0
+        if layoutHorizontal {
+            origins = widths.map { w in defer { p += w + Self.gap }; return CGPoint(x: p, y: 0) }
+            totalSize = CGSize(width: max(p - Self.gap, PageMetrics.width), height: max(heights.max() ?? 0, PageMetrics.minHeight))
+        } else {
+            origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
+            totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
+        }
+    }
+
+    func pageFrame(_ i: Int) -> CGRect? {
+        guard origins.indices.contains(i), widths.indices.contains(i), heights.indices.contains(i) else { return nil }
+        return CGRect(origin: origins[i], size: CGSize(width: widths[i], height: heights[i]))
+    }
+
+    func pageIndex(at pt: CGPoint) -> Int {
+        guard !origins.isEmpty else { return 0 }
+        for i in origins.indices.reversed() {
+            let start = layoutHorizontal ? origins[i].x : origins[i].y
+            if (layoutHorizontal ? pt.x : pt.y) >= start - Self.gap / 2 { return i }
+        }
         return 0
     }
 
-    func updateCurrentPage(centerY: CGFloat) {
-        let i = pageIndex(atY: centerY)
+    func updateCurrentPage(center: CGPoint) {
+        let i = pageIndex(at: center)
         if i != currentPage { currentPage = i }
     }
 
@@ -306,10 +338,11 @@ final class NotebookEditorModel {
         if let c = splitCache, c.version == inkVersion { return c.pages }
         var pages: [UUID: PKDrawing] = [:]
         for stroke in fullDrawing.strokes {
-            let i = pageIndex(atY: stroke.renderBounds.midY)
+            let b = stroke.renderBounds
+            let i = pageIndex(at: CGPoint(x: b.midX, y: b.midY))
             guard pageIDs.indices.contains(i) else { continue }
             var s = stroke
-            s.transform = stroke.transform.concatenating(CGAffineTransform(translationX: 0, y: -offsets[i]))
+            s.transform = stroke.transform.concatenating(CGAffineTransform(translationX: -origins[i].x, y: -origins[i].y))
             pages[pageIDs[i], default: PKDrawing()].strokes.append(s)
         }
         splitCache = (inkVersion, pages)
@@ -399,6 +432,169 @@ final class NotebookEditorModel {
         deleteBox(id, on: page)
     }
 
+    // MARK: Pages « écriture clavier »
+
+    struct RichFocus: Equatable { var page: UUID; var location: Int; var token: Int }
+    @ObservationIgnored private var richCache: [UUID: NSAttributedString] = [:]
+    @ObservationIgnored private var richDirty: Set<UUID> = []
+    @ObservationIgnored private var richSaveTask: Task<Void, Never>?
+    @ObservationIgnored weak var activeTextView: UITextView?
+    private(set) var richVersion = 0
+    var activeRichPage: UUID?                  // page clavier en cours d'écriture
+    var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
+    var richFocus: RichFocus?                  // curseur à placer (passage à la page suivante)
+    var textEditing: Bool { activeRichPage != nil }
+
+    var currentIsKeyboard: Bool { currentPageID.flatMap(slide)?.isKeyboard ?? false }
+
+    func richText(_ id: UUID) -> NSAttributedString {
+        if let r = richCache[id] { return r }
+        let r = RichText.decode(slide(id)?.richText)
+        richCache[id] = r
+        return r
+    }
+
+    private func richSize(_ id: UUID) -> CGSize {
+        let s = slide(id)
+        return RichText.textSize(pageWidth: s?.pageWidth ?? PageMetrics.width, pageHeight: s?.pageMinHeight ?? PageMetrics.minHeight)
+    }
+
+    private func storeRich(_ id: UUID, _ text: NSAttributedString) {
+        richCache[id] = text
+        richDirty.insert(id)
+    }
+
+    private func nextKeyboardPage(after id: UUID) -> UUID? {
+        guard let i = pageIDs.firstIndex(of: id), pageIDs.indices.contains(i + 1) else { return nil }
+        let n = pageIDs[i + 1]
+        return slide(n)?.isKeyboard == true ? n : nil
+    }
+
+    /// Le texte d'une page clavier a changé : il « coule » de page en page. Le surplus passe à la page suivante
+    /// (créée si besoin) ; s'il reste de la place, le texte de la page suivante remonte.
+    /// Renvoie le texte qui reste sur cette page.
+    @discardableResult
+    func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int) -> NSAttributedString {
+        var pageID = id
+        var current = text
+        var cursorPage = id, cursorLoc = cursor
+        var result = text
+        var created = false
+        for step in 0..<200 {
+            let next = nextKeyboardPage(after: pageID)
+            let combined = NSMutableAttributedString(attributedString: current)
+            if let next { combined.append(richText(next)) }
+            let (fit, rest) = RichText.split(combined, size: richSize(pageID))
+            if step == 0 { result = fit }
+            let samePage = step > 0 && richText(pageID).isEqual(to: fit)
+            storeRich(pageID, fit)
+            if rest.length == 0 {
+                // Tout le texte de la page suivante est remonté : elle se vide, et la suite remonte à son tour.
+                guard let next else { break }
+                storeRich(next, NSAttributedString())
+                guard let after = nextKeyboardPage(after: next), richText(after).length > 0 else { break }
+                current = NSAttributedString()
+                pageID = next
+                continue
+            }
+            var target = next
+            if target == nil {
+                saveNow(reloadOnMerge: false)
+                target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
+                if let t = target { richCache[t] = NSAttributedString(); created = true; reload() }
+            }
+            guard let t = target else { break }
+            if cursorPage == pageID && cursorLoc > fit.length { cursorPage = t; cursorLoc -= fit.length }
+            if samePage && richText(t).isEqual(to: rest) { break }      // plus rien ne change plus loin
+            current = rest
+            pageID = t
+        }
+        richVersion += 1
+        scheduleRichSave()
+        if cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+            scrollTo(i)
+            richFocus = RichFocus(page: cursorPage, location: max(cursorLoc, 0), token: (richFocus?.token ?? 0) + 1)
+        }
+        if created { inkVersion += 1 }
+        return result
+    }
+
+    private func scheduleRichSave() {
+        richSaveTask?.cancel()
+        richSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.flushRichText()
+        }
+    }
+
+    func flushRichText() {
+        richSaveTask?.cancel()
+        for id in richDirty {
+            if let t = richCache[id], pageIDs.contains(id) { store.setRichText(RichText.encode(t), page: id, in: docID) }
+        }
+        richDirty = []
+    }
+
+    /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
+    func applyRichStyle(paragraph: Bool = false, _ change: (inout RichStyle) -> Void) {
+        change(&typingStyle)
+        UserDefaults.standard.set(typingStyle.font, forKey: "keyboard.font")
+        UserDefaults.standard.set(Double(typingStyle.size), forKey: "keyboard.size")
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let ns = tv.attributedText.string as NSString
+        var range = tv.selectedRange
+        if paragraph { range = ns.paragraphRange(for: range) }
+        if range.length > 0 {
+            let m = NSMutableAttributedString(attributedString: tv.attributedText)
+            m.enumerateAttributes(in: range) { attrs, r, _ in
+                var s = RichStyle.of(attrs)
+                change(&s)
+                m.setAttributes(s.attributes, range: r)
+            }
+            let sel = tv.selectedRange
+            tv.attributedText = m
+            tv.selectedRange = sel
+            let kept = richTextChanged(page, m, cursor: sel.location)
+            if kept.length != m.length { tv.attributedText = kept; tv.selectedRange = NSRange(location: min(sel.location, kept.length), length: 0) }
+        }
+        tv.typingAttributes = typingStyle.attributes
+    }
+
+    /// Puces : ajoute ou retire « • » au début des paragraphes sélectionnés.
+    func toggleBullets() {
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let m = NSMutableAttributedString(attributedString: tv.attributedText)
+        let ns = m.string as NSString
+        let range = ns.paragraphRange(for: tv.selectedRange)
+        var starts: [Int] = []
+        ns.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, r, _, _ in starts.append(r.location) }
+        if starts.isEmpty { starts = [range.location] }
+        let allBulleted = starts.allSatisfy { ns.length >= $0 + 2 && ns.substring(with: NSRange(location: $0, length: 2)) == "• " }
+        var shift = 0
+        for s in starts {
+            let at = s + shift
+            if allBulleted {
+                m.deleteCharacters(in: NSRange(location: at, length: 2)); shift -= 2
+            } else if !(m.length >= at + 2 && (m.string as NSString).substring(with: NSRange(location: at, length: 2)) == "• ") {
+                var style = at < m.length ? RichStyle.of(m.attributes(at: at, effectiveRange: nil)) : typingStyle
+                style.bullet = true
+                m.insert(NSAttributedString(string: "• ", attributes: style.attributes), at: at); shift += 2
+            }
+        }
+        let cursor = max(0, min(tv.selectedRange.location + (allBulleted ? -2 : 2), m.length))
+        tv.attributedText = m
+        tv.selectedRange = NSRange(location: cursor, length: 0)
+        let kept = richTextChanged(page, m, cursor: cursor)
+        if kept.length != m.length { tv.attributedText = kept }
+    }
+
+    /// Nouvelle page clavier : on passe directement en écriture au clavier.
+    func startTyping(on page: UUID) {
+        tool = .text
+        richFocus = RichFocus(page: page, location: richText(page).length, token: (richFocus?.token ?? 0) + 1)
+    }
+
     // MARK: Annuler / rétablir
 
     private func resetHistory() {
@@ -418,6 +614,9 @@ final class NotebookEditorModel {
     }
 
     func undo() {
+        if let tv = activeTextView, tv.isFirstResponder, tv.undoManager?.canUndo == true {
+            tv.undoManager?.undo(); return
+        }
         finalizeSelection()
         guard let prev = undoStack.popLast() else { return }
         redoStack.append(current)
@@ -425,6 +624,9 @@ final class NotebookEditorModel {
     }
 
     func redo() {
+        if let tv = activeTextView, tv.isFirstResponder, tv.undoManager?.canRedo == true {
+            tv.undoManager?.redo(); return
+        }
         finalizeSelection()
         guard let next = redoStack.popLast() else { return }
         undoStack.append(current)
@@ -482,6 +684,7 @@ final class NotebookEditorModel {
     func saveNow() { saveNow(reloadOnMerge: true) }
 
     func saveNow(reloadOnMerge: Bool) {
+        flushRichText()
         saveTask?.cancel()
         saveTask = nil
         let ink = splitDrawing()
@@ -510,9 +713,53 @@ final class NotebookEditorModel {
 
     func addBlankPage(_ paper: PaperStyle, tone: PaperTone? = nil) {
         saveNow()
+        store.setDefaultPaperStyle(paper, for: docID)        // les pages suivantes seront du même type
         guard let id = store.addBlankPage(to: docID, after: currentPageID, paper: paper, tone: tone) else { return }
         reload()
         if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if paper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
+    var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
+
+    /// Nouvelle page à la fin du carnet, du type courant du carnet (tirer au-delà de la dernière page).
+    func addPageAtEnd() {
+        saveNow()
+        guard let id = store.addBlankPage(to: docID, after: pageIDs.last, paper: defaultPaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        toast = "Nouvelle page ajoutée"
+        if defaultPaper == .keyboard { startTyping(on: id) }
+    }
+
+    func setLandscape(_ on: Bool, pages: [UUID]) {
+        saveNow()
+        store.setLandscape(on, pages: pages, in: docID)
+        reload()
+    }
+
+    var horizontalScroll: Bool {
+        get { document?.horizontal ?? false }
+        set {
+            saveNow()
+            let page = currentPage
+            store.setHorizontal(newValue, for: docID)
+            reload()
+            scrollTo(page)
+        }
+    }
+
+    func deletePages(_ ids: [UUID]) {
+        saveNow()
+        store.deleteSlides(ids, in: docID)
+        reload()
+    }
+
+    func movePages(fromOffsets source: IndexSet, toOffset destination: Int) {
+        saveNow()
+        store.moveSlides(fromOffsets: source, toOffset: destination, in: docID)
+        reload()
     }
 
     func duplicatePage(_ id: UUID) {
@@ -536,8 +783,10 @@ final class NotebookEditorModel {
 
     func setPaper(_ paper: PaperStyle?, tone: PaperTone? = nil, for id: UUID) {
         saveNow()
+        if let paper { store.setDefaultPaperStyle(paper, for: docID) }   // toutes les nouvelles pages suivent
         store.setPaper(paper, tone: tone, page: id, in: docID)
         reload()
+        if paper == .keyboard { startTyping(on: id) }
     }
 
     /// Après une modification externe (scan, texte de la diapo, IA…).
@@ -549,12 +798,12 @@ final class NotebookEditorModel {
     // MARK: Miniatures (avec l'encre)
 
     func thumbnail(for id: UUID) -> UIImage? {
-        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)"
+        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)-\(richVersion)-\(slide(id)?.isLandscape ?? false)-\(slide(id)?.paper ?? "")"
         if let t = thumbnails[key] { return t }
         let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
                               drawing: splitDrawing()[id] ?? PKDrawing())
         let renderer = ImageRenderer(content: PageRenderView(page: page))
-        renderer.proposedSize = ProposedViewSize(width: PageMetrics.width, height: nil)
+        renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
         renderer.scale = 0.45
         let img = renderer.uiImage
         thumbnails = thumbnails.filter { !$0.key.hasPrefix(id.uuidString) }
@@ -596,13 +845,13 @@ final class NotebookEditorModel {
     var fullDrawing: PKDrawing {
         guard let sel = selection, let i = pageIDs.firstIndex(of: sel.pageID) else { return drawing }
         var d = drawing
-        d.strokes += sel.strokes.map { shifted($0, dy: offsets[i]) }
+        d.strokes += sel.strokes.map { shifted($0, by: origins[i]) }
         return d
     }
 
-    private func shifted(_ s: PKStroke, dy: CGFloat) -> PKStroke {
+    private func shifted(_ s: PKStroke, by p: CGPoint) -> PKStroke {
         var c = s
-        c.transform = s.transform.concatenating(CGAffineTransform(translationX: 0, y: dy))
+        c.transform = s.transform.concatenating(CGAffineTransform(translationX: p.x, y: p.y))
         return c
     }
 
@@ -613,13 +862,14 @@ final class NotebookEditorModel {
         let path = CGMutablePath()
         path.addLines(between: polygon)
         path.closeSubpath()
-        let offset = offsets[pi]
+        let offset = origins[pi]
 
         var keep: [PKStroke] = []
         var picked: [PKStroke] = []
         for stroke in drawing.strokes {
-            guard pageIndex(atY: stroke.renderBounds.midY) == pi else { keep.append(stroke); continue }
-            let local = shifted(stroke, dy: -offset)
+            let rb = stroke.renderBounds
+            guard pageIndex(at: CGPoint(x: rb.midX, y: rb.midY)) == pi else { keep.append(stroke); continue }
+            let local = shifted(stroke, by: CGPoint(x: -offset.x, y: -offset.y))
             let pts = local.path.map { $0.location.applying(local.transform) }
             let inside = pts.filter { path.contains($0) }.count
             if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(local) } else { keep.append(stroke) }
@@ -777,7 +1027,7 @@ final class NotebookEditorModel {
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
         guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
-        drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+        drawing.strokes += sel.strokes.map { shifted($0, by: origins[pi]) }
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
@@ -816,7 +1066,7 @@ final class NotebookEditorModel {
         guard let sel = selection else { return }
         selection = nil
         if let pi = pageIDs.firstIndex(of: sel.pageID) {
-            drawing.strokes += sel.strokes.map { shifted($0, dy: offsets[pi]) }
+            drawing.strokes += sel.strokes.map { shifted($0, by: origins[pi]) }
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             pagePhotos[sel.pageID, default: []] += sel.photos
@@ -935,14 +1185,12 @@ final class NotebookEditorModel {
     func relayout() {
         let inkByPage = splitDrawing()
         heights = pageIDs.map(measure)
-        var y: CGFloat = 0
-        let old = offsets
-        offsets = heights.map { h in defer { y += h + Self.gap }; return y }
-        totalHeight = max(y - Self.gap, PageMetrics.minHeight)
-        guard old != offsets else { return }
+        let old = origins, oldSize = totalSize
+        computeOrigins()
+        guard old != origins || oldSize != totalSize else { return }
         var merged = PKDrawing()
         for (i, id) in pageIDs.enumerated() {
-            merged.append((inkByPage[id] ?? PKDrawing()).transformed(using: CGAffineTransform(translationX: 0, y: offsets[i])))
+            merged.append((inkByPage[id] ?? PKDrawing()).transformed(using: CGAffineTransform(translationX: origins[i].x, y: origins[i].y)))
         }
         drawing = merged
         drawingRevision += 1

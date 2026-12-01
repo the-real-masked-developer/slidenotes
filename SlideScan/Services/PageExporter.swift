@@ -15,7 +15,7 @@ enum PageExporter {
 
     private static func renderer(_ page: Page, title: String, number: Int) -> ImageRenderer<PageRenderView> {
         let r = ImageRenderer(content: PageRenderView(page: page, footer: "\(title) — \(number)"))
-        r.proposedSize = ProposedViewSize(width: PageMetrics.width, height: nil)
+        r.proposedSize = ProposedViewSize(width: page.content.width, height: nil)   // paysage : 842
         return r
     }
 

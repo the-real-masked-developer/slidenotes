@@ -2,25 +2,105 @@ import SwiftUI
 import PhotosUI
 
 /// Carnet ouvert, façon GoodNotes : pages qui défilent, outils en haut, écriture directe.
+/// Onglets : plusieurs carnets ouverts, on passe de l'un à l'autre.
+struct EditorTabs {
+    var ids: [UUID]
+    var active: UUID
+    var select: (UUID) -> Void
+    var close: (UUID) -> Void
+    var add: () -> Void
+}
+
 struct NotebookEditorView: View {
     let docID: UUID
     @Environment(LibraryStore.self) private var store
     @State private var model: NotebookEditorModel?
+    @State private var tabs: [UUID] = []
+    @State private var pickingTab = false
 
     var body: some View {
         Group {
             if let model {
-                EditorScreen(model: model)
+                EditorScreen(model: model, tabs: EditorTabs(
+                    ids: tabs, active: model.docID,
+                    select: { open($0) },
+                    close: { close($0) },
+                    add: { pickingTab = true }))
+                    .id(model.docID)
+                    .transition(.opacity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .animation(Motion.snappy, value: model?.docID)
         .toolbar(.hidden, for: .navigationBar)
         .task {
             if model == nil {
-                store.prepare(docID)                 // fichiers iCloud éventuellement à télécharger
-                model = NotebookEditorModel(docID: docID, store: store)
+                tabs = [docID]
+                open(docID)
             }
+        }
+        .sheet(isPresented: $pickingTab) {
+            NotebookPicker(exclude: tabs) { id in
+                pickingTab = false
+                if !tabs.contains(id) { tabs.append(id) }
+                open(id)
+            }
+            .environment(store)
+        }
+    }
+
+    private func open(_ id: UUID) {
+        guard model?.docID != id else { return }
+        model?.saveNow()
+        store.prepare(id)                 // fichiers iCloud éventuellement à télécharger
+        model = NotebookEditorModel(docID: id, store: store)
+    }
+
+    private func close(_ id: UUID) {
+        guard tabs.count > 1 else { return }
+        tabs.removeAll { $0 == id }
+        if model?.docID == id, let next = tabs.last { open(next) }
+    }
+}
+
+/// Choisir un carnet à ouvrir dans un nouvel onglet.
+private struct NotebookPicker: View {
+    let exclude: [UUID]
+    let onPick: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var docs: [ScanDocument] {
+        store.sortedDocuments
+            .filter { !exclude.contains($0.id) }
+            .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+            .sorted { ($0.favorite ?? false) && !($1.favorite ?? false) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(docs) { doc in
+                Button { onPick(doc.id) } label: {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color(hex: doc.coverHex ?? Swatches.covers[0]))
+                            .frame(width: 26, height: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(doc.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                            Text(doc.updatedAt.formatted(.relative(presentation: .named)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if doc.favorite == true { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Rechercher un carnet")
+            .overlay { if docs.isEmpty { ContentUnavailableView("Aucun autre carnet", systemImage: "books.vertical") } }
+            .navigationTitle("Ouvrir dans un onglet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }
     }
 }
@@ -44,6 +124,7 @@ private struct HeaderHeightKey: PreferenceKey {
 
 private struct EditorScreen: View {
     @Bindable var model: NotebookEditorModel
+    let tabs: EditorTabs
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -161,12 +242,25 @@ private struct EditorScreen: View {
                                editing = nil
                            })
         }
-        .sheet(isPresented: $showPages) {
-            PagesOverview(model: model) { index in
-                showPages = false
-                model.scrollTo(index)
+        .overlay(alignment: .topLeading) {
+            // Volet des pages, à gauche, sous la barre fixe.
+            if showPages {
+                PagesSidebar(model: model,
+                             onSelect: { index in
+                                 model.scrollTo(index)
+                                 if compact { withAnimation(Motion.snappy) { showPages = false } }
+                             },
+                             onExport: { format, pages in export(format, pages: pages) },
+                             onClose: { withAnimation(Motion.snappy) { showPages = false } })
+                    .padding(.top, headerHeight)
+                    .ignoresSafeArea()
+                    .transition(.move(edge: .leading))
             }
         }
+        .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
+            if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
+        }
+        .animation(Motion.snappy, value: model.pullProgress > 0)
         .sheet(isPresented: $showSearch) {
             NotebookSearchView(model: model) { index in
                 showSearch = false
@@ -199,7 +293,10 @@ private struct EditorScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
         .onAppear { store.openNotebookID = model.docID }
-        .onDisappear { model.leave(); store.openNotebookID = nil }
+        .onDisappear {
+            model.leave()
+            if store.openNotebookID == model.docID { store.openNotebookID = nil }
+        }
         .task {
             // Synchro en direct avec l'autre appareil (toutes les 4 s).
             while !Task.isCancelled {
@@ -213,6 +310,7 @@ private struct EditorScreen: View {
 
     private var header: some View {
         VStack(spacing: 2) {
+            if tabs.ids.count > 1 || !compact { tabStrip }
             topBar
             toolsRow
         }
@@ -225,12 +323,50 @@ private struct EditorScreen: View {
         })
     }
 
+    /// Onglets des carnets ouverts (barre fixe).
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tabs.ids, id: \.self) { id in
+                    let on = id == tabs.active
+                    let doc = store.document(id)
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: doc?.coverHex ?? Swatches.covers[0])).frame(width: 8, height: 8)
+                        Text(doc?.title ?? "Carnet").font(.caption.weight(on ? .semibold : .regular)).lineLimit(1)
+                            .frame(maxWidth: 160)
+                        if tabs.ids.count > 1 {
+                            Button { tabs.close(id) } label: {
+                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 16, height: 16)
+                                    .background(Color.primary.opacity(0.08), in: Circle())
+                            }
+                            .accessibilityLabel("Fermer l'onglet")
+                        }
+                    }
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(on ? Color.primary.opacity(0.1) : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+                    .onTapGesture { if !on { model.saveNow(); tabs.select(id) } }
+                }
+                Button { model.saveNow(); tabs.add() } label: {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Ouvrir un autre carnet dans un onglet")
+                .tip("Nouvel onglet", "Ouvre un autre carnet à côté, pour passer de l'un à l'autre.", icon: "plus")
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(height: 30)
+    }
+
     private var topBar: some View {
         HStack(spacing: 2) {
             iconButton("chevron.left", label: "Retour", tip: "Revenir à la bibliothèque (tout est enregistré).") {
                 model.saveNow(); dismiss()
             }
-            iconButton("sidebar.left", label: "Pages", tip: "Voir toutes les pages du carnet et y aller.") { showPages = true }
+            iconButton("sidebar.left", label: "Pages",
+                       tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
+                withAnimation(Motion.snappy) { showPages.toggle() }
+            }
             if !compact {
                 iconButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
                     showSearch = true
@@ -361,6 +497,23 @@ private struct EditorScreen: View {
                 Button(ExportFormat.native.label, systemImage: ExportFormat.native.icon) { export(.native) }
                 Button(ExportFormat.png.label, systemImage: ExportFormat.png.icon) { export(.png) }
             }
+            Section("Affichage") {
+                Picker(selection: Binding(get: { model.horizontalScroll }, set: { model.horizontalScroll = $0 })) {
+                    Label("Vertical", systemImage: "arrow.up.and.down").tag(false)
+                    Label("Horizontal", systemImage: "arrow.left.and.right").tag(true)
+                } label: { Label("Défilement des pages", systemImage: "scroll") }
+                .pickerStyle(.menu)
+                if let id = model.currentPageID, model.slide(id)?.isCover == false {
+                    let land = model.slide(id)?.isLandscape ?? false
+                    Button(land ? "Passer la page en portrait" : "Passer la page en paysage",
+                           systemImage: land ? "rectangle.portrait" : "rectangle") {
+                        model.setLandscape(!land, pages: [id])
+                    }
+                }
+                Button("Ouvrir un autre carnet (onglet)", systemImage: "plus.rectangle.on.rectangle") {
+                    model.saveNow(); tabs.add()
+                }
+            }
             Section {
                 if compact { Button("Rechercher", systemImage: "magnifyingglass") { showSearch = true } }
                 Toggle("Dessiner avec le doigt", systemImage: "hand.draw", isOn: $model.fingerDrawing)
@@ -388,7 +541,8 @@ private struct EditorScreen: View {
                         withAnimation(Motion.snappy) { model.tool = t }
                     }
                 } label: {
-                    Image(systemName: t == .pen ? model.penStyle.icon : t.icon)
+                    Image(systemName: t == .pen ? model.penStyle.icon
+                          : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
                         .font(.system(size: 18, weight: model.tool == t ? .bold : .regular))
                         .foregroundStyle(model.tool == t ? Color.white : Color.primary)
                         .frame(width: 44, height: 34)
@@ -416,13 +570,13 @@ private struct EditorScreen: View {
                 Image(systemName: "arrow.uturn.backward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: undoTaps)
             }
-            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo)
+            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo && !model.textEditing)
             .tip("Annuler", "Défait la dernière action.", icon: "arrow.uturn.backward")
             Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
                 Image(systemName: "arrow.uturn.forward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: redoTaps)
             }
-            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo)
+            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo && !model.textEditing)
             .tip("Rétablir", "Refait l'action annulée.", icon: "arrow.uturn.forward")
             Divider().frame(height: 24).padding(.horizontal, 4)
             toolProperties
@@ -473,7 +627,11 @@ private struct EditorScreen: View {
             .frame(width: 190)
             if !compact { hint("Les coins redimensionnent sans changer l'épaisseur") }
         case .text:
-            hint("Touche la page pour écrire")
+            if model.currentIsKeyboard {
+                RichTextToolbar(model: model)          // barre d'outils clavier
+            } else {
+                hint("Touche la page pour écrire")
+            }
         }
     }
 
@@ -585,7 +743,7 @@ private struct EditorScreen: View {
             TextBoxStyleBar(box: box, onCommit: { model.commit() }, onDelete: { model.deleteSelectedBox() })
                 .padding(.bottom, 12)
         } else if !model.pageIDs.isEmpty {
-            Button { showPages = true } label: {
+            Button { withAnimation(Motion.snappy) { showPages = true } } label: {
                 Text("\(model.currentPage + 1) / \(model.pageIDs.count)")
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: model.currentPage)
@@ -676,12 +834,12 @@ private struct EditorScreen: View {
         }
     }
 
-    private func export(_ format: ExportFormat, onlyNew: Bool = false) {
+    private func export(_ format: ExportFormat, onlyNew: Bool = false, pages: [UUID]? = nil) {
         model.saveNow()
         exporting = true
         Task {
             do {
-                let result = try await store.export(model.docID, as: format, onlyNew: onlyNew)
+                let result = try await store.export(model.docID, as: format, onlyNew: onlyNew, pages: pages)
                 shareItems = ShareItems(urls: result.urls, slideIDs: result.slideIDs)
             } catch {
                 exportError = error.localizedDescription
@@ -753,7 +911,7 @@ struct PagesOverview: View {
     }
 }
 
-private struct PageThumb: View {
+struct PageThumb: View {
     let model: NotebookEditorModel
     let pageID: UUID
     @State private var image: UIImage?
@@ -763,7 +921,7 @@ private struct PageThumb: View {
             Color.white
             if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() }
         }
-        .task(id: "\(pageID)-\(model.inkVersion)-\(model.slide(pageID)?.version ?? 0)") {
+        .task(id: "\(pageID)-\(model.inkVersion)-\(model.slide(pageID)?.version ?? 0)-\(model.richVersion)-\(model.slide(pageID)?.isLandscape ?? false)") {
             image = model.thumbnail(for: pageID)
         }
     }
@@ -953,5 +1111,33 @@ extension View {
                     Label(detail, systemImage: icon)
                 }
             }
+    }
+}
+
+/// Indicateur « tirer pour créer une page » : l'icône se remplit à mesure qu'on tire.
+private struct PullToAddIndicator: View {
+    let progress: CGFloat
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Color.indigo.opacity(0.18), lineWidth: 3)
+                Circle().trim(from: 0, to: progress)
+                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: progress >= 1 ? "doc.fill.badge.plus" : "doc.badge.plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.indigo)
+                    .scaleEffect(0.8 + 0.25 * progress)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: 46, height: 46)
+            Text(progress >= 1 ? "Relâche pour ajouter une page" : "Tire pour ajouter une page")
+                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .animation(Motion.snappy, value: progress >= 1)
+        .allowsHitTesting(false)
     }
 }

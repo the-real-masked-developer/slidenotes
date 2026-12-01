@@ -42,9 +42,16 @@ struct PageContentView: View {
         .padding(10)
         .background(hasContent ? Color(hex: content.tone.hex) : .clear)   // le contenu reste lisible…
         .padding(PageMetrics.margin - 10)
-        .frame(width: PageMetrics.width, alignment: .topLeading)
-        .frame(minHeight: PageMetrics.minHeight, alignment: .top)
+        .frame(width: content.width, alignment: .topLeading)
+        .frame(minHeight: content.minHeight, alignment: .top)
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
+        .overlay(alignment: .topLeading) {
+            if let rich = content.richText, rich.length > 0 {
+                RichTextStaticView(text: rich, width: content.width - 2 * PageMetrics.margin)
+                    .padding(PageMetrics.margin)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
             PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
@@ -382,7 +389,8 @@ struct CoverPageView: View {
             }
             VStack(spacing: 14) {
                 Text(cover.title)
-                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .font(cover.font == nil ? .system(size: 30, weight: .bold, design: .serif)
+                                            : NoteFonts.font(cover.font, size: 30, bold: true))
                     .multilineTextAlignment(.center)
                 Rectangle().frame(width: 60, height: 2).opacity(0.4)
                 Text(cover.date.formatted(.dateTime.month(.wide).year()))
@@ -416,6 +424,8 @@ struct PaperPattern: View {
                 .stroke(Color(white: 0.86), lineWidth: 0.5)
         case .dotted:
             DotsShape(spacing: spacing).fill(Color(white: 0.7))
+        case .keyboard:
+            Color.clear
         }
     }
 }
