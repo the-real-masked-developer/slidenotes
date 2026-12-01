@@ -154,7 +154,7 @@ struct SelectionLayer: View {
                 }
             Button { model.duplicateSelection() } label: { Image(systemName: "plus.square.on.square").frame(width: 38, height: 34) }
             Button(role: .destructive) { model.deleteSelection() } label: { Image(systemName: "trash").frame(width: 38, height: 34) }
-            Button { model.finalizeSelection() } label: { Image(systemName: "checkmark").frame(width: 38, height: 34) }
+            Button { model.dismissSelection() } label: { Image(systemName: "checkmark").frame(width: 38, height: 34) }
         }
         .font(.system(size: 15, weight: .semibold))
         .padding(.horizontal, 6)
@@ -166,10 +166,9 @@ struct SelectionLayer: View {
     /// Toucher : texte d'une diapo → le modifier ; sinon sélectionner / désélectionner.
     private func tap(_ p: CGPoint) {
         if let id = model.photoTextHit(at: p, on: pageID) {
-            model.finalizeSelection()
-            model.photoRequest = .editText(id)
+            model.beginCaptionEdit(id, page: pageID, at: p)     // modification sur place
         } else if model.selection != nil {
-            model.finalizeSelection()
+            model.dismissSelection()
         } else {
             model.selectElement(at: p, on: pageID)
         }

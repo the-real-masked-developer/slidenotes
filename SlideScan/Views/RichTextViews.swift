@@ -71,6 +71,11 @@ struct RichTextEditor: UIViewRepresentable {
         tv.isScrollEnabled = false
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
+        tv.textContainer.widthTracksTextView = true
+        tv.textContainer.lineBreakMode = .byWordWrapping
+        tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tv.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        tv.setContentHuggingPriority(.defaultLow, for: .horizontal)
         tv.overrideUserInterfaceStyle = .light
         tv.autocorrectionType = .default
         tv.attributedText = model.richText(pageID)
@@ -78,6 +83,12 @@ struct RichTextEditor: UIViewRepresentable {
         tv.delegate = context.coordinator
         context.coordinator.version = model.richVersion
         return tv
+    }
+
+    /// La zone garde exactement la taille de la page (moins les marges) : le texte revient à la ligne au bord,
+    /// et ce qui dépasse en bas passe à la page suivante.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 400, height: proposal.height ?? 600)
     }
 
     func updateUIView(_ tv: UITextView, context: Context) {
@@ -243,5 +254,69 @@ struct RichTextToolbar: View {
                 .background(on ? Color.indigo.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
         .accessibilityLabel(label)
+    }
+}
+
+/// Texte reconnu d'une diapo, modifié directement sur la page : curseur là où on a touché, clavier à l'écran
+/// s'il n'y a pas de clavier physique. Aucune fenêtre intermédiaire.
+struct InlineCaptionEditor: UIViewRepresentable {
+    let model: NotebookEditorModel
+    let photoID: UUID
+    let tapPoint: CGPoint          // coordonnées de la zone de texte
+    let fontSize: CGFloat
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, photoID: photoID) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView(usingTextLayoutManager: false)
+        tv.backgroundColor = UIColor(white: 1, alpha: 0.96)
+        tv.isScrollEnabled = false
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        tv.overrideUserInterfaceStyle = .light
+        tv.font = .systemFont(ofSize: fontSize)
+        tv.textColor = .black
+        tv.text = model.captionText(photoID)
+        tv.delegate = context.coordinator
+        tv.layer.cornerRadius = 3
+        tv.layer.borderWidth = 1
+        tv.layer.borderColor = UIColor(red: 0.33, green: 0.27, blue: 0.46, alpha: 0.6).cgColor
+        // Barre au-dessus du clavier à l'écran : « OK » pour terminer.
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace),
+                     UIBarButtonItem(title: "OK", style: .done, target: tv, action: #selector(UIResponder.resignFirstResponder))]
+        tv.inputAccessoryView = bar
+        DispatchQueue.main.async {
+            tv.becomeFirstResponder()
+            // Le curseur se place là où le doigt a touché.
+            if let pos = tv.closestPosition(to: tapPoint) {
+                tv.selectedRange = NSRange(location: tv.offset(from: tv.beginningOfDocument, to: pos), length: 0)
+            }
+        }
+        return tv
+    }
+
+    func updateUIView(_ tv: UITextView, context: Context) {}
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView tv: UITextView, context: Context) -> CGSize? {
+        let w = proposal.width ?? 300
+        let fit = tv.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude))
+        return CGSize(width: w, height: max(fit.height, fontSize * 1.4))
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        let model: NotebookEditorModel
+        let photoID: UUID
+        init(model: NotebookEditorModel, photoID: UUID) { self.model = model; self.photoID = photoID }
+
+        func textViewDidChange(_ tv: UITextView) {
+            model.setCaption(photoID, tv.text)
+            tv.invalidateIntrinsicContentSize()
+        }
+
+        func textViewDidEndEditing(_ tv: UITextView) {
+            if model.captionEdit?.photo == photoID { model.endCaptionEdit() }
+        }
     }
 }

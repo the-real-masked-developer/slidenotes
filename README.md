@@ -32,7 +32,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
 | Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
-| Corriger le texte lu sur une diapo | **Touche le texte** sous la photo (outil ✋ Naviguer ou ➰ Lasso) : il s'ouvre pour être modifié. |
+| Corriger le texte lu sur une diapo | **Touche le texte** sous la photo : le curseur se place à cet endroit, directement sur la page (clavier à l'écran s'il n'y a pas de clavier physique). **OK** pour terminer. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
@@ -142,9 +142,17 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - **Type de page retenu** : la première page est **lignée** par défaut. Si tu changes le type d'une page (ou ajoutes une page d'un autre type), **toutes les nouvelles pages du carnet** prennent ce type.
 - **Portrait ou paysage** : *⋯ › Passer la page en paysage*, ou plusieurs pages d'un coup depuis le volet des pages. L'orientation est **retenue pour les nouvelles pages du carnet**.
 - **Sur iPad** : l'Apple Pencil écrit, le doigt fait défiler. **Sur iPhone** : un doigt écrit, deux doigts font défiler. Réglable dans *⋯ › Dessiner avec le doigt*.
-- **Deux barres** :
-  - en haut, une **barre fixe** : retour, volet des pages, titre, galerie photo 🖼, ajout ＋, appareil photo 📷, menu ⋯, puis les **outils** ;
-  - juste dessous, une **barre flottante** avec **Annuler / Rétablir** et les **réglages de l'outil choisi** (type d'écriture, couleurs, épaisseurs…).
+- **La barre du haut**, lavande unie aux couleurs du logo, sur deux lignes :
+
+| Ligne | À gauche | Au centre | À droite |
+|---|---|---|---|
+| **Onglets** | 🏠 Accueil, puis les **onglets** façon navigateur (nom du carnet ; petite flèche ⌄ pour le renommer ; ✕ pour fermer ; ＋ pour un nouvel onglet) | | 🔍 Rechercher (iPad), 📄＋ **Ajouter une page**, ⤴ **Exporter en PDF**, ⋯ **Options** |
+| **Outils** | ▤ Volet des pages | ✋ ✒️ 🖍 🧽 ➰ T | 🖼 **Galerie photo**, 📷 **Photographier une diapo** |
+
+- Juste dessous, une **barre flottante** : **Annuler / Rétablir**, le type de stylo, la **gomme** (juste à côté du stylo : un toucher pour effacer, un autre pour revenir), les couleurs, le bouton **＋ couleurs** et les épaisseurs.
+- **Fenêtres maison** : les fenêtres du carnet (ajout de page, options, couleurs, outils) sont unies, lavande claire, sans flou.
+- **On ne quitte le carnet que par 🏠** : pincer ou glisser depuis le bord ne ramène plus à l'accueil par erreur.
+- **Ajouter une page** (📄＋) : choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu**. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
 - **Volet des pages** (icône ▤ en haut à gauche) : toutes les pages en miniature, à gauche de l'écran.
   - Touche une page pour y aller.
   - **Maintiens une page puis glisse-la** pour la déplacer.
@@ -205,9 +213,21 @@ Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gard
 
 La police et la taille de départ se règlent dans **Réglages › Pages › Écriture au clavier**.
 
-### Palettes de couleurs 🎨
-- **5 palettes intégrées**, modernes et harmonieuses : *Essentiels* (encres lisibles), *Terre & nature* (moka, argile, ocre, olive, pin), *Pastels calmes* (pour surligner), *Vif moderne*, *Nuit*.
-- **Tes propres palettes** : dans la palette d'un outil, touche **+ Nouvelle**, choisis une couleur personnalisée puis **＋** pour l'ajouter. Un appui long sur une couleur la retire. Le menu **⋯** permet de renommer ou supprimer la palette.
+### Couleurs et palettes 🎨
+Le rond **＋** à côté des couleurs du stylo (ou un 2e toucher sur une couleur) ouvre la fenêtre des couleurs :
+
+| Tu veux… | Tu fais… |
+|---|---|
+| Voir toutes tes couleurs rapides | Elles sont toutes affichées en haut. |
+| Changer la couleur choisie | *Modifier la couleur choisie* : sélecteur complet, avec **pipette** pour prendre une couleur à l'écran. |
+| Ajouter une couleur | *Nouvelle couleur*, puis **Ajouter**. |
+| Supprimer des couleurs | **Supprimer…**, puis touche les couleurs à retirer. |
+| Changer toutes les couleurs d'un coup | Touche une **palette** : elle remplace toutes tes couleurs rapides. |
+| Créer ta palette | *Enregistrer ces couleurs comme palette*. |
+
+**Palettes intégrées** : *Encres 2026*, *Surligneurs*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
+
+Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement. Appui long sur une palette personnelle pour la supprimer.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
 ### Ajouter du contenu (boutons 🖼 et **+**)
@@ -221,7 +241,11 @@ La police et la taille de départ se règlent dans **Réglages › Pages › Éc
 ### La photo de diapo
 Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
 
-**Corriger le texte lu** : touche simplement le **texte sous la photo** (en mode ✋ Naviguer ou ➰ Lasso), et il s'ouvre pour être modifié.
+**Corriger le texte lu** : touche simplement le **texte sous la photo** (au doigt, quel que soit l'outil), et tu écris **directement sur la page**, le curseur là où tu as touché. Pas de fenêtre intermédiaire.
+
+**Retrouver ses options** : touche la diapo **du doigt** (sans faire défiler), même en écrivant au stylo : elle se sélectionne avec sa mini-barre. Quand tu la désélectionnes (✓ ou toucher ailleurs), tu retrouves ton outil.
+
+**Taille du texte** : le texte de la diapo a la **taille de police du document** (*Réglages › Pages*). Agrandir la photo, ou une zone de texte, **ne grossit pas le texte** : la zone change de taille et le texte se réorganise.
 
 La mini-barre :
 
@@ -472,6 +496,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 01/12/2026 | Données (correctif à tester) : sélection du dossier depuis la bibliothèque, retour aux réglages, sauvegardes non concurrentes et erreurs affichées ; copie vérifiée avant le changement d'emplacement. Ferme le carnet avant les opérations de données ; depuis l'assistant IA, les réglages restent accessibles mais ces opérations sont réservées à l'accueil. |
+| 01/12/2026 | **Barre du haut lavande** aux couleurs du logo, avec de **vrais onglets** (renommer par la petite flèche), Accueil 🏠, export PDF et options plus grandes. Galerie et appareil photo à droite des outils, gomme à côté du stylo. **Fenêtres maison** unies (ajout de page visuel avec aperçus, options, couleurs). **Couleurs et palettes** : pipette, ajout, suppression, palettes qui remplacent les couleurs rapides, copie personnelle automatique. **Texte de diapo modifiable directement sur la page**, diapo touchée au doigt = ses options. Texte à taille fixe quand on redimensionne. **Pages clavier** : retour à la ligne automatique. Corrigé : aperçu du trait trop épais, traits qui pouvaient disparaître, page décentrée au dézoom, sortie du carnet par pincement ou glissement. |
 | 01/12/2026 | **Réactivité** : chaque page a désormais sa propre toile d'encre. Ajouter un trait reste aussi rapide dans un carnet de 300 pages que dans un carnet vide, et l'encre est nette à tous les zooms. |
 | 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Stabilisation en temps réel** (filtre adaptatif, points anticipés, 0 % = tracé natif) et enregistrement plus léger (seules les pages modifiées sont réécrites : pas d'à-coup en écrivant). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
 | 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |

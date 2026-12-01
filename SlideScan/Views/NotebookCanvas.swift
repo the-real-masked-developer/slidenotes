@@ -113,6 +113,13 @@ struct NotebookCanvas: UIViewRepresentable {
         c.live.canvasFor = { [weak c] touch in c?.inkView(under: touch) }
         c.live.visibleRect = { [weak c] canvas in c?.visibleRect(in: canvas) ?? canvas.bounds }
         c.live.onFinish = { [weak c] stroke, canvas in c?.finishLive(stroke, on: canvas) }
+        // Toucher une diapo du doigt (sans faire défiler) : sa sélection et ses options réapparaissent.
+        let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.fingerTap(_:)))
+        tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        tap.cancelsTouchesInView = false
+        tap.delegate = c
+        scroll.addGestureRecognizer(tap)
+        c.fingerTap = tap
         scroll.onLayout = { [weak c] in c?.layout() }
         return scroll
     }
@@ -144,13 +151,14 @@ struct NotebookCanvas: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate {
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate {
         let model: NotebookEditorModel
         weak var scroll: NotebookScrollView?
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
         let live = LiveInkController()
         let inkDelegate = InkDelegate()
+        weak var fingerTap: UITapGestureRecognizer?
         var defaultPanTypes: [NSNumber] = []
         var suppress = false
         var drawingRevision: Int
@@ -204,7 +212,7 @@ struct NotebookCanvas: UIViewRepresentable {
             ink.tool = tool
             ink.drawingPolicy = policy
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
-            ink.isUserInteractionEnabled = draw
+            ink.isUserInteractionEnabled = draw && model.captionEdit == nil
             ink.drawingGestureRecognizer.isEnabled = draw && !live
         }
 
@@ -251,7 +259,10 @@ struct NotebookCanvas: UIViewRepresentable {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
             if model.dashed, model.tool == .pen { strokes = DashMaker.dashes(from: strokes[0]) }
-            var d = ink.drawing
+            // Forme « enregistrée » du trait (PencilKit compresse les points) : identique en mémoire et sur le disque,
+            // la fusion avec l'autre appareil le reconnaît toujours.
+            if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
+            var d = model.inks[ink.pageID] ?? ink.drawing        // le modèle fait foi
             d.strokes.append(contentsOf: strokes)
             suppress = true
             ink.drawing = d
@@ -315,11 +326,22 @@ struct NotebookCanvas: UIViewRepresentable {
                 if scroll.contentSize != size { scroll.contentSize = size }
                 scroll.alwaysBounceHorizontal = model.layoutHorizontal
                 scroll.alwaysBounceVertical = !model.layoutHorizontal
-                let insetX = model.layoutHorizontal ? 12 : max((w - size.width) / 2, 0)
-                let inset = UIEdgeInsets(top: topInset, left: insetX, bottom: scroll.safeAreaInsets.bottom + 90, right: insetX)
-                if scroll.contentInset != inset { scroll.contentInset = inset }
             }
+            centerContent()
             updateVisiblePages(placeCells: !pinching)
+        }
+
+        /// Pages plus étroites que l'écran : toujours centrées (aussi pendant le pincement).
+        private func centerContent() {
+            guard let scroll else { return }
+            let w = scroll.bounds.width
+            let contentW = scroll.contentSize.width
+            let insetX = model.layoutHorizontal ? 12 : max((w - contentW) / 2, 0)
+            let inset = UIEdgeInsets(top: topInset, left: insetX, bottom: scroll.safeAreaInsets.bottom + 90, right: insetX)
+            if scroll.contentInset != inset {
+                scroll.contentInset = inset
+                if !model.layoutHorizontal && contentW <= w { scroll.contentOffset.x = -insetX }
+            }
         }
 
         func pagesChanged() {
@@ -404,7 +426,9 @@ struct NotebookCanvas: UIViewRepresentable {
             }
             baking = false
             layout()
-            scroll.contentOffset = offset
+            let w = scroll.bounds.width
+            let centeredX = scroll.contentSize.width <= w ? -scroll.contentInset.left : offset.x
+            scroll.contentOffset = CGPoint(x: centeredX, y: offset.y)
             layout()
         }
 
@@ -437,6 +461,29 @@ struct NotebookCanvas: UIViewRepresentable {
             model.pullProgress = 0
         }
 
+        // MARK: Toucher une diapo au doigt
+
+        /// Actif quand le doigt n'écrit pas (stylo au Pencil) et en mode Naviguer.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g === fingerTap else { return true }
+            return (drawMode && !model.fingerDrawing) || model.tool == .hand
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            g === fingerTap
+        }
+
+        @objc func fingerTap(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended else { return }
+            for (id, cell) in cells {
+                let p = g.location(in: cell)
+                guard cell.bounds.contains(p) else { continue }
+                let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
+                model.touchPhoto(at: pagePoint, on: id)
+                return
+            }
+        }
+
         // MARK: Apple Pencil (double-tap)
 
         func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
@@ -460,6 +507,7 @@ struct EditorPageView: View {
     private var pageContent: PageContent {
         var c = model.content(for: pageID)
         if typing { c.richText = nil }          // la zone d'écriture prend le relais
+        c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
         return c
     }
 
@@ -474,14 +522,16 @@ struct EditorPageView: View {
                         .padding(PageMetrics.margin)
                 }
             }
-            .overlay {
-                // Mode Naviguer : toucher le texte d'une diapo l'ouvre pour le modifier.
-                if model.tool == .hand {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture(coordinateSpace: .local) { p in
-                            if let id = model.photoTextHit(at: p, on: pageID) { model.photoRequest = .editText(id) }
-                        }
+            .overlay(alignment: .topLeading) {
+                // Texte reconnu modifié sur place (toucher le texte d'une diapo).
+                if let edit = model.captionEdit, edit.page == pageID, let photo = model.photo(edit.photo) {
+                    let top = photo.origin.y + photo.imageHeight + photo.spacing
+                    InlineCaptionEditor(model: model, photoID: photo.id,
+                                        tapPoint: CGPoint(x: edit.point.x - photo.origin.x, y: edit.point.y - top),
+                                        fontSize: photo.fontSize)
+                        .frame(width: photo.width)
+                        .offset(x: photo.origin.x, y: top)
+                        .id(edit.photo)
                 }
             }
             .overlay {

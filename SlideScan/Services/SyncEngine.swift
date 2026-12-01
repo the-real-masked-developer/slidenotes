@@ -182,9 +182,12 @@ enum Merge {
         let first = p.first?.location ?? .zero
         let last = p.last?.location ?? .zero
         let t = s.transform
-        func r(_ v: CGFloat) -> String { String(format: "%.1f", v) }
-        return [s.ink.inkType.rawValue, "\(p.count)", String(format: "%.3f", p.creationDate.timeIntervalSince1970),
-                r(first.x), r(first.y), r(last.x), r(last.y), r(t.a), r(t.d), r(t.tx), r(t.ty)].joined(separator: "|")
+        // Pas de nombre de points ni de décimales fines : PencilKit compresse les points à l'enregistrement,
+        // un trait relu depuis le disque doit garder la même empreinte (sinon la fusion le croirait effacé).
+        func r(_ v: CGFloat) -> String { String(format: "%.0f", v) }
+        return [s.ink.inkType.rawValue, String(format: "%.2f", p.creationDate.timeIntervalSince1970),
+                r(first.x), r(first.y), r(last.x), r(last.y), String(format: "%.2f", t.a), String(format: "%.2f", t.d),
+                r(t.tx), r(t.ty)].joined(separator: "|")
     }
 }
 
