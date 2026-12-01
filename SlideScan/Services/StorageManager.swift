@@ -67,14 +67,18 @@ final class StorageManager {
 
     /// L'utilisateur a choisi un dossier (iCloud Drive, Sur mon iPhone…).
     /// S'il contient déjà une « SlideScan Library » (réinstallation, autre appareil), on la reprend telle quelle.
-    func connect(to picked: URL) throws -> URL {
+    func connect(to picked: URL, prepare: (URL) throws -> Void) throws -> URL {
         guard picked.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
+        var committed = false
+        defer { if !committed { picked.stopAccessingSecurityScopedResource() } }
         let isLibrary = picked.lastPathComponent == Self.libraryFolderName
         let root = isLibrary ? picked : picked.appendingPathComponent(Self.libraryFolderName, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let bookmark = try picked.bookmarkData()     // signet sur le dossier choisi (droit d'accès accordé)
+        try prepare(root)   // l'ancien accès reste valide jusqu'à la fin de la copie
         Keychain.set(isLibrary ? "0" : "1", for: Self.childKey)
-        if let old = accessing, old != picked { old.stopAccessingSecurityScopedResource() }
+        accessing?.stopAccessingSecurityScopedResource()
+        committed = true
         accessing = picked
         Keychain.setData(bookmark, for: Self.bookmarkKey)
         markConfigured()

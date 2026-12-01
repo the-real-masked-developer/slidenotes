@@ -56,7 +56,7 @@ struct LibraryPaths: Sendable {
         urls += slide.blocks.filter { $0.kind == .image }.map { blockImage(d, $0.id) }
         urls += slide.images.map { pageImage(d, $0.id) }
         urls += slide.photos.flatMap { [photoOriginal(d, $0.id), photoCropped(d, $0.id)] }
-        return Dictionary(uniqueKeysWithValues: urls.map { ($0.lastPathComponent, $0) })
+        return Dictionary(urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Contenu affichable d'une page. `load` permet de mettre les images en cache.
@@ -331,36 +331,70 @@ final class LibraryStore {
     /// Si ce dossier contient déjà une bibliothèque (autre appareil, réinstallation), les deux sont fusionnées.
     func moveLibrary(to picked: URL) throws {
         let oldRoot = root
-        let newRoot = try StorageManager.shared.connect(to: picked)
-        if oldRoot != newRoot { mergeLibrary(from: oldRoot, into: newRoot) }
+        guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
+        _ = try StorageManager.shared.connect(to: picked) { newRoot in
+            if oldRoot.standardizedFileURL != newRoot.standardizedFileURL { try mergeLibrary(from: oldRoot, into: newRoot) }
+        }
         load()
         SettingsMirror.restoreIfNeeded()
         SettingsMirror.save()
     }
 
-    func moveLibraryToDevice() {
+    func moveLibraryToDevice() throws {
+        guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
         let oldRoot = root
+        let local = StorageManager.shared.localRoot
+        if oldRoot.standardizedFileURL != local.standardizedFileURL { try mergeLibrary(from: oldRoot, into: local) }
         StorageManager.shared.useLocal()
-        if oldRoot != root { mergeLibrary(from: oldRoot, into: root) }
         load()
     }
 
-    private func mergeLibrary(from source: URL, into dest: URL) {
+    private func mergeLibrary(from source: URL, into dest: URL) throws {
         let fm = FileManager.default
-        try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
-        let items = (try? fm.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
-        for item in items where item.hasDirectoryPath {
-            let target = dest.appendingPathComponent(item.lastPathComponent, isDirectory: true)
-            if !fm.fileExists(atPath: target.path) { try? fm.copyItem(at: item, to: target) }
+        let src = source.standardizedFileURL.resolvingSymlinksInPath().path
+        let dst = dest.standardizedFileURL.resolvingSymlinksInPath().path
+        if src == dst { return }
+        guard !dst.hasPrefix(src + "/"), !src.hasPrefix(dst + "/") else {
+            throw NSError(domain: "SlideNotes.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: "Choisis un dossier distinct de la bibliothèque actuelle."])
         }
-        // Dossiers de bibliothèque : union par identifiant.
-        let decoder = JSONDecoder()
-        let a = (try? Data(contentsOf: source.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
-        let b = (try? Data(contentsOf: dest.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
-        let merged = b + a.filter { f in !b.contains { $0.id == f.id } }
-        if let data = try? JSONEncoder().encode(merged) {
-            try? data.write(to: dest.appendingPathComponent("folders.json"), options: .atomic)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        var coordinationError: NSError?
+        var operationError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: [], writingItemAt: dest, options: [], error: &coordinationError) { from, to in
+            do {
+                let items = try fm.contentsOfDirectory(at: from, includingPropertiesForKeys: [.isDirectoryKey])
+                // Ne jamais écraser un carnet existant ni basculer sur une copie partielle.
+                let dirs = try items.filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
+                let decoder = JSONDecoder()
+                func folders(at root: URL) throws -> [LibraryFolder] {
+                    let url = root.appendingPathComponent("folders.json")
+                    guard fm.fileExists(atPath: url.path) else { return [] }
+                    return try decoder.decode([LibraryFolder].self, from: Data(contentsOf: url))
+                }
+                let a = try folders(at: from), b = try folders(at: to)
+                for item in dirs {
+                    let target = to.appendingPathComponent(item.lastPathComponent, isDirectory: true)
+                    if fm.fileExists(atPath: target.path),
+                       !fm.contentsEqual(atPath: item.path, andPath: target.path) {
+                        throw NSError(domain: "SlideNotes.Storage", code: 2, userInfo: [NSLocalizedDescriptionKey: "Le dossier contient une autre version d'un carnet. Aucun carnet n'a été remplacé. Choisis un dossier distinct pour conserver les deux bibliothèques."])
+                    }
+                }
+                for item in dirs {
+                    let target = to.appendingPathComponent(item.lastPathComponent, isDirectory: true)
+                    if !fm.fileExists(atPath: target.path) {
+                        let staging = to.appendingPathComponent(".migration-" + UUID().uuidString, isDirectory: true)
+                        defer { try? fm.removeItem(at: staging) }
+                        try fm.copyItem(at: item, to: staging)
+                        guard fm.contentsEqual(atPath: item.path, andPath: staging.path) else { throw CocoaError(.fileReadCorruptFile) }
+                        try fm.moveItem(at: staging, to: target)
+                    }
+                }
+                let merged = b + a.filter { f in !b.contains { $0.id == f.id } }
+                try JSONEncoder().encode(merged).write(to: to.appendingPathComponent("folders.json"), options: .atomic)
+            } catch { operationError = error }
         }
+        if let error = coordinationError { throw error }
+        if let error = operationError { throw error }
     }
 
     // MARK: Archive .slidenotes
@@ -373,10 +407,23 @@ final class LibraryStore {
     private func archiveData(of doc: ScanDocument) async throws -> Data {
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        let required = Set(doc.slides.flatMap { slide -> [URL] in
+            var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id)] : []
+            if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
+            if !(inkHashes[slide.id] ?? "").isEmpty { files.append(p.drawing(doc.id, slide.id)) }
+            files += slide.blocks.filter { $0.kind == .image }.map { p.blockImage(doc.id, $0.id) }
+            files += slide.images.map { p.pageImage(doc.id, $0.id) }
+            files += slide.photos.map { p.photoCropped(doc.id, $0.id) }
+            return files
+        }.map(\.lastPathComponent))
         return try await Task.detached(priority: .utility) {
             var files: [String: Data] = [:]
             for (name, url) in urls {
-                if let data = try? Data(contentsOf: url) { files[name] = data }
+                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
+                    let data = try Data(contentsOf: url)
+                    if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+                    files[name] = data
+                }
             }
             return try JSONEncoder().encode(NotebookArchive(document: doc, files: files))
         }.value

@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Correctif Données — 01/12/2026 (ChatGPT)
+- Retours utilisateur : « Déplacer vers iCloud », « Choisir un dossier hors de l'app », « Sauvegarder maintenant » plantent. Issue #10 liée. Cause exacte non confirmée sans journal iOS. Branche `chatgpt/data-settings-fix` basée sur main 76d99fc (dernière livraison Claude conservée).
+- Sélecteur UIKit de dossier présenté après fermeture de la feuille Réglages, puis retour dans Données ; erreurs affichées. Sauvegardes sérialisées, bouton désactivé pendant l'opération ; fichiers référencés obligatoires vérifiés dont PDF ; copie de bibliothèque avant bascule, accès de l'ancien dossier conservé pendant la copie. Si un carnet de destination diffère, refus conservateur au lieu d'écrasement ; source intacte. Aucune fusion automatique des conflits de migration ajoutée. Compilation et tests physiques à réaliser. Le traitement des archives volumineuses et les autres risques SyncEngine restent à auditer.
+
 ## Validation de livraison — 01/12/2026
 - Feu vert utilisateur pour fusion et première publication. Run 46612246951 (commit 4be4c06ff9fc8fd2f1bbcc6e20edaec6d327b744) : build macOS et verify-artifact Linux réussis, tous les contrôles d’icônes, de versions, de métadonnées et de SHA-256 passés ; release ignorée car branche. Artefact 15468217714.
 - PR #1 contient déjà #9 ; intégrer la mémoire et les références historiques de #8 sans remplacer le code ni les décisions récentes. Cette intégration est documentaire uniquement. Publication automatique après fusion main ; à confirmer via le résultat réel du job release. Tests sur appareils toujours nécessaires.

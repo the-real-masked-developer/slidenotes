@@ -47,6 +47,7 @@ final class BackupManager {
     }
 
     func setExternalFolder(_ url: URL) throws {
+        guard !isRunning, !updateSnapshotRunning else { throw CocoaError(.fileWriteUnknown) }
         guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
         defer { url.stopAccessingSecurityScopedResource() }
         let data = try url.bookmarkData()
@@ -57,6 +58,7 @@ final class BackupManager {
     }
 
     func useInternalFolder() {
+        guard !isRunning, !updateSnapshotRunning else { return }
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         folderVersion += 1
         Task { await backupAll() }
@@ -88,8 +90,19 @@ final class BackupManager {
     }
 
     func backupAll() async {
-        guard let store else { return }
-        for doc in store.documents { await backup(doc.id) }
+        guard let store, isEnabled, !isRunning, !updateSnapshotRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        var failures: [String] = []
+        let ids = store.documents.map(\.id)
+        for id in ids {
+            pending[id]?.cancel()
+            pending[id] = nil
+            await performBackup(id)
+            if let lastError { failures.append(lastError) }
+        }
+        if !failures.isEmpty { lastError = failures.joined(separator: "\n") }
+        else if ids.isEmpty { lastError = "Aucun carnet à sauvegarder." }
     }
 
 
@@ -130,6 +143,7 @@ final class BackupManager {
         let requiredMedia = store.documents.flatMap { doc in
             doc.slides.flatMap { slide -> [URL] in
                 var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                if slide.isPDF { urls.append(paths.pdfPage(doc.id, slide.id)) }
                 urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
                 urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
                 urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
@@ -201,13 +215,19 @@ final class BackupManager {
 
     func backup(_ docID: UUID) async {
         pending[docID] = nil
-        guard isEnabled, let store, let doc = store.document(docID) else { return }
-        if updateSnapshotRunning { schedule(docID); return }
+        guard isEnabled else { return }
+        if isRunning || updateSnapshotRunning { schedule(docID); return }
         isRunning = true
         defer { isRunning = false }
+        await performBackup(docID)
+    }
+
+    private func performBackup(_ docID: UUID) async {
+        guard let store, let doc = store.document(docID) else { return }
         do {
             let data = try await store.archiveData(docID)
             let external = externalFolder
+            if UserDefaults.standard.data(forKey: Self.bookmarkKey) != nil, external == nil { throw CocoaError(.fileReadNoPermission) }
             let folder = external ?? internalFolder
             let tag = "[\(docID.uuidString.prefix(6))]"
             let safeTitle = doc.title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
@@ -216,6 +236,7 @@ final class BackupManager {
             try await Task.detached(priority: .utility) {
                 let scoped = external?.startAccessingSecurityScopedResource() ?? false
                 defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
+                guard external == nil || scoped else { throw CocoaError(.fileWriteNoPermission) }
                 try Self.write(data, folder: folder, name: name, tag: tag)
             }.value
             lastBackup = .now
@@ -237,15 +258,21 @@ final class BackupManager {
         var writeError: Error?
         NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: &coordError) { dir in
             do {
-                let existing = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+                let existing = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
                 let mine = existing.filter { $0.lastPathComponent.contains(tag) && $0.pathExtension == "slidenotes" }
                 let current = mine.first { !$0.lastPathComponent.contains("(précédent)") }
-                // L'ancienne « précédente » est remplacée par la dernière version actuelle.
+                // Préparer la nouvelle archive et la précédente avant de remplacer la version actuelle.
+                let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
+                defer { try? fm.removeItem(at: temporary) }
+                try data.write(to: temporary, options: .atomic)
                 if let current {
-                    for old in mine where old.lastPathComponent.contains("(précédent)") { try? fm.removeItem(at: old) }
-                    try? fm.moveItem(at: current, to: previous)
+                    let prior = try Data(contentsOf: current)
+                    try prior.write(to: previous, options: .atomic)
                 }
-                try data.write(to: target, options: .atomic)
+                if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
+                else { try fm.moveItem(at: temporary, to: target) }
+                // Aucun ancien fichier n'est supprimé avant le succès de la nouvelle archive.
+                for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
             } catch {
                 writeError = error
             }
