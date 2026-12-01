@@ -124,7 +124,7 @@ struct NotebookCanvas: UIViewRepresentable {
         scroll.addSubview(container)
 
         let pencil = UIPencilInteraction()
-        pencilSeen.delegate = c
+        pencil.delegate = c
         scroll.addInteraction(pencil)
 
         c.scroll = scroll
