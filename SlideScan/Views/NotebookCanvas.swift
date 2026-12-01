@@ -197,6 +197,11 @@ struct NotebookCanvas: UIViewRepresentable {
                 if model.shapeSnap, let shape = ShapeSnapper.snap(last) {
                     replacement = [shape]
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } else if model.tool == .highlighter && model.highlighterStraight {
+                    replacement = [StrokeSmoother.straightened(last)]
+                } else {
+                    let amount = model.tool == .highlighter ? model.highlighterStabilization : model.penStabilization
+                    if amount > 0.02 { replacement = [StrokeSmoother.smooth(last, amount: amount)] }
                 }
                 if model.dashed, model.tool == .pen {
                     replacement = DashMaker.dashes(from: replacement?.first ?? last)

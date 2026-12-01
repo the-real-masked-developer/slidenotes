@@ -18,6 +18,7 @@
 |---|---|---|---|
 | ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ✅ Build commun précédent réussi (46610696440) ; modernisation CI validée (46612246951) ; première publication à confirmer |
 | ChatGPT | Accompagnement de l'installation sur l'iPhone de l'utilisateur | — | ⏳ |
+| Claude | Lot A « outils d'écriture » : barre fixe + barre flottante (annuler/rétablir, propriétés), bille par défaut (bille/plume/pinceau), gomme partielle par défaut, lasso libre/rectangle, lissage + stabilisation 0–100 %, surligneur lignes droites, 8 couleurs défilables, bouton galerie, bulles d'aide (appui long). Lots suivants prévus : B pages/documents (onglets, volet des pages, paysage, tirer pour créer), C écriture clavier + polices, D accueil (favoris, sous-documents ❓) + réglages en onglets | `claude/outils-ecriture` | ⏳ compilation puis 📱 à vérifier |
 | Claude | Choix automatique Gemini Flash / Flash-Lite | PR #4 | ✅ Fusionnée le 01/12/2026 (nouvelle version demandée par l'utilisateur) ; 📱 à vérifier |
 | Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune`, PR #2 | Fusionnée dans `main` le 01/12/2026 |
 

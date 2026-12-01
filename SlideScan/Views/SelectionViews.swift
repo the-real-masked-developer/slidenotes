@@ -54,7 +54,12 @@ struct SelectionLayer: View {
                 .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("selpage"))
                     .onChanged { v in
                         if lasso.isEmpty { model.finalizeSelection() }
-                        lasso.append(v.location)
+                        if model.lassoShape == .rectangle {
+                            let o = v.startLocation, p = v.location
+                            lasso = [o, CGPoint(x: p.x, y: o.y), p, CGPoint(x: o.x, y: p.y), o]
+                        } else {
+                            lasso.append(v.location)
+                        }
                     }
                     .onEnded { _ in
                         model.select(polygon: lasso, on: pageID)

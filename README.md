@@ -133,28 +133,43 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - **Ouverture animée** : le carnet s'agrandit depuis sa couverture (iOS 18 et plus).
 - Les pages **défilent à la suite**. Pince pour zoomer, avec une encre toujours nette.
 - **Sur iPad** : l'Apple Pencil écrit, le doigt fait défiler. **Sur iPhone** : un doigt écrit, deux doigts font défiler. Réglable dans *⋯ › Dessiner avec le doigt*.
-- **Annuler / Rétablir** en haut.
+- **Deux barres** :
+  - en haut, une **barre fixe** : retour, volet des pages, titre, galerie photo 🖼, ajout ＋, appareil photo 📷, menu ⋯, puis les **outils** ;
+  - juste dessous, une **barre flottante** avec **Annuler / Rétablir** et les **réglages de l'outil choisi** (type d'écriture, couleurs, épaisseurs…).
+- **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
 - **Indicateur de page** en bas (« 3 / 12 ») : touche-le pour voir toutes les pages.
 
-### Les outils (barre du haut)
+### Les outils
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
 | ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Actif par défaut à l'ouverture d'un carnet sur **iPhone**. Touche ✏️ pour écrire, ✋ pour revenir. |
-| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. **Touche une épaisseur déjà choisie** pour ouvrir un curseur et l'ajuster : le réglage est mémorisé. |
-| 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
-| 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
-| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Entoure, ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
+| ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
+| 🖍 **Surligneur** | Trait transparent | 8 couleurs, 3 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
+| 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
+| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux formes : **Libre** (tu entoures) ou **Rectangle** (tu tires un cadre). Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
-| ┄ **Pointillés** | Trait en tirets | Bouton à côté des couleurs du stylo. |
+| ┄ **Pointillés** | Trait en tirets | Dans les options du stylo. |
+
+### Écriture plus douce : la stabilisation du trait ✍️
+Quand tu lèves le stylet, l'app **lisse ton trait** : les petits tremblements disparaissent, l'épaisseur et la pression restent celles de ton geste.
+
+| Réglage | Effet |
+|---|---|
+| **0 %** | Trait brut, exactement comme tracé. |
+| **45 %** (par défaut, stylo) | Écriture nette et régulière, sans déformer les lettres. |
+| **100 %** | Trait très lisse, idéal pour les schémas et les grandes courbes. |
+
+Le curseur est dans les **options du stylo** et dans celles du **surligneur** (touche l'icône de l'outil à gauche des couleurs).
 
 ### Palettes de couleurs 🎨
 - **5 palettes intégrées**, modernes et harmonieuses : *Essentiels* (encres lisibles), *Terre & nature* (moka, argile, ocre, olive, pin), *Pastels calmes* (pour surligner), *Vif moderne*, *Nuit*.
 - **Tes propres palettes** : dans la palette d'un outil, touche **+ Nouvelle**, choisis une couleur personnalisée puis **＋** pour l'ajouter. Un appui long sur une couleur la retire. Le menu **⋯** permet de renommer ou supprimer la palette.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
-### Ajouter du contenu (bouton **+**)
+### Ajouter du contenu (boutons 🖼 et **+**)
+- **🖼 Galerie photo** (barre du haut) : choisis *Diapo* (texte lu et notes en marge) ou *Image simple*.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
 - **Photo d'une diapo** : comme le bouton 📷.
 - **Diapo depuis la galerie** : même traitement (rognage et texte).
@@ -395,6 +410,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
 | 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |

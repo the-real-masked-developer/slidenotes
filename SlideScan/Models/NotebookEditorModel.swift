@@ -25,35 +25,59 @@ enum EditorTool: String, CaseIterable {
         case .text: return "Texte"
         }
     }
+    /// Bulle d'aide (appui long).
+    var tip: String {
+        switch self {
+        case .hand: return "Faire défiler et zoomer au doigt, sans rien écrire."
+        case .pen: return "Écrire et dessiner. Touche à nouveau pour choisir bille, plume ou pinceau et la stabilisation."
+        case .highlighter: return "Surligner en transparence, avec stabilisation et « lignes droites »."
+        case .eraser: return "Effacer une partie du trait (partielle) ou le trait entier."
+        case .lasso: return "Entourer pour sélectionner, déplacer et redimensionner (libre ou rectangle)."
+        case .text: return "Toucher la page pour ajouter une zone de texte."
+        }
+    }
 }
 
+/// Types d'écriture proposés (l'ancien « crayon » enregistré est relu comme « bille »).
 enum PenStyle: String, CaseIterable, Identifiable {
-    case fountain, ballpoint, brush, pencil
+    case ballpoint, fountain, brush
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .fountain: return "Plume"
-        case .ballpoint: return "Bille"
-        case .brush: return "Pinceau"
-        case .pencil: return "Crayon"
+        case .ballpoint: return "Stylo bille"
+        case .fountain: return "Stylo plume"
+        case .brush: return "Stylo pinceau"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .ballpoint: return "Trait régulier et net, idéal pour écrire vite."
+        case .fountain: return "Trait qui varie avec l'angle et la pression."
+        case .brush: return "Trait souple qui s'épaissit en appuyant."
         }
     }
     var icon: String {
         switch self {
-        case .fountain: return "pencil.tip"
-        case .ballpoint: return "pencil"
+        case .ballpoint: return "pencil.tip"
+        case .fountain: return "pencil.and.outline"
         case .brush: return "paintbrush.pointed"
-        case .pencil: return "pencil.and.scribble"
         }
     }
     var inkType: PKInk.InkType {
         switch self {
-        case .fountain: return .fountainPen
         case .ballpoint: return .monoline
+        case .fountain: return .fountainPen
         case .brush: return .pen
-        case .pencil: return .pencil
         }
     }
+}
+
+/// Lasso : à main levée ou rectangle.
+enum LassoShape: String, CaseIterable, Identifiable {
+    case freehand, rectangle
+    var id: String { rawValue }
+    var label: String { self == .freehand ? "Libre" : "Rectangle" }
+    var icon: String { self == .freehand ? "lasso" : "rectangle.dashed" }
 }
 
 /// Carnet ouvert : toutes les pages empilées verticalement sur une seule toile d'encre.
@@ -108,7 +132,12 @@ final class NotebookEditorModel {
         }
     }
     @ObservationIgnored private var previousTool: EditorTool = .pen
-    var penStyle: PenStyle = .fountain { didSet { savePrefs() } }
+    var penStyle: PenStyle = .ballpoint { didSet { savePrefs() } }
+    /// Stabilisation du trait (0 = brut, 1 = très lissé).
+    var penStabilization: Double = 0.45 { didSet { savePrefs() } }
+    var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
+    var highlighterStraight = false { didSet { savePrefs() } }
+    var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
     var penColors = Swatches.penDefaults { didSet { savePrefs() } }
     var penColorIndex = 0 { didSet { savePrefs() } }
     var penWidths: [CGFloat] = [1.5, 3, 5] { didSet { savePrefs() } }
@@ -117,7 +146,7 @@ final class NotebookEditorModel {
     var highlighterColorIndex = 0 { didSet { savePrefs() } }
     var highlighterWidths: [CGFloat] = [10, 16, 24] { didSet { savePrefs() } }
     var highlighterWidthIndex = 1 { didSet { savePrefs() } }
-    var eraserPartial = false { didSet { savePrefs() } }
+    var eraserPartial = true { didSet { savePrefs() } }
     var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
 
     /// Plage du curseur d'épaisseur pour chaque outil.
@@ -1024,6 +1053,11 @@ final class NotebookEditorModel {
         d.set(eraserPartial, forKey: "tool.eraserPartial")
         d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
         d.set(shapeSnap, forKey: "tool.shapeSnap")
+        d.set(penStabilization, forKey: "tool.penStab")
+        d.set(highlighterStabilization, forKey: "tool.hlStab")
+        d.set(highlighterStraight, forKey: "tool.hlStraight")
+        d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
+        d.set(true, forKey: "tool.v2")
         d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
         d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
         d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
@@ -1031,10 +1065,20 @@ final class NotebookEditorModel {
 
     private func loadPrefs() {
         let d = UserDefaults.standard
-        if let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
-        // Les anciennes couleurs par défaut sont remplacées par les nouvelles ; les couleurs choisies par l'utilisateur sont gardées.
-        if let c = d.stringArray(forKey: "tool.penColors"), c.count == 3, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] { penColors = c }
-        if let c = d.stringArray(forKey: "tool.hlColors"), c.count == 3, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] { highlighterColors = c }
+        // v2 : nouvelles valeurs par défaut (bille, gomme partielle, 8 couleurs) appliquées une fois.
+        let v2 = d.bool(forKey: "tool.v2")
+        if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
+        if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
+        if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
+        if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
+        highlighterStraight = d.bool(forKey: "tool.hlStraight")
+        // Les anciennes couleurs par défaut sont remplacées ; les couleurs choisies sont gardées et complétées jusqu'à 8.
+        if let c = d.stringArray(forKey: "tool.penColors"), !c.isEmpty, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] {
+            penColors = Swatches.filled(c, with: Swatches.penDefaults)
+        }
+        if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
+            highlighterColors = Swatches.filled(c, with: Swatches.highlighterDefaults)
+        }
         func widths(_ key: String) -> [CGFloat]? {
             guard let a = d.array(forKey: key) as? [Double], a.count == 3 else { return nil }
             return a.map { CGFloat($0) }
@@ -1042,11 +1086,11 @@ final class NotebookEditorModel {
         if let w = widths("tool.penWidths") { penWidths = w }
         if let w = widths("tool.hlWidths") { highlighterWidths = w }
         if let w = widths("tool.eraserWidths") { eraserWidths = w }
-        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), 2)
-        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), 2)
+        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), penColors.count - 1)
+        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), highlighterColors.count - 1)
         if d.object(forKey: "tool.penWidthIndex") != nil { penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex"), 2) }
         if d.object(forKey: "tool.hlWidthIndex") != nil { highlighterWidthIndex = min(d.integer(forKey: "tool.hlWidthIndex"), 2) }
-        eraserPartial = d.bool(forKey: "tool.eraserPartial")
+        if v2 { eraserPartial = d.object(forKey: "tool.eraserPartial") as? Bool ?? true }
         if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
         shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
     }

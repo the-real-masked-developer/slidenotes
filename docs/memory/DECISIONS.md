@@ -33,6 +33,9 @@
 - **Formes** : « trace et maintiens » (`Services/ShapeSnapper.swift`).
 - Les éléments posés sur la page (photos de diapo, images, zones de texte) sont en **coordonnées de page** (largeur A4 = 595 pt). La page s'allonge si un élément dépasse.
 
+- **01/12/2026 — Stabilisation du trait** (`Services/StrokeSmoother.swift`) : PencilKit ne permet pas de lisser pendant le tracé ; on lisse **à la levée du stylet** (moyenne glissante triangulaire sur la position des points, extrémités fixes ; épaisseur, pression, inclinaison et horodatage conservés). Ordre : formes > lignes droites (surligneur) > lissage > pointillés. Défaut 45 % (stylo), 50 % (surligneur).
+- **01/12/2026 — Barres du carnet** : barre du haut **fixe** (navigation + outils) ; **barre flottante** dessous (annuler/rétablir + propriétés de l'outil). Bulles d'aide = menu contextuel par appui long (pas de survol sur tablette) + `.help` pour le pointeur. Préférences d'outils v2 (`tool.v2`) : bille et gomme partielle appliquées une fois par défaut ; couleurs favorites passées de 3 à 8 (anciennes complétées, jamais perdues). Ancien type « crayon » relu comme bille.
+
 ## Photos de diapo
 - **La photo est un élément de page** (`SlidePhoto`), pas une page : image rognée + texte + notes + schéma refait. Fichiers `<id>-photo-original` (pour re-rogner) et `<id>-photo.jpg`.
 - **Placement par défaut : une diapo par page, à la suite** (fin du carnet, en haut, pleine largeur) ; option « sous le contenu de la page affichée ».
