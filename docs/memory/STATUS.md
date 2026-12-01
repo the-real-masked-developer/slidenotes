@@ -14,6 +14,7 @@
 - Compilation PR #9 réussie (run 46610323632) ; sélection sur iPhone/iPad signé SideStore non encore vérifiée ; vérifier aussi les variantes d'écran d'accueil iOS, le retour à Lavande et la persistance du thème, sans perte de données. Le quatrième logo évoqué antérieurement n'est pas ajouté sans référence exacte validée.
 
 ## Travaux en cours
+- Claude : **une toile PencilKit par page** (`claude/toile-par-page`, basée sur la PR #11), pour que l'ajout d'un trait stabilisé ne dépende plus de la taille du carnet. ⏳ compilation puis 📱 à vérifier (écriture, zoom net, défilement, gomme, lasso, annuler, synchro).
 - Issue #10 (sélecteur de dossier vide sur iPad, Réglages) : cause non confirmée, aucun correctif tant que le diagnostic sur appareil (Fichiers › iCloud Drive) n'est pas fait.
 | Qui | Sujet | Branche / PR | État |
 |---|---|---|---|
@@ -72,7 +73,7 @@
 
 ## Fonctionnalités : compilées, mais aucune encore vérifiée sur appareil
 Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'app n'a encore jamais tourné sur un appareil.
-- Carnet façon GoodNotes : toile unique, outils, lasso avec redimensionnement à épaisseur constante, formes, pointillés, zones de texte, images, annuler/rétablir.
+- Carnet façon GoodNotes : une toile d'encre par page (depuis le 01/12/2026, branche `claude/toile-par-page`), outils, lasso avec redimensionnement à épaisseur constante, formes, pointillés, zones de texte, images, annuler/rétablir.
 - Bibliothèque : dossiers avec icône, couvertures, corbeille, papiers et couverture.
 - Caméra : détection en direct, capture auto, zoom, flash désactivé par défaut.
 - Photo de diapo posée sur la page, placement automatique (une par page), rognage, texte affichable.

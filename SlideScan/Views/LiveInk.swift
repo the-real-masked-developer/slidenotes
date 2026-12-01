@@ -148,8 +148,12 @@ final class LiveInkPreview: UIView {
 @MainActor
 final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
     let gesture = InkCaptureGesture()
-    weak var canvas: PKCanvasView?
-    var onFinish: ((PKStroke) -> Void)?
+    weak var canvas: PKCanvasView?                         // toile de la page en cours d'écriture
+    var onFinish: ((PKStroke, PKCanvasView) -> Void)?
+    /// Toile de la page sous le stylet (une toile par page).
+    var canvasFor: ((UITouch) -> PKCanvasView?)?
+    /// Partie visible de cette toile (l'aperçu ne couvre que l'écran : peu de mémoire, rendu rapide).
+    var visibleRect: ((PKCanvasView) -> CGRect)?
 
     struct Config {
         var inkType: PKInk.InkType
@@ -221,6 +225,7 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
     // MARK: Geste
 
     private func begin(_ t: UITouch, _ e: UIEvent) -> Bool {
+        if let find = canvasFor { canvas = find(t) }        // aucun trait entre deux pages
         guard let canvas, let cfg = config?() else { return false }
         current = cfg
         zoom = max(canvas.zoomScale, 0.01)
@@ -231,7 +236,7 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
         rawStart = first.p
         lastRaw = first
         points.append(smooth(first))
-        preview.frame = canvas.bounds              // zone visible, en coordonnées du contenu
+        preview.frame = visibleRect?(canvas) ?? canvas.bounds   // zone visible, en coordonnées de la toile
         preview.zoom = zoom
         preview.color = cfg.color
         preview.uniformWidth = cfg.inkType == .marker
@@ -280,7 +285,7 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
         let stroke = makeStroke(cfg)
         current = nil
         render(predicted: [])
-        if let stroke { onFinish?(stroke) }
+        if let stroke { onFinish?(stroke, canvas) }
         // L'aperçu reste une image, le temps que PencilKit affiche le trait définitif (pas de clignotement).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
             guard let self, self.current == nil else { return }

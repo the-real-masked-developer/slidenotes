@@ -28,7 +28,7 @@
 - Corbeille 30 jours ; sauvegardes `.slidenotes` automatiques (dernière + précédente) dans un dossier au choix (`BackupManager`).
 
 ## Carnet et encre
-- **Une seule toile PencilKit pour tout le carnet** (`Views/NotebookCanvas.swift`), avec pages SwiftUI dessous, chargées seulement si visibles. L'encre est découpée par page à l'enregistrement.
+- ~~Une seule toile PencilKit pour tout le carnet~~ → **01/12/2026 — Une toile PencilKit par page visible** (`Views/NotebookCanvas.swift`, `PageCell`/`PageInkView`), demandé par l'utilisateur (option 3). Pourquoi : PencilKit n'a pas d'API publique « ajouter un trait » ; le trait stabilisé impose de réassigner le dessin, dont le coût doit rester borné à l'encre d'une page. Le modèle garde `inks[pageID]` en coordonnées de page (plus de découpe/recollage par décalage). Défilement et zoom : un `UIScrollView` commun ; pendant le pincement, transformation du conteneur, puis « cuisson » à la nouvelle échelle (`PKCanvasView.zoomScale` = échelle, min = max) pour une encre nette. Un trait ne déborde plus sur la page voisine (coupé au bord). Les toiles de page ont un délégué dédié (sinon leurs événements de défilement/zoom seraient pris pour ceux du carnet).
 - **Lasso maison** (`Views/SelectionViews.swift`) : celui de PencilKit ne redimensionne pas. Le redimensionnement recalcule la position des points **sans toucher à leur épaisseur**.
 - **Formes** : « trace et maintiens » (`Services/ShapeSnapper.swift`).
 - Les éléments posés sur la page (photos de diapo, images, zones de texte) sont en **coordonnées de page** (largeur A4 = 595 pt). La page s'allonge si un élément dépasse.
