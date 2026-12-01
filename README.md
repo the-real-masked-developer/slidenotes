@@ -35,7 +35,12 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
+| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+
+### Apparence
+
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par SideStore.
 
 ### Aperçu
 
@@ -55,15 +60,17 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêté gratuitement par GitHub**, puis ton **PC** pour l'installer.
 
-### Étape 1 : récupérer le fichier de l'app (`.ipa`)
-1. Ouvre le dépôt sur GitHub, onglet **Actions**.
-2. Clique sur la dernière compilation **« Compiler l'app (IPA) »** marquée d'une coche verte ✅.
-3. En bas, dans **Artifacts**, télécharge **SlideScan-ipa**. C'est un `.zip` : décompresse-le pour obtenir `SlideScan.ipa`.
-4. **Garde ce fichier** : GitHub l'efface au bout de 30 jours.
+### Installation et mises à jour recommandées : SideStore
 
-> Une compilation se lance toute seule à chaque modification du code. Pour en relancer une à la main : *Actions › Compiler l'app (IPA) › Run workflow*.
+1. Installe SideStore avec le [guide officiel](https://docs.sidestore.io/docs/installation/prerequisites), sur ton PC et ton iPhone/iPad. Utilise le même compte Apple dédié à la signature ; garde ton compte iCloud habituel.
+2. Après la première publication réussie, ajoute la source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`. Les amis installent avec leur propre compte Apple.
+3. Installe SlideNotes depuis le catalogue. Si tu as déjà l'app, mets-la à jour par-dessus, sans la supprimer.
+4. Choisis une bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct. Dans **Réglages › Mises à jour**, touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, LocalDevVPN actif.
+5. Le renouvellement des signatures reste indépendant des mises à jour : vérifie les jours restants et renouvelle dans SideStore avant expiration.
 
-### Étape 2 : l'installer sur l'iPhone ou l'iPad depuis ton PC
+Le catalogue utilise la même icône Lavande que l'application. Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **SlideScan-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
+
+### Alternative : installation avec Sideloadly depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
 2. Installe **[Sideloadly](https://sideloadly.io)**.
 3. Branche l'iPhone en USB, puis touche **« Faire confiance »** sur l'iPhone.
@@ -73,8 +80,8 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 7. Recommence pour l'iPad.
 
 ### ⚠️ À savoir avec un compte Apple gratuit
-- L'app **expire au bout de 7 jours**. Pour ne jamais y penser, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
-- Même si l'app expire ou est réinstallée, **tes carnets ne sont pas perdus** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
+- L'app **expire au bout de 7 jours**. Pour limiter les interventions, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
+- Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
 - 3 apps installées de cette façon au maximum par appareil.
 
 ---
@@ -296,6 +303,8 @@ Ce qu'il faut savoir :
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
+**Avant une mise à jour** : SlideNotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une mise à jour lancée directement depuis SideStore contourne cette sauvegarde préalable.
+
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
 
 ---
@@ -378,7 +387,7 @@ SlideScan/
 
 **Organisation du projet** : l'app est développée à deux IA (Claude et ChatGPT), qui suivent les mêmes règles ([`AGENTS.md`](AGENTS.md)) et partagent une mémoire commune dans [`docs/memory/`](docs/memory) (vision et préférences, décisions, travaux en cours).
 
-**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature et publie le `.ipa`. Sideloadly le signe ensuite avec ton identifiant Apple.
+**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. SideStore signe et installe ensuite l'IPA avec ton identifiant Apple. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
 
 ---
 
@@ -386,7 +395,10 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
+| 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | **Apparence** : icône Lavande par défaut, Prune et Porcelaine sélectionnables, thème système/clair/sombre (compilation et test appareil à valider). |
 | 01/12/2026 | **iPad** : correction du plantage au premier lancement quand on choisit le dossier de la bibliothèque. |
 | 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |
 | 01/12/2026 | Nouvel outil **✋ Naviguer** : sur iPhone, on défile au doigt sans écrire (actif par défaut à l'ouverture d'un carnet). |

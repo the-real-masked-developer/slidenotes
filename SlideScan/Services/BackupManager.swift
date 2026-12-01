@@ -17,6 +17,7 @@ final class BackupManager {
     private(set) var lastError: String?
     private(set) var isRunning = false
     @ObservationIgnored private var pending: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var updateSnapshotRunning = false
     private var folderVersion = 0   // force le rafraîchissement de l'affichage du dossier
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -91,11 +92,117 @@ final class BackupManager {
         for doc in store.documents { await backup(doc.id) }
     }
 
+
+    /// Snapshot indépendant : ne fait pas tourner les deux sauvegardes courantes.
+    /// Une erreur bloque l'ouverture de SideStore.
+    func backupBeforeUpdate() async throws {
+        guard !updateSnapshotRunning, !isRunning, let store, store.openNotebookID == nil else {
+            throw NSError(domain: "SlideNotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
+        }
+        updateSnapshotRunning = true
+        defer { updateSnapshotRunning = false }
+        guard let external = externalFolder, external.startAccessingSecurityScopedResource() else {
+            throw NSError(domain: "SlideNotes.Update", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
+            ])
+        }
+        defer { external.stopAccessingSecurityScopedResource() }
+        let root = store.root
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
+        let target = external.standardizedFileURL.resolvingSymlinksInPath().path
+        let source = root.standardizedFileURL.resolvingSymlinksInPath().path
+        guard target != home, !target.hasPrefix(home + "/"),
+              target != source, !target.hasPrefix(source + "/") else {
+            throw NSError(domain: "SlideNotes.Update", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Choisis un dossier extérieur à l’app et distinct de la bibliothèque."
+            ])
+        }
+        guard !StorageManager.shared.needsReconnect else {
+            throw NSError(domain: "SlideNotes.Update", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: "Reconnecte la bibliothèque avant la sauvegarde."
+            ])
+        }
+        SettingsMirror.save()
+        let snapshot = external.appendingPathComponent("SlideNotes avant mise à jour - \(UUID().uuidString)", isDirectory: true)
+        let count = store.documents.count
+        let expected = store.documents.map(\.id)
+        let paths = store.paths
+        let requiredMedia = store.documents.flatMap { doc in
+            doc.slides.flatMap { slide -> [URL] in
+                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
+                urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
+                urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
+                return urls
+            }
+        }.map { String($0.path.dropFirst(root.path.count + 1)) }
+        isRunning = true
+        defer { isRunning = false }
+        try await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            var coordinatorError: NSError?
+            var operationError: Error?
+            NSFileCoordinator().coordinate(readingItemAt: root, options: [], writingItemAt: snapshot, options: [], error: &coordinatorError) { from, to in
+                do {
+                    let keys: [URLResourceKey] = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey]
+                    var enumerationError: Error?
+                    guard let items = fm.enumerator(at: from, includingPropertiesForKeys: keys, errorHandler: { _, error in enumerationError = error; return false }) else {
+                        throw CocoaError(.fileReadUnknown)
+                    }
+                    var files: [(String, Int)] = []
+                    for case let file as URL in items {
+                        let values = try file.resourceValues(forKeys: Set(keys))
+                        guard values.isSymbolicLink != true else { throw CocoaError(.fileReadUnsupportedScheme) }
+                        if file.pathExtension == "icloud" ||
+                            (values.isRegularFile == true && values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current &&
+                             values.ubiquitousItemDownloadingStatus != .downloaded) {
+                            let downloadURL = file.pathExtension == "icloud"
+                                ? file.deletingLastPathComponent().appendingPathComponent(String(file.deletingPathExtension().lastPathComponent.dropFirst()))
+                                : file
+                            try? fm.startDownloadingUbiquitousItem(at: downloadURL)
+                            throw NSError(domain: "SlideNotes.Update", code: 4, userInfo: [
+                                NSLocalizedDescriptionKey: "Des fichiers iCloud ne sont pas téléchargés. Attends leur synchronisation puis réessaie."
+                            ])
+                        }
+                        if values.isRegularFile == true, let size = values.fileSize {
+                            files.append((String(file.path.dropFirst(from.path.count + 1)), size))
+                        }
+                    }
+                    if let enumerationError { throw enumerationError }
+                    for id in expected {
+                        let meta = from.appendingPathComponent(id.uuidString).appendingPathComponent("document.json")
+                        guard fm.fileExists(atPath: meta.path) else { throw CocoaError(.fileNoSuchFile) }
+                    }
+                    for path in requiredMedia {
+                        let media = from.appendingPathComponent(path)
+                        let size = try media.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                        guard size > 0 else { throw CocoaError(.fileReadCorruptFile) }
+                    }
+                    try fm.copyItem(at: from, to: to)
+                    for (path, size) in files {
+                        let copied = try to.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey])
+                        guard copied.fileSize == size else { throw CocoaError(.fileReadCorruptFile) }
+                    }
+                    let message = "Sauvegarde de la bibliothèque SlideNotes : \(count) cahier(s).\nPour restaurer, renomme ce dossier en SlideScan Library, puis choisis-le dans Réglages › Bibliothèque. Les clés API ne sont pas exportées."
+                    try Data(message.utf8).write(to: to.appendingPathComponent("RESTAURATION.txt"), options: .atomic)
+                } catch {
+                    operationError = error
+                    try? fm.removeItem(at: to)
+                }
+            }
+            if let error = coordinatorError { throw error }
+            if let error = operationError { throw error }
+        }.value
+        lastBackup = .now
+        lastError = nil
+    }
+
     // MARK: Écriture
 
     func backup(_ docID: UUID) async {
         pending[docID] = nil
         guard isEnabled, let store, let doc = store.document(docID) else { return }
+        if updateSnapshotRunning { schedule(docID); return }
         isRunning = true
         defer { isRunning = false }
         do {

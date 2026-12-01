@@ -2,24 +2,47 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/sidestore-distribution, chatgpt/appearance-icons]
+    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'docs/design/approved/**']
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version et build
+        id: version
+        run: |
+          echo "version=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "VERSION=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Tester les métadonnées de distribution
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XCODE" ]; then
-            echo "Xcode 26 introuvable sur ce runner. Versions disponibles :"; ls -d /Applications/Xcode*.app
+            echo "Xcode 26 introuvable"; ls -d /Applications/Xcode*.app
             exit 1
           fi
-          echo "Utilisation de $XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
 
@@ -38,26 +61,91 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
+            | tee build.log
 
-      - name: Créer l'IPA
+      - name: Créer et contrôler l'IPA
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/SlideScan.app Payload/
+          python3 scripts/check_app_icons.py Payload/SlideScan.app
+          cp SlideScan/GeneratedIcons.xcassets/AppIcon.appiconset/Icon.png AppIcon.png
           zip -qr SlideScan.ipa Payload
+          export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
+          python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
-      - name: Publier l'IPA
-        uses: actions/upload-artifact@v4
+      - name: Conserver l'IPA et le catalogue
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SlideScan-ipa
-          path: SlideScan.ipa
+          path: |
+            SlideScan.ipa
+            source.json
+            update.json
+            SHA256SUMS
+            AppIcon.png
           retention-days: 30
+          archive: true
+          if-no-files-found: error
 
       - name: Journal de compilation (en cas d'échec)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
+
+  verify-artifact:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: SlideScan-ipa
+          digest-mismatch: error
+      - name: Vérifier les fichiers reçus du runner macOS
+        run: |
+          set -euo pipefail
+          sha256sum --strict -c SHA256SUMS
+          for file in SlideScan.ipa source.json update.json AppIcon.png; do
+            test -s "$file"
+          done
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, verify-artifact]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: SlideScan-ipa
+          digest-mismatch: error
+      - name: Publier une release stable complète
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          TAG="v$VERSION"
+          # Une ancienne relance ne doit jamais remplacer une version plus récente.
+          RELEASES=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease)
+          python3 -c 'import json,sys; v=tuple(map(int,sys.argv[1].split("."))); tags=[tuple(map(int,r["tagName"][1:].split("."))) for r in json.load(sys.stdin) if not r["isDraft"] and not r["isPrerelease"] and r["tagName"].startswith("v") and len(r["tagName"][1:].split("."))==3 and all(x.isdigit() for x in r["tagName"][1:].split("."))]; sys.exit(0 if not tags or max(tags)<=v else 2)' "$VERSION" <<< "$RELEASES"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' > draft-status 2>/dev/null; then
+            if [ "$(cat draft-status)" = false ]; then
+              echo "Version déjà publiée ; aucun remplacement."
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SlideNotes $VERSION" --generate-notes
+          fi
+          gh release upload "$TAG" SlideScan.ipa source.json update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

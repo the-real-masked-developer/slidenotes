@@ -1,0 +1,53 @@
+[
+  {
+    "id": "lavender",
+    "schema": "slidenotes-logo-v1",
+    "shape": "original",
+    "glass": true,
+    "background": "#C8BCE6",
+    "top": {
+      "color": "#544575",
+      "x": 0,
+      "y": 0
+    },
+    "bottom": {
+      "color": "#FCF9FF",
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": "plum",
+    "schema": "slidenotes-logo-v1",
+    "shape": "original",
+    "glass": true,
+    "background": "#35283D",
+    "top": {
+      "color": "#AA8FC6",
+      "x": 0,
+      "y": 0
+    },
+    "bottom": {
+      "color": "#F2EAF4",
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": "porcelain",
+    "schema": "slidenotes-logo-v1",
+    "shape": "original",
+    "glass": true,
+    "background": "#F1EDF8",
+    "top": {
+      "color": "#8272B2",
+      "x": 0,
+      "y": 0
+    },
+    "bottom": {
+      "color": "#554578",
+      "x": 0,
+      "y": 0
+    }
+  }
+]

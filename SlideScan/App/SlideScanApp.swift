@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SlideScanApp: App {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @State private var store = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -10,6 +11,7 @@ struct SlideScanApp: App {
             LibraryView()
                 .environment(store)
                 .tint(.indigo)
+                .preferredColorScheme(AppTheme(rawValue: theme)?.colorScheme)
                 .onOpenURL { url in
                     // Réponse d'un raccourci ChatGPT…
                     if ShortcutBridge.shared.handle(url) { return }
@@ -19,8 +21,10 @@ struct SlideScanApp: App {
                 .onAppear {
                     BackupManager.shared.store = store
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                    AppUpdater.shared.verifyAfterUpdate()
                     ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
+                .task { await AppUpdater.shared.checkIfNeeded() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
@@ -29,6 +33,7 @@ struct SlideScanApp: App {
                     case .active:
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
+                        Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }
                 }
