@@ -133,13 +133,18 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
-| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. |
+| ✒️ **Stylo** | Plume, bille, pinceau ou crayon | 3 couleurs et 3 épaisseurs favorites. **Touche une couleur déjà choisie** pour la changer dans la palette. **Touche une épaisseur déjà choisie** pour ouvrir un curseur et l'ajuster : le réglage est mémorisé. |
 | 🖍 **Surligneur** | Trait transparent | 3 couleurs et 3 épaisseurs. |
 | 🧽 **Gomme** | *Trait entier* ou *partielle* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
 | ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Entoure, ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
 | ┄ **Pointillés** | Trait en tirets | Bouton à côté des couleurs du stylo. |
+
+### Palettes de couleurs 🎨
+- **5 palettes intégrées**, modernes et harmonieuses : *Essentiels* (encres lisibles), *Terre & nature* (moka, argile, ocre, olive, pin), *Pastels calmes* (pour surligner), *Vif moderne*, *Nuit*.
+- **Tes propres palettes** : dans la palette d'un outil, touche **+ Nouvelle**, choisis une couleur personnalisée puis **＋** pour l'ajouter. Un appui long sur une couleur la retire. Le menu **⋯** permet de renommer ou supprimer la palette.
+- Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
 ### Ajouter du contenu (bouton **+**)
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
@@ -373,6 +378,7 @@ SlideScan/
 | Date | Nouveautés |
 |---|---|
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
+| 01/12/2026 | La barre d'outils ne laisse plus passer le toucher vers la page ; **palettes de couleurs personnelles** ; couleurs par défaut modernisées ; **curseur d'épaisseur** mémorisé (toucher deux fois une épaisseur). |
 | 01/12/2026 | **Schémas** : redessinés à neuf avec le même texte, et/ou expliqués en détail, étape par étape. |
 | 01/12/2026 | Lecture du texte améliorée : titre, colonnes, phrases recollées, texte du schéma conservé à part (aucune perte). Réglages « Langue des réponses » et « Ma filière ». |
 | 01/12/2026 | Notes en marge aérées (l'essentiel sur la page, le détail dans la fiche) et **placement automatique** : une diapo par page, à la suite, toujours au même endroit. |

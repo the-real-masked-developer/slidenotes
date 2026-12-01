@@ -17,6 +17,11 @@
 - Prochaines étapes : intégrer les derniers changements de main sans écraser Claude, vérifier les contrats SideStore (catalogue, URL d'installation/ajout, renouvellement), valider versioning et workflow, puis obtenir compilation verte sur la PR. Tester sur appareil avec carnets factices (installation, refresh, mise à jour sur place, lecture des fichiers, clés et autorisations, panne réseau, iCloud incomplet, restauration), avant de qualifier de vérifié. Pas de fusion de PR #1 avant contrôle de compilation et décision de livraison.
 - Limites : SideStore signe et installe ; iOS ne permet pas à SlideNotes de s'auto-installer. Sauvegarde préalable intégrée uniquement si le parcours commence dans SlideNotes ; un lancement depuis SideStore la contourne. Keychain et autorisations non garantis après changement de compte/identité ou suppression. L'icône du catalogue est provisoire. Ne pas exposer les clés API ou les signets d'accès dans les fichiers publics.
 
+## Retours sur appareil (01/12/2026, iPhone) — suite
+- **La barre d'outils du haut « écrit à travers »** (toucher un bouton ou un espace dessine sur la page). Correctif sur `claude/outils-couleurs` : bouclier invisible sous toute la zone des barres + chaque surface verre capte les touchers sur toute sa forme. ⏳ À vérifier.
+- Demandes : palettes de couleurs personnelles, couleurs par défaut plus modernes (tendances 2026 : calmes, naturelles), épaisseur ajustable par curseur au 2e toucher et mémorisée. ⏳ Implémenté sur `claude/outils-couleurs`.
+- Capture automatique : existait déjà (Réglages › Appareil photo, bouton « Auto ») ; propositions faites (activée par défaut, intitulé plus clair, délai plus court) en attente de réponse.
+
 ## Fonctionnalités : compilées, mais aucune encore vérifiée sur appareil
 Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'app n'a encore jamais tourné sur un appareil.
 - Carnet façon GoodNotes : toile unique, outils, lasso avec redimensionnement à épaisseur constante, formes, pointillés, zones de texte, images, annuler/rétablir.
