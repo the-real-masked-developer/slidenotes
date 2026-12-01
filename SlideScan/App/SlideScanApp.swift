@@ -16,7 +16,10 @@ struct SlideScanApp: App {
                     // Réponse d'un raccourci ChatGPT…
                     if ShortcutBridge.shared.handle(url) { return }
                     // …ou ouverture d'un fichier .slidenotes depuis Fichiers, AirDrop, Mail.
-                    if url.isFileURL { _ = try? store.importNotebook(from: url) }
+                    if url.isFileURL {
+                        do { _ = try store.importNotebook(from: url) }
+                        catch { store.reportError("Import impossible : " + error.localizedDescription) }
+                    }
                 }
                 .onAppear {
                     BackupManager.shared.store = store
@@ -24,6 +27,10 @@ struct SlideScanApp: App {
                     AppUpdater.shared.verifyAfterUpdate()
                     ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
+                .alert("Données SlideNotes", isPresented: Binding(get: { store.persistenceError != nil }, set: { if !$0 { store.dismissError() } })) {
+                    Button("Réessayer") { store.retryPendingWrites() }
+                    Button("Fermer", role: .cancel) { store.dismissError() }
+                } message: { Text(store.persistenceError ?? "") }
                 .task { await AppUpdater.shared.checkIfNeeded() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {

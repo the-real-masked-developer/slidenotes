@@ -54,22 +54,26 @@ enum Keychain {
          kSecAttrAccount as String: key]
     }
 
-    static func set(_ value: String, for key: String) {
-        SecItemDelete(query(key) as CFDictionary)
-        guard !value.isEmpty else { return }
-        var add = query(key)
-        add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+    @discardableResult
+    static func set(_ value: String, for key: String) -> Bool {
+        setData(value.isEmpty ? nil : Data(value.utf8), for: key)
     }
 
-    static func setData(_ data: Data?, for key: String) {
-        SecItemDelete(query(key) as CFDictionary)
-        guard let data else { return }
+    @discardableResult
+    static func setData(_ data: Data?, for key: String) -> Bool {
+        let q = query(key) as CFDictionary
+        guard let data else {
+            let status = SecItemDelete(q)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        // Mettre à jour sans supprimer l'ancien secret avant d'avoir écrit le nouveau.
+        let status = SecItemUpdate(q, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
         var add = query(key)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
     static func data(_ key: String) -> Data? {

@@ -90,7 +90,7 @@ struct AIPanel: View {
             .padding(16)
         }
         .sheet(isPresented: $showSettings, onDismiss: { hasKey = ReviewModel.aiAvailable }) {
-            SettingsView()
+            SettingsView(chooseDataFolder: nil, storageError: .constant(nil))
         }
     }
 

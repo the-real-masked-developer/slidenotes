@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -31,9 +32,9 @@ struct SettingsView: View {
     @State private var testStatus: String?
     @State private var testing = false
     @AppStorage(BackupManager.enabledKey) private var autoBackup = true
-    @State private var showFolderPicker = false
-    @State private var folderPurposeIsLibrary = false   // un seul sélecteur de dossier pour toute la vue
-    @State private var storageError: String?
+    // Les réglages ouverts depuis un carnet restent accessibles, mais les opérations de données se font à l'accueil.
+    var chooseDataFolder: ((DataFolderPurpose) -> Void)?
+    @Binding var storageError: String?
     @AppStorage("settings.tab") private var tab: SettingsTab = .capture
     private var storage: StorageManager { StorageManager.shared }
     private var backup: BackupManager { BackupManager.shared }
@@ -73,14 +74,25 @@ struct SettingsView: View {
                 }
 
                 if tab == .data {
+                if chooseDataFolder == nil {
+                    Section {
+                        Label("Ferme le carnet puis ouvre Réglages depuis la bibliothèque pour déplacer les données ou lancer une sauvegarde.", systemImage: "info.circle")
+                            .font(.footnote)
+                    }
+                }
                 Section {
                     LabeledContent("Emplacement", value: storage.locationDescription)
                     Button(storage.isExternal ? "Changer de dossier…" : "Déplacer vers iCloud Drive / un dossier…") {
-                        folderPurposeIsLibrary = true
-                        showFolderPicker = true
+                        storageError = nil
+                        chooseDataFolder?(.library)
                     }
+                    .disabled(backup.isRunning || chooseDataFolder == nil)
                     if storage.isExternal {
-                        Button("Ramener sur cet appareil") { BackupManager.shared.store?.moveLibraryToDevice() }
+                        Button("Ramener sur cet appareil") {
+                            do { try BackupManager.shared.store?.moveLibraryToDevice(); storageError = nil }
+                            catch { storageError = error.localizedDescription }
+                        }
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                     }
                     if let storageError { Text(storageError).font(.footnote).foregroundStyle(.red) }
                 } header: {
@@ -95,14 +107,17 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Sauvegarde automatique (.slidenotes)", isOn: $autoBackup)
+                        .disabled(chooseDataFolder == nil)
                     if autoBackup {
                         LabeledContent("Dossier", value: backup.folderDescription)
                         Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {
-                            folderPurposeIsLibrary = false
-                            showFolderPicker = true
+                            storageError = nil
+                            chooseDataFolder?(.backup)
                         }
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                         if backup.usesExternalFolder {
                             Button("Revenir au dossier de l'app") { backup.useInternalFolder() }
+                                .disabled(backup.isRunning || chooseDataFolder == nil)
                         }
                         Button {
                             Task { await backup.backupAll() }
@@ -112,6 +127,7 @@ struct SettingsView: View {
                                 if backup.isRunning { Spacer(); ProgressView() }
                             }
                         }
+                        .disabled(backup.isRunning || chooseDataFolder == nil)
                         if let date = backup.lastBackup {
                             LabeledContent("Dernière sauvegarde", value: date.formatted(date: .omitted, time: .shortened))
                         }
@@ -126,18 +142,7 @@ struct SettingsView: View {
                          ? "Chaque cahier est sauvegardé quelques secondes après chaque modification, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
                          : "⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
                 }
-                .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
-                    guard case .success(let url) = result else { return }
-                    let library = folderPurposeIsLibrary
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {   // après la fermeture de l'explorateur
-                        if library {
-                            do { try BackupManager.shared.store?.moveLibrary(to: url); storageError = nil }
-                            catch { storageError = error.localizedDescription }
-                        } else {
-                            try? backup.setExternalFolder(url)
-                        }
-                    }
-                }
+
                 }
 
                 if tab == .pages {
@@ -608,5 +613,39 @@ private struct KeyboardWritingSection: View {
         } footer: {
             Text("Style de départ des pages « Écriture clavier ». Tu peux tout changer ensuite dans la barre clavier (police, taille, gras, souligné, interligne, marges, alignement).")
         }
+    }
+}
+
+
+// Le sélecteur de dossiers est présenté par la bibliothèque, après fermeture des réglages.
+// Ne pas placer le picker dans une Section conditionnelle du Form.
+enum DataFolderPurpose: String, Identifiable {
+    case library, backup
+    var id: String { rawValue }
+}
+
+struct DataFolderPicker: UIViewControllerRepresentable {
+    var onPick: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        controller.allowsMultipleSelection = false
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {
+        context.coordinator.onPick = onPick
+    }
+
+    @MainActor final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var onPick: (URL?) -> Void
+        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
     }
 }

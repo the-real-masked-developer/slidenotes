@@ -41,14 +41,25 @@ final class BackupManager {
     }
 
     var usesExternalFolder: Bool { _ = folderVersion; return externalFolder != nil }
+    private func backupDestination(_ selected: URL) -> URL {
+        let source = StorageManager.shared.root.standardizedFileURL.resolvingSymlinksInPath()
+        let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()
+        return chosen.path == source.path ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
+    }
     var folderDescription: String {
         _ = folderVersion
-        return externalFolder?.lastPathComponent ?? "Sur mon iPhone › SlideScan › Sauvegardes"
+        if let external = externalFolder {
+            let folder = backupDestination(external)
+            return folder.path == external.path ? external.lastPathComponent : external.lastPathComponent + " › Sauvegardes"
+        }
+        return UserDefaults.standard.data(forKey: Self.bookmarkKey) == nil ? "Sur mon iPhone › SlideScan › Sauvegardes" : "Dossier à reconnecter"
     }
 
     func setExternalFolder(_ url: URL) throws {
+        guard !isRunning, !updateSnapshotRunning else { throw CocoaError(.fileWriteUnknown) }
         guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
         defer { url.stopAccessingSecurityScopedResource() }
+        try FileManager.default.createDirectory(at: backupDestination(url), withIntermediateDirectories: true)
         let data = try url.bookmarkData()
         UserDefaults.standard.set(data, forKey: Self.bookmarkKey)
         folderVersion += 1
@@ -57,6 +68,7 @@ final class BackupManager {
     }
 
     func useInternalFolder() {
+        guard !isRunning, !updateSnapshotRunning else { return }
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         folderVersion += 1
         Task { await backupAll() }
@@ -88,8 +100,19 @@ final class BackupManager {
     }
 
     func backupAll() async {
-        guard let store else { return }
-        for doc in store.documents { await backup(doc.id) }
+        guard let store, !isRunning, !updateSnapshotRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        var failures: [String] = []
+        let ids = store.documents.map(\.id)
+        for id in ids {
+            pending[id]?.cancel()
+            pending[id] = nil
+            await performBackup(id)
+            if let lastError { failures.append(lastError) }
+        }
+        if !failures.isEmpty { lastError = failures.joined(separator: "\n") }
+        else if ids.isEmpty { lastError = "Aucun carnet à sauvegarder." }
     }
 
 
@@ -117,6 +140,7 @@ final class BackupManager {
                 NSLocalizedDescriptionKey: "Choisis un dossier extérieur à l’app et distinct de la bibliothèque."
             ])
         }
+        guard !store.hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
         guard !StorageManager.shared.needsReconnect else {
             throw NSError(domain: "SlideNotes.Update", code: 3, userInfo: [
                 NSLocalizedDescriptionKey: "Reconnecte la bibliothèque avant la sauvegarde."
@@ -130,6 +154,7 @@ final class BackupManager {
         let requiredMedia = store.documents.flatMap { doc in
             doc.slides.flatMap { slide -> [URL] in
                 var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                if slide.isPDF { urls.append(paths.pdfPage(doc.id, slide.id)) }
                 urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
                 urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
                 urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
@@ -201,21 +226,29 @@ final class BackupManager {
 
     func backup(_ docID: UUID) async {
         pending[docID] = nil
-        guard isEnabled, let store, let doc = store.document(docID) else { return }
-        if updateSnapshotRunning { schedule(docID); return }
+        guard isEnabled else { return }
+        if isRunning || updateSnapshotRunning { schedule(docID); return }
         isRunning = true
         defer { isRunning = false }
+        await performBackup(docID)
+    }
+
+    private func performBackup(_ docID: UUID) async {
+        guard let store, let doc = store.document(docID) else { return }
         do {
             let data = try await store.archiveData(docID)
             let external = externalFolder
-            let folder = external ?? internalFolder
-            let tag = "[\(docID.uuidString.prefix(6))]"
+            if UserDefaults.standard.data(forKey: Self.bookmarkKey) != nil, external == nil { throw CocoaError(.fileReadNoPermission) }
+            let folder = external.map(backupDestination) ?? internalFolder
+            // Identifiant complet : aucun risque de rotation d'un autre carnet par collision de préfixe.
+            let tag = "[\(docID.uuidString)]"
             let safeTitle = doc.title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
             let name = "\(safeTitle) \(tag)"
 
             try await Task.detached(priority: .utility) {
                 let scoped = external?.startAccessingSecurityScopedResource() ?? false
                 defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
+                guard external == nil || scoped else { throw CocoaError(.fileWriteNoPermission) }
                 try Self.write(data, folder: folder, name: name, tag: tag)
             }.value
             lastBackup = .now
@@ -237,15 +270,27 @@ final class BackupManager {
         var writeError: Error?
         NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: &coordError) { dir in
             do {
-                let existing = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-                let mine = existing.filter { $0.lastPathComponent.contains(tag) && $0.pathExtension == "slidenotes" }
-                let current = mine.first { !$0.lastPathComponent.contains("(précédent)") }
-                // L'ancienne « précédente » est remplacée par la dernière version actuelle.
-                if let current {
-                    for old in mine where old.lastPathComponent.contains("(précédent)") { try? fm.removeItem(at: old) }
-                    try? fm.moveItem(at: current, to: previous)
+                let existing = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+                let mine = existing.filter {
+                    let name = $0.deletingPathExtension().lastPathComponent
+                    return $0.pathExtension == "slidenotes" && (name.hasSuffix(tag) || name.hasSuffix(tag + " (précédent)"))
                 }
-                try data.write(to: target, options: .atomic)
+                let current = mine.first { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
+                // Préparer la nouvelle archive et la précédente avant de remplacer la version actuelle.
+                let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
+                defer { try? fm.removeItem(at: temporary) }
+                try data.write(to: temporary, options: .atomic)
+                if let current {
+                    let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
+                    defer { try? fm.removeItem(at: prior) }
+                    try fm.copyItem(at: current, to: prior)
+                    if fm.fileExists(atPath: previous.path) { _ = try fm.replaceItemAt(previous, withItemAt: prior) }
+                    else { try fm.moveItem(at: prior, to: previous) }
+                }
+                if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
+                else { try fm.moveItem(at: temporary, to: target) }
+                // Aucun ancien fichier n'est supprimé avant le succès de la nouvelle archive.
+                for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
             } catch {
                 writeError = error
             }

@@ -51,6 +51,10 @@ struct FolderContentView: View {
     @State private var deleteFolderID: UUID?
     @State private var moving: MoveItem?
     @State private var showSettings = false
+    @State private var dataFolderPurpose: DataFolderPurpose?
+    @State private var pendingDataFolderPurpose: DataFolderPurpose?
+    @State private var pickedDataFolder: URL?
+    @State private var dataFolderError: String?
     @State private var showImporter = false
     @State private var newNotebookIn: LibraryFolder?
     @State private var showPDFImporter = false
@@ -192,12 +196,46 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
-        .sheet(isPresented: $showSettings) { SettingsView().environment(store) }
+        .sheet(isPresented: $showSettings, onDismiss: {
+            if let purpose = pendingDataFolderPurpose {
+                Task { @MainActor in dataFolderPurpose = purpose }
+            }
+        }) {
+            SettingsView(chooseDataFolder: { purpose in
+                pendingDataFolderPurpose = purpose
+                showSettings = false
+            }, storageError: $dataFolderError).environment(store)
+        }
+        .sheet(item: $dataFolderPurpose, onDismiss: {
+            let purpose = pendingDataFolderPurpose
+            pendingDataFolderPurpose = nil
+            let url = pickedDataFolder
+            pickedDataFolder = nil
+            if let url {
+                defer { url.stopAccessingSecurityScopedResource() }
+                do {
+                    if purpose == .library { try store.moveLibrary(to: url) }
+                    else if purpose == .backup { try BackupManager.shared.setExternalFolder(url) }
+                    dataFolderError = nil
+                } catch { dataFolderError = error.localizedDescription }
+            }
+            Task { @MainActor in showSettings = true }
+        }) { _ in
+            DataFolderPicker { url in
+                if let url, pickedDataFolder == nil {
+                    if url.startAccessingSecurityScopedResource() { pickedDataFolder = url }
+                    else { dataFolderError = "Le dossier choisi n'est pas accessible." }
+                }
+                dataFolderPurpose = nil
+            }
+        }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.slideNotes]) { result in
-            if case .success(let url) = result, let id = try? store.importNotebook(from: url) {
+            do {
+                let url = try result.get()
+                let id = try store.importNotebook(from: url)
                 store.moveDocument(id, to: folderID)
                 path.append(.notebook(id))
-            }
+            } catch { store.reportError("Import du carnet impossible : " + error.localizedDescription) }
         }
         .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
             TextField("Titre", text: $renameText)
@@ -736,8 +774,11 @@ struct StorageSetupView: View {
                     .buttonStyle(.borderedProminent)
 
                     Button(storage.needsReconnect ? "Continuer sans (bibliothèque vide pour l'instant)" : "Sur cet appareil seulement") {
-                        if storage.needsReconnect { storage.dismissReconnect() } else { store.moveLibraryToDevice() }
-                        store.load()
+                        if storage.needsReconnect { storage.dismissReconnect(); store.load() }
+                        else {
+                            do { try store.moveLibraryToDevice() }
+                            catch { self.error = error.localizedDescription }
+                        }
                     }
                     .font(.footnote)
                     .frame(maxWidth: .infinity)

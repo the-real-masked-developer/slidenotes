@@ -56,7 +56,7 @@ struct LibraryPaths: Sendable {
         urls += slide.blocks.filter { $0.kind == .image }.map { blockImage(d, $0.id) }
         urls += slide.images.map { pageImage(d, $0.id) }
         urls += slide.photos.flatMap { [photoOriginal(d, $0.id), photoCropped(d, $0.id)] }
-        return Dictionary(uniqueKeysWithValues: urls.map { ($0.lastPathComponent, $0) })
+        return Dictionary(urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Contenu affichable d'une page. `load` permet de mettre les images en cache.
@@ -97,6 +97,13 @@ struct PageNotes {
 final class LibraryStore {
     private(set) var documents: [ScanDocument] = []
     private(set) var folders: [LibraryFolder] = []
+    private(set) var persistenceError: String?
+    @ObservationIgnored private var failedDocuments: Set<UUID> = []
+    @ObservationIgnored private var pendingInk: [UUID: [UUID: PKDrawing]] = [:]
+    @ObservationIgnored private var foldersDirty = false
+    var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
+    func reportError(_ message: String) { persistenceError = message }
+    func dismissError() { persistenceError = nil }
     var openNotebookID: UUID?                    // carnet ouvert (pas de rechargement disque pendant l'édition)
 
     /// État « tel que lu / écrit » de chaque carnet : base des fusions avec l'autre appareil.
@@ -141,22 +148,39 @@ final class LibraryStore {
     /// (Re)lit la bibliothèque depuis le disque (au lancement, au retour dans l'app : récupère les changements
     /// faits sur l'autre appareil via iCloud Drive).
     func load() {
+        retryPendingWrites()
+        guard !hasPendingWrites else { return }
         let fm = FileManager.default
-        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
-        StorageManager.requestDownloads(in: root)
-        let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        let dirs: [URL]
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            StorageManager.requestDownloads(in: root)
+            dirs = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
+        } catch { reportError("Bibliothèque inaccessible : " + error.localizedDescription); return }
         let decoder = JSONDecoder()
         var docs: [ScanDocument] = []
+        let previousBases = bases
         bases = [:]
-        for dir in dirs where dir.hasDirectoryPath {
+        for dir in dirs where UUID(uuidString: dir.lastPathComponent) != nil {
             StorageManager.requestDownloads(in: dir)
             if let r = readNotebook(dir) {
                 docs.append(r.0)
                 bases[r.0.id] = r.1
+            } else if let id = UUID(uuidString: dir.lastPathComponent), let old = document(id) {
+                docs.append(old)
+                bases[id] = previousBases[id]
+                reportError("Un carnet n'a pas pu être relu. Sa dernière version connue est conservée.")
+            } else {
+                reportError("Un carnet est indisponible ou en cours de téléchargement. Réessaie après la synchronisation.")
             }
         }
         documents = docs
-        folders = (try? Data(contentsOf: foldersURL)).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
+        if fm.fileExists(atPath: foldersURL.path) {
+            do { folders = try decoder.decode([LibraryFolder].self, from: Data(contentsOf: foldersURL)) }
+            catch { reportError("Les dossiers ne sont pas lisibles : " + error.localizedDescription) }
+        } else if !fm.fileExists(atPath: root.appendingPathComponent(".folders.json.icloud").path) {
+            folders = []
+        }
         purgeTrash()
     }
 
@@ -175,13 +199,19 @@ final class LibraryStore {
             for s in legacy {
                 let ink = (try? Data(contentsOf: dir.appendingPathComponent("\(s.id.uuidString)-drawing.pk"))).map(SyncIO.hash) ?? ""
                 let p = StoredPage(slide: s, inkHash: ink, rev: SyncIO.newRev(), device: SyncIO.deviceID, modified: .now)
-                SyncIO.write(p, to: SyncIO.pageURL(dir, s.id))
+                guard SyncIO.write(p, to: SyncIO.pageURL(dir, s.id)) else {
+                    reportError("Migration du carnet interrompue : l'ancien format est conservé.")
+                    return nil
+                }
                 pages[s.id] = p
             }
             meta.slides = nil
             meta.pageOrder = legacy.map(\.id)
             meta.rev = SyncIO.newRev()
-            SyncIO.write(meta, to: SyncIO.metaURL(dir))
+            guard SyncIO.write(meta, to: SyncIO.metaURL(dir)) else {
+                reportError("Migration du carnet non terminée : réessaie après avoir libéré de l'espace.")
+                return nil
+            }
         } else {
             let files = (try? FileManager.default.contentsOfDirectory(at: SyncIO.pagesDir(dir), includingPropertiesForKeys: nil)) ?? []
             for url in files where url.pathExtension == "json" {
@@ -215,9 +245,12 @@ final class LibraryStore {
     private func persist(_ i: Int) {
         documents[i].updatedAt = .now
         let doc = documents[i]
+        failedDocuments.insert(doc.id)
+        guard pendingInk[doc.id]?.isEmpty != false else { return }
         let dir = folder(doc.id)
         let fm = FileManager.default
-        try? fm.createDirectory(at: SyncIO.pagesDir(dir), withIntermediateDirectories: true)
+        do { try fm.createDirectory(at: SyncIO.pagesDir(dir), withIntermediateDirectories: true) }
+        catch { reportError("Enregistrement impossible : " + error.localizedDescription); return }
         var base = bases[doc.id] ?? DocBase(meta: StoredNotebook(doc, rev: ""), pages: [:])
 
         // 1) Pages modifiées
@@ -230,9 +263,13 @@ final class LibraryStore {
             if let b, let disk = SyncIO.read(StoredPage.self, at: url), disk.rev != b.rev {
                 record.slide = Merge.slide(base: b.slide, ours: slide, theirs: disk.slide)
                 if hash == b.inkHash { record.inkHash = disk.inkHash }
-                documents[i].slides[j] = record.slide
             }
-            SyncIO.write(record, to: url)
+            guard SyncIO.write(record, to: url) else {
+                bases[doc.id] = base
+                reportError("Enregistrement d'une page impossible. Les modifications restent en mémoire ; réessaie avant de fermer l'app.")
+                return
+            }
+            documents[i].slides[j] = record.slide
             base.pages[slide.id] = record
             inkHashes[slide.id] = record.inkHash
         }
@@ -245,13 +282,18 @@ final class LibraryStore {
                 documents[i].slides.append(disk.slide)
                 base.pages[id] = disk
             } else {
-                if let b = base.pages[id] { for u in paths.files(doc.id, b.slide).values { try? fm.removeItem(at: u) } }
-                try? fm.removeItem(at: url)
+                // Les médias restent disponibles pour Annuler, les autres pages et les conflits.
+                // Leur collecte sera une opération distincte, après vérification des références.
+                do {
+                    if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+                } catch {
+                    bases[doc.id] = base
+                    reportError("Suppression de page non enregistrée : " + error.localizedDescription)
+                    return
+                }
                 base.pages[id] = nil
             }
         }
-        base.deleted = []
-
         // 3) Métadonnées et ordre des pages
         var meta = StoredNotebook(documents[i], rev: SyncIO.newRev())
         meta.pageOrder = Self.order(ours: documents[i].slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
@@ -266,10 +308,17 @@ final class LibraryStore {
             documents[i].slides = meta.pageOrder.compactMap { byID[$0] }
                 + documents[i].slides.filter { !meta.pageOrder.contains($0.id) }
         }
-        SyncIO.write(meta, to: SyncIO.metaURL(dir))
+        guard SyncIO.write(meta, to: SyncIO.metaURL(dir)) else {
+            bases[doc.id] = base
+            reportError("Enregistrement du carnet impossible. Réessaie avant de fermer l'app.")
+            return
+        }
+        base.deleted = []
         base.meta = meta
         base.seen = seenDates(dir)
         bases[doc.id] = base
+        failedDocuments.remove(doc.id)
+        if !hasPendingWrites { persistenceError = nil }
         BackupManager.shared.schedule(doc.id)   // sauvegarde .slidenotes automatique (différée)
     }
 
@@ -305,6 +354,7 @@ final class LibraryStore {
 
     /// Relit le carnet depuis le disque (après avoir enregistré et fusionné nos modifications).
     func refresh(_ docID: UUID) {
+        guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
         guard let i = index(docID), let r = readNotebook(folder(docID)) else { return }
         documents[i] = r.0
         bases[docID] = r.1
@@ -312,6 +362,7 @@ final class LibraryStore {
 
     /// Lit l'encre d'une page et la retient comme base de fusion.
     func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
+        if let drawing = pendingInk[docID]?[slideID] { return drawing }
         let d = (try? Data(contentsOf: drawingURL(docID, slideID))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
         bases[docID]?.baseInk[slideID] = d
         return d
@@ -322,7 +373,23 @@ final class LibraryStore {
     func leavePresence(_ docID: UUID) { SyncIO.leave(folder(docID)) }
 
     private func saveFolders() {
-        if let data = try? JSONEncoder().encode(folders) { try? data.write(to: foldersURL, options: .atomic) }
+        foldersDirty = !SyncIO.write(folders, to: foldersURL)
+        if foldersDirty { reportError("Impossible d'enregistrer les dossiers. Réessaie avant de fermer l'app.") }
+    }
+
+    func retryPendingWrites() {
+        if foldersDirty { saveFolders() }
+        for id in Array(failedDocuments.union(pendingInk.keys)) {
+            guard let doc = document(id), let i = index(id) else { continue }
+            if let pending = pendingInk[id], !pending.isEmpty {
+                let notes = Dictionary(doc.slides.compactMap { slide -> (UUID, PageNotes)? in
+                    guard let drawing = pending[slide.id] else { return nil }
+                    return (slide.id, PageNotes(drawing: drawing, boxes: slide.textBoxes, images: slide.images, photos: slide.photos))
+                }, uniquingKeysWith: { first, _ in first })
+                _ = saveNotes(id, notes)
+            } else { persist(i) }
+        }
+        if !hasPendingWrites { persistenceError = nil }
     }
 
     // MARK: Emplacement (iCloud Drive / cet appareil)
@@ -330,53 +397,112 @@ final class LibraryStore {
     /// Déplace (copie) la bibliothèque vers le dossier choisi et l'utilise désormais.
     /// Si ce dossier contient déjà une bibliothèque (autre appareil, réinstallation), les deux sont fusionnées.
     func moveLibrary(to picked: URL) throws {
+        retryPendingWrites()
+        guard !hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
+        guard openNotebookID == nil else { throw NSError(domain: "SlideNotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
         let oldRoot = root
-        let newRoot = try StorageManager.shared.connect(to: picked)
-        if oldRoot != newRoot { mergeLibrary(from: oldRoot, into: newRoot) }
+        guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
+        _ = try StorageManager.shared.connect(to: picked) { newRoot in
+            if oldRoot.standardizedFileURL != newRoot.standardizedFileURL { try mergeLibrary(from: oldRoot, into: newRoot) }
+        }
         load()
         SettingsMirror.restoreIfNeeded()
         SettingsMirror.save()
     }
 
-    func moveLibraryToDevice() {
+    func moveLibraryToDevice() throws {
+        retryPendingWrites()
+        guard !hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
+        guard openNotebookID == nil else { throw NSError(domain: "SlideNotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
+        guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
         let oldRoot = root
+        let local = StorageManager.shared.localRoot
+        if oldRoot.standardizedFileURL != local.standardizedFileURL { try mergeLibrary(from: oldRoot, into: local) }
         StorageManager.shared.useLocal()
-        if oldRoot != root { mergeLibrary(from: oldRoot, into: root) }
         load()
     }
 
-    private func mergeLibrary(from source: URL, into dest: URL) {
+    private func mergeLibrary(from source: URL, into dest: URL) throws {
         let fm = FileManager.default
-        try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
-        let items = (try? fm.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
-        for item in items where item.hasDirectoryPath {
-            let target = dest.appendingPathComponent(item.lastPathComponent, isDirectory: true)
-            if !fm.fileExists(atPath: target.path) { try? fm.copyItem(at: item, to: target) }
+        let src = source.standardizedFileURL.resolvingSymlinksInPath().path
+        let dst = dest.standardizedFileURL.resolvingSymlinksInPath().path
+        if src == dst { return }
+        guard !dst.hasPrefix(src + "/"), !src.hasPrefix(dst + "/") else {
+            throw NSError(domain: "SlideNotes.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: "Choisis un dossier distinct de la bibliothèque actuelle."])
         }
-        // Dossiers de bibliothèque : union par identifiant.
-        let decoder = JSONDecoder()
-        let a = (try? Data(contentsOf: source.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
-        let b = (try? Data(contentsOf: dest.appendingPathComponent("folders.json"))).flatMap { try? decoder.decode([LibraryFolder].self, from: $0) } ?? []
-        let merged = b + a.filter { f in !b.contains { $0.id == f.id } }
-        if let data = try? JSONEncoder().encode(merged) {
-            try? data.write(to: dest.appendingPathComponent("folders.json"), options: .atomic)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        var coordinationError: NSError?
+        var operationError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: [], writingItemAt: dest, options: [], error: &coordinationError) { from, to in
+            do {
+                let items = try fm.contentsOfDirectory(at: from, includingPropertiesForKeys: [.isDirectoryKey])
+                // Ne jamais écraser un carnet existant ni basculer sur une copie partielle.
+                let dirs = try items.filter { item in
+                    guard UUID(uuidString: item.lastPathComponent) != nil else { return false }
+                    return try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+                }
+                let decoder = JSONDecoder()
+                func folders(at root: URL) throws -> [LibraryFolder] {
+                    let url = root.appendingPathComponent("folders.json")
+                    guard fm.fileExists(atPath: url.path) else { return [] }
+                    return try decoder.decode([LibraryFolder].self, from: Data(contentsOf: url))
+                }
+                let a = try folders(at: from), b = try folders(at: to)
+                for item in dirs {
+                    let target = to.appendingPathComponent(item.lastPathComponent, isDirectory: true)
+                    if fm.fileExists(atPath: target.path),
+                       !fm.contentsEqual(atPath: item.path, andPath: target.path) {
+                        throw NSError(domain: "SlideNotes.Storage", code: 2, userInfo: [NSLocalizedDescriptionKey: "Le dossier contient une autre version d'un carnet. Aucun carnet n'a été remplacé. Choisis un dossier distinct pour conserver les deux bibliothèques."])
+                    }
+                }
+                for item in dirs {
+                    let target = to.appendingPathComponent(item.lastPathComponent, isDirectory: true)
+                    if !fm.fileExists(atPath: target.path) {
+                        let staging = to.appendingPathComponent(".migration-" + UUID().uuidString, isDirectory: true)
+                        defer { try? fm.removeItem(at: staging) }
+                        try fm.copyItem(at: item, to: staging)
+                        guard fm.contentsEqual(atPath: item.path, andPath: staging.path) else { throw CocoaError(.fileReadCorruptFile) }
+                        try fm.moveItem(at: staging, to: target)
+                    }
+                }
+                let merged = b + a.filter { f in !b.contains { $0.id == f.id } }
+                try JSONEncoder().encode(merged).write(to: to.appendingPathComponent("folders.json"), options: .atomic)
+            } catch { operationError = error }
         }
+        if let error = coordinationError { throw error }
+        if let error = operationError { throw error }
     }
 
     // MARK: Archive .slidenotes
 
     func archiveData(_ docID: UUID) async throws -> Data {
+        guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { throw CocoaError(.fileWriteUnknown) }
         guard let doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
+        let present = Set(doc.slides.map(\.id))
+        guard bases[docID]?.meta.pageOrder.allSatisfy({ present.contains($0) }) != false else { throw CocoaError(.fileReadUnknown) }
         return try await archiveData(of: doc)
     }
 
     private func archiveData(of doc: ScanDocument) async throws -> Data {
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        let required = Set(doc.slides.flatMap { slide -> [URL] in
+            var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id), p.original(doc.id, slide.id)] : []
+            if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
+            if !(inkHashes[slide.id] ?? "").isEmpty { files.append(p.drawing(doc.id, slide.id)) }
+            files += slide.blocks.filter { $0.kind == .image }.map { p.blockImage(doc.id, $0.id) }
+            files += slide.images.map { p.pageImage(doc.id, $0.id) }
+            files += slide.photos.flatMap { [p.photoCropped(doc.id, $0.id), p.photoOriginal(doc.id, $0.id)] }
+            return files
+        }.map(\.lastPathComponent))
         return try await Task.detached(priority: .utility) {
             var files: [String: Data] = [:]
             for (name, url) in urls {
-                if let data = try? Data(contentsOf: url) { files[name] = data }
+                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
+                    let data = try Data(contentsOf: url)
+                    if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+                    files[name] = data
+                }
             }
             return try JSONEncoder().encode(NotebookArchive(document: doc, files: files))
         }.value
@@ -458,8 +584,12 @@ final class LibraryStore {
     }
 
     func deletePermanently(_ id: UUID) {
-        try? FileManager.default.removeItem(at: folder(id))
-        documents.removeAll { $0.id == id }
+        do {
+            try FileManager.default.removeItem(at: folder(id))
+            documents.removeAll { $0.id == id }
+            failedDocuments.remove(id)
+            pendingInk[id] = nil
+        } catch { reportError("Suppression impossible : " + error.localizedDescription) }
     }
 
     private func purgeTrash() {
@@ -480,7 +610,10 @@ final class LibraryStore {
     func folderPath(_ f: LibraryFolder) -> String {
         var names = [f.name]
         var parent = f.parentID
-        while let p = parent, let pf = folder(id: p) { names.insert(pf.name, at: 0); parent = pf.parentID }
+        var visited: Set<UUID> = [f.id]
+        while let p = parent, visited.insert(p).inserted, let pf = folder(id: p) {
+            names.insert(pf.name, at: 0); parent = pf.parentID
+        }
         return names.joined(separator: " › ")
     }
 
@@ -583,30 +716,42 @@ final class LibraryStore {
         copy.exportedAt = nil
         copy.isCover = false
         let fm = FileManager.default
-        for (src, dst) in [(originalURL(docID, original.id), originalURL(docID, copy.id)),
-                           (croppedURL(docID, original.id), croppedURL(docID, copy.id)),
-                           (drawingURL(docID, original.id), drawingURL(docID, copy.id))] where fm.fileExists(atPath: src.path) {
-            try? fm.copyItem(at: src, to: dst)
+        var created: [URL] = []
+        func copyFile(_ source: URL, _ destination: URL, required: Bool = true) throws {
+            if !required && !fm.fileExists(atPath: source.path) { return }
+            try fm.copyItem(at: source, to: destination)
+            created.append(destination)
+            guard fm.contentsEqual(atPath: source.path, andPath: destination.path) else { throw CocoaError(.fileReadCorruptFile) }
         }
-        copy.blocks = original.blocks.map { block in
-            var b = block
-            b.id = UUID()
-            if b.kind == .image { try? fm.copyItem(at: blockImageURL(docID, block.id), to: blockImageURL(docID, b.id)) }
-            return b
-        }
-        copy.images = original.images.map { img in
-            var n = img
-            n.id = UUID()
-            try? fm.copyItem(at: pageImageURL(docID, img.id), to: pageImageURL(docID, n.id))
-            return n
-        }
-        copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
-        copy.photos = original.photos.map { ph in
-            var n = ph
-            n.id = UUID()
-            try? fm.copyItem(at: paths.photoCropped(docID, ph.id), to: paths.photoCropped(docID, n.id))
-            try? fm.copyItem(at: paths.photoOriginal(docID, ph.id), to: paths.photoOriginal(docID, n.id))
-            return n
+        do {
+            try copyFile(originalURL(docID, original.id), originalURL(docID, copy.id), required: original.hasPhoto)
+            try copyFile(croppedURL(docID, original.id), croppedURL(docID, copy.id), required: original.hasPhoto)
+            try copyFile(drawingURL(docID, original.id), drawingURL(docID, copy.id), required: !(inkHashes[original.id] ?? "").isEmpty)
+            if original.isPDF { try copyFile(paths.pdfPage(docID, original.id), paths.pdfPage(docID, copy.id)) }
+            copy.blocks = try original.blocks.map { block in
+                var b = block; b.id = UUID()
+                if b.kind == .image { try copyFile(blockImageURL(docID, block.id), blockImageURL(docID, b.id)) }
+                return b
+            }
+            copy.images = try original.images.map { img in
+                var n = img; n.id = UUID()
+                try copyFile(pageImageURL(docID, img.id), pageImageURL(docID, n.id))
+                return n
+            }
+            copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
+            copy.photos = try original.photos.map { ph in
+                var n = ph; n.id = UUID()
+                try copyFile(paths.photoCropped(docID, ph.id), paths.photoCropped(docID, n.id))
+                try copyFile(paths.photoOriginal(docID, ph.id), paths.photoOriginal(docID, n.id))
+                return n
+            }
+            if fm.fileExists(atPath: drawingURL(docID, copy.id).path) {
+                inkHashes[copy.id] = SyncIO.hash(try Data(contentsOf: drawingURL(docID, copy.id)))
+            }
+        } catch {
+            for url in created { try? fm.removeItem(at: url) }
+            reportError("Duplication impossible : " + error.localizedDescription)
+            return nil
         }
         documents[i].slides.insert(copy, at: insertionIndex(i, after: slideID))
         persist(i)
@@ -637,53 +782,63 @@ final class LibraryStore {
             let id = documents[i].slides[j].id
             guard let n = notes[id] else { continue }
             let url = drawingURL(docID, id)
-            let oursHash = !n.inkDirty ? "" : (n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation()))
+            let dirty = n.inkDirty || pendingInk[docID]?[id] != nil
+            let oursHash = !dirty ? "" : (n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation()))
             let baseHash = bases[docID]?.pages[id]?.inkHash ?? ""
-            if n.inkDirty, oursHash != (inkHashes[id] ?? baseHash) {
+            if dirty, oursHash != (inkHashes[id] ?? baseHash) || pendingInk[docID]?[id] != nil {
                 var final = n.drawing
                 // L'autre appareil a aussi écrit sur cette page ? On fusionne les traits.
                 if let disk = SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, id)),
                    disk.inkHash != baseHash, disk.rev != bases[docID]?.pages[id]?.rev {
-                    let theirs = (try? Data(contentsOf: url)).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-                    final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
-                    merged.insert(id)
-                }
-                if final.strokes.isEmpty {
-                    try? fm.removeItem(at: url)
-                    inkHashes[id] = ""
-                } else {
-                    let data = final.dataRepresentation()
-                    var err: NSError?
-                    NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
-                        try? data.write(to: u, options: .atomic)
+                    if disk.inkHash.isEmpty {
+                        final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: PKDrawing())
+                        merged.insert(id)
+                    } else if let data = try? Data(contentsOf: url), let theirs = try? PKDrawing(data: data) {
+                        final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
+                        merged.insert(id)
+                    } else {
+                        pendingInk[docID, default: [:]][id] = n.drawing
+                        failedDocuments.insert(docID)
+                        reportError("L'encre de l'autre appareil n'est pas disponible. Ton tracé reste en mémoire.")
+                        continue
                     }
-                    inkHashes[id] = SyncIO.hash(data)
                 }
-                bases[docID]?.baseInk[id] = final
-                changed = true
+                do {
+                    if final.strokes.isEmpty {
+                        // Écrire un dessin vide de manière atomique : une panne ne doit pas effacer l'ancien fichier.
+                        try SyncIO.writeData(final.dataRepresentation(), to: url)
+                        inkHashes[id] = ""
+                    } else {
+                        let data = final.dataRepresentation()
+                        try SyncIO.writeData(data, to: url)
+                        inkHashes[id] = SyncIO.hash(data)
+                    }
+                    pendingInk[docID]?[id] = nil
+                    if pendingInk[docID]?.isEmpty == true { pendingInk[docID] = nil }
+                    bases[docID]?.baseInk[id] = final
+                    changed = true
+                } catch {
+                    pendingInk[docID, default: [:]][id] = n.drawing
+                    failedDocuments.insert(docID)
+                    reportError("Enregistrement de l'encre impossible. Ton tracé reste en mémoire ; réessaie avant de fermer l'app.")
+                }
             }
             if documents[i].slides[j].textBoxes != n.boxes {
                 documents[i].slides[j].textBoxes = n.boxes
                 changed = true
             }
             if documents[i].slides[j].photos != n.photos {
-                let removed = documents[i].slides[j].photos.filter { old in !n.photos.contains { $0.id == old.id } }
-                for r in removed {
-                    try? fm.removeItem(at: paths.photoCropped(docID, r.id))
-                    try? fm.removeItem(at: paths.photoOriginal(docID, r.id))
-                }
+                // Un média peut être déplacé sur une autre page ou restauré par Annuler.
                 documents[i].slides[j].photos = n.photos
                 changed = true
             }
             if documents[i].slides[j].images != n.images {
-                let removed = documents[i].slides[j].images.filter { old in !n.images.contains { $0.id == old.id } }
-                for r in removed { try? fm.removeItem(at: pageImageURL(docID, r.id)) }
                 documents[i].slides[j].images = n.images
                 changed = true
             }
         }
-        if changed { persist(i) }
-        return merged
+        if changed || failedDocuments.contains(docID) { persist(i) }
+        return failedDocuments.contains(docID) ? [] : merged
     }
 
     func setPaper(_ paper: PaperStyle?, tone: PaperTone?, page slideID: UUID, in docID: UUID) {
@@ -696,8 +851,7 @@ final class LibraryStore {
     func updateSlide(in docID: UUID, model: ReviewModel) {
         guard let i = index(docID), let sid = model.slideID,
               let j = documents[i].slides.firstIndex(where: { $0.id == sid }) else { return }
-        let removedBlocks = documents[i].slides[j].blocks.filter { old in !model.blocks.contains { $0.id == old.id } }
-        for b in removedBlocks { try? FileManager.default.removeItem(at: blockImageURL(docID, b.id)) }
+        // Conserver les médias retirés pour la récupération et les versions concurrentes.
         writeFiles(docID: docID, slideID: sid, model: model, notes: false)
         documents[i].slides[j].quad = model.quad
         documents[i].slides[j].enhance = model.enhance
@@ -863,7 +1017,7 @@ final class LibraryStore {
             let pages = await renderPages(doc)
             var urls: [URL] = []
             for (n, page) in pages.enumerated() {
-                guard let png = PageExporter.image(page, title: doc.title, number: n + 1)?.pngData() else { continue }
+                guard let png = PageExporter.image(page, title: doc.title, number: n + 1)?.pngData() else { throw CocoaError(.fileWriteUnknown) }
                 let url = dir.appendingPathComponent(String(format: "%@ - page %02d.png", name, n + 1))
                 try png.write(to: url, options: .atomic)
                 urls.append(url)
@@ -892,16 +1046,20 @@ final class LibraryStore {
     private func pdfSlides(from url: URL, docID: UUID) throws -> [Slide] {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let pdf = PDFDocument(url: url), pdf.pageCount > 0 else { throw PDFImportError.unreadable }
+        guard let pdf = PDFDocument(url: url) else { throw PDFImportError.unreadable }
         if pdf.isLocked { throw PDFImportError.locked }
+        guard pdf.pageCount > 0 else { throw PDFImportError.unreadable }
         try FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
         var slides: [Slide] = []
+        var created: [URL] = []
+        var complete = false
+        defer { if !complete { for file in created { try? FileManager.default.removeItem(at: file) } } }
         for n in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: n) else { continue }
+            guard let page = pdf.page(at: n) else { throw PDFImportError.unreadable }
             let box = page.bounds(for: .cropBox)
             let rotated = page.rotation % 180 != 0
             let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
-            guard w > 1, h > 1 else { continue }
+            guard w.isFinite, h.isFinite, w > 1, h > 1 else { throw PDFImportError.unreadable }
             var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
                               text: "", ocrText: page.string ?? "", createdAt: .now, version: 0,
                               paper: PaperStyle.blank.rawValue)
@@ -909,10 +1067,13 @@ final class LibraryStore {
             slide.pdfAspect = h / w
             let single = PDFDocument()
             single.insert(page.copy() as? PDFPage ?? page, at: 0)
-            guard single.write(to: paths.pdfPage(docID, slide.id)) else { throw PDFImportError.unreadable }
+            let file = paths.pdfPage(docID, slide.id)
+            created.append(file)
+            guard single.write(to: file) else { throw PDFImportError.unreadable }
             slides.append(slide)
         }
-        guard !slides.isEmpty else { throw PDFImportError.unreadable }
+        guard slides.count == pdf.pageCount else { throw PDFImportError.unreadable }
+        complete = true
         return slides
     }
 
@@ -950,8 +1111,22 @@ final class LibraryStore {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         let archive = try JSONDecoder().decode(NotebookArchive.self, from: data)
+        guard archive.format == "slidescan-notebook", archive.version == 1,
+              Set(archive.document.slides.map(\.id)).count == archive.document.slides.count,
+              archive.files.keys.allSatisfy({ !$0.isEmpty && !$0.contains("/") && !$0.contains("..") }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         var doc = archive.document
-        if index(doc.id) != nil { doc.id = UUID() }   // déjà présent → on importe une copie
+        for slide in doc.slides {
+            guard slide.pdfAspect.map({ $0.isFinite && $0 > 0 }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+            let required = paths.files(doc.id, slide).keys.filter { name in
+                if name.hasSuffix("-drawing.pk") || name.hasSuffix("-original") { return false }
+                if name == paths.cropped(doc.id, slide.id).lastPathComponent { return slide.hasPhoto }
+                return true
+            }
+            guard required.allSatisfy({ archive.files[$0]?.isEmpty == false }) else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        if index(doc.id) != nil || FileManager.default.fileExists(atPath: folder(doc.id).path) { doc.id = UUID() }   // déjà présent → on importe une copie
         doc.deletedAt = nil
         if let f = doc.folderID, folder(id: f) == nil { doc.folderID = nil }
         let dir = folder(doc.id)
@@ -977,7 +1152,11 @@ enum PDFImportError: LocalizedError {
 
 /// Pages PDF déjà ouvertes (évite de relire le fichier à chaque affichage).
 enum PDFPageCache {
-    private static let cache = NSCache<NSURL, CGPDFDocument>()
+    private static let cache: NSCache<NSURL, CGPDFDocument> = {
+        let cache = NSCache<NSURL, CGPDFDocument>()
+        cache.countLimit = 12
+        return cache
+    }()
     static func page(_ url: URL) -> CGPDFPage? {
         if let d = cache.object(forKey: url as NSURL) { return d.page(at: 1) }
         guard let d = CGPDFDocument(url as CFURL) else { return nil }

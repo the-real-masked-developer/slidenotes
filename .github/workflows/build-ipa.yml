@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, feature/sidestore-distribution, chatgpt/appearance-icons]
+    branches: [main, feature/sidestore-distribution, chatgpt/appearance-icons, chatgpt/data-settings-fix]
     paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'docs/design/approved/**']
   workflow_dispatch:
 
