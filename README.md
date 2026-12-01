@@ -125,7 +125,8 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 ### Bibliothèque (accueil)
 - **⭐ Favoris** : appui long sur un carnet ou un dossier › *Ajouter aux favoris*. Ils s'affichent **en haut de l'accueil**, avec une petite étoile.
-- **Dossiers et sous-dossiers** avec couleur et **icône au centre**, au choix parmi une quarantaine de symboles ou n'importe quel emoji.
+- **En haut à droite, en un toucher** : 📁＋ **nouveau dossier**, ⬇︎📄 **importer un PDF**, 🃏 **flashcards** (choisis un carnet et révise sans l'ouvrir), puis ＋ (nouveau carnet, importer un .slidenotes) et ⚙️ Réglages.
+- **Dossiers et sous-dossiers** avec couleur et **icône au centre** : symboles d'études et de sciences, et tout un groupe **médecine vétérinaire** (patte, chien, chat, cheval, vache, chèvre, lapin, oiseau, poisson, tortue, bactérie, virus, cœur, cerveau, poumons, stéthoscope, tube à essai, fiole, seringue, pilules, perfusion, thermomètre, ECG, blouse, fiche de soin, sonde d'écho, radiographie…), tous en monochrome. Ou n'importe quel emoji.
 - **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
 - **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
 - **Nouveau carnet** : titre, couleur et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), **orientation** (portrait/paysage) et **sens de défilement**.
@@ -164,7 +165,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 | Outil | Ce qu'il fait | Astuces |
 |---|---|---|
-| ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Actif par défaut à l'ouverture d'un carnet sur **iPhone**. Touche ✏️ pour écrire, ✋ pour revenir. |
+| ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Visible **seulement** si « Dessiner avec le doigt » est activé et qu'aucun Apple Pencil n'a été utilisé (sinon le doigt fait déjà défiler). |
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
 | 🖍 **Surligneur** | Trait transparent | 8 couleurs, 3 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
@@ -198,7 +199,8 @@ Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gard
 
 | Bouton | Effet |
 |---|---|
-| **Police** | 14 polices soignées (SF, New York, Avenir Next, Charter, Georgia, Palatino, Didot, Noteworthy…) |
+| **Styles** | Comme dans Word : **Titre**, **Sous-titre**, **Titre 1**, **Titre 2**, **Normal**, **Citation**, **Légende**. Chaque style est affiché avec son vrai rendu ; il s'applique au paragraphe du curseur. |
+| **Police** | 14 polices soignées, chacune **affichée avec un aperçu** dans sa propre écriture |
 | **− 14 +** | Taille du texte |
 | **B I U S** | Gras, italique, souligné, barré |
 | ● | Couleur du texte |
@@ -220,18 +222,23 @@ Le rond **＋** à côté des couleurs du stylo (ou un 2e toucher sur une couleu
 |---|---|
 | Voir toutes tes couleurs rapides | Elles sont toutes affichées en haut. |
 | Changer la couleur choisie | *Modifier la couleur choisie* : sélecteur complet, avec **pipette** pour prendre une couleur à l'écran. |
-| Ajouter une couleur | *Nouvelle couleur*, puis **Ajouter**. |
-| Supprimer des couleurs | **Supprimer…**, puis touche les couleurs à retirer. |
+| Ajouter une couleur | Le **cercle en pointillés ＋**, à la fin des couleurs. |
+| Supprimer ou réorganiser | **Modifier** : ⊖ retire une couleur ; **maintiens une couleur et glisse-la** pour la déplacer. |
+| Réorganiser dans la barre flottante | **Appui long** sur une couleur, puis glisse-la à sa nouvelle place. |
 | Changer toutes les couleurs d'un coup | Touche une **palette** : elle remplace toutes tes couleurs rapides. |
+| Supprimer ou dupliquer une palette | **Glisse la palette vers la gauche** : *Supprimer* (palettes perso seulement) ou *Dupliquer*. |
 | Créer ta palette | *Enregistrer ces couleurs comme palette*. |
+
+Les palettes sont rangées en deux groupes : **Mes palettes** d'abord, puis les **palettes standards**. Chaque groupe en montre deux ; *Voir toutes* ouvre le reste.
 
 **Palettes intégrées** : *Encres 2026*, *Surligneurs*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
 
-Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement. Appui long sur une palette personnelle pour la supprimer.
+Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
 ### Ajouter du contenu (boutons 🖼 et **+**)
-- **🖼 Galerie photo** (barre du haut) : choisis *Diapo* (texte lu et notes en marge) ou *Image simple*.
+- **🖼 Galerie photo** (barre des outils) : ajoute une **image simple**, sans lecture du texte. Touche-la ensuite : sa mini-barre propose **Lire le texte**, et elle devient une diapo (texte lu, notes en marge), à la même place.
+- **Papier Nuit** : une page presque noire, pour écrire en couleurs claires. Les aperçus de papier montrent vraiment les lignes, les carreaux ou les points.
 - **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
 - **Photo d'une diapo** : comme le bouton 📷.
@@ -495,6 +502,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 01/12/2026 | **Encre** : le trait stabilisé est maintenant enregistré par l'iPad lui-même (même épaisseur et même pression qu'à 0 %), puis lissé : fini les traits qui s'affinent ou disparaissent au relâchement. **Accueil** : boutons directs (dossier, PDF, flashcards), **icônes vétérinaires** pour les dossiers. **Pages clavier** : **styles** façon Word, aperçu des polices, barre clavier maison. **Papier Nuit** et aperçus de papier lisibles. **Couleurs** : cercle ＋, mode Modifier (supprimer, réorganiser), palettes perso/standards, balayage pour supprimer ou dupliquer, réorganisation dans la barre flottante. **Diapo glissée sur une autre page** : elle s'y rattache et reste sélectionnable. **Image de la galerie** : ajoutée sans lecture du texte, option *Lire le texte* ensuite ; l'outil ne change plus. ✋ visible seulement sans Apple Pencil. **Capture automatique activée** et flash éteint par défaut. |
 | 01/12/2026 | **Barre du haut lavande** aux couleurs du logo, avec de **vrais onglets** (renommer par la petite flèche), Accueil 🏠, export PDF et options plus grandes. Galerie et appareil photo à droite des outils, gomme à côté du stylo. **Fenêtres maison** unies (ajout de page visuel avec aperçus, options, couleurs). **Couleurs et palettes** : pipette, ajout, suppression, palettes qui remplacent les couleurs rapides, copie personnelle automatique. **Texte de diapo modifiable directement sur la page**, diapo touchée au doigt = ses options. Texte à taille fixe quand on redimensionne. **Pages clavier** : retour à la ligne automatique. Corrigé : aperçu du trait trop épais, traits qui pouvaient disparaître, page décentrée au dézoom, sortie du carnet par pincement ou glissement. |
 | 01/12/2026 | **Réactivité** : chaque page a désormais sa propre toile d'encre. Ajouter un trait reste aussi rapide dans un carnet de 300 pages que dans un carnet vide, et l'encre est nette à tous les zooms. |
 | 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Stabilisation en temps réel** (filtre adaptatif, points anticipés, 0 % = tracé natif) et enregistrement plus léger (seules les pages modifiées sont réécrites : pas d'à-coup en écrivant). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |

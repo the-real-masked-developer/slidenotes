@@ -180,7 +180,21 @@ final class NotebookEditorModel {
     var eraserWidthIndex = 1 { didSet { savePrefs() } }
     var shapeSnap = true { didSet { savePrefs() } }
     var dashed = false
-    var fingerDrawing: Bool { didSet { UserDefaults.standard.set(fingerDrawing, forKey: "fingerDrawing") } }
+    var fingerDrawing: Bool {
+        didSet {
+            UserDefaults.standard.set(fingerDrawing, forKey: "fingerDrawing")
+            if tool == .hand && !showHandTool { tool = .pen }
+        }
+    }
+    /// Un Apple Pencil a déjà été utilisé sur cet appareil.
+    var pencilSeen = UserDefaults.standard.bool(forKey: "pencilSeen") {
+        didSet {
+            UserDefaults.standard.set(pencilSeen, forKey: "pencilSeen")
+            if tool == .hand && !showHandTool { tool = .pen }
+        }
+    }
+    /// ✋ Naviguer n'a de sens que si le doigt écrit et qu'aucun stylet n'est utilisé.
+    var showHandTool: Bool { fingerDrawing && !pencilSeen }
 
     // Historique
     private struct Snapshot {
@@ -209,7 +223,8 @@ final class NotebookEditorModel {
         fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
         loadPrefs()
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
-        if UIDevice.current.userInterfaceIdiom == .phone && fingerDrawing { tool = .hand }
+        if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
+        if tool == .hand && !showHandTool { tool = .pen }
         reload(keepInk: false)
     }
 
@@ -446,7 +461,9 @@ final class NotebookEditorModel {
             beginCaptionEdit(id, page: page, at: p)
             return
         }
-        guard (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) }) else { return }
+        let onPhoto = (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) })
+        let onImage = (pageImages[page] ?? []).contains(where: { $0.frame.contains(p) })
+        guard onPhoto || onImage else { return }
         if tool != .lasso {
             let previous = tool
             tool = .lasso
@@ -526,6 +543,21 @@ final class NotebookEditorModel {
             penColors = colors
             penColorIndex = min(penColorIndex, colors.count - 1)
         }
+    }
+
+    /// Réorganise les couleurs rapides (glisser-déposer) ; la couleur choisie reste choisie.
+    func moveQuickColor(from: Int, to: Int, highlighter: Bool) {
+        let list = highlighter ? highlighterColors : penColors
+        guard from != to, list.indices.contains(from), list.indices.contains(to) else { return }
+        let selectedIndex = highlighter ? highlighterColorIndex : penColorIndex
+        let selectedHex = list[selectedIndex]
+        editQuickColors(highlighter: highlighter) { c in
+            let x = c.remove(at: from)
+            c.insert(x, at: to)
+        }
+        let now = highlighter ? highlighterColors : penColors
+        let newIndex = selectedIndex == from ? to : (now.firstIndex(of: selectedHex) ?? 0)
+        if highlighter { highlighterColorIndex = newIndex } else { penColorIndex = newIndex }
     }
 
     // MARK: Pages « écriture clavier »
@@ -955,8 +987,8 @@ final class NotebookEditorModel {
         let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2, y: 300), width: width, aspect: aspect)
         pageImages[page, default: []].append(img)
         commit()
-        tool = .lasso
-        selectElement(at: img.center, on: page)
+        // Image ajoutée : l'outil ne change pas (rien à voir avec l'ajout d'une diapo). Touche-la du doigt pour ses options.
+        toast = "Image ajoutée · touche-la pour la déplacer"
     }
 
     // MARK: Sélection (lasso) : déplacer, redimensionner (épaisseur conservée), recolorer, dupliquer, supprimer
@@ -1116,10 +1148,31 @@ final class NotebookEditorModel {
         }
         sel.bounds = rect
         selection = sel
+        relocateSelectionIfNeeded()
         inkVersion += 1
         renderPreview()
         scheduleSave()
-        if let pi = pageIDs.firstIndex(of: sel.pageID), rect.maxY + PageMetrics.margin > heights[pi] { relayout() }
+        if let s = selection, let pi = pageIDs.firstIndex(of: s.pageID), s.bounds.maxY + PageMetrics.margin > heights[pi] { relayout() }
+    }
+
+    /// Sélection glissée sur une autre page (au-dessus ou en dessous) : elle appartient désormais à cette page,
+    /// où elle reste visible et sélectionnable.
+    private func relocateSelectionIfNeeded() {
+        guard var sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID), let from = pageFrame(pi) else { return }
+        let center = CGPoint(x: from.minX + sel.bounds.midX, y: from.minY + sel.bounds.midY)
+        let ti = pageIndex(at: center)
+        guard ti != pi, pageIDs.indices.contains(ti), let to = pageFrame(ti),
+              slide(pageIDs[ti])?.isCover == false else { return }
+        let dx = from.minX - to.minX, dy = from.minY - to.minY
+        let shift = CGAffineTransform(translationX: dx, y: dy)
+        sel.strokes = sel.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+        sel.boxes = sel.boxes.map { var c = $0; c.center = c.center.applying(shift); return c }
+        sel.images = sel.images.map { var c = $0; c.center = c.center.applying(shift); return c }
+        sel.photos = sel.photos.map { var c = $0; c.origin = c.origin.applying(shift); return c }
+        sel.bounds = sel.bounds.offsetBy(dx: dx, dy: dy)
+        sel.pageID = pageIDs[ti]
+        selection = sel
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     func recolorSelection(_ hex: String) {
@@ -1221,23 +1274,49 @@ final class NotebookEditorModel {
             pendingOCR.insert(id)
             commit()
             if let i = pageIDs.firstIndex(of: page) { relayout(); scrollTo(i) }
-            tool = .lasso
+            // La diapo arrive sélectionnée (coins pour redimensionner) ; une fois désélectionnée, on retrouve l'outil.
+            if tool != .lasso { let previous = tool; tool = .lasso; returnTool = previous }
             selectElement(at: CGPoint(x: photo.frame.midX, y: photo.frame.midY), on: page)
 
-            // Lecture du texte en arrière-plan.
-            if let cg = cropped.cgImage {
-                let text = await TextRecognizer.recognize(cg)
-                pendingOCR.remove(id)
-                updatePhoto(id) { $0.text = text; $0.ocrText = text }
-                relayout()
-                // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
-                if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
-                    generateNotes(for: id)
-                }
-            } else {
-                pendingOCR.remove(id)
-            }
+            await recognizeText(of: id, image: cropped)
         }
+    }
+
+    /// Lecture du texte d'une diapo en arrière-plan, puis notes en marge automatiques.
+    private func recognizeText(of id: UUID, image: UIImage) async {
+        guard let cg = image.cgImage else { pendingOCR.remove(id); return }
+        let text = await TextRecognizer.recognize(cg)
+        pendingOCR.remove(id)
+        updatePhoto(id) { $0.text = text; $0.ocrText = text }
+        relayout()
+        // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
+        if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
+            generateNotes(for: id)
+        }
+    }
+
+    /// Image simple sélectionnée → diapo : son texte est lu (et les notes en marge écrites), à la même place.
+    func convertSelectedImageToSlide() {
+        guard let sel = selection, sel.images.count == 1, sel.photos.isEmpty, sel.strokes.isEmpty, sel.boxes.isEmpty else { return }
+        let img = sel.images[0]
+        let url = store.pageImageURL(docID, img.id)
+        guard let ui = UIImage(contentsOfFile: url.path), let data = ui.jpegData(compressionQuality: 0.9) else { return }
+        let id = UUID()
+        let paths = store.paths
+        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+        try? data.write(to: paths.photoCropped(docID, id), options: .atomic)
+        var photo = SlidePhoto(id: id, origin: CGPoint(x: img.frame.minX, y: img.frame.minY), width: img.width,
+                               aspect: img.aspect, quad: .full, detectedQuad: .full, enhance: false)
+        photo.text = ""
+        selection = nil
+        try? FileManager.default.removeItem(at: url)
+        pagePhotos[sel.pageID, default: []].append(photo)
+        pendingOCR.insert(id)
+        drawingRevision += 1
+        commit()
+        relayout()
+        if let t = returnTool { returnTool = nil; tool = t }
+        Task { await recognizeText(of: id, image: ui) }
     }
 
     /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.

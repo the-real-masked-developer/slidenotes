@@ -15,12 +15,16 @@ final class NotebookScrollView: UIScrollView {
 final class PageInkView: PKCanvasView {
     var pageID = UUID()
     var strokeCount = 0
+    /// Couche de capture (stabilisation > 0 %) : PencilKit y enregistre le trait, presque invisible ;
+    /// le trait est ensuite lissé puis posé sur la toile de la page.
+    var isCapture = false
 }
 
 /// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
 final class PageCell: UIView {
     let host: UIHostingController<EditorPageView>
     let ink = PageInkView()
+    let capture = PageInkView()
 
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
@@ -42,6 +46,24 @@ final class PageCell: UIView {
         ink.clipsToBounds = true
         addSubview(ink)
 
+        for v in [capture] {
+            v.pageID = pageID
+            v.isCapture = true
+            v.backgroundColor = .clear
+            v.isOpaque = false
+            v.overrideUserInterfaceStyle = .light
+            v.isScrollEnabled = false
+            v.bounces = false
+            v.showsVerticalScrollIndicator = false
+            v.showsHorizontalScrollIndicator = false
+            v.contentInsetAdjustmentBehavior = .never
+            v.pinchGestureRecognizer?.isEnabled = false
+            v.clipsToBounds = true
+            v.alpha = 0.02            // l'encre native en cours reste invisible : on voit l'aperçu lissé
+            v.isHidden = true
+            addSubview(v)
+        }
+
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
         layer.shadowRadius = 8
@@ -62,17 +84,19 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
-        if ink.frame != bounds { ink.frame = bounds }
-        if abs(ink.zoomScale - zoom) > 0.0001 {
-            ink.minimumZoomScale = min(zoom, ink.zoomScale)
-            ink.maximumZoomScale = max(zoom, ink.zoomScale)
-            ink.zoomScale = zoom
-        }
-        if ink.minimumZoomScale != zoom { ink.minimumZoomScale = zoom }
-        if ink.maximumZoomScale != zoom { ink.maximumZoomScale = zoom }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
-        if ink.contentSize != content { ink.contentSize = content }
-        if ink.contentOffset != .zero { ink.contentOffset = .zero }
+        for v in [ink, capture] {
+            if v.frame != bounds { v.frame = bounds }
+            if abs(v.zoomScale - zoom) > 0.0001 {
+                v.minimumZoomScale = min(zoom, v.zoomScale)
+                v.maximumZoomScale = max(zoom, v.zoomScale)
+                v.zoomScale = zoom
+            }
+            if v.minimumZoomScale != zoom { v.minimumZoomScale = zoom }
+            if v.maximumZoomScale != zoom { v.maximumZoomScale = zoom }
+            if v.contentSize != content { v.contentSize = content }
+            if v.contentOffset != .zero { v.contentOffset = .zero }
+        }
     }
 }
 
@@ -112,7 +136,6 @@ struct NotebookCanvas: UIViewRepresentable {
         c.live.config = { [weak c] in c?.liveConfig() }
         c.live.canvasFor = { [weak c] touch in c?.inkView(under: touch) }
         c.live.visibleRect = { [weak c] canvas in c?.visibleRect(in: canvas) ?? canvas.bounds }
-        c.live.onFinish = { [weak c] stroke, canvas in c?.finishLive(stroke, on: canvas) }
         // Toucher une diapo du doigt (sans faire défiler) : sa sélection et ses options réapparaissent.
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.fingerTap(_:)))
         tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -120,6 +143,14 @@ struct NotebookCanvas: UIViewRepresentable {
         tap.delegate = c
         scroll.addGestureRecognizer(tap)
         c.fingerTap = tap
+        // Repère qu'un Apple Pencil est utilisé (masque ✋ Naviguer), sans rien intercepter.
+        let pencil = PencilSeenGesture { [weak c] in c?.pencilDetected() }
+        pencil.cancelsTouchesInView = false
+        pencil.delaysTouchesBegan = false
+        pencil.delaysTouchesEnded = false
+        pencil.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        pencil.delegate = c
+        scroll.addGestureRecognizer(pencil)
         scroll.onLayout = { [weak c] in c?.layout() }
         return scroll
     }
@@ -195,7 +226,7 @@ struct NotebookCanvas: UIViewRepresentable {
             let draw = drawMode, isLive = liveMode
             let tool = model.pkTool
             let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
-            for cell in cells.values { configure(cell.ink, tool: tool, policy: policy, draw: draw, live: isLive) }
+            for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
             live.gesture.isEnabled = isLive
             live.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
@@ -208,12 +239,21 @@ struct NotebookCanvas: UIViewRepresentable {
             scroll.panGestureRecognizer.minimumNumberOfTouches = twoFingers ? 2 : 1
         }
 
-        private func configure(_ ink: PageInkView, tool: PKTool, policy: PKCanvasViewDrawingPolicy, draw: Bool, live: Bool) {
+        private func configure(_ cell: PageCell, tool: PKTool, policy: PKCanvasViewDrawingPolicy, draw: Bool, live: Bool) {
+            let ink = cell.ink, capture = cell.capture
+            let free = model.captionEdit == nil
             ink.tool = tool
             ink.drawingPolicy = policy
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
-            ink.isUserInteractionEnabled = draw && model.captionEdit == nil
+            ink.isUserInteractionEnabled = draw && !live && free
             ink.drawingGestureRecognizer.isEnabled = draw && !live
+            // Stabilisation > 0 % : PencilKit enregistre le trait sur la couche de capture (même épaisseur,
+            // même pression qu'à 0 %), puis on le lisse et on le pose.
+            capture.tool = tool
+            capture.drawingPolicy = policy
+            capture.isHidden = !(draw && live)
+            capture.isUserInteractionEnabled = draw && live && free
+            capture.drawingGestureRecognizer.isEnabled = draw && live
         }
 
         // MARK: Encre
@@ -250,6 +290,25 @@ struct NotebookCanvas: UIViewRepresentable {
                                             straight: hl && model.highlighterStraight)
         }
 
+        /// Trait enregistré par PencilKit sur la couche de capture : on le lisse, puis on le pose sur la page.
+        private func captureChanged(_ capture: PageInkView) {
+            let strokes = capture.drawing.strokes
+            guard !strokes.isEmpty, let cell = cells[capture.pageID] else { return }
+            suppress = true
+            capture.drawing = PKDrawing()
+            suppress = false
+            let tool = capture.tool as? PKInkingTool
+            let hl = model.tool == .highlighter
+            let amount = hl ? model.highlighterStabilization : model.penStabilization
+            for s in strokes {
+                if let tool { LiveInkController.learn(from: s, toolWidth: tool.width) }
+                let done = (hl && model.highlighterStraight) ? StrokeSmoother.straightened(s)
+                    : LiveInkController.stabilize(s, amount: amount, zoom: zoom)
+                finishLive(done, on: cell.ink)
+            }
+            live.clearPreview(afterFrame: true)
+        }
+
         /// Trait stabilisé terminé : formes, pointillés, puis ajout à la toile de sa page (un seul « annuler »).
         func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView) {
             guard let ink = canvas as? PageInkView else { return }
@@ -273,6 +332,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func inkChanged(_ canvasView: PKCanvasView) {
             guard !suppress, let ink = canvasView as? PageInkView else { return }
+            if ink.isCapture { captureChanged(ink); return }
             var d = ink.drawing
             // Tracé natif (stabilisation à 0 %) : formes et pointillés seulement, aucun lissage.
             if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
@@ -370,7 +430,8 @@ struct NotebookCanvas: UIViewRepresentable {
                 } else {
                     cell = PageCell(model: model, pageID: id)
                     cell.ink.delegate = inkDelegate
-                    configure(cell.ink, tool: tool, policy: policy, draw: drawMode, live: liveMode)
+                    cell.capture.delegate = inkDelegate
+                    configure(cell, tool: tool, policy: policy, draw: drawMode, live: liveMode)
                     container.addSubview(cell)
                     cells[id] = cell
                     cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom)
@@ -470,7 +531,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            g === fingerTap
+            g === fingerTap || g is PencilSeenGesture
         }
 
         @objc func fingerTap(_ g: UITapGestureRecognizer) {
@@ -485,6 +546,8 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         // MARK: Apple Pencil (double-tap)
+
+        func pencilDetected() { if !model.pencilSeen { model.pencilSeen = true } }
 
         func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
             switch UIPencilInteraction.preferredTapAction {

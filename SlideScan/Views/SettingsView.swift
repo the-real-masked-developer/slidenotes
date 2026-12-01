@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKeys.flashMode) private var flashMode = 0
-    @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = false
+    @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = true
     @AppStorage(SettingsKeys.enhanceDefault) private var enhance = true
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel

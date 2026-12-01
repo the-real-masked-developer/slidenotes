@@ -53,6 +53,7 @@ struct FolderContentView: View {
     @State private var showSettings = false
     @State private var showImporter = false
     @State private var newNotebookIn: LibraryFolder?
+    @State private var showFlashcardsHub = false
     @State private var showPDFImporter = false
     @State private var pdfToImport: PDFImportItem?
 
@@ -146,12 +147,17 @@ struct FolderContentView: View {
         .navigationTitle(folder?.name ?? "Mes carnets")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // Accès directs, sans passer par un menu.
+                Button { editingFolder = LibraryFolder(name: "", parentID: folderID) } label: {
+                    Image(systemName: "folder.badge.plus")
+                }
+                .accessibilityLabel(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier")
+                Button { showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
+                    .accessibilityLabel("Importer un PDF")
+                Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
+                    .accessibilityLabel("Flashcards")
                 Menu {
                     Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
-                    Button(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier", systemImage: "folder.badge.plus") {
-                        editingFolder = LibraryFolder(name: "", parentID: folderID)
-                    }
-                    Button("Importer un PDF", systemImage: "doc.richtext") { showPDFImporter = true }
                     Button("Importer un carnet (.slidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 if folderID == nil {
@@ -192,6 +198,7 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
+        .sheet(isPresented: $showFlashcardsHub) { FlashcardsHub().environment(store) }
         .sheet(isPresented: $showSettings) { SettingsView().environment(store) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.slideNotes]) { result in
             if case .success(let url) = result, let id = try? store.importNotebook(from: url) {
@@ -320,9 +327,10 @@ struct FolderIcon: View {
                     if folder.iconIsEmoji {
                         Text(folder.icon).font(.system(size: g.size.width * 0.3))
                     } else {
-                        Image(systemName: folder.icon)
-                            .font(.system(size: g.size.width * 0.26, weight: .semibold))
+                        FolderGlyph(name: folder.icon)
+                            .fontWeight(.semibold)
                             .foregroundStyle(.white.opacity(0.95))
+                            .frame(width: g.size.width * 0.3, height: g.size.width * 0.3)
                     }
                 }
                 .frame(width: g.size.width, height: g.size.height)
@@ -575,17 +583,23 @@ struct FolderEditor: View {
                     }
                     .padding(.vertical, 6)
                 }
-                Section("Icône au centre") {
-                    LazyVGrid(columns: grid, spacing: 12) {
-                        ForEach(Self.symbols, id: \.self) { name in
-                            Image(systemName: name)
-                                .font(.system(size: 20))
-                                .frame(width: 40, height: 40)
-                                .background(folder.icon == name ? Color.indigo.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                .onTapGesture { folder.icon = name; emoji = "" }
+                ForEach(FolderSymbols.groups) { group in
+                    Section(group.id) {
+                        LazyVGrid(columns: grid, spacing: 12) {
+                            ForEach(group.names, id: \.self) { name in
+                                FolderGlyph(name: name)
+                                    .foregroundStyle(Color.primary)
+                                    .frame(width: 24, height: 24)
+                                    .frame(width: 40, height: 40)
+                                    .background(folder.icon == name ? Color.indigo.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { folder.icon = name; emoji = "" }
+                            }
                         }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.vertical, 6)
+                }
+                Section("…ou un emoji") {
                     TextField("…ou un emoji (📚, ⚖️, 🧬…)", text: $emoji)
                         .onChange(of: emoji) { _, v in
                             if let c = v.last { folder.icon = String(c); if v.count > 1 { emoji = String(c) } }
@@ -836,6 +850,51 @@ struct PDFImportSheet: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
             .onAppear { if title.isEmpty { title = item.name } }
+        }
+    }
+}
+
+// MARK: - Flashcards depuis l'accueil
+
+/// Réviser sans ouvrir le carnet : on choisit le carnet, puis ses flashcards.
+struct FlashcardsHub: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var opened: ScanDocument?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let withCards = store.sortedDocuments.filter { !$0.decks.isEmpty }
+                let others = store.sortedDocuments.filter { $0.decks.isEmpty }
+                if !withCards.isEmpty {
+                    Section("Paquets prêts") { ForEach(withCards) { row($0) } }
+                }
+                if !others.isEmpty {
+                    Section("Créer des flashcards") { ForEach(others) { row($0) } }
+                }
+            }
+            .overlay { if store.sortedDocuments.isEmpty { ContentUnavailableView("Aucun carnet", systemImage: "books.vertical") } }
+            .navigationTitle("Flashcards")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .sheet(item: $opened) { doc in
+                FlashcardsView(docID: doc.id, currentPageID: nil, pageIDs: doc.slides.map(\.id))
+                    .environment(store)
+            }
+        }
+    }
+
+    private func row(_ doc: ScanDocument) -> some View {
+        Button { opened = doc } label: {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 4).fill(Color(hex: doc.coverHex ?? Swatches.covers[0])).frame(width: 24, height: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(doc.title).font(.body.weight(.medium))
+                    Text(doc.decks.isEmpty ? "Aucun paquet" : "\(doc.decks.count) paquet\(doc.decks.count > 1 ? "s" : "") · \(doc.decks.reduce(0) { $0 + $1.cards.count }) cartes")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

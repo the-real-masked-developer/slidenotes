@@ -325,7 +325,7 @@ enum PaperStyle: String, CaseIterable, Identifiable, Codable {
 
 /// Teinte / texture du papier.
 enum PaperTone: String, CaseIterable, Identifiable, Codable {
-    case white, grain, cream
+    case white, grain, cream, night
     static let key = "paperTone"
     var id: String { rawValue }
 
@@ -338,13 +338,18 @@ enum PaperTone: String, CaseIterable, Identifiable, Codable {
         case .white: return "Blanc"
         case .grain: return "Granuleux"
         case .cream: return "Crème"
+        case .night: return "Nuit"
         }
     }
+    /// Papier sombre (motifs et texte clairs).
+    var isDark: Bool { self == .night }
+
     var hex: String {
         switch self {
         case .white: return "#FFFFFF"
         case .grain: return "#F7F5F0"
         case .cream: return "#FBF4DF"
+        case .night: return "#1C1B22"       // presque noir : écrire en couleurs claires
         }
     }
 }

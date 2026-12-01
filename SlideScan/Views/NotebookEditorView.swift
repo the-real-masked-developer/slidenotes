@@ -519,8 +519,8 @@ private struct EditorScreen: View {
                 }
                 Spacer(minLength: 0)
                 barButton("photo.on.rectangle", label: "Galerie photo",
-                          tip: "Ajouter une diapo depuis la galerie : texte lu et notes en marge.") {
-                    model.saveNow(); photoAsImage = false; showPhotoPicker = true
+                          tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
+                    model.saveNow(); photoAsImage = true; showPhotoPicker = true
                 }
                 Button { model.saveNow(); showPhotoCamera = true } label: {
                     Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
@@ -532,7 +532,7 @@ private struct EditorScreen: View {
                 .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             }
             HStack(spacing: 2) {
-                ForEach(EditorTool.allCases, id: \.self) { t in
+                ForEach(EditorTool.allCases.filter { $0 != .hand || model.showHandTool }, id: \.self) { t in
                     Button {
                         // 2e toucher sur le stylo ou le surligneur : ses options (type, stabilisation…).
                         if model.tool == t && (t == .pen || t == .highlighter) {
@@ -587,7 +587,7 @@ private struct EditorScreen: View {
         .animation(Motion.snappy, value: model.tool)
         .padding(.horizontal, 8).padding(.vertical, 3)
         .frame(maxWidth: compact ? .infinity : nil, alignment: .leading)
-        .glassCapsule()
+        .modifier(FloatingBarStyle(keyboard: model.tool == .text && model.currentIsKeyboard))
         .padding(.horizontal, 10)
     }
 
@@ -722,6 +722,13 @@ private struct EditorScreen: View {
                         .onTapGesture {
                             // 2e toucher : la fenêtre des couleurs (modifier cette couleur, palettes…).
                             if selected.wrappedValue == i { showQuickColors = true } else { selected.wrappedValue = i }
+                        }
+                        // Appui long puis glisser : réorganiser les couleurs.
+                        .draggable("\(i)")
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let s = items.first, let from = Int(s), from != i else { return false }
+                            withAnimation(Motion.snappy) { model.moveQuickColor(from: from, to: i, highlighter: tag >= 10) }
+                            return true
                         }
                         .accessibilityLabel("Couleur \(i + 1)")
                         .accessibilityHint("Touche à nouveau pour la modifier")
@@ -1210,4 +1217,22 @@ private struct BackSwipeBlocker: UIViewControllerRepresentable {
     }
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ c: Controller, context: Context) {}
+}
+
+/// Barre flottante : verre par défaut ; barre « maison » unie lavande en écriture clavier.
+private struct FloatingBarStyle: ViewModifier {
+    let keyboard: Bool
+    func body(content: Content) -> some View {
+        if keyboard {
+            content
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.ink)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.lavender, lineWidth: 1.5))
+                .shadow(color: Theme.ink.opacity(0.15), radius: 10, y: 3)
+                .environment(\.colorScheme, .light)
+        } else {
+            content.glassCapsule()
+        }
+    }
 }
