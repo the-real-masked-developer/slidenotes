@@ -129,18 +129,6 @@ enum FlashcardGenerator {
 
     /// Le plafond s'applique à une requête, non au carnet. Aucun caractère n'est supprimé.
     static func chunks(_ text: String, limit: Int) -> [String] {
-        guard limit > 0 else { return [] }
-        var result: [String] = []
-        var start = text.startIndex
-        while start < text.endIndex {
-            var end = text.index(start, offsetBy: limit, limitedBy: text.endIndex) ?? text.endIndex
-            if end < text.endIndex, let newline = text[start..<end].lastIndex(of: "\n"),
-               text.distance(from: start, to: newline) > limit / 2 {
-                end = text.index(after: newline)
-            }
-            result.append(String(text[start..<end]))
-            start = end
-        }
-        return result
+        TextChunks.split(text, limit: limit)
     }
 }
