@@ -8,7 +8,7 @@
 |---|---|---|---|
 | ChatGPT | Distribution SideStore, versioning automatique, updater natif (Liquid Glass), protection des données pendant les mises à jour | `feature/sidestore-distribution`, PR #1 | ⏳ Implémenté sur branche, PR brouillon ; compilation non validée (jobs annulés) |
 | ChatGPT | Accompagnement de l'installation sur l'iPhone de l'utilisateur | — | ⏳ |
-| Claude | Choix automatique Gemini Flash / Flash-Lite selon la complexité (préserver le quota gratuit) | `claude/gemini-routage` | ⏳ Proposition à valider par l'utilisateur |
+| Claude | Choix automatique Gemini Flash / Flash-Lite | PR #4 | ✅ Fusionnée le 01/12/2026 (nouvelle version demandée par l'utilisateur) ; 📱 à vérifier |
 | Claude | Mise en place de la mémoire commune (`AGENTS.md`, `docs/memory/`) | `claude/memoire-commune`, PR #2 | Fusionnée dans `main` le 01/12/2026 |
 
 ## Point de reprise distribution — 01/12/2026 (ChatGPT)
