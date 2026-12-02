@@ -42,9 +42,7 @@ final class BackupManager {
 
     var usesExternalFolder: Bool { _ = folderVersion; return externalFolder != nil }
     private func backupDestination(_ selected: URL) -> URL {
-        let source = StorageManager.shared.root.standardizedFileURL.resolvingSymlinksInPath()
-        let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()
-        return chosen.path == source.path ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
+        BackupDestination.resolve(selected, library: StorageManager.shared.root)
     }
     var folderDescription: String {
         _ = folderVersion

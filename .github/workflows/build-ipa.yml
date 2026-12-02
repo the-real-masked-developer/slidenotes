@@ -2,8 +2,8 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, feature/sidestore-distribution, chatgpt/appearance-icons, chatgpt/data-settings-fix]
-    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'docs/design/approved/**']
+    branches: [main, feature/sidestore-distribution, 'chatgpt/**', 'claude/**']
+    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,11 @@ jobs:
           fi
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
+
+      - name: Tester les fonctions Swift de fiabilité
+        run: |
+          swiftc SlideScan/Services/QualitySupport.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/slidenotes-quality-checks"
+          "$RUNNER_TEMP/slidenotes-quality-checks"
 
       - name: Générer le projet Xcode
         run: |

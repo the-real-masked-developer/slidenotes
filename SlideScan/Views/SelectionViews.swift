@@ -115,6 +115,15 @@ struct SelectionLayer: View {
 
     private var menu: some View {
         HStack(spacing: 2) {
+            // Une image simple : on peut lui faire lire son texte, comme une diapo.
+            if let sel = model.selection, sel.images.count == 1, sel.photos.isEmpty, sel.strokes.isEmpty, sel.boxes.isEmpty {
+                Button { model.convertSelectedImageToSlide() } label: {
+                    Label("Lire le texte", systemImage: "text.viewfinder").font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 8).frame(height: 34)
+                }
+                .accessibilityLabel("Lire le texte de l'image (comme une diapo)")
+                Divider().frame(height: 22)
+            }
             // Une seule photo de diapo sélectionnée : actions dédiées, minimalistes.
             if let sel = model.selection, sel.photos.count == 1, sel.strokes.isEmpty, sel.boxes.isEmpty, sel.images.isEmpty {
                 let photo = sel.photos[0]

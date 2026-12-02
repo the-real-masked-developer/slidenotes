@@ -41,6 +41,13 @@ struct Quad: Codable, Equatable {
         return abs(s) / 2
     }
 
+    /// Rapproche ce quad d'un autre (moyenne glissante, `amount` = part du nouveau).
+    func blended(toward o: Quad, amount: CGFloat) -> Quad {
+        func mix(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * amount, y: a.y + (b.y - a.y) * amount) }
+        return Quad(topLeft: mix(topLeft, o.topLeft), topRight: mix(topRight, o.topRight),
+                    bottomRight: mix(bottomRight, o.bottomRight), bottomLeft: mix(bottomLeft, o.bottomLeft))
+    }
+
     /// Plus grand déplacement d'un coin entre deux quads.
     func maxDistance(to o: Quad) -> CGFloat {
         zip(points, o.points).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0
@@ -325,7 +332,7 @@ enum PaperStyle: String, CaseIterable, Identifiable, Codable {
 
 /// Teinte / texture du papier.
 enum PaperTone: String, CaseIterable, Identifiable, Codable {
-    case white, grain, cream
+    case white, grain, cream, night
     static let key = "paperTone"
     var id: String { rawValue }
 
@@ -338,13 +345,18 @@ enum PaperTone: String, CaseIterable, Identifiable, Codable {
         case .white: return "Blanc"
         case .grain: return "Granuleux"
         case .cream: return "Crème"
+        case .night: return "Nuit"
         }
     }
+    /// Papier sombre (motifs et texte clairs).
+    var isDark: Bool { self == .night }
+
     var hex: String {
         switch self {
         case .white: return "#FFFFFF"
         case .grain: return "#F7F5F0"
         case .cream: return "#FBF4DF"
+        case .night: return "#1C1B22"       // presque noir : écrire en couleurs claires
         }
     }
 }

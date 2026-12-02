@@ -73,9 +73,14 @@ struct FlashcardsView: View {
     private func export(_ deck: FlashcardDeck) {
         let clean: (String) -> String = { $0.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: "<br>") }
         let text = deck.cards.map { clean($0.question) + "\t" + clean($0.answer) }.joined(separator: "\n")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(deck.title).txt")
-        try? text.write(to: url, atomically: true, encoding: .utf8)
-        shareItems = ShareItems(urls: [url])
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let name = deck.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = dir.appendingPathComponent(name + ".txt")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            shareItems = ShareItems(urls: [url])
+        } catch { store.reportError("Export des flashcards impossible : " + error.localizedDescription) }
     }
 }
 
@@ -105,6 +110,8 @@ struct GenerateFlashcardsSheet: View {
     @State private var to = 1
     @State private var instructions = ""
     @State private var generating = false
+    @State private var generation: Task<Void, Never>?
+    @State private var completedBatches = 0
     @State private var error: String?
 
     private var provider: AIProvider { AIProvider.current }
@@ -122,15 +129,19 @@ struct GenerateFlashcardsSheet: View {
 
     private var content: String {
         guard let doc = store.document(docID) else { return "" }
-        return FlashcardGenerator.content(of: doc, pages: selectedPages, limit: limit)
+        return FlashcardGenerator.content(of: doc, pages: selectedPages, limit: Int.max)
     }
+
+    private var batches: [String] { FlashcardGenerator.chunks(content, limit: limit) }
 
     private var costLabel: String {
         switch provider {
         case .github: return "Gratuit (GitHub Models)"
         case .gemini: return "Gratuit (Google Gemini)"
         case .shortcut: return "Inclus dans ton abonnement ChatGPT"
-        case .api: return "≈ " + Pricing.format(FlashcardGenerator.estimatedCost(contentLength: content.count, count: count))
+        case .api:
+            let n = max(batches.count, 1)
+            return "≈ " + Pricing.format(batches.reduce(0.0) { $0 + FlashcardGenerator.estimatedCost(contentLength: $1.count, count: (count + n - 1) / n) })
         }
     }
 
@@ -147,7 +158,7 @@ struct GenerateFlashcardsSheet: View {
                     }
                     let n = content.count
                     Text(n == 0 ? "Aucun texte sur ces pages (l'écriture manuscrite n'est pas encore lue)."
-                                : "\(n) caractères de notes seront envoyés\(n >= limit ? " (tronqué)" : "").")
+                                : "\(n) caractères de notes · \(batches.count) lot(s), sans troncature.")
                         .font(.footnote).foregroundStyle(n == 0 ? Color.orange : Color.secondary)
                 }
                 Section("Cartes") {
@@ -159,6 +170,8 @@ struct GenerateFlashcardsSheet: View {
                 Section {
                     LabeledContent("Coût", value: costLabel)
                     if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                    if batches.count > count { Text("Sélectionne moins de pages ou augmente le nombre de cartes pour couvrir chaque lot.").font(.footnote).foregroundStyle(.orange) }
+                    if generating { Text("Lots terminés : \(completedBatches)/\(batches.count)").font(.footnote) }
                     Button {
                         generate()
                     } label: {
@@ -168,7 +181,7 @@ struct GenerateFlashcardsSheet: View {
                             Spacer()
                         }
                     }
-                    .disabled(generating || content.isEmpty || !ReviewModel.aiAvailable)
+                    .disabled(generating || content.isEmpty || batches.count > count || !ReviewModel.aiAvailable)
                 } footer: {
                     if !ReviewModel.aiAvailable {
                         Text("Configure l'assistant IA dans Réglages (Google Gemini est gratuit).")
@@ -177,7 +190,8 @@ struct GenerateFlashcardsSheet: View {
             }
             .navigationTitle("Générer des flashcards")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { generation?.cancel(); dismiss() } } }
+            .onDisappear { generation?.cancel() }
             .onAppear {
                 to = max(pageIDs.count, 1)
                 if let c = currentPageID, let i = pageIDs.firstIndex(of: c) { from = i + 1 }
@@ -186,28 +200,43 @@ struct GenerateFlashcardsSheet: View {
     }
 
     private func generate() {
+        let chunks = batches
+        guard !chunks.isEmpty, chunks.count <= count, !generating else { return }
         generating = true
+        completedBatches = 0
         error = nil
-        let prompt = FlashcardGenerator.prompt(content: content, count: count, instructions: instructions)
+        let requested = count
+        let custom = instructions
         let title = (store.document(docID)?.title ?? "Flashcards") + (scope == .page ? " — page" : "")
-        Task {
+        generation = Task {
+            defer { generating = false; generation = nil }
             do {
-                let result = try await AIText.complete(system: FlashcardGenerator.system, prompt: prompt,
-                                                       job: .flashcards(contentLength: content.count, count: count))
-                let cards = FlashcardGenerator.parse(result.text)
-                if cards.isEmpty {
-                    error = "Réponse illisible, réessaie (ou change de modèle dans Réglages)."
-                } else {
-                    let deck = FlashcardDeck(title: title + " (\(cards.count))", cards: cards)
-                    store.saveDeck(deck, in: docID)
-                    onDone(deck)
+                var cards: [Flashcard] = []
+                var seen = Set<String>()
+                for (i, chunk) in chunks.enumerated() {
+                    try Task.checkCancellation()
+                    let n = requested / chunks.count + (i < requested % chunks.count ? 1 : 0)
+                    let prompt = FlashcardGenerator.prompt(content: chunk, count: n, instructions: custom)
+                    let result = try await AIText.complete(system: FlashcardGenerator.system, prompt: prompt,
+                                                           job: .flashcards(contentLength: chunk.count, count: n))
+                    try Task.checkCancellation()
+                    let fresh = FlashcardGenerator.parse(result.text).filter { seen.insert($0.question.lowercased()).inserted }
+                    guard !fresh.isEmpty else { throw NSError(domain: "SlideNotes.Flashcards", code: 1, userInfo: [NSLocalizedDescriptionKey: "Le lot \(i + 1) n'a pas fourni de carte valide."]) }
+                    cards += fresh.prefix(n)
+                    completedBatches = i + 1
                 }
-            } catch {
-                self.error = error.localizedDescription
-            }
-            generating = false
+                guard cards.count == requested else {
+                    throw NSError(domain: "SlideNotes.Flashcards", code: 2, userInfo: [NSLocalizedDescriptionKey: "L'IA a fourni \(cards.count) cartes valides sur \(requested). Aucun paquet incomplet n'a été enregistré."])
+                }
+                let deck = FlashcardDeck(title: title + " (\(cards.count))", cards: cards)
+                store.saveDeck(deck, in: docID)
+                onDone(deck)
+            } catch is CancellationError {
+                return
+            } catch { self.error = error.localizedDescription }
         }
     }
+
 }
 
 /// Révision : touche la carte pour la retourner, puis « À revoir » ou « Je sais ».
@@ -332,7 +361,7 @@ struct StudyView: View {
         flipped = false
         withAnimation(Motion.snappy) { index += 1 }
         if index >= queue.count { celebrate.toggle() }
-        if index >= queue.count { save() }
+        save()
     }
 
     private func save() { store.saveDeck(deck, in: docID) }
@@ -372,7 +401,9 @@ struct DeckEditor: View {
         .navigationTitle("Modifier")
         .onAppear { deck = store.document(docID)?.decks.first { $0.id == deckID } }
         .onDisappear { save() }
-        .fullScreenCover(isPresented: $studying) {
+        .fullScreenCover(isPresented: $studying, onDismiss: {
+            deck = store.document(docID)?.decks.first { $0.id == deckID }
+        }) {
             if let deck { StudyView(docID: docID, deck: deck).environment(store) }
         }
     }

@@ -37,7 +37,7 @@ struct ModelPickerView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let d = catalog.lastUpdate {
+                    if let d = catalog.lastSuccess(provider) {
                         Text("Liste mise à jour \(d.formatted(.relative(presentation: .named))) depuis le fournisseur. Actualisée automatiquement chaque jour.")
                     } else {
                         Text("Liste par défaut : enregistre ta clé puis actualise pour voir tous les modèles disponibles.")

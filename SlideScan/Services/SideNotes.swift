@@ -27,7 +27,7 @@ enum SideNotes {
     static var enabledKinds: [SideNote.Kind] {
         guard let raw = UserDefaults.standard.string(forKey: kindsKey) else { return SideNote.Kind.allCases }
         let kinds = raw.split(separator: ",").compactMap { SideNote.Kind(rawValue: String($0)) }
-        return kinds.isEmpty ? SideNote.Kind.allCases : kinds
+        return kinds
     }
 
     static func setEnabled(_ kind: SideNote.Kind, _ on: Bool) {
@@ -134,9 +134,12 @@ enum SideNotes {
             }
             essentiel = essentiel.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "•-–* ").union(.whitespacesAndNewlines)) }
                 .filter { !$0.isEmpty && $0.lowercased() != "null" }
-            guard !essentiel.isEmpty else { return nil }
-            return SideNote(kind: k, text: essentiel.prefix(4).joined(separator: "\n"),
-                            details: detail.trimmingCharacters(in: .whitespacesAndNewlines))
+            let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !essentiel.isEmpty || !trimmed.isEmpty else { return nil }
+            let short = essentiel.isEmpty ? Array(trimmed.components(separatedBy: "\n").prefix(4)) : Array(essentiel.prefix(4))
+            let omitted = essentiel.dropFirst(4).filter { !trimmed.contains($0) }
+            let full = ([trimmed] + omitted).filter { !$0.isEmpty }.joined(separator: "\n")
+            return SideNote(kind: k, text: short.joined(separator: "\n"), details: full)
         }
     }
 }

@@ -21,6 +21,9 @@ final class ModelCatalog {
 
     private(set) var models: [Model] = []
     private(set) var lastUpdate: Date?
+    private(set) var providerDates: [Provider: Date] = [:]
+    private var lastAttempt: Date?
+    func lastSuccess(_ provider: Provider) -> Date? { providerDates[provider] }
     private(set) var isRefreshing = false
     private(set) var errors: [String] = []
 
@@ -31,12 +34,14 @@ final class ModelCatalog {
         if let data = UserDefaults.standard.data(forKey: cacheKey),
            let cached = try? JSONDecoder().decode([Model].self, from: data) { models = cached }
         lastUpdate = UserDefaults.standard.object(forKey: dateKey) as? Date
+        if let data = UserDefaults.standard.data(forKey: "modelCatalog.providerDates"),
+           let dates = try? JSONDecoder().decode([Provider: Date].self, from: data) { providerDates = dates }
     }
 
     /// Modèles d'un fournisseur ; les modèles connus de l'app sont toujours proposés, même hors ligne.
     func list(_ provider: Provider, _ kind: Kind) -> [Model] {
         var result = models.filter { $0.provider == provider && $0.kind == kind }
-        for id in Self.builtIn(provider, kind) where !result.contains(where: { $0.id == id }) {
+        for id in Self.builtIn(provider, kind) where providerDates[provider] == nil && !result.contains(where: { $0.id == id }) {
             result.append(Model(id: id, name: Self.prettyName(id), provider: provider, kind: kind,
                                 readsImages: kind == .text))
         }
@@ -44,30 +49,40 @@ final class ModelCatalog {
     }
 
     func refreshIfNeeded() {
-        guard !isRefreshing, (lastUpdate ?? .distantPast) < Date.now.addingTimeInterval(-86_400) else { return }
+        let configured: [(Provider, Bool)] = [(.openai, SettingsKeys.hasAPIKey), (.gemini, SettingsKeys.hasGeminiKey), (.github, SettingsKeys.hasGithubToken)]
+        guard !isRefreshing, (lastAttempt ?? .distantPast) < Date.now.addingTimeInterval(-300),
+              configured.contains(where: { $0.1 && (providerDates[$0.0] ?? .distantPast) < Date.now.addingTimeInterval(-86_400) }) else { return }
         Task { await refresh() }
     }
 
     func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        lastAttempt = .now
         defer { isRefreshing = false }
         var fetched: [Model] = []
         var errs: [String] = []
         async let openai = Self.fetchOpenAI()
         async let gemini = Self.fetchGemini()
         async let github = Self.fetchGitHub()
-        for (name, result) in [("OpenAI", await openai), ("Gemini", await gemini), ("GitHub", await github)] {
+        var refreshedProviders = Set<Provider>()
+        let results: [(Provider, Result<[Model], Error>)] = [(.openai, await openai), (.gemini, await gemini), (.github, await github)]
+        for (provider, result) in results {
             switch result {
-            case .success(let list): fetched += list
-            case .failure(let e): errs.append("\(name) : \(e.localizedDescription)")
+            case .success(let list):
+                fetched += list
+                providerDates[provider] = .now
+                refreshedProviders.insert(provider)
+            case .failure(let e):
+                if let error = e as? FetchError, case .noKey = error { continue }
+                errs.append("\(provider.rawValue) : \(e.localizedDescription)")
             }
         }
         errors = errs
         // On garde les anciennes entrées d'un fournisseur si sa liste n'a pas pu être récupérée.
-        let refreshedProviders = Set(fetched.map(\.provider))
         models = fetched + models.filter { !refreshedProviders.contains($0.provider) }
-        lastUpdate = .now
+        if !refreshedProviders.isEmpty { lastUpdate = .now }
+        if let dates = try? JSONEncoder().encode(providerDates) { UserDefaults.standard.set(dates, forKey: "modelCatalog.providerDates") }
         if let data = try? JSONEncoder().encode(models) { UserDefaults.standard.set(data, forKey: cacheKey) }
         UserDefaults.standard.set(lastUpdate, forKey: dateKey)
     }
@@ -84,10 +99,11 @@ final class ModelCatalog {
         }
     }
 
-    private static func get(_ url: URL, bearer: String? = nil) async throws -> Any {
+    private static func get(_ url: URL, bearer: String? = nil, googleKey: String? = nil) async throws -> Any {
         var r = URLRequest(url: url)
         r.timeoutInterval = 20
         if let bearer { r.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
+        if let googleKey { r.setValue(googleKey, forHTTPHeaderField: "x-goog-api-key") }
         let (data, response) = try await URLSession.shared.data(for: r)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { throw FetchError.http(http.statusCode) }
         return try JSONSerialization.jsonObject(with: data)
@@ -115,8 +131,8 @@ final class ModelCatalog {
         guard let key = Keychain.get(SettingsKeys.geminiKey), !key.isEmpty else { return .failure(FetchError.noKey) }
         do {
             var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models")!
-            comps.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "pageSize", value: "200")]
-            let json = try await get(comps.url!) as? [String: Any]
+            comps.queryItems = [URLQueryItem(name: "pageSize", value: "200")]
+            let json = try await get(comps.url!, googleKey: key) as? [String: Any]
             var out: [Model] = []
             for m in json?["models"] as? [[String: Any]] ?? [] {
                 guard let full = m["name"] as? String else { continue }

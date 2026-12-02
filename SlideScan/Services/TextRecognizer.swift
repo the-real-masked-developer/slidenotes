@@ -3,15 +3,21 @@ import CoreGraphics
 
 enum TextRecognizer {
     static func recognize(_ cg: CGImage) async -> String {
-        await withCheckedContinuation { cont in
+        (try? await recognizeChecked(cg)) ?? ""
+    }
+
+    static func recognizeChecked(_ cg: CGImage) async throws -> String {
+        try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let req = VNRecognizeTextRequest()
                 req.recognitionLevel = .accurate
                 req.usesLanguageCorrection = true
                 req.recognitionLanguages = ["fr-FR", "en-US"]
                 let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
-                try? handler.perform([req])
-                cont.resume(returning: layout(req.results ?? []))
+                do {
+                    try handler.perform([req])
+                    cont.resume(returning: layout(req.results ?? []))
+                } catch { cont.resume(throwing: error) }
             }
         }
     }

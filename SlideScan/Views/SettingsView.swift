@@ -5,7 +5,7 @@ import UIKit
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKeys.flashMode) private var flashMode = 0
-    @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = false
+    @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = true
     @AppStorage(SettingsKeys.enhanceDefault) private var enhance = true
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var hasGithub = SettingsKeys.hasGithubToken
     @AppStorage(SettingsKeys.geminiModel) private var geminiModel = SettingsKeys.defaultGeminiModel
     @AppStorage(GeminiRouter.modeKey) private var geminiRouting = GeminiRouter.Mode.auto.rawValue
+    @AppStorage(GeminiRouter.githubFallbackKey) private var allowGitHubFallback = false
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
@@ -252,8 +253,10 @@ struct SettingsView: View {
                             ModelPickerRow(label: "Modèle", provider: .gemini, kind: .text, selection: $geminiModel)
                         }
                         Text(GeminiRouter.usageSummary).font(.footnote).foregroundStyle(.secondary)
+                        Toggle("Autoriser GitHub Models en secours", isOn: $allowGitHubFallback)
+                        Text("Si activé, le texte et la photo peuvent être envoyés à GitHub Models en cas de limite Gemini. Un jeton GitHub est nécessaire.").font(.footnote).foregroundStyle(.secondary)
                         if geminiRouting == GeminiRouter.Mode.auto.rawValue {
-                            Text("**Flash** pour les schémas, les exercices à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve, et si un quota est épuisé, l'app réessaie avec l'autre modèle, puis avec GitHub Models.")
+                            Text("**Flash** pour les schémas, les exercices à corriger, les questions de raisonnement et les gros paquets de flashcards ; **Flash-Lite** pour le reste. Les 2 dernières requêtes Flash du jour sont gardées en réserve, et si une limite est rencontrée, l'app réessaie avec l'autre modèle. GitHub Models est utilisé uniquement avec ton autorisation.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         DisclosureGroup("Obtenir une clé gratuite (1 minute)") {

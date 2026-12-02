@@ -76,14 +76,19 @@ enum ImageProcessor {
 }
 
 enum ThumbnailCache {
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 100
+        return cache
+    }()
 
     static func load(url: URL, key: String, maxPixel: Int = 600) async -> UIImage? {
         if let hit = cache.object(forKey: key as NSString) { return hit }
         let img = await Task.detached(priority: .userInitiated) {
             ImageProcessor.thumbnail(url: url, maxPixel: maxPixel)
         }.value
-        if let img { cache.setObject(img, forKey: key as NSString) }
+        if let img, let cg = img.cgImage { cache.setObject(img, forKey: key as NSString, cost: cg.bytesPerRow * cg.height) }
         return img
     }
 }

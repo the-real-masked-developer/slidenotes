@@ -116,6 +116,11 @@ struct PageEditorView: View {
                     .onTapGesture { showCrop = true }
             }
 
+            if let error = model.processingError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.red)
+            }
+
             if model.pendingText != nil {
                 HStack {
                     Text("Nouvelle reconnaissance disponible").font(.footnote)

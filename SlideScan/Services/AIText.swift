@@ -27,9 +27,9 @@ enum AIText {
             }
         }
         // Dernier recours gratuit : GitHub Models.
-        if let gh = OpenAIClient.githubModels() {
+        if GeminiRouter.allowsGitHubFallback, let gh = OpenAIClient.githubModels() {
             let text = try await collect(gh, system: system, prompt: prompt, image: image)
-            return Result(text: text, cost: nil, modelNote: "GitHub Models · quota Gemini du jour épuisé")
+            return Result(text: text, cost: nil, modelNote: "GitHub Models · limite Gemini rencontrée")
         }
         throw OpenAIClient.APIError.freeLimit("Gemini")
     }
@@ -105,7 +105,9 @@ enum FlashcardGenerator {
         return array.compactMap { item in
             let q = (item["q"] ?? item["question"]) as? String
             let a = (item["a"] ?? item["answer"] ?? item["reponse"] ?? item["réponse"]) as? String
-            guard let q, let a, !q.isEmpty, !a.isEmpty else { return nil }
+            guard let q = q?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let a = a?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !q.isEmpty, !a.isEmpty else { return nil }
             return Flashcard(question: q.trimmingCharacters(in: .whitespacesAndNewlines),
                              answer: a.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -115,11 +117,18 @@ enum FlashcardGenerator {
     static func content(of doc: ScanDocument, pages: [UUID], limit: Int) -> String {
         var parts: [String] = []
         for (n, slide) in doc.slides.enumerated() where pages.contains(slide.id) && !slide.isCover {
-            let texts = slide.allText
+            let texts = slide.allText + slide.photos.flatMap { photo in
+                photo.notes.map(\.details) + (photo.diagram?.nodes.map(\.label) ?? [])
+            }
             let joined = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
             if !joined.isEmpty { parts.append("— Page \(n + 1) —\n" + joined) }
         }
         let all = parts.joined(separator: "\n\n")
         return all.count > limit ? String(all.prefix(limit)) : all
+    }
+
+    /// Le plafond s'applique à une requête, non au carnet. Aucun caractère n'est supprimé.
+    static func chunks(_ text: String, limit: Int) -> [String] {
+        TextChunks.split(text, limit: limit)
     }
 }

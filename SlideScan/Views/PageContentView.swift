@@ -358,7 +358,66 @@ struct PaperBackground: View {
                     .resizable(resizingMode: .tile)
                     .opacity(0.55)
             }
-            PaperPattern(style: style)
+            PaperPattern(style: style, dark: tone.isDark)
+        }
+    }
+}
+
+/// Aperçu « zoomé » d'un papier (on voit vraiment les lignes, les carreaux ou les points).
+struct PaperPreview: View {
+    let style: PaperStyle
+    let tone: PaperTone
+
+    var body: some View {
+        let dark = tone.isDark
+        ZStack {
+            Color(hex: tone.hex)
+            if tone == .grain {
+                Image(uiImage: PaperGrain.texture).resizable(resizingMode: .tile).opacity(0.7)
+            }
+            Canvas { ctx, size in
+                let step: CGFloat = 10
+                let line = dark ? Color.white.opacity(0.35) : Color(red: 0.55, green: 0.68, blue: 0.88)
+                let gridColor = dark ? Color.white.opacity(0.28) : Color(white: 0.72)
+                switch style {
+                case .blank:
+                    break
+                case .lined:
+                    var p = Path()
+                    var y = step * 1.6
+                    while y < size.height { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: size.width, y: y)); y += step }
+                    ctx.stroke(p, with: .color(line), lineWidth: 1)
+                    var m = Path()
+                    m.move(to: CGPoint(x: size.width * 0.18, y: 0)); m.addLine(to: CGPoint(x: size.width * 0.18, y: size.height))
+                    ctx.stroke(m, with: .color(Color(red: 0.9, green: 0.45, blue: 0.45).opacity(0.7)), lineWidth: 1)
+                case .grid:
+                    var p = Path()
+                    var v: CGFloat = step / 2
+                    while v < max(size.width, size.height) {
+                        p.move(to: CGPoint(x: v, y: 0)); p.addLine(to: CGPoint(x: v, y: size.height))
+                        p.move(to: CGPoint(x: 0, y: v)); p.addLine(to: CGPoint(x: size.width, y: v))
+                        v += step
+                    }
+                    ctx.stroke(p, with: .color(gridColor), lineWidth: 0.8)
+                case .dotted:
+                    var y = step / 2
+                    while y < size.height {
+                        var x = step / 2
+                        while x < size.width {
+                            ctx.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .color(gridColor))
+                            x += step
+                        }
+                        y += step
+                    }
+                case .keyboard:
+                    // Quelques lignes de « texte » tapé.
+                    for k in 0..<6 {
+                        let w = size.width * (k == 0 ? 0.55 : (k % 3 == 2 ? 0.45 : 0.72))
+                        let r = CGRect(x: size.width * 0.14, y: 10 + CGFloat(k) * 9 + (k == 0 ? 0 : 4), width: w, height: k == 0 ? 5 : 3)
+                        ctx.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color((dark ? Color.white : Color.black).opacity(k == 0 ? 0.6 : 0.3)))
+                    }
+                }
+            }
         }
     }
 }
@@ -417,6 +476,7 @@ struct CoverPageView: View {
 /// Motif de papier vectoriel (net à toutes les échelles, léger dans le PDF).
 struct PaperPattern: View {
     let style: PaperStyle
+    var dark = false
     private let spacing: CGFloat = 20
 
     var body: some View {
@@ -425,12 +485,12 @@ struct PaperPattern: View {
             Color.clear
         case .lined:
             PatternShape(spacing: spacing, vertical: false, horizontal: true)
-                .stroke(Color(red: 0.75, green: 0.82, blue: 0.92), lineWidth: 0.5)
+                .stroke(dark ? Color.white.opacity(0.22) : Color(red: 0.75, green: 0.82, blue: 0.92), lineWidth: 0.5)
         case .grid:
             PatternShape(spacing: spacing, vertical: true, horizontal: true)
-                .stroke(Color(white: 0.86), lineWidth: 0.5)
+                .stroke(dark ? Color.white.opacity(0.16) : Color(white: 0.86), lineWidth: 0.5)
         case .dotted:
-            DotsShape(spacing: spacing).fill(Color(white: 0.7))
+            DotsShape(spacing: spacing).fill(dark ? Color.white.opacity(0.3) : Color(white: 0.7))
         case .keyboard:
             Color.clear
         }
