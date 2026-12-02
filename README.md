@@ -1,4 +1,4 @@
-# 📓 SlideNotes
+# 📓 Sidenotes
 
 *Make knowledge yours.*
 
@@ -111,6 +111,9 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 **Pendant le cours**
 1. Une diapo importante ? Touche **📷**, vise : le contour violet montre la diapo détectée, puis déclenche.
    - Option **Auto** (activée par défaut) : la photo part toute seule quand la diapo reste immobile **environ 1 seconde**. Le cercle se remplit pendant ce temps.
+   - **Touche la diapo à l'écran** : la mise au point se fait dessus, et c'est elle que l'app suit (pratique quand plusieurs écrans ou tableaux sont visibles).
+   - **Sélection** : si une partie de la diapo est cachée (un élève, un objet) ou si tu ne veux qu'un morceau, active *Sélection*. Après la photo, tire un cadre au stylet ou au doigt autour de la partie à garder.
+   - La diapo arrive sur ta page **sans changer d'outil** : touche-la du doigt pour la déplacer ou la redimensionner.
      - L'app **suit la même diapo** d'une image à l'autre : elle ne saute plus vers le cadre de l'écran ou un tableau voisin.
      - Les **petits tremblements** et quelques images ratées (reflet, quelqu'un qui passe) ne remettent plus le compte à zéro.
      - Tant que **le téléphone bouge** (tu vises encore), la photo ne part pas.
@@ -159,10 +162,13 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - **Fenêtres maison** : les fenêtres du carnet (ajout de page, options, couleurs, outils) sont unies, lavande claire, sans flou.
 - **On ne quitte le carnet que par 🏠** : pincer ou glisser depuis le bord ne ramène plus à l'accueil par erreur.
 - **Ajouter une page** (📄＋) : choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu**. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
-- **Volet des pages** (icône ▤ en haut à gauche) : toutes les pages en miniature, à gauche de l'écran.
-  - Touche une page pour y aller.
-  - **Maintiens une page puis glisse-la** pour la déplacer.
-  - **Sélectionner** : coche plusieurs pages, puis **Exporter** (PDF, PNG, .slidenotes), **Pivoter** (portrait/paysage) ou **Plus** (tout sélectionner, dupliquer, type de page, supprimer).
+- **Volet des pages** (icône ▤ en haut à gauche) : les pages **par deux**, en miniature.
+  - Touche une page pour y aller ; **maintiens-la puis glisse-la** pour la déplacer.
+  - **Marque-pages** : touche le ruban 🔖 d'une page. Le bouton 🔖 en haut du volet n'affiche que les pages marquées.
+  - **Sous chaque page**, son numéro avec une petite flèche ⌄ : ajouter une page avant / après, copier (puis *coller après*, même dans un autre carnet), dupliquer, pivoter, **déplacer vers un autre carnet**, exporter (PDF ou PNG), **ouvrir une copie dans un nouvel onglet**, **effacer la page** et **mettre à la corbeille** (en rouge, avec confirmation).
+  - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
+- **Onglets** : la croix ✕ à côté du nom ferme le carnet, après confirmation (il est enregistré une dernière fois).
+- **Tableaux** (icône ▦ dans la barre des outils) : choisis le nombre de lignes et de colonnes. Avec l'outil Texte, touche une case pour écrire. La petite barre au-dessus du tableau permet de le déplacer, d'ajouter ou retirer une ligne ou une colonne, de choisir la ligne d'en-tête ou de le supprimer.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
 - **Indicateur de page** en bas (« 3 / 12 ») : touche-le pour voir toutes les pages.
 
@@ -174,27 +180,35 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
 | 🖍 **Surligneur** | Trait transparent | 8 couleurs, 3 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
-| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux formes : **Libre** (tu entoures) ou **Rectangle** (tu tires un cadre). Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
-| 🔤 **Texte** | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
+| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
+| 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
 | ┄ **Pointillés** | Trait en tirets | Dans les options du stylo. |
 
-### Écriture plus douce : la stabilisation du trait ✍️
-Le trait est **lissé en direct, pendant que tu écris**. Le lissage est **adaptatif** :
-- quand tu écris **lentement**, les petits tremblements disparaissent ;
-- quand tu écris **vite**, il s'efface presque, pour que le trait suive ta pointe **sans retard**.
-
-L'app utilise tous les points mesurés par le stylet, et les points **anticipés** par iOS, pour que l'encre colle à la pointe. Épaisseur, pression et inclinaison restent celles de ton geste. À la levée du stylet, le trait finit exactement là où tu as levé la pointe.
+### Écriture au stylet : le moteur maison ✍️
+Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) :
 
 | Réglage | Effet |
 |---|---|
-| **0 %** | Tracé **natif** de l'iPad, sans aucun filtre : la réactivité maximale. |
-| **45 %** (par défaut, stylo) | Écriture nette et régulière : à vitesse normale, le trait reste à environ 1 pt de ton geste. |
-| **100 %** | Trait très lisse, pour les schémas et les grandes courbes (un léger « fil » suit la pointe quand tu écris lentement). |
+| **Stabilisation : désactivée** | Tracé **natif** de l'iPad, sans aucun filtre. |
+| **Stabilisation : activée** (par défaut) | Le **moteur d'écriture maison** de l'app trace le trait. Le curseur (grisé quand c'est éteint) règle le lissage de 0 à 100 %. |
+| **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
-Avec le surligneur et **« Lignes droites »**, la ligne droite s'affiche en direct entre ton point de départ et la pointe.
+Le moteur maison :
+- **lisse en direct**, fort quand tu écris lentement (tremblements), presque pas quand tu écris vite (aucun retard) ;
+- utilise tous les points du stylet et les points **anticipés** par iOS pour coller à la pointe ;
+- dessine **l'aperçu et le trait final avec le même rendu** : ce que tu vois en écrivant est exactement ce qui reste, à l'épaisseur choisie ;
+- propose le **stylo bille** et le **stylo plume** (le pinceau reste en tracé natif).
 
-Le curseur est dans les **options du stylo** et dans celles du **surligneur** (touche l'icône de l'outil à gauche des couleurs).
+**Autres réglages** (*Réglages › Pages › Écriture au stylet*) : **sensibilité à la pression** et **détection de l'inclinaison** du stylet, chacune désactivable.
+
+**Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible.
+
+**Gribouiller pour effacer** : gribouille en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi).
+
+**Épaisseurs** : les pastilles de la barre flottante montrent la **vraie taille du trait** au zoom actuel. La mine descend jusqu'à **0,2 pt**.
+
+**Surligneur** : pointe **ronde** et transparente, comme dans GoodNotes, avec l'interrupteur **Lignes droites** et le maintien pour un trait droit.
 
 ### Pages « écriture clavier » ⌨️
 Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gardant le stylet pour annoter.
@@ -507,6 +521,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 02/12/2026 | L'app s'appelle maintenant **Sidenotes**. **Moteur d'écriture maison** : interrupteur de stabilisation (curseur grisé quand c'est éteint), aperçu et trait final identiques, stylo bille et plume, lignes droites, pression et inclinaison désactivables, mine jusqu'à 0,2 pt, épaisseurs affichées à leur vraie taille. **Formes au maintien** réparées (aussi en tracé natif), **gribouiller pour effacer**. **Surligneur** à pointe ronde. **Accueil** : appui long = sélection multiple (supprimer, déplacer), confirmations au centre de l'écran, options par le bouton ⋯ de chaque carnet. **Tableaux** façon Word. **Volet des pages** : pages par deux, marque-pages et filtre, options sous chaque page (ajouter avant/après, copier/coller, déplacer vers un autre carnet, exporter, ouvrir une copie, effacer, corbeille). **Onglets** : barre unie, croix pour fermer avec confirmation. **Page clavier** : thèmes d'écriture (et les tiens), curseurs d'interligne et de marges avec repères, icônes B/I/U qui montrent l'état du texte sélectionné ; corrigé : le texte qui semblait s'effacer. **Couvertures** : six styles. **Photo** : la diapo touchée à l'écran est suivie, mode *Sélection* pour une diapo en partie cachée, plus de lasso imposé après la photo. Icônes : lasso en pointillés, texte « ABC ». Corrigés : plantage de l'outil Texte, image sur la page de garde. **Batterie** : synchro adaptative (toutes les 15 s quand tu es seul sur le carnet, 4 s si un autre appareil l'a ouvert, 30 s en mode Économie d'énergie), présence écrite toutes les 45 s, détection de la caméra ralentie en mode Économie d'énergie. |
 | 02/12/2026 | **Détection des diapos plus stable** : suivi de la même diapo, tolérance aux petits tremblements et aux images ratées, contour lissé, détection de secours, capture automatique après environ 1 seconde d'immobilité (et jamais quand le téléphone bouge). |
 | 01/12/2026 | Fiabilité pédagogique (à tester) : flashcards sur tout le contenu par lots, progression enregistrée à chaque réponse, choix explicite de GitHub en secours, délai maximal des Raccourcis, lecture OCR et recadrage protégés contre les résultats obsolètes, catalogue par fournisseur et cache de miniatures borné. |
 | 01/12/2026 | Sauvegardes : sous-dossier Sauvegardes également si un dossier de carnet est sélectionné ; les erreurs de reconnaissance et de recadrage sont affichées. |

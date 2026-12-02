@@ -3,17 +3,19 @@ import PencilKit
 /// « Trace et maintiens » : si le stylet reste immobile à la fin d'un tracé,
 /// le trait devient une forme propre (ligne, triangle, rectangle, ellipse/cercle).
 enum ShapeSnapper {
-    static func snap(_ stroke: PKStroke) -> PKStroke? {
+    /// `held` : le maintien a été mesuré pendant le geste (PencilKit n'enregistre pas de points quand le stylet
+    /// ne bouge plus : le maintien ne se voit donc pas toujours dans l'horodatage du trait).
+    static func snap(_ stroke: PKStroke, held externalHeld: Bool? = nil) -> PKStroke? {
         let raw = Array(stroke.path)
-        guard raw.count > 8, let lastPoint = raw.last else { return nil }
+        guard raw.count > 3, let lastPoint = raw.last else { return nil }
         let end = lastPoint.timeOffset
         let tail = raw.filter { end - $0.timeOffset <= 0.5 }
-        let held = end > 0.6 && tail.count >= 3 && tail.allSatisfy {
+        let held = externalHeld ?? (end > 0.6 && tail.count >= 3 && tail.allSatisfy {
             hypot($0.location.x - lastPoint.location.x, $0.location.y - lastPoint.location.y) < 5
-        }
+        })
         guard held else { return nil }
 
-        let body = raw.filter { end - $0.timeOffset > 0.5 }
+        let body = externalHeld == true ? raw : raw.filter { end - $0.timeOffset > 0.5 }
         let pts = (body.count > 3 ? body : raw).map(\.location)
         guard let first = pts.first, let last = pts.last else { return nil }
         let length = zip(pts, pts.dropFirst()).reduce(CGFloat(0)) { $0 + dist($1.0, $1.1) }

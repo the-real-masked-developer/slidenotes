@@ -52,6 +52,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(tab.summary)
                 }
+                if tab == .pages { PenInputSection() }
                 if tab == .pages { KeyboardWritingSection() }
                 if tab == .app {
                 UpdateSection()
@@ -650,5 +651,22 @@ struct DataFolderPicker: UIViewControllerRepresentable {
             onPick(urls.first)
         }
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
+    }
+}
+
+/// Sensibilité du stylet : pression et inclinaison (rotation) prises en compte ou non.
+private struct PenInputSection: View {
+    @AppStorage("ink.pressure") private var pressure = true
+    @AppStorage("ink.tilt") private var tilt = true
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $pressure) { Label("Sensibilité à la pression", systemImage: "hand.point.up.left") }
+            Toggle(isOn: $tilt) { Label("Détection de l'inclinaison (rotation du stylet)", systemImage: "pencil.tip") }
+        } header: {
+            Text("Écriture au stylet")
+        } footer: {
+            Text("Pression coupée : le trait garde la même épaisseur quelle que soit la force d'appui. Inclinaison coupée : le stylo plume garde la même forme de trait quel que soit l'angle du stylet. Ces réglages passent par le moteur d'écriture maison de l'app.")
+        }
     }
 }

@@ -24,11 +24,11 @@ targets:
     info:
       path: SlideScan/Info.plist
       properties:
-        CFBundleDisplayName: SlideScan
+        CFBundleDisplayName: Sidenotes
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
-        NSCameraUsageDescription: "SlideScan utilise l'appareil photo pour photographier les diapositives projetées."
+        NSCameraUsageDescription: "Sidenotes utilise l'appareil photo pour photographier les diapositives projetées."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: true

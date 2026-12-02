@@ -27,7 +27,7 @@ struct SlideScanApp: App {
                     AppUpdater.shared.verifyAfterUpdate()
                     ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
-                .alert("Données SlideNotes", isPresented: Binding(get: { store.persistenceError != nil }, set: { if !$0 { store.dismissError() } })) {
+                .alert("Données Sidenotes", isPresented: Binding(get: { store.persistenceError != nil }, set: { if !$0 { store.dismissError() } })) {
                     Button("Réessayer") { store.retryPendingWrites() }
                     Button("Fermer", role: .cancel) { store.dismissError() }
                 } message: { Text(store.persistenceError ?? "") }

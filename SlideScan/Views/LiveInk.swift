@@ -134,97 +134,56 @@ final class InkCaptureGesture: UIGestureRecognizer {
     }
 }
 
-/// Aperçu du trait en cours (uniquement la zone visible, redessinée à chaque image).
-final class LiveInkPreview: UIView {
-    struct Sample {
-        var p: CGPoint            // coordonnées du contenu (écran, zoom compris)
-        var size: CGFloat         // épaisseur en coordonnées carnet
-    }
-    var samples: [Sample] = []
-    var predicted: [Sample] = []
-    var color: UIColor = .black
-    var zoom: CGFloat = 1
-    var widthRatio: CGFloat = 1   // épaisseur dessinée par PencilKit / taille du point (calibrée)
-    var uniformWidth = false      // surligneur : un seul chemin d'épaisseur constante (pas de surimpression)
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        isOpaque = false
-        backgroundColor = .clear
-        contentMode = .redraw
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let all = samples + predicted
-        guard let first = all.first else { return }
-        let o = frame.origin
-        func local(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - o.x, y: p.y - o.y) }
-        ctx.setLineCap(.round)
-        ctx.setLineJoin(.round)
-        ctx.setStrokeColor(color.cgColor)
-        ctx.setFillColor(color.cgColor)
-        if all.count == 1 {
-            let r = max(first.size * widthRatio * zoom / 2, 0.5)
-            let c = local(first.p)
-            ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            return
-        }
-        if uniformWidth {
-            ctx.setLineWidth(max(first.size * widthRatio * zoom, 1))
-            ctx.addLines(between: all.map { local($0.p) })
-            ctx.strokePath()
-            return
-        }
-        for i in 1..<all.count {
-            ctx.setLineWidth(max((all[i - 1].size + all[i].size) / 2 * widthRatio * zoom, 0.6))
-            ctx.move(to: local(all[i - 1].p))
-            ctx.addLine(to: local(all[i].p))
-            ctx.strokePath()
-        }
-    }
-}
-
-/// Tracé stabilisé en temps réel : filtre adaptatif + points intermédiaires (coalescés) + points anticipés.
-/// À la levée du stylet, le trait devient un trait PencilKit normal (une seule fois, un seul « annuler »).
+/// Moteur d'écriture maison (stabilisation activée, et toujours pour le surligneur).
+/// - Entrée : tous les points du stylet (coalescés) + points anticipés par iOS pour l'affichage.
+/// - Lissage : filtre adaptatif One Euro (fort quand on écrit lentement, presque nul quand on écrit vite).
+/// - Rendu : l'aperçu en direct ET le trait final sont dessinés par le même moteur (PencilKit), avec les mêmes
+///   points et la même épaisseur : ce qu'on voit pendant le geste est exactement ce qui reste.
+/// - Formes : stylet immobile 0,5 s → ligne, cercle, rectangle, triangle (aussi « trait droit si on maintient »).
 @MainActor
-final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
+final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     let gesture = InkCaptureGesture()
-    weak var canvas: PKCanvasView?                         // toile de la page en cours d'écriture
-    /// Toile de la page sous le stylet (une toile par page).
-    var canvasFor: ((UITouch) -> PKCanvasView?)?
-    /// Partie visible de cette toile (l'aperçu ne couvre que l'écran : peu de mémoire, rendu rapide).
-    var visibleRect: ((PKCanvasView) -> CGRect)?
+
+    /// Toile de la page (trait final) et toile d'aperçu de la même page (coordonnées de page).
+    struct Target { let ink: PKCanvasView; let preview: PKCanvasView; let zoom: CGFloat }
+    var target: ((UITouch) -> Target?)?
 
     struct Config {
         var inkType: PKInk.InkType
         var color: UIColor
-        var width: CGFloat
-        var amount: Double
+        var width: CGFloat           // épaisseur voulue, en points de page
+        var smoothing: Double        // 0…1
         var straight: Bool
+        var shapes: Bool
+        var pressure: Bool
+        var tilt: Bool
+        var highlighter: Bool
     }
-    /// Fourni par la toile au début de chaque trait (outil, couleur, épaisseur, réglage).
     var config: (() -> Config?)?
+    /// Trait terminé (déjà transformé en forme si le stylet a été maintenu).
+    var onFinish: ((PKStroke, PKCanvasView, _ isShape: Bool) -> Void)?
 
-    private struct Point {
-        var p: CGPoint            // coordonnées du contenu (avant division par le zoom)
+    private struct Sample {
+        var p: CGPoint               // coordonnées de page
         var t: TimeInterval
-        var size: CGFloat         // épaisseur, coordonnées carnet
-        var force: CGFloat
+        var force: CGFloat           // 0…1
         var azimuth: CGFloat
         var altitude: CGFloat
     }
 
-    private let preview = LiveInkPreview(frame: .zero)
+    private var cfg: Config?
+    private var tgt: Target?
     private var filter = OneEuroFilter(amount: 0)
-    private var current: Config?
-    private var points: [Point] = []
-    private var rawStart: CGPoint = .zero
-    private var lastRaw: Point?
-    private var smoothedSize: CGFloat?
-    private var zoom: CGFloat = 1
+    private var samples: [Sample] = []
+    private var lastRaw: Sample?
+    private var smoothedForce: CGFloat?
+    private var created = Date()
+    private var t0: TimeInterval = 0
+    private var lastMove: TimeInterval = 0
+    private var lastMovePoint: CGPoint = .zero
+    private var holdTimer: Timer?
+    private var shape: PKStroke?
+    private var sizeScale: CGFloat = 1
 
     override init() {
         super.init()
@@ -242,170 +201,194 @@ final class LiveInkController: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Échantillons
 
-    private func sample(_ t: UITouch, in view: UIView) -> Point {
-        let cfg = current
-        let force: CGFloat = t.type == .pencil && t.maximumPossibleForce > 0 ? min(t.force / t.maximumPossibleForce, 1) : 0.5
-        let w = cfg?.width ?? 3
-        var factor: CGFloat = 1                                  // bille, surligneur : épaisseur régulière
-        if cfg?.inkType == .pen { factor = 0.45 + 0.95 * force }          // pinceau : s'épaissit en appuyant
-        else if cfg?.inkType == .fountainPen { factor = 0.6 + 0.7 * force } // plume
-        // Épaisseur de l'aperçu = celle des traits de PencilKit (rapport appris sur les traits précédents).
-        let learned = cfg.map { Self.sizeRatio($0.inkType) } ?? 1
-        return Point(p: t.preciseLocation(in: view), t: t.timestamp, size: w * factor * learned,
-                     force: t.type == .pencil ? t.force : 1,
-                     azimuth: t.type == .pencil ? t.azimuthAngle(in: view) : 0,
-                     altitude: t.type == .pencil ? t.altitudeAngle : .pi / 2)
+    private func sample(_ t: UITouch, in view: UIView) -> Sample {
+        let pencil = t.type == .pencil
+        let force: CGFloat = pencil && t.maximumPossibleForce > 0 ? min(t.force / t.maximumPossibleForce, 1) : 0.4
+        return Sample(p: t.preciseLocation(in: view), t: t.timestamp, force: force,
+                      azimuth: pencil ? t.azimuthAngle(in: view) : 0,
+                      altitude: pencil ? t.altitudeAngle : .pi / 2)
     }
 
-    private func smooth(_ raw: Point) -> Point {
-        var p = raw
-        if !(current?.straight ?? false) { p.p = filter.filter(raw.p, at: raw.t) }
-        // L'épaisseur est lissée elle aussi (pas de « grumeaux » dus à la pression).
-        let s = smoothedSize.map { $0 + 0.35 * (raw.size - $0) } ?? raw.size
-        smoothedSize = s
-        p.size = s
-        return p
+    private func filtered(_ raw: Sample, with f: inout OneEuroFilter) -> Sample {
+        var s = raw
+        let z = max(tgt?.zoom ?? 1, 0.01)
+        if (cfg?.smoothing ?? 0) > 0.02 {
+            let q = f.filter(CGPoint(x: raw.p.x * z, y: raw.p.y * z), at: raw.t)   // lissage en coordonnées écran
+            s.p = CGPoint(x: q.x / z, y: q.y / z)
+        }
+        return s
+    }
+
+    private func add(_ raw: Sample) {
+        var s = filtered(raw, with: &filter)
+        // Pression lissée : pas de « grumeaux » d'épaisseur.
+        let f = smoothedForce.map { $0 + 0.3 * (raw.force - $0) } ?? raw.force
+        smoothedForce = f
+        s.force = f
+        samples.append(s)
+        lastRaw = raw
+        let z = max(tgt?.zoom ?? 1, 0.01)
+        if hypot(raw.p.x - lastMovePoint.x, raw.p.y - lastMovePoint.y) * z > 2.5 {
+            lastMove = CACurrentMediaTime()
+            lastMovePoint = raw.p
+        }
+    }
+
+    private func size(_ s: Sample) -> CGFloat {
+        guard let cfg else { return 2 }
+        var factor: CGFloat = 1
+        if cfg.pressure && !cfg.highlighter {
+            factor = cfg.inkType == .fountainPen ? 0.55 + 0.9 * s.force : 0.85 + 0.35 * s.force
+        }
+        return max(cfg.width * factor * sizeScale, 0.1)
+    }
+
+    private func point(_ s: Sample) -> PKStrokePoint {
+        let tilt = cfg?.tilt ?? true
+        let w = size(s)
+        return PKStrokePoint(location: s.p, timeOffset: max(s.t - t0, 0), size: CGSize(width: w, height: w),
+                             opacity: 1, force: 1,
+                             azimuth: tilt ? s.azimuth : 0, altitude: tilt ? s.altitude : .pi / 2)
+    }
+
+    private func stroke(from list: [Sample]) -> PKStroke? {
+        guard let cfg, let first = list.first else { return nil }
+        var pts = list
+        if cfg.straight, let last = pts.last {
+            pts = (0...16).map { k in
+                let a = CGFloat(k) / 16
+                var s = last
+                s.p = CGPoint(x: first.p.x + (last.p.x - first.p.x) * a, y: first.p.y + (last.p.y - first.p.y) * a)
+                s.t = first.t + (last.t - first.t) * Double(a)
+                s.force = first.force
+                return s
+            }
+        } else if pts.count == 1 {
+            var q = first; q.p.x += 0.15; q.t += 0.001
+            pts.append(q)                                         // un simple point reste visible
+        }
+        return PKStroke(ink: PKInk(cfg.inkType, color: cfg.color),
+                        path: PKStrokePath(controlPoints: pts.map(point), creationDate: created),
+                        transform: .identity, mask: nil)
+    }
+
+    private func show(_ s: PKStroke?) {
+        guard let preview = tgt?.preview else { return }
+        preview.drawing = s.map { PKDrawing(strokes: [$0]) } ?? PKDrawing()
     }
 
     // MARK: Geste
 
     private func begin(_ t: UITouch, _ e: UIEvent) -> Bool {
-        if let find = canvasFor { canvas = find(t) }        // aucun trait entre deux pages
-        guard let canvas, let cfg = config?() else { return false }
-        current = cfg
-        zoom = max(canvas.zoomScale, 0.01)
-        filter = OneEuroFilter(amount: cfg.amount)
-        smoothedSize = nil
-        points = []
-        let first = sample(t, in: canvas)
-        rawStart = first.p
-        lastRaw = first
-        points.append(smooth(first))
-        preview.frame = visibleRect?(canvas) ?? canvas.bounds   // zone visible, en coordonnées de la toile
-        preview.zoom = zoom
-        preview.color = cfg.color
-        preview.uniformWidth = cfg.inkType == .marker
-        preview.widthRatio = InkCalibration.ratio(cfg.inkType)
-        if preview.superview !== canvas { canvas.addSubview(preview) }
-        canvas.bringSubviewToFront(preview)
-        render(predicted: [])
+        guard let target = target?(t), let c = config?() else { return false }
+        tgt = target
+        cfg = c
+        sizeScale = 1 / InkCalibration.ratio(c.inkType)       // épaisseur dessinée = épaisseur choisie
+        filter = OneEuroFilter(amount: c.smoothing)
+        samples = []
+        smoothedForce = nil
+        shape = nil
+        created = Date()
+        let first = sample(t, in: target.preview)
+        t0 = first.t
+        lastMovePoint = first.p
+        lastMove = CACurrentMediaTime()
+        add(first)
+        show(stroke(from: samples))
+        holdTimer?.invalidate()
+        if c.shapes {
+            holdTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkHold() }
+            }
+        }
         return true
     }
 
+    /// Stylet immobile 0,5 s : le trait devient une forme propre, tout de suite visible.
+    private func checkHold() {
+        guard shape == nil, cfg != nil, samples.count > 3, CACurrentMediaTime() - lastMove >= 0.5,
+              let raw = stroke(from: samples), let s = ShapeSnapper.snap(raw, held: true) else { return }
+        shape = s
+        holdTimer?.invalidate()
+        show(s)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
     private func move(_ t: UITouch, _ e: UIEvent) {
-        guard let canvas, current != nil else { return }
-        for c in e.coalescedTouches(for: t) ?? [t] {
-            let raw = sample(c, in: canvas)
-            lastRaw = raw
-            points.append(smooth(raw))
-        }
-        // Points anticipés par iOS : affichés tout de suite, jamais enregistrés.
+        guard let target = tgt, cfg != nil, shape == nil else { return }
+        for c in e.coalescedTouches(for: t) ?? [t] { add(sample(c, in: target.preview)) }
+        // Points anticipés : affichés tout de suite pour coller à la pointe, jamais enregistrés.
         var f = filter
-        var pred: [Point] = []
-        for c in e.predictedTouches(for: t) ?? [] {
-            var p = sample(c, in: canvas)
-            if !(current?.straight ?? false) { p.p = f.filter(p.p, at: p.t) }
-            p.size = smoothedSize ?? p.size
-            pred.append(p)
-        }
-        render(predicted: pred)
+        let predicted = (e.predictedTouches(for: t) ?? []).map { filtered(sample($0, in: target.preview), with: &f) }
+        show(stroke(from: samples + predicted))
     }
 
     private func end(_ t: UITouch, _ e: UIEvent) {
-        guard let canvas, current != nil else { return }
-        for c in e.coalescedTouches(for: t) ?? [t] {
-            let raw = sample(c, in: canvas)
-            lastRaw = raw
-            points.append(smooth(raw))
+        holdTimer?.invalidate()
+        guard let target = tgt, let c = cfg else { return }
+        var final: PKStroke?
+        var isShape = false
+        if let s = shape {
+            final = s; isShape = true
+        } else {
+            for co in e.coalescedTouches(for: t) ?? [t] { add(sample(co, in: target.preview)) }
+            // Rattrapage : le trait finit exactement là où le stylet s'est levé.
+            if !c.straight, let raw = lastRaw, let last = samples.last,
+               hypot(raw.p.x - last.p.x, raw.p.y - last.p.y) * target.zoom > 0.5 {
+                for k in 1...3 {
+                    let a = CGFloat(k) / 3
+                    var q = last
+                    q.p = CGPoint(x: last.p.x + (raw.p.x - last.p.x) * a, y: last.p.y + (raw.p.y - last.p.y) * a)
+                    q.t = last.t + 0.002 * Double(k)
+                    samples.append(q)
+                }
+            }
+            final = stroke(from: samples)
         }
-        if let raw = lastRaw, current?.straight != true { points.append(raw) }   // l'aperçu finit sous la pointe
-        current = nil
-        render(predicted: [])
-        // Le trait définitif est celui enregistré par PencilKit (couche de capture) : l'aperçu reste affiché
-        // jusqu'à ce qu'il soit posé (clearPreview), avec une sécurité si rien n'arrive.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, self.current == nil else { return }
-            self.clearPreview()
+        cfg = nil
+        if let final {
+            show(final)
+            onFinish?(final, target.ink, isShape)
+        }
+        // L'aperçu s'efface quand le trait définitif est affiché (même rendu : pas de saut).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, self.cfg == nil else { return }
+            self.show(nil)
         }
     }
 
     private func cancel() {
-        current = nil
-        points = []
-        clearPreview()
+        holdTimer?.invalidate()
+        cfg = nil
+        samples = []
+        show(nil)
     }
+}
 
-    /// Le trait PencilKit vient d'être posé : on retire l'aperçu (après une image, pour éviter tout clignotement).
-    func clearPreview(afterFrame: Bool = false) {
-        let clear = { [weak self] in
-            guard let self, self.current == nil else { return }
-            self.preview.samples = []
-            self.preview.predicted = []
-            self.preview.setNeedsDisplay()
-        }
-        if afterFrame { DispatchQueue.main.async(execute: clear) } else { clear() }
+/// Observe le stylet sans rien intercepter : le stylet a-t-il été maintenu immobile avant d'être levé ?
+/// (Tracé natif : PencilKit n'enregistre pas de points pendant un maintien.)
+final class HoldObserverGesture: UIGestureRecognizer {
+    private(set) var heldAtEnd = false
+    private var lastMove: TimeInterval = 0
+    private var lastPoint: CGPoint = .zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = touches.first else { return }
+        heldAtEnd = false
+        lastMove = t.timestamp
+        lastPoint = t.location(in: view)
     }
-
-    private func render(predicted: [Point]) {
-        var shown = points
-        if current?.straight == true, let a = points.first, let b = lastRaw {
-            shown = [a, Point(p: b.p, t: b.t, size: a.size, force: a.force, azimuth: a.azimuth, altitude: a.altitude)]
-        }
-        preview.samples = shown.map { LiveInkPreview.Sample(p: $0.p, size: $0.size) }
-        preview.predicted = current?.straight == true ? [] : predicted.map { LiveInkPreview.Sample(p: $0.p, size: $0.size) }
-        preview.setNeedsDisplay()
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = touches.first else { return }
+        let p = t.location(in: view)
+        if hypot(p.x - lastPoint.x, p.y - lastPoint.y) > 3 { lastMove = t.timestamp; lastPoint = p }
     }
-
-    // MARK: Épaisseur apprise sur les traits de PencilKit
-
-    private static let learnKey = "liveInk.sizeRatio"
-
-    /// Taille des points enregistrés par PencilKit / épaisseur de l'outil, par type d'encre (apprise trait après trait).
-    static func sizeRatio(_ type: PKInk.InkType) -> CGFloat {
-        let d = UserDefaults.standard.dictionary(forKey: learnKey) as? [String: Double]
-        return CGFloat(d?[type.rawValue] ?? 1)
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = touches.first else { return }
+        heldAtEnd = t.timestamp - lastMove >= 0.45
+        state = .failed
     }
-
-    static func learn(from stroke: PKStroke, toolWidth: CGFloat) {
-        guard toolWidth > 0 else { return }
-        let sizes = stroke.path.map(\.size.width).sorted()
-        guard !sizes.isEmpty else { return }
-        let ratio = Double(sizes[sizes.count / 2] / toolWidth)
-        guard ratio.isFinite, ratio > 0.05, ratio < 20 else { return }
-        var d = (UserDefaults.standard.dictionary(forKey: learnKey) as? [String: Double]) ?? [:]
-        let key = stroke.ink.inkType.rawValue
-        d[key] = d[key].map { $0 * 0.6 + ratio * 0.4 } ?? ratio
-        UserDefaults.standard.set(d, forKey: learnKey)
-    }
-
-    // MARK: Lissage du trait PencilKit
-
-    /// Lisse la position des points d'un trait enregistré par PencilKit (même filtre que l'aperçu).
-    /// Épaisseur, pression, inclinaison, opacité et horodatage restent ceux de PencilKit.
-    static func stabilize(_ stroke: PKStroke, amount: Double, zoom: CGFloat) -> PKStroke {
-        let pts = Array(stroke.path)
-        guard pts.count > 2, amount > 0.02 else { return stroke }
-        let z = max(zoom, 0.01)
-        var f = OneEuroFilter(amount: amount)
-        var out = pts.map { p -> PKStrokePoint in
-            let q = f.filter(CGPoint(x: p.location.x * z, y: p.location.y * z), at: p.timeOffset)
-            return PKStrokePoint(location: CGPoint(x: q.x / z, y: q.y / z), timeOffset: p.timeOffset, size: p.size,
-                                 opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude)
-        }
-        // Rattrapage : le trait finit exactement là où le stylet s'est levé.
-        if let last = out.last, let raw = pts.last, hypot(raw.location.x - last.location.x, raw.location.y - last.location.y) > 0.2 {
-            for k in 1...3 {
-                let a = CGFloat(k) / 3
-                out.append(PKStrokePoint(location: CGPoint(x: last.location.x + (raw.location.x - last.location.x) * a,
-                                                           y: last.location.y + (raw.location.y - last.location.y) * a),
-                                         timeOffset: raw.timeOffset + 0.001 * Double(k), size: raw.size, opacity: raw.opacity,
-                                         force: raw.force, azimuth: raw.azimuth, altitude: raw.altitude))
-            }
-        }
-        var s = stroke
-        s.path = PKStrokePath(controlPoints: out, creationDate: stroke.path.creationDate)
-        return s
-    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
 }
 
 /// Observe seulement : signale le premier contact d'un Apple Pencil, puis échoue (n'interrompt rien).

@@ -41,6 +41,19 @@ struct Quad: Codable, Equatable {
         return abs(s) / 2
     }
 
+    /// Le point (coordonnées normalisées) est-il dans le quadrilatère ?
+    func contains(_ p: CGPoint) -> Bool {
+        let pts = points
+        var inside = false
+        var j = 3
+        for i in 0..<4 {
+            let a = pts[i], b = pts[j]
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+
     /// Rapproche ce quad d'un autre (moyenne glissante, `amount` = part du nouveau).
     func blended(toward o: Quad, amount: CGFloat) -> Quad {
         func mix(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * amount, y: a.y + (b.y - a.y) * amount) }
@@ -77,6 +90,8 @@ struct Slide: Codable, Identifiable, Equatable {
     var landscape: Bool?           // page en paysage
     var richText: Data?            // page « écriture clavier » : texte mis en forme (JSON)
     var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
+    var bookmarked: Bool?          // page marquée (marque-page)
+    var tables: [PageTable]?       // tableaux posés sur la page
 
     var isLandscape: Bool { landscape ?? false }
     var isPDF: Bool { pdfAspect != nil }
@@ -384,6 +399,46 @@ struct TextBox: Codable, Identifiable, Equatable {
     var colorHex = "#1C1C1E"
 }
 
+/// Tableau posé sur la page (coordonnées de page) : cellules de texte, lignes qui s'agrandissent avec le texte.
+struct PageTable: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var origin: CGPoint
+    var columnWidths: [CGFloat]
+    var cells: [[String]]                 // [ligne][colonne]
+    var fontSize: CGFloat = 12
+    var headerRow = true
+    var colorHex = "#544575"
+
+    static let padding: CGFloat = 6
+    static let minRow: CGFloat = 26
+
+    var rows: Int { cells.count }
+    var columns: Int { columnWidths.count }
+    var width: CGFloat { columnWidths.reduce(0, +) }
+
+    /// Hauteur de chaque ligne (la plus haute de ses cellules).
+    var rowHeights: [CGFloat] {
+        cells.enumerated().map { r, row in
+            let font = UIFont.systemFont(ofSize: fontSize, weight: (headerRow && r == 0) ? .semibold : .regular)
+            let h = row.enumerated().map { c, text -> CGFloat in
+                let w = (columnWidths.indices.contains(c) ? columnWidths[c] : 80) - 2 * Self.padding
+                let rect = ((text.isEmpty ? " " : text) as NSString).boundingRect(
+                    with: CGSize(width: max(w, 10), height: .greatestFiniteMagnitude),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
+                return ceil(rect.height) + 2 * Self.padding
+            }.max() ?? Self.minRow
+            return max(h, Self.minRow)
+        }
+    }
+    var height: CGFloat { rowHeights.reduce(0, +) }
+    var frame: CGRect { CGRect(origin: origin, size: CGSize(width: width, height: height)) }
+
+    static func make(rows: Int, columns: Int, at origin: CGPoint, width: CGFloat) -> PageTable {
+        PageTable(origin: origin, columnWidths: Array(repeating: (width / CGFloat(max(columns, 1))).rounded(), count: columns),
+                  cells: Array(repeating: Array(repeating: "", count: columns), count: rows))
+    }
+}
+
 /// Image libre posée sur la page (fichier « <id>-img.jpg »).
 struct PageImage: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -439,6 +494,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var landscape: Bool?           // orientation des nouvelles pages
     var favorite: Bool?            // carnet favori (accueil)
     var coverFont: String?         // police du titre de la couverture
+    var coverStyle: String?        // style de la page de garde (CoverStyle)
 }
 
 /// Dossier de la bibliothèque, avec icône personnalisable (symbole ou emoji) au centre.

@@ -23,7 +23,10 @@ struct NotebookEditorView: View {
             if let model {
                 EditorScreen(model: model, tabs: EditorTabs(
                     ids: tabs, active: model.docID,
-                    select: { open($0) },
+                    select: { id in
+                        if !tabs.contains(id) { tabs.append(id) }
+                        open(id)
+                    },
                     close: { close($0) },
                     add: { pickingTab = true }))
                     .id(model.docID)
@@ -167,6 +170,8 @@ private struct EditorScreen: View {
     @State private var showAddPanel = false
     @State private var showMorePanel = false
     @State private var showQuickColors = false
+    @State private var closingTab: UUID?
+    @State private var showTablePicker = false
     @State private var undoTaps = 0
     @State private var redoTaps = 0
     @Namespace private var toolNS
@@ -212,7 +217,7 @@ private struct EditorScreen: View {
         }
         .animation(.snappy, value: model.toast)
         .fullScreenCover(isPresented: $showPhotoCamera) {
-            CaptureView(docID: model.docID, onCapture: { data in model.insertCapturedPhoto(data) }).environment(store)
+            CaptureView(docID: model.docID, onCapture: { data, chosen in model.insertCapturedPhoto(data, chosen: chosen) }).environment(store)
         }
         .onChange(of: model.photoRequest?.id) { _, _ in handlePhotoRequest() }
         .fullScreenCover(item: $photoEdit, onDismiss: finishCrop) { edit in CropEditorView(model: edit.review) }
@@ -257,7 +262,16 @@ private struct EditorScreen: View {
                                  if compact { withAnimation(Motion.snappy) { showPages = false } }
                              },
                              onExport: { format, pages in export(format, pages: pages) },
+                             onOpenCopy: { id in
+                                 // Une copie de la page, dans un nouveau carnet ouvert dans un nouvel onglet.
+                                 model.saveNow()
+                                 let n = (model.pageIDs.firstIndex(of: id) ?? 0) + 1
+                                 if let doc = store.newDocument(copying: id, from: model.docID, title: "\(title) — copie de la page \(n)") {
+                                     tabs.select(doc)
+                                 }
+                             },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
+                    .environment(store)
                     .padding(.top, headerHeight)
                     .ignoresSafeArea()
                     .transition(.move(edge: .leading))
@@ -287,10 +301,22 @@ private struct EditorScreen: View {
             if case .success(let url) = result { model.insertPDF(from: url) }
         }
         .onChange(of: photoItem) { _, item in importPhoto(item) }
+        .alert("Fermer « \(store.document(closingTab ?? UUID())?.title ?? "ce carnet") » ?",
+               isPresented: Binding(get: { closingTab != nil }, set: { if !$0 { closingTab = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Enregistrer et fermer") {
+                guard let id = closingTab else { return }
+                model.saveNow()
+                if tabs.ids.count > 1 { tabs.close(id) } else { dismiss() }
+            }
+        } message: {
+            Text("Tout est enregistré au fur et à mesure ; le carnet est enregistré une dernière fois avant d'être fermé.")
+        }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(exportError ?? "") }
-        .confirmationDialog("Supprimer cette page ?", isPresented: $confirmDeletePage, titleVisibility: .visible) {
+        .alert("Supprimer cette page ?", isPresented: $confirmDeletePage) {
+            Button("Annuler", role: .cancel) {}
             Button("Supprimer la page", role: .destructive) {
                 if let id = model.currentPageID { model.deletePage(id) }
             }
@@ -302,9 +328,12 @@ private struct EditorScreen: View {
             if store.openNotebookID == model.docID { store.openNotebookID = nil }
         }
         .task {
-            // Synchro en direct avec l'autre appareil (toutes les 4 s).
+            // Synchro avec l'autre appareil, économe en batterie : toutes les 4 s seulement quand le carnet est
+            // aussi ouvert ailleurs ; sinon toutes les 15 s ; 30 s en mode Économie d'énergie ; rien en arrière-plan.
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4))
+                let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                let wait: Double = lowPower ? 30 : (model.othersEditing.isEmpty ? 15 : 4)
+                try? await Task.sleep(for: .seconds(wait))
                 if scenePhase == .active { model.pollRemote() }
             }
         }
@@ -315,7 +344,7 @@ private struct EditorScreen: View {
     private var header: some View {
         VStack(spacing: 0) {
             tabRow
-                .background(Theme.lavenderDeep, ignoresSafeAreaEdges: .top)
+                .background(Theme.lavender, ignoresSafeAreaEdges: .top)    // uni avec la barre d'outils
             toolsRow
                 .padding(.horizontal, 8).padding(.vertical, 5)
                 .background(Theme.lavender)
@@ -385,18 +414,18 @@ private struct EditorScreen: View {
                 .accessibilityLabel("Renommer le carnet")
                 .popover(isPresented: $renaming) { renamePanel }
             }
-            if tabs.ids.count > 1 {
-                Button { tabs.close(id) } label: {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20)
-                        .background(Theme.ink.opacity(on ? 0.1 : 0), in: Circle())
-                }
-                .accessibilityLabel("Fermer l'onglet")
+            // Fermer l'onglet (avec confirmation).
+            Button { closingTab = id } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20)
+                    .background(Theme.ink.opacity(on ? 0.1 : 0.06), in: Circle())
             }
+            .padding(.leading, 6)
+            .accessibilityLabel("Fermer le carnet")
         }
         .padding(.horizontal, 14)
         .frame(height: 36)
         .background {
-            if on { ChromeTabShape().fill(Theme.lavender) }
+            if on { ChromeTabShape().fill(Theme.panel.opacity(0.65)) }
         }
         .overlay(alignment: .trailing) {
             if !on { Rectangle().fill(Theme.ink.opacity(0.25)).frame(width: 1, height: 18) }
@@ -518,6 +547,17 @@ private struct EditorScreen: View {
                     withAnimation(Motion.snappy) { showPages.toggle() }
                 }
                 Spacer(minLength: 0)
+                Button { showTablePicker = true } label: {
+                    Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)
+                }
+                .accessibilityLabel("Insérer un tableau")
+                .buttonStyle(PressStyle())
+                .tip("Tableau", "Insérer un tableau sur la page, comme dans un traitement de texte.", icon: "tablecells")
+                .popover(isPresented: $showTablePicker) {
+                    TableSizePicker { r, c in showTablePicker = false; model.insertTable(rows: r, columns: c) }
+                        .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
+                }
                 barButton("photo.on.rectangle", label: "Galerie photo",
                           tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
                     model.saveNow(); photoAsImage = true; showPhotoPicker = true
@@ -542,6 +582,7 @@ private struct EditorScreen: View {
                         }
                     } label: {
                         Image(systemName: t == .pen ? model.penStyle.icon
+                              : t == .lasso ? model.lassoShape.icon
                               : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
                             .font(.system(size: 18, weight: model.tool == t ? .bold : .medium))
                             .foregroundStyle(model.tool == t ? Theme.panel : Theme.ink)
@@ -633,11 +674,22 @@ private struct EditorScreen: View {
                              range: NotebookEditorModel.eraserWidthRange, dot: 0.3, tag: 20)
             }
         case .lasso:
-            Picker("Lasso", selection: $model.lassoShape) {
-                ForEach(LassoShape.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
+            // Deux icônes : contour libre en pointillés ou rectangle en pointillés (choix mémorisé).
+            HStack(spacing: 4) {
+                ForEach(LassoShape.allCases) { shape in
+                    let on = model.lassoShape == shape
+                    Button { withAnimation(Motion.snappy) { model.lassoShape = shape } } label: {
+                        Image(systemName: shape.icon).font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(on ? Theme.panel : Color.primary)
+                            .frame(width: 40, height: 34)
+                            .background(on ? Theme.ink : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .accessibilityLabel(shape == .freehand ? "Lasso libre" : "Lasso rectangle")
+                    .tip(shape == .freehand ? "Lasso libre" : "Lasso rectangle",
+                         shape == .freehand ? "Entoure ce que tu veux sélectionner." : "Tire un cadre autour de ce que tu veux sélectionner.",
+                         icon: shape.icon)
+                }
             }
-            .pickerStyle(.segmented)
-            .frame(width: 190)
             if !compact { hint("Les coins redimensionnent sans changer l'épaisseur") }
         case .text:
             if model.currentIsKeyboard {
@@ -739,6 +791,9 @@ private struct EditorScreen: View {
         .layoutPriority(-1)
     }
 
+    /// Diamètre de la pastille = épaisseur réelle du trait à l'écran (au zoom actuel).
+    private func realDot(_ w: CGFloat) -> CGFloat { min(max(w * model.viewZoom, 1.5), 28) }
+
     /// 3 épaisseurs favorites : toucher = choisir ; toucher à nouveau = curseur pour l'ajuster (mémorisé).
     /// Sur iPhone, une seule pastille (l'épaisseur active) ouvre les trois choix + le curseur.
     @ViewBuilder
@@ -747,7 +802,7 @@ private struct EditorScreen: View {
         if compact {
             let w = widths.wrappedValue[selected.wrappedValue]
             Circle().fill(color)
-                .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                .frame(width: realDot(w), height: realDot(w))
                 .frame(width: 32, height: 32)
                 .background(Color.primary.opacity(0.08), in: Circle())
                 .contentShape(Circle())
@@ -764,7 +819,7 @@ private struct EditorScreen: View {
                     let w = widths.wrappedValue[i]
                     Circle()
                         .fill(color)
-                        .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                        .frame(width: realDot(w), height: realDot(w))
                         .frame(width: 32, height: 32)
                         .background(selected.wrappedValue == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
                         .contentShape(Circle())
@@ -1061,12 +1116,14 @@ private struct ToolOptionsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.tool == .highlighter {
                 Text("Surligneur").font(.headline)
-                StabilizationSlider(value: $model.highlighterStabilization)
-                    .disabled(model.highlighterStraight)
-                    .opacity(model.highlighterStraight ? 0.4 : 1)
+                Text("Pointe ronde et transparente. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle(isOn: $model.highlighterStraight) {
                     Label("Lignes droites", systemImage: "line.diagonal")
                 }
+                StabilizationSlider(value: $model.highlighterStabilization)
+                    .disabled(model.highlighterStraight)
+                    .opacity(model.highlighterStraight ? 0.4 : 1)
             } else {
                 Text("Type d'écriture").font(.headline)
                 VStack(spacing: 6) {
@@ -1093,10 +1150,23 @@ private struct ToolOptionsView: View {
                     }
                 }
                 Divider()
+                // Interrupteur : moteur d'écriture maison (lissage en direct) ou tracé natif de l'iPad.
+                Toggle(isOn: $model.penEngineOn.animation(Motion.snappy)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Label("Stabilisation", systemImage: "scribble.variable").font(.subheadline.weight(.semibold))
+                        Text(model.penStyle == .brush ? "Moteur maison : stylo bille et stylo plume (le pinceau reste natif)."
+                                                      : "Moteur d'écriture maison : lissage en direct, sans latence.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
                 StabilizationSlider(value: $model.penStabilization)
+                    .disabled(!model.penEngineOn || model.penStyle == .brush)
+                    .opacity(model.penEngineOn && model.penStyle != .brush ? 1 : 0.4)
+                Toggle(isOn: $model.penStraight) { Label("Lignes droites", systemImage: "line.diagonal") }
+                    .disabled(model.penStyle == .brush)
                 Toggle(isOn: $model.dashed) { Label("Pointillés", systemImage: "line.horizontal.3") }
             }
-            Toggle(isOn: $model.shapeSnap) { Label("Formes (tracer puis maintenir)", systemImage: "triangle") }
+            Toggle(isOn: $model.shapeSnap) { Label("Formes et traits droits (tracer puis maintenir)", systemImage: "triangle") }
         }
         .tint(.indigo)
         .padding(18)

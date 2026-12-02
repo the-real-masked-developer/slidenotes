@@ -33,6 +33,8 @@ final class CameraService: NSObject, ObservableObject {
 
     // Suivi de la diapo (logique calée par simulation sur une détection bruitée).
     private var tracked: Quad?                       // position moyenne de la diapo suivie
+    private var target: CGPoint?                     // point touché par l'utilisateur (repère capteur)
+    private var targetUntil: CFTimeInterval = 0
     private var stableSince: CFTimeInterval?         // début de la période immobile
     private var lastSeen: CFTimeInterval = 0
     private let motion = CMMotionManager()
@@ -190,6 +192,11 @@ final class CameraService: NSObject, ObservableObject {
         guard let layer = previewLayer else { return }
         let p = layer.captureDevicePointConverted(fromLayerPoint: layerPoint)
         setPointOfInterest(p, focus: true)
+        // Le point touché indique aussi la diapo voulue : on suit le rectangle qui le contient (pendant 8 s).
+        target = p
+        targetUntil = CACurrentMediaTime() + 8
+        tracked = nil
+        stableSince = nil
     }
 
     private func setPointOfInterest(_ p: CGPoint, focus: Bool) {
@@ -225,8 +232,14 @@ final class CameraService: NSObject, ObservableObject {
         lastSeen = now
 
         // On garde la diapo déjà suivie si elle est encore là ; sinon, le meilleur candidat.
+        // Si l'utilisateur a touché l'écran : le rectangle qui contient ce point passe avant tout.
         var quad = candidates[0]
-        if let t = tracked, let near = candidates.min(by: { $0.maxDistance(to: t) < $1.maxDistance(to: t) }),
+        if let p = target, now < targetUntil, let hit = candidates.first(where: { $0.contains(p) }) {
+            quad = hit
+            if let t = tracked, !t.contains(p) { tracked = nil; stableSince = nil }
+        }
+        if let t = tracked, (target == nil || now >= targetUntil),
+           let near = candidates.min(by: { $0.maxDistance(to: t) < $1.maxDistance(to: t) }),
            near.maxDistance(to: t) < Self.sameSlide {
             quad = near
         }
@@ -267,7 +280,9 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !detectionPaused else { return }
         let now = CACurrentMediaTime()
-        guard now - lastDetection > 0.066, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // ≈ 15 analyses/s ; 8/s en mode Économie d'énergie.
+        let interval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066
+        guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastDetection = now
         let candidates = QuadDetector.detectLiveCandidates(in: buffer)
         DispatchQueue.main.async { self.handleLive(candidates) }
