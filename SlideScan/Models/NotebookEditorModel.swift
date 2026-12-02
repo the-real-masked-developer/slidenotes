@@ -550,7 +550,7 @@ final class NotebookEditorModel {
     /// Tableaux en cours de modification (enregistrés peu après la dernière frappe).
     @ObservationIgnored private var tableSaveTask: Task<Void, Never>?
     private(set) var tableDrafts: [UUID: [PageTable]] = [:]
-    struct CellRef: Equatable { var table: UUID; var row: Int; var column: Int }
+    struct CellRef: Hashable { var table: UUID; var row: Int; var column: Int }
     var focusTableCell: CellRef?
 
     func tables(_ page: UUID) -> [PageTable] { tableDrafts[page] ?? slide(page)?.tables ?? [] }
