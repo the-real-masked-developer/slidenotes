@@ -41,6 +41,13 @@ struct Quad: Codable, Equatable {
         return abs(s) / 2
     }
 
+    /// Rapproche ce quad d'un autre (moyenne glissante, `amount` = part du nouveau).
+    func blended(toward o: Quad, amount: CGFloat) -> Quad {
+        func mix(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * amount, y: a.y + (b.y - a.y) * amount) }
+        return Quad(topLeft: mix(topLeft, o.topLeft), topRight: mix(topRight, o.topRight),
+                    bottomRight: mix(bottomRight, o.bottomRight), bottomLeft: mix(bottomLeft, o.bottomLeft))
+    }
+
     /// Plus grand déplacement d'un coin entre deux quads.
     func maxDistance(to o: Quad) -> CGFloat {
         zip(points, o.points).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 0

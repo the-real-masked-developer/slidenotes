@@ -110,7 +110,10 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 **Pendant le cours**
 1. Une diapo importante ? Touche **📷**, vise : le contour violet montre la diapo détectée, puis déclenche.
-   - Option **Auto** : la photo part toute seule dès que le cadrage est stable.
+   - Option **Auto** (activée par défaut) : la photo part toute seule quand la diapo reste immobile **environ 1 seconde**. Le cercle se remplit pendant ce temps.
+     - L'app **suit la même diapo** d'une image à l'autre : elle ne saute plus vers le cadre de l'écran ou un tableau voisin.
+     - Les **petits tremblements** et quelques images ratées (reflet, quelqu'un qui passe) ne remettent plus le compte à zéro.
+     - Tant que **le téléphone bouge** (tu vises encore), la photo ne part pas.
    - **Pince** pour zoomer depuis le fond de l'amphi.
 2. La photo arrive **sur ta page**, rognée, avec son texte retapé dessous. Pas assez de place ? Une page suivante est créée.
 3. Écris tes remarques autour au **stylo**, surligne au **surligneur**.
@@ -504,6 +507,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 02/12/2026 | **Détection des diapos plus stable** : suivi de la même diapo, tolérance aux petits tremblements et aux images ratées, contour lissé, détection de secours, capture automatique après environ 1 seconde d'immobilité (et jamais quand le téléphone bouge). |
 | 01/12/2026 | Fiabilité pédagogique (à tester) : flashcards sur tout le contenu par lots, progression enregistrée à chaque réponse, choix explicite de GitHub en secours, délai maximal des Raccourcis, lecture OCR et recadrage protégés contre les résultats obsolètes, catalogue par fournisseur et cache de miniatures borné. |
 | 01/12/2026 | Sauvegardes : sous-dossier Sauvegardes également si un dossier de carnet est sélectionné ; les erreurs de reconnaissance et de recadrage sont affichées. |
 | 01/12/2026 | Fiabilité (à tester) : protection des écritures échouées en mémoire, versions iCloud conservées, duplication PDF complète, contrôles d'import/export, médias conservés après suppression pour Annuler. Choisir la bibliothèque comme dossier de sauvegarde crée un sous-dossier Sauvegardes ; le snapshot avant mise à jour nécessite toujours un dossier distinct. |

@@ -52,6 +52,7 @@
 - **01/12/2026 — Onglets** : gérés dans `NotebookEditorView` (un modèle par carnet actif, recréé au changement d'onglet). Réglages en onglets (`SettingsTab`), rubrique mémorisée.
 
 ## Photos de diapo
+- **02/12/2026 — Détection en direct et capture automatique** (`CameraService`, `QuadDetector.detectLiveCandidates`) : suivi de la diapo (le candidat le plus proche de la diapo suivie, sinon le meilleur), moyenne glissante du contour, chrono d'immobilité de 0,9 s avec hystérésis (tremblement < 3 % : le chrono tourne ; > 6 % ou gyroscope > 0,35 rad/s : remis à zéro), détection perdue tolérée 0,35 s, segmentation de document en secours, ≈ 15 analyses/s. Calé par simulation : l'ancienne logique (10 images d'affilée à < 1,5 %) ne déclenchait jamais avec un bruit de détection réaliste.
 - **La photo est un élément de page** (`SlidePhoto`), pas une page : image rognée + texte + notes + schéma refait. Fichiers `<id>-photo-original` (pour re-rogner) et `<id>-photo.jpg`.
 - **Placement par défaut : une diapo par page, à la suite** (fin du carnet, en haut, pleine largeur) ; option « sous le contenu de la page affichée ».
 - **Lecture du texte** (`Services/TextRecognizer.swift`, Vision `.accurate`, FR + EN) : titre d'abord, colonnes détectées par l'**alignement à gauche** (au moins 3 lignes), lignes coupées recollées. **Rien n'est jeté** : étiquettes du schéma, petit texte et numéro de diapo vont dans une section « Texte du schéma : » à la fin.

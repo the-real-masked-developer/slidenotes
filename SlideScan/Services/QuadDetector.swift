@@ -35,12 +35,22 @@ enum QuadDetector {
     }
 
     /// Détection temps réel sur le flux vidéo (repère capteur = repère "capture device").
-    static func detectLive(in buffer: CVPixelBuffer) -> Quad? {
+    /// Renvoie tous les candidats, du plus probable au moins probable : la caméra garde celui qu'elle suit déjà
+    /// (pas de saut d'un rectangle à l'autre). Si aucun rectangle n'est trouvé, la segmentation de document prend le relais.
+    static func detectLiveCandidates(in buffer: CVPixelBuffer) -> [Quad] {
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
-        let rect = rectangleRequest(minSize: 0.2)
+        let rect = rectangleRequest(minSize: 0.15)
+        rect.minimumConfidence = 0.4
         try? handler.perform([rect])
-        return best(rect.results ?? []).map(Quad.init)
+        let found = (rect.results ?? []).sorted { score($0) > score($1) }.map(Quad.init)
+        if !found.isEmpty { return found }
+        let seg = VNDetectDocumentSegmentationRequest()
+        try? handler.perform([seg])
+        if let s = seg.results?.first, s.confidence > 0.5 { return [Quad(s)] }
+        return []
     }
+
+    static func detectLive(in buffer: CVPixelBuffer) -> Quad? { detectLiveCandidates(in: buffer).first }
 }
 
 extension Quad {

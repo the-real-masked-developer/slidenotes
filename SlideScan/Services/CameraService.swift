@@ -1,6 +1,7 @@
 import AVFoundation
 import UIKit
 import Vision
+import CoreMotion
 
 final class CameraService: NSObject, ObservableObject {
     @Published var authorized: Bool?
@@ -27,13 +28,20 @@ final class CameraService: NSObject, ObservableObject {
     private var rotationObservation: NSKeyValueObservation?
 
     private var lastDetection: CFTimeInterval = 0
-    private var lastQuad: Quad?
-    private var smoothed: [CGPoint]?
-    private var stableCount = 0
-    private var missCount = 0
     private var lastExposureUpdate: CFTimeInterval = 0
     private var lastAutoShot: CFTimeInterval = 0
-    private let stableFramesNeeded = 10
+
+    // Suivi de la diapo (logique calée par simulation sur une détection bruitée).
+    private var tracked: Quad?                       // position moyenne de la diapo suivie
+    private var stableSince: CFTimeInterval?         // début de la période immobile
+    private var lastSeen: CFTimeInterval = 0
+    private let motion = CMMotionManager()
+    /// Temps pendant lequel la diapo doit rester immobile avant la capture automatique.
+    static let stableDuration: CFTimeInterval = 0.9
+    private static let sameSlide: CGFloat = 0.12      // au-delà : c'est un autre rectangle
+    private static let still: CGFloat = 0.03          // tremblement toléré (part de l'image)
+    private static let moved: CGFloat = 0.06          // au-delà : la diapo a vraiment bougé
+    private static let dropout: CFTimeInterval = 0.35 // détection perdue tolérée
 
     // MARK: Cycle de vie
 
@@ -58,10 +66,21 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     func stop() {
+        motion.stopGyroUpdates()
         sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
     }
 
+    /// Le téléphone tourne-t-il (main qui bouge, on vise) ? Pas de capture automatique pendant ce temps.
+    private var phoneMoving: Bool {
+        guard let r = motion.gyroData?.rotationRate else { return false }
+        return (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot() > 0.35
+    }
+
     private func run() {
+        if motion.isGyroAvailable, !motion.isGyroActive {
+            motion.gyroUpdateInterval = 1.0 / 30
+            motion.startGyroUpdates()
+        }
         sessionQueue.async {
             if !self.configured { self.configure() }
             if !self.session.isRunning { self.session.startRunning() }
@@ -191,36 +210,54 @@ final class CameraService: NSObject, ObservableObject {
 
     // MARK: Détection live
 
-    private func handleLive(_ quad: Quad?) {
+    private func resetTracking() {
+        tracked = nil; stableSince = nil; stability = 0; livePoints = nil
+    }
+
+    private func handleLive(_ candidates: [Quad]) {
         guard !detectionPaused, let layer = previewLayer else { return }
-        guard let quad else {
-            missCount += 1
-            if missCount > 4 { livePoints = nil; smoothed = nil; lastQuad = nil; stableCount = 0; stability = 0 }
+        let now = CACurrentMediaTime()
+        guard !candidates.isEmpty else {
+            // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).
+            if now - lastSeen > Self.dropout { resetTracking() }
             return
         }
-        missCount = 0
+        lastSeen = now
 
-        if let last = lastQuad, quad.maxDistance(to: last) < 0.015 { stableCount += 1 } else { stableCount = 0 }
-        lastQuad = quad
-        stability = min(1, Double(stableCount) / Double(stableFramesNeeded))
-
-        let pts = quad.points.map { layer.layerPointConverted(fromCaptureDevicePoint: $0) }
-        if let prev = smoothed, prev.count == 4 {
-            smoothed = zip(prev, pts).map { CGPoint(x: $0.x * 0.45 + $1.x * 0.55, y: $0.y * 0.45 + $1.y * 0.55) }
-        } else {
-            smoothed = pts
+        // On garde la diapo déjà suivie si elle est encore là ; sinon, le meilleur candidat.
+        var quad = candidates[0]
+        if let t = tracked, let near = candidates.min(by: { $0.maxDistance(to: t) < $1.maxDistance(to: t) }),
+           near.maxDistance(to: t) < Self.sameSlide {
+            quad = near
         }
-        livePoints = smoothed
 
-        let now = CACurrentMediaTime()
+        if let t = tracked, quad.maxDistance(to: t) < Self.sameSlide {
+            let deviation = quad.maxDistance(to: t)
+            tracked = t.blended(toward: quad, amount: 0.35)          // moyenne glissante : contour posé
+            let moving = phoneMoving
+            if deviation < Self.still && !moving {
+                if stableSince == nil { stableSince = now }
+            } else if deviation > Self.moved || moving {
+                stableSince = nil                                    // entre les deux : on garde le chrono
+            }
+        } else {
+            tracked = quad
+            stableSince = nil
+        }
+        stability = stableSince.map { min(1, (now - $0) / Self.stableDuration) } ?? 0
+
+        guard let shown = tracked else { return }
+        livePoints = shown.points.map { layer.layerPointConverted(fromCaptureDevicePoint: $0) }
+
         // Mesure de l'exposition sur la diapo elle-même → texte bien lisible.
         if now - lastExposureUpdate > 1.0 {
             lastExposureUpdate = now
-            setPointOfInterest(quad.center, focus: false)
+            setPointOfInterest(shown.center, focus: false)
         }
-        if autoCapture, stableCount >= stableFramesNeeded, !isCapturing, now - lastAutoShot > 2.5 {
+        if autoCapture, stability >= 1, !isCapturing, now - lastAutoShot > 2.5 {
             lastAutoShot = now
-            stableCount = 0
+            stableSince = nil
+            stability = 0
             capture()
         }
     }
@@ -230,10 +267,10 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !detectionPaused else { return }
         let now = CACurrentMediaTime()
-        guard now - lastDetection > 0.08, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard now - lastDetection > 0.066, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastDetection = now
-        let quad = QuadDetector.detectLive(in: buffer)
-        DispatchQueue.main.async { self.handleLive(quad) }
+        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
+        DispatchQueue.main.async { self.handleLive(candidates) }
     }
 }
 
