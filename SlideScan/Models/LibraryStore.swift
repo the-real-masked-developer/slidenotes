@@ -79,7 +79,9 @@ struct LibraryPaths: Sendable {
         c.minHeight = slide.pageMinHeight
         c.richText = slide.isKeyboard ? RichText.decode(slide.richText) : nil
         c.cover?.font = doc.coverFont
+        c.cover?.style = doc.coverStyle
         if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
+        c.tables = slide.tables ?? []
         return c
     }
 }
@@ -226,7 +228,8 @@ final class LibraryStore {
                                slides: order.compactMap { pages[$0]?.slide }, coverHex: meta.coverHex,
                                folderID: meta.folderID, defaultPaper: meta.defaultPaper, defaultTone: meta.defaultTone,
                                deletedAt: meta.deletedAt, decks: meta.decks, horizontal: meta.horizontal,
-                               landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont)
+                               landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont,
+                               coverStyle: meta.coverStyle)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -758,6 +761,92 @@ final class LibraryStore {
         return copy.id
     }
 
+    /// Copie une page (et tous ses fichiers) vers un autre carnet, ou le même, après la page indiquée
+    /// (`after` nil : à la fin ; `before` : juste avant cette page). Rien n'est perdu en cas d'erreur.
+    @discardableResult
+    func copyPage(_ slideID: UUID, from src: UUID, to dst: UUID, after: UUID? = nil, before: UUID? = nil) -> UUID? {
+        guard let si = index(src), let di = index(dst),
+              let original = documents[si].slides.first(where: { $0.id == slideID }) else { return nil }
+        var copy = original
+        copy.id = UUID()
+        copy.createdAt = .now
+        copy.exportedAt = nil
+        copy.isCover = false
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder(dst), withIntermediateDirectories: true)
+        var created: [URL] = []
+        func copyFile(_ source: URL, _ destination: URL, required: Bool = true) throws {
+            if !required && !fm.fileExists(atPath: source.path) { return }
+            try fm.copyItem(at: source, to: destination)
+            created.append(destination)
+        }
+        do {
+            try copyFile(originalURL(src, original.id), originalURL(dst, copy.id), required: false)
+            try copyFile(croppedURL(src, original.id), croppedURL(dst, copy.id), required: false)
+            try copyFile(drawingURL(src, original.id), drawingURL(dst, copy.id), required: false)
+            if original.isPDF { try copyFile(paths.pdfPage(src, original.id), paths.pdfPage(dst, copy.id)) }
+            copy.blocks = try original.blocks.map { block in
+                var b = block; b.id = UUID()
+                if b.kind == .image { try copyFile(blockImageURL(src, block.id), blockImageURL(dst, b.id), required: false) }
+                return b
+            }
+            copy.images = try original.images.map { img in
+                var n = img; n.id = UUID()
+                try copyFile(pageImageURL(src, img.id), pageImageURL(dst, n.id), required: false)
+                return n
+            }
+            copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
+            copy.photos = try original.photos.map { ph in
+                var n = ph; n.id = UUID()
+                try copyFile(paths.photoCropped(src, ph.id), paths.photoCropped(dst, n.id), required: false)
+                try copyFile(paths.photoOriginal(src, ph.id), paths.photoOriginal(dst, n.id), required: false)
+                return n
+            }
+            if fm.fileExists(atPath: drawingURL(dst, copy.id).path) {
+                inkHashes[copy.id] = SyncIO.hash(try Data(contentsOf: drawingURL(dst, copy.id)))
+            }
+        } catch {
+            for url in created { try? fm.removeItem(at: url) }
+            reportError("Copie de page impossible : " + error.localizedDescription)
+            return nil
+        }
+        var at = insertionIndex(di, after: after)
+        if let before, let j = documents[di].slides.firstIndex(where: { $0.id == before }) { at = j }
+        documents[di].slides.insert(copy, at: at)
+        persist(di)
+        return copy.id
+    }
+
+    /// Nouvelle page vierge juste avant une page.
+    @discardableResult
+    func addBlankPage(to docID: UUID, before: UUID, paper: PaperStyle) -> UUID? {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == before }) else { return nil }
+        var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
+                          ocrText: "", createdAt: .now, version: 0, paper: paper.rawValue)
+        if documents[i].landscape == true { slide.landscape = true }
+        documents[i].slides.insert(slide, at: j)
+        persist(i)
+        return slide.id
+    }
+
+    func setBookmark(_ on: Bool, page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+        documents[i].slides[j].bookmarked = on ? true : nil
+        persist(i)
+    }
+
+    /// Nouveau carnet contenant une copie d'une page (« ouvrir dans un nouvel onglet »).
+    func newDocument(copying slideID: UUID, from src: UUID, title: String) -> UUID? {
+        guard let srcDoc = document(src) else { return nil }
+        let doc = ScanDocument(id: UUID(), title: title, createdAt: .now, updatedAt: .now, slides: [],
+                               coverHex: srcDoc.coverHex, folderID: srcDoc.folderID,
+                               defaultPaper: srcDoc.defaultPaper, defaultTone: srcDoc.defaultTone)
+        documents.append(doc)
+        persist(documents.count - 1)
+        guard copyPage(slideID, from: src, to: doc.id) != nil else { return nil }
+        return doc.id
+    }
+
     /// Enregistre une image libre (le placement est géré par le carnet).
     func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) {
         try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
@@ -909,9 +998,34 @@ final class LibraryStore {
     var favoriteDocuments: [ScanDocument] { sortedDocuments.filter { $0.favorite == true } }
     var favoriteFolders: [LibraryFolder] { folders.filter { $0.favorite == true }.sorted { $0.name < $1.name } }
 
+    func setCoverStyle(_ style: String, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].coverStyle = style
+        persist(i)
+    }
+
     func setCoverFont(_ font: String?, for docID: UUID) {
         guard let i = index(docID) else { return }
         documents[i].coverFont = font
+        persist(i)
+    }
+
+    func setTables(_ tables: [PageTable], page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }),
+              (documents[i].slides[j].tables ?? []) != tables else { return }
+        documents[i].slides[j].tables = tables.isEmpty ? nil : tables
+        persist(i)
+    }
+
+    /// Vide une page (encre, textes, images, photos, tableaux, texte clavier) en gardant son papier.
+    func clearPage(_ slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+        documents[i].slides[j].textBoxes = []
+        documents[i].slides[j].images = []
+        documents[i].slides[j].photos = []
+        documents[i].slides[j].blocks = []
+        documents[i].slides[j].tables = nil
+        documents[i].slides[j].richText = nil
         persist(i)
     }
 

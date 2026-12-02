@@ -7,7 +7,7 @@ enum QuadDetector {
         r.minimumAspectRatio = 0.25      // diapo 16:9 = 0.56, 4:3 = 0.75
         r.maximumAspectRatio = 1.0
         r.minimumSize = minSize
-        r.quadratureTolerance = 30       // tolère la perspective (amphi, vue de côté)
+        r.quadratureTolerance = 38       // tolère la perspective (amphi, vue de côté, diapo en partie masquée)
         r.minimumConfidence = 0.5
         r.maximumObservations = 6
         return r

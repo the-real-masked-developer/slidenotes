@@ -91,7 +91,7 @@ final class AppUpdater {
                 status = nil
             } else {
                 manifest = nil
-                status = "SlideNotes est à jour."
+                status = "Sidenotes est à jour."
             }
             lastCheck = .now
         } catch {
@@ -179,7 +179,7 @@ struct UpdateSection: View {
             LabeledContent("Version installée", value: "\(updater.currentVersion) (\(updater.currentBuild))")
             if let version = updater.availableVersion {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("SlideNotes \(version) disponible", systemImage: "arrow.down.circle.fill")
+                    Label("Sidenotes \(version) disponible", systemImage: "arrow.down.circle.fill")
                         .font(.headline)
                     if let notes = updater.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
                     Button {
@@ -220,7 +220,7 @@ struct UpdateSection: View {
         } header: {
             Text("Mises à jour")
         } footer: {
-            Text("Choisis un dossier de sauvegarde hors de l’app avant de mettre à jour. Active LocalDevVPN et utilise SideStore pour installer ou renouveler la signature. Ne supprime pas SlideNotes.")
+            Text("Choisis un dossier de sauvegarde hors de l’app avant de mettre à jour. Active LocalDevVPN et utilise SideStore pour installer ou renouveler la signature. Ne supprime pas Sidenotes.")
         }
         .task { await updater.checkIfNeeded() }
     }

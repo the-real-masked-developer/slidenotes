@@ -52,6 +52,9 @@ struct PageContentView: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if !content.editingTables { TablesLayer(tables: content.tables) }
+        }
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
             PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
@@ -442,33 +445,120 @@ enum PaperGrain {
 }
 
 /// Page de couverture : couleur du carnet, titre, date.
+/// Styles de page de garde.
+enum CoverStyle: String, CaseIterable, Identifiable {
+    case classic, minimal, band, framed, gradient, notebook
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .classic: return "Classique"
+        case .minimal: return "Minimal"
+        case .band: return "Bandeau"
+        case .framed: return "Encadré"
+        case .gradient: return "Dégradé"
+        case .notebook: return "Carnet à élastique"
+        }
+    }
+}
+
+/// Page de couverture : couleur du carnet, titre, date, dans le style choisi.
 struct CoverPageView: View {
     let cover: CoverInfo
     let tone: PaperTone
+
+    private var style: CoverStyle { cover.style.flatMap(CoverStyle.init(rawValue:)) ?? .classic }
+    private func titleFont(_ size: CGFloat) -> Font {
+        cover.font == nil ? .system(size: size, weight: .bold, design: .serif) : NoteFonts.font(cover.font, size: size, bold: true)
+    }
+    private var date: String { cover.date.formatted(.dateTime.month(.wide).year()) }
+
     var body: some View {
         let color = Color(hex: cover.colorHex)
         ZStack {
-            LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            HStack(spacing: 0) {
-                Rectangle().fill(.black.opacity(0.16)).frame(width: 26)
-                Spacer()
+            switch style {
+            case .classic:
+                LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                HStack(spacing: 0) { Rectangle().fill(.black.opacity(0.16)).frame(width: 26); Spacer() }
+                VStack(spacing: 14) {
+                    Text(cover.title).font(titleFont(30)).multilineTextAlignment(.center)
+                    Rectangle().frame(width: 60, height: 2).opacity(0.4)
+                    Text(date).font(.system(size: 13, weight: .medium)).opacity(0.7)
+                }
+                .foregroundStyle(.black.opacity(0.82))
+                .padding(.horizontal, 34).padding(.vertical, 30)
+                .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 70)
+
+            case .minimal:
+                color
+                VStack(alignment: .leading, spacing: 10) {
+                    Spacer()
+                    Text(cover.title).font(titleFont(44)).multilineTextAlignment(.leading)
+                    Text(date.uppercased()).font(.system(size: 12, weight: .semibold)).tracking(2).opacity(0.75)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(56)
+
+            case .band:
+                Color(hex: tone.hex)
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottomLeading) {
+                        color
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(cover.title).font(titleFont(34))
+                            Text(date).font(.system(size: 13, weight: .medium)).opacity(0.8)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(44)
+                    }
+                    .frame(height: PageMetrics.minHeight * 0.38)
+                    Spacer()
+                    Rectangle().fill(color).frame(height: 10)
+                }
+
+            case .framed:
+                Color(hex: tone.hex)
+                RoundedRectangle(cornerRadius: 6).stroke(color, lineWidth: 3).padding(36)
+                RoundedRectangle(cornerRadius: 4).stroke(color.opacity(0.6), lineWidth: 1).padding(46)
+                VStack(spacing: 16) {
+                    Image(systemName: "book.closed.fill").font(.system(size: 30)).foregroundStyle(color)
+                    Text(cover.title).font(titleFont(32)).multilineTextAlignment(.center).foregroundStyle(.black.opacity(0.82))
+                    Rectangle().fill(color).frame(width: 80, height: 2)
+                    Text(date).font(.system(size: 13, weight: .medium)).foregroundStyle(.black.opacity(0.6))
+                }
+                .padding(.horizontal, 80)
+
+            case .gradient:
+                LinearGradient(colors: [color, color.opacity(0.55), Color(hex: tone.hex)],
+                               startPoint: .topTrailing, endPoint: .bottomLeading)
+                Circle().fill(.white.opacity(0.12)).frame(width: 420).offset(x: 220, y: -300)
+                Circle().fill(.white.opacity(0.10)).frame(width: 260).offset(x: -230, y: 260)
+                VStack(spacing: 12) {
+                    Text(cover.title).font(titleFont(36)).multilineTextAlignment(.center)
+                    Text(date).font(.system(size: 13, weight: .semibold)).opacity(0.85)
+                }
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                .padding(.horizontal, 60)
+
+            case .notebook:
+                color
+                HStack(spacing: 0) { Spacer(); Rectangle().fill(.black.opacity(0.55)).frame(width: 14); Spacer().frame(width: 70) }
+                VStack(spacing: 6) {
+                    Text(cover.title).font(titleFont(24)).multilineTextAlignment(.center).foregroundStyle(.black.opacity(0.85))
+                    Rectangle().fill(.black.opacity(0.15)).frame(height: 1).padding(.horizontal, 10)
+                    Text(date).font(.system(size: 11, weight: .medium)).foregroundStyle(.black.opacity(0.6))
+                }
+                .padding(.vertical, 18).padding(.horizontal, 22)
+                .frame(width: 300)
+                .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.black.opacity(0.12), lineWidth: 1))
+                .offset(x: -20, y: -140)
             }
-            VStack(spacing: 14) {
-                Text(cover.title)
-                    .font(cover.font == nil ? .system(size: 30, weight: .bold, design: .serif)
-                                            : NoteFonts.font(cover.font, size: 30, bold: true))
-                    .multilineTextAlignment(.center)
-                Rectangle().frame(width: 60, height: 2).opacity(0.4)
-                Text(cover.date.formatted(.dateTime.month(.wide).year()))
-                    .font(.system(size: 13, weight: .medium))
-                    .opacity(0.7)
-            }
-            .foregroundStyle(.black.opacity(0.82))
-            .padding(.horizontal, 34).padding(.vertical, 30)
-            .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal, 70)
         }
         .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+        .clipped()
         .environment(\.colorScheme, .light)
     }
 }
@@ -553,5 +643,52 @@ struct PDFPageCanvas: View {
                 cg.restoreGState()
             }
         }
+    }
+}
+
+/// Tableaux de la page (affichage et export PDF).
+struct TablesLayer: View {
+    let tables: [PageTable]
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(tables) { t in
+                TableGrid(table: t, cell: { r, c in
+                    Text(t.cells[r][c])
+                        .font(.system(size: t.fontSize, weight: (t.headerRow && r == 0) ? .semibold : .regular))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(PageTable.padding)
+                })
+                .offset(x: t.origin.x, y: t.origin.y)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Grille d'un tableau : traits fins, ligne d'en-tête teintée ; le contenu des cases est fourni.
+struct TableGrid<Cell: View>: View {
+    let table: PageTable
+    @ViewBuilder let cell: (Int, Int) -> Cell
+
+    var body: some View {
+        let heights = table.rowHeights
+        let color = Color(hex: table.colorHex)
+        VStack(spacing: 0) {
+            ForEach(0..<table.rows, id: \.self) { r in
+                HStack(spacing: 0) {
+                    ForEach(0..<table.columns, id: \.self) { c in
+                        cell(r, c)
+                            .frame(width: table.columnWidths[c], height: heights[r])
+                            .background(table.headerRow && r == 0 ? color.opacity(0.12) : Color.clear)
+                            .overlay(Rectangle().stroke(color.opacity(0.55), lineWidth: 0.6))
+                    }
+                }
+            }
+        }
+        .frame(width: table.width, height: table.height, alignment: .topLeading)
+        .overlay(Rectangle().stroke(color.opacity(0.8), lineWidth: 1))
+        .environment(\.colorScheme, .light)
     }
 }

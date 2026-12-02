@@ -20,15 +20,16 @@ struct TextBoxesLayer: View {
                 .onTapGesture(coordinateSpace: .named("page")) { p in
                     guard interactive else { return }
                     if let id = selectedID {
-                        focused = nil
+                        // Terminer la zone une seule fois (le changement de focus le ferait aussi), après la mise à jour.
                         selectedID = nil
-                        onFinish(id)
+                        if focused == id { focused = nil } else { DispatchQueue.main.async { onFinish(id) } }
                     } else {
                         onAdd(p)
                     }
                 }
-            ForEach($boxes) { $box in
-                EditableTextBox(box: $box,
+            // Liaison par identifiant : une zone vide retirée ne fait plus planter l'affichage.
+            ForEach(boxes) { box in
+                EditableTextBox(box: binding(for: box.id, fallback: box),
                                 isSelected: interactive && selectedID == box.id,
                                 focused: $focused,
                                 onSelect: { selectedID = box.id },
@@ -40,10 +41,15 @@ struct TextBoxesLayer: View {
         .coordinateSpace(name: "page")
         .onChange(of: focused) { old, new in
             if let new { selectedID = new }
-            if let old, old != new { onFinish(old) }
+            if let old, old != new { DispatchQueue.main.async { onFinish(old) } }
         }
         .onChange(of: focusID) { _, id in claimFocus(id) }
         .onAppear { claimFocus(focusID) }
+    }
+
+    private func binding(for id: UUID, fallback: TextBox) -> Binding<TextBox> {
+        Binding(get: { boxes.first { $0.id == id } ?? fallback },
+                set: { new in if let i = boxes.firstIndex(where: { $0.id == id }) { boxes[i] = new } })
     }
 
     private func claimFocus(_ id: UUID?) {

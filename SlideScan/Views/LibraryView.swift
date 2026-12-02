@@ -58,6 +58,13 @@ struct FolderContentView: View {
     @State private var showImporter = false
     @State private var newNotebookIn: LibraryFolder?
     @State private var showFlashcardsHub = false
+    // Sélection multiple (appui long)
+    @State private var selecting = false
+    @State private var selectedDocs: Set<UUID> = []
+    @State private var selectedFolders: Set<UUID> = []
+    @State private var suppressTap = false
+    @State private var confirmDeleteSelection = false
+    @State private var movingSelection = false
     @State private var showPDFImporter = false
     @State private var pdfToImport: PDFImportItem?
 
@@ -96,32 +103,41 @@ struct FolderContentView: View {
                     if folderID == nil { favoritesRow }
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
-                            Button { path.append(.folder(f.id)) } label: {
+                            Button {
+                                if suppressTap { suppressTap = false; return }
+                                if selecting { toggle(folder: f.id) } else { path.append(.folder(f.id)) }
+                            } label: {
                                 FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
+                                    .overlay(alignment: .topLeading) { if selecting { checkmark(selectedFolders.contains(f.id)) } }
                             }
                             .buttonStyle(PressStyle())
-                            .contextMenu {
-                                Button(f.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
-                                       systemImage: f.favorite == true ? "star.slash" : "star") {
-                                    store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
-                                }
-                                Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
-                                Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
-                                    editingFolder = LibraryFolder(name: "", parentID: f.id)
-                                }
-                                Button("Modifier (nom, couleur, icône)", systemImage: "paintbrush") { editingFolder = f }
-                                Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: f.id, kind: .folder) }
-                                Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { deleteFolderID = f.id }
+                            .overlay(alignment: .bottomTrailing) {
+                                if !selecting { Menu { folderMenu(f) } label: { itemMenuLabel } }
                             }
+                            // Appui long : sélection multiple (supprimer, déplacer).
+                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                suppressTap = true
+                                beginSelection(folder: f.id)
+                            })
                             .staggeredAppear(n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
                         ForEach(Array(docs.enumerated()), id: \.element.id) { n, doc in
-                            Button { path.append(.notebook(doc.id)) } label: {
+                            Button {
+                                if suppressTap { suppressTap = false; return }
+                                if selecting { toggle(doc: doc.id) } else { path.append(.notebook(doc.id)) }
+                            } label: {
                                 NotebookCover(doc: doc).zoomSource(doc.id, in: zoom)
+                                    .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
                             }
                             .buttonStyle(PressStyle())
-                            .contextMenu { menu(for: doc) }
+                            .overlay(alignment: .bottomTrailing) {
+                                if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
+                            }
+                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                suppressTap = true
+                                beginSelection(doc: doc.id)
+                            })
                             .staggeredAppear(subfolders.count + n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
@@ -139,14 +155,19 @@ struct FolderContentView: View {
                 .refreshable { store.load() }
             }
 
-            Button { showNewNotebook = true } label: {
-                Label("Nouveau carnet", systemImage: "plus")
-                    .font(.headline).foregroundStyle(.white)
-                    .padding(.horizontal, 28).padding(.vertical, 16)
+            if selecting {
+                selectionBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                Button { showNewNotebook = true } label: {
+                    Label("Nouveau carnet", systemImage: "plus")
+                        .font(.headline).foregroundStyle(.white)
+                        .padding(.horizontal, 28).padding(.vertical, 16)
+                }
+                .buttonStyle(PressStyle())
+                .glassCapsule(tint: .indigo, interactive: true)
+                .padding(.bottom, 12)
             }
-            .buttonStyle(PressStyle())
-            .glassCapsule(tint: .indigo, interactive: true)
-            .padding(.bottom, 12)
         }
         .navigationTitle(folder?.name ?? "Mes carnets")
         .toolbar {
@@ -202,6 +223,22 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
+        .sheet(isPresented: $movingSelection, onDismiss: { endSelection() }) {
+            MoveSheet(items: selectedFolders.map { MoveItem(id: $0, kind: .folder) } + selectedDocs.map { MoveItem(id: $0, kind: .document) })
+                .environment(store)
+        }
+        .alert("Supprimer \(selectedDocs.count + selectedFolders.count) élément\(selectedDocs.count + selectedFolders.count > 1 ? "s" : "") ?",
+               isPresented: $confirmDeleteSelection) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer", role: .destructive) {
+                for id in selectedDocs { store.deleteDocument(id) }
+                for id in selectedFolders { store.deleteFolder(id) }
+                endSelection()
+            }
+        } message: {
+            Text("Les carnets vont à la corbeille (\(LibraryStore.trashDays) jours pour les restaurer). Le contenu des dossiers supprimés remonte d'un niveau.")
+        }
+        .animation(Motion.snappy, value: selecting)
         .sheet(isPresented: $showFlashcardsHub) { FlashcardsHub().environment(store) }
         .sheet(isPresented: $showSettings, onDismiss: {
             if let purpose = pendingDataFolderPurpose {
@@ -249,20 +286,104 @@ struct FolderContentView: View {
             Button("Annuler", role: .cancel) {}
             Button("OK") { if let id = renameID { store.rename(id, to: renameText) } }
         }
-        .confirmationDialog("Mettre ce carnet à la corbeille ?",
-                            isPresented: Binding(get: { deleteDocID != nil }, set: { if !$0 { deleteDocID = nil } }),
-                            titleVisibility: .visible) {
+        .alert("Mettre ce carnet à la corbeille ?",
+               isPresented: Binding(get: { deleteDocID != nil }, set: { if !$0 { deleteDocID = nil } })) {
+            Button("Annuler", role: .cancel) {}
             Button("Mettre à la corbeille", role: .destructive) { if let id = deleteDocID { store.deleteDocument(id) } }
         } message: {
             Text("Tu pourras le restaurer pendant \(LibraryStore.trashDays) jours.")
         }
-        .confirmationDialog("Supprimer ce dossier ?",
-                            isPresented: Binding(get: { deleteFolderID != nil }, set: { if !$0 { deleteFolderID = nil } }),
-                            titleVisibility: .visible) {
+        .alert("Supprimer ce dossier ?",
+               isPresented: Binding(get: { deleteFolderID != nil }, set: { if !$0 { deleteFolderID = nil } })) {
+            Button("Annuler", role: .cancel) {}
             Button("Supprimer le dossier", role: .destructive) { if let id = deleteFolderID { store.deleteFolder(id) } }
         } message: {
             Text("Son contenu n'est pas supprimé : il remonte d'un niveau.")
         }
+    }
+
+    // MARK: Sélection multiple
+
+    private var itemMenuLabel: some View {
+        Image(systemName: "ellipsis.circle.fill")
+            .font(.system(size: 22))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Color.primary.opacity(0.75), Color.primary.opacity(0.1))
+            .padding(4)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Options")
+    }
+
+    private func checkmark(_ on: Bool) -> some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 24, weight: .semibold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(on ? Color.white : Color.white, on ? Color.indigo : Color.black.opacity(0.25))
+            .padding(6)
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    private func beginSelection(doc: UUID? = nil, folder: UUID? = nil) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(Motion.snappy) {
+            selecting = true
+            if let doc { selectedDocs.insert(doc) }
+            if let folder { selectedFolders.insert(folder) }
+        }
+    }
+
+    private func toggle(doc: UUID) {
+        withAnimation(Motion.snappy) { if selectedDocs.contains(doc) { selectedDocs.remove(doc) } else { selectedDocs.insert(doc) } }
+    }
+
+    private func toggle(folder: UUID) {
+        withAnimation(Motion.snappy) { if selectedFolders.contains(folder) { selectedFolders.remove(folder) } else { selectedFolders.insert(folder) } }
+    }
+
+    private func endSelection() {
+        withAnimation(Motion.snappy) { selecting = false; selectedDocs = []; selectedFolders = [] }
+    }
+
+    private var selectionBar: some View {
+        let count = selectedDocs.count + selectedFolders.count
+        return HStack(spacing: 6) {
+            Button("Annuler") { endSelection() }
+                .padding(.horizontal, 12)
+            Divider().frame(height: 24)
+            Button("Tout") {
+                withAnimation(Motion.snappy) {
+                    selectedDocs = Set(docs.map(\.id)); selectedFolders = Set(subfolders.map(\.id))
+                }
+            }
+            .padding(.horizontal, 10)
+            Text("\(count) sélectionné\(count > 1 ? "s" : "")").font(.subheadline.weight(.semibold)).monospacedDigit()
+                .padding(.horizontal, 8)
+            Button { movingSelection = true } label: { Label("Déplacer", systemImage: "folder") }
+                .disabled(count == 0)
+                .padding(.horizontal, 10)
+            Button(role: .destructive) { confirmDeleteSelection = true } label: { Label("Supprimer", systemImage: "trash") }
+                .disabled(count == 0)
+                .padding(.horizontal, 10)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.vertical, 12).padding(.horizontal, 8)
+        .glassCapsule(interactive: true)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private func folderMenu(_ f: LibraryFolder) -> some View {
+        Button(f.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
+               systemImage: f.favorite == true ? "star.slash" : "star") {
+            store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
+        }
+        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
+        Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
+            editingFolder = LibraryFolder(name: "", parentID: f.id)
+        }
+        Button("Modifier (nom, couleur, icône)", systemImage: "paintbrush") { editingFolder = f }
+        Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: f.id, kind: .folder) }
+        Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { deleteFolderID = f.id }
     }
 
     /// Favoris : carnets et dossiers épinglés en haut de l'accueil.
@@ -496,6 +617,7 @@ struct NewNotebookSheet: View {
     @State private var paper: PaperStyle = .defaultStyle
     @State private var tone: PaperTone = .defaultTone
     @State private var coverFont: String = "system-serif"
+    @State private var coverStyle: CoverStyle = .classic
     @State private var landscape = false
     @State private var horizontal = false
 
@@ -516,6 +638,9 @@ struct NewNotebookSheet: View {
                             }
                         }
                         .padding(.vertical, 6).padding(.horizontal, 4)
+                    }
+                    Picker("Style", selection: $coverStyle) {
+                        ForEach(CoverStyle.allCases) { Text($0.label).tag($0) }
                     }
                     Picker("Police du titre", selection: $coverFont) {
                         ForEach(NoteFonts.all) { f in Text(f.label).font(NoteFonts.font(f.id, size: 17)).tag(f.id) }
@@ -546,7 +671,7 @@ struct NewNotebookSheet: View {
                         Spacer()
                         if cover {
                             CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now,
-                                                           font: coverFont), tone: tone)
+                                                           font: coverFont, style: coverStyle.rawValue), tone: tone)
                                 .scaleEffect(0.2).frame(width: 119, height: 168)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                                 .shadow(radius: 3)
@@ -570,6 +695,7 @@ struct NewNotebookSheet: View {
                         let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
                                                        paper: paper, tone: tone, folderID: folderID,
                                                        coverFont: coverFont, landscape: landscape, horizontal: horizontal)
+                        if cover { store.setCoverStyle(coverStyle.rawValue, for: doc.id) }
                         onCreate(doc.id)
                     }
                     .bold()
@@ -663,16 +789,20 @@ struct FolderEditor: View {
 }
 
 struct MoveSheet: View {
-    let item: FolderContentView.MoveItem
+    let items: [FolderContentView.MoveItem]
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    /// Dossiers possibles (sans le dossier déplacé ni ses sous-dossiers).
+    init(item: FolderContentView.MoveItem) { items = [item] }
+    init(items: [FolderContentView.MoveItem]) { self.items = items }
+
+    /// Dossiers possibles (sans les dossiers déplacés ni leurs sous-dossiers).
     private var targets: [LibraryFolder] {
-        store.folders.filter { f in
-            guard item.kind == .folder else { return true }
+        let moved = Set(items.filter { $0.kind == .folder }.map(\.id))
+        return store.folders.filter { f in
+            guard !moved.isEmpty else { return true }
             var cur: UUID? = f.id
-            while let c = cur { if c == item.id { return false }; cur = store.folder(id: c)?.parentID }
+            while let c = cur { if moved.contains(c) { return false }; cur = store.folder(id: c)?.parentID }
             return true
         }
         .sorted { store.folderPath($0).localizedStandardCompare(store.folderPath($1)) == .orderedAscending }
@@ -703,9 +833,11 @@ struct MoveSheet: View {
     }
 
     private func move(to target: UUID?) {
-        switch item.kind {
-        case .document: store.moveDocument(item.id, to: target)
-        case .folder: store.moveFolder(item.id, to: target)
+        for item in items {
+            switch item.kind {
+            case .document: store.moveDocument(item.id, to: target)
+            case .folder: store.moveFolder(item.id, to: target)
+            }
         }
         dismiss()
     }

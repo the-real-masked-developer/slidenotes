@@ -85,7 +85,16 @@ final class PageCell: UIView {
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
-        for v in [ink, capture] {
+        // Toile d'aperçu du moteur : coordonnées = coordonnées de page (agrandie par transformation).
+        if capture.bounds.size != pageSize || capture.transform.a != zoom {
+            capture.transform = .identity
+            capture.bounds = CGRect(origin: .zero, size: pageSize)
+            capture.transform = CGAffineTransform(scaleX: zoom, y: zoom)
+            capture.contentSize = pageSize
+            capture.contentScaleFactor = UIScreen.main.scale * max(zoom, 1)   // net malgré l'agrandissement
+        }
+        capture.center = CGPoint(x: f.width / 2, y: f.height / 2)
+        for v in [ink] {
             if v.frame != bounds { v.frame = bounds }
             if abs(v.zoomScale - zoom) > 0.0001 {
                 v.minimumZoomScale = min(zoom, v.zoomScale)
@@ -132,10 +141,16 @@ struct NotebookCanvas: UIViewRepresentable {
         c.defaultPanTypes = scroll.panGestureRecognizer.allowedTouchTypes
         // Tracé stabilisé en temps réel (stabilisation > 0 %) : un seul geste pour tout le carnet,
         // le trait est rendu puis ajouté à la toile de la page touchée.
-        scroll.addGestureRecognizer(c.live.gesture)
-        c.live.config = { [weak c] in c?.liveConfig() }
-        c.live.canvasFor = { [weak c] touch in c?.inkView(under: touch) }
-        c.live.visibleRect = { [weak c] canvas in c?.visibleRect(in: canvas) ?? canvas.bounds }
+        scroll.addGestureRecognizer(c.engine.gesture)
+        c.engine.config = { [weak c] in c?.engineConfig() }
+        c.engine.target = { [weak c] touch in c?.engineTarget(under: touch) }
+        c.engine.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
+        // Tracé natif : on mesure si le stylet a été maintenu à la fin (formes « tracer puis maintenir »).
+        scroll.addGestureRecognizer(c.hold)
+        c.hold.cancelsTouchesInView = false
+        c.hold.delaysTouchesBegan = false
+        c.hold.delaysTouchesEnded = false
+        c.hold.delegate = c
         // Toucher une diapo du doigt (sans faire défiler) : sa sélection et ses options réapparaissent.
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.fingerTap(_:)))
         tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -187,7 +202,8 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var scroll: NotebookScrollView?
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
-        let live = LiveInkController()
+        let engine = InkEngine()
+        let hold = HoldObserverGesture()
         let inkDelegate = InkDelegate()
         weak var fingerTap: UITapGestureRecognizer?
         var defaultPanTypes: [NSNumber] = []
@@ -227,8 +243,8 @@ struct NotebookCanvas: UIViewRepresentable {
             let tool = model.pkTool
             let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
             for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
-            live.gesture.isEnabled = isLive
-            live.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
+            engine.gesture.isEnabled = isLive
+            engine.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
             let pencilScrolls = !(draw || model.tool == .lasso)
@@ -247,13 +263,10 @@ struct NotebookCanvas: UIViewRepresentable {
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
             ink.isUserInteractionEnabled = draw && !live && free
             ink.drawingGestureRecognizer.isEnabled = draw && !live
-            // Stabilisation > 0 % : PencilKit enregistre le trait sur la couche de capture (même épaisseur,
-            // même pression qu'à 0 %), puis on le lisse et on le pose.
-            capture.tool = tool
-            capture.drawingPolicy = policy
+            // Moteur maison : la toile d'aperçu affiche le trait en cours (elle ne capte rien elle-même).
             capture.isHidden = !(draw && live)
-            capture.isUserInteractionEnabled = draw && live && free
-            capture.drawingGestureRecognizer.isEnabled = draw && live
+            capture.isUserInteractionEnabled = false
+            capture.drawingGestureRecognizer.isEnabled = false
         }
 
         // MARK: Encre
@@ -282,47 +295,42 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         /// Outil, couleur et épaisseur du trait stabilisé (mêmes valeurs que l'outil PencilKit).
-        func liveConfig() -> LiveInkController.Config? {
-            guard let ink = model.pkTool as? PKInkingTool else { return nil }
-            let hl = model.tool == .highlighter
-            return LiveInkController.Config(inkType: ink.inkType, color: ink.color, width: ink.width,
-                                            amount: hl ? model.highlighterStabilization : model.penStabilization,
-                                            straight: hl && model.highlighterStraight)
+        /// Réglages du moteur maison pour le trait qui commence.
+        func engineConfig() -> InkEngine.Config? {
+            guard let ink = model.engineInk else { return nil }
+            return InkEngine.Config(inkType: ink.type, color: ink.color, width: ink.width,
+                                    smoothing: model.engineSmoothing, straight: model.engineStraight,
+                                    shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
+                                    tilt: NotebookEditorModel.tiltOn, highlighter: model.tool == .highlighter)
         }
 
-        /// Trait enregistré par PencilKit sur la couche de capture : on le lisse, puis on le pose sur la page.
-        private func captureChanged(_ capture: PageInkView) {
-            let strokes = capture.drawing.strokes
-            guard !strokes.isEmpty, let cell = cells[capture.pageID] else { return }
-            suppress = true
-            capture.drawing = PKDrawing()
-            suppress = false
-            let tool = capture.tool as? PKInkingTool
-            let hl = model.tool == .highlighter
-            let amount = hl ? model.highlighterStabilization : model.penStabilization
-            for s in strokes {
-                if let tool { LiveInkController.learn(from: s, toolWidth: tool.width) }
-                let done = (hl && model.highlighterStraight) ? StrokeSmoother.straightened(s)
-                    : LiveInkController.stabilize(s, amount: amount, zoom: zoom)
-                finishLive(done, on: cell.ink)
+        /// Toile de la page sous le stylet, et sa toile d'aperçu.
+        func engineTarget(under touch: UITouch) -> InkEngine.Target? {
+            for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
+                return InkEngine.Target(ink: cell.ink, preview: cell.capture, zoom: zoom)
             }
-            live.clearPreview(afterFrame: true)
+            return nil
         }
 
-        /// Trait stabilisé terminé : formes, pointillés, puis ajout à la toile de sa page (un seul « annuler »).
-        func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView) {
+        /// Trait du moteur maison terminé : gribouillage = effacer, pointillés, puis ajout à la page (un seul « annuler »).
+        func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView, isShape: Bool = false) {
             guard let ink = canvas as? PageInkView else { return }
-            var strokes = [stroke]
-            if model.shapeSnap, !(model.tool == .highlighter && model.highlighterStraight), let shape = ShapeSnapper.snap(stroke) {
-                strokes = [shape]
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            let current = model.inks[ink.pageID] ?? ink.drawing
+            if !isShape, model.tool == .pen, let erased = Scribble.erase(with: stroke, in: current) {
+                apply(erased, to: ink)                       // gribouiller sur un trait l'efface
+                return
             }
+            var strokes = [stroke]
             if model.dashed, model.tool == .pen { strokes = DashMaker.dashes(from: strokes[0]) }
             // Forme « enregistrée » du trait (PencilKit compresse les points) : identique en mémoire et sur le disque,
             // la fusion avec l'autre appareil le reconnaît toujours.
             if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
-            var d = model.inks[ink.pageID] ?? ink.drawing        // le modèle fait foi
+            var d = current                                       // le modèle fait foi
             d.strokes.append(contentsOf: strokes)
+            apply(d, to: ink)
+        }
+
+        private func apply(_ d: PKDrawing, to ink: PageInkView) {
             suppress = true
             ink.drawing = d
             suppress = false
@@ -332,12 +340,18 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func inkChanged(_ canvasView: PKCanvasView) {
             guard !suppress, let ink = canvasView as? PageInkView else { return }
-            if ink.isCapture { captureChanged(ink); return }
+            if ink.isCapture { return }
             var d = ink.drawing
-            // Tracé natif (stabilisation à 0 %) : formes et pointillés seulement, aucun lissage.
+            // Tracé natif : gribouillage = effacer, formes (maintien mesuré pendant le geste) et pointillés.
             if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
+                var before = d
+                before.strokes.removeLast()
+                if model.tool == .pen, let erased = Scribble.erase(with: last, in: before) {
+                    apply(erased, to: ink)
+                    return
+                }
                 var replacement: [PKStroke]?
-                if model.shapeSnap, let shape = ShapeSnapper.snap(last) {
+                if model.shapeSnap, let shape = ShapeSnapper.snap(last, held: hold.heldAtEnd ? true : nil) {
                     replacement = [shape]
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
@@ -378,6 +392,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 scroll.minimumZoomScale = minZoom / zoom
                 scroll.maximumZoomScale = maxZoom / zoom
             }
+            if abs(model.viewZoom - zoom) > 0.001 { DispatchQueue.main.async { [model, zoom] in model.viewZoom = zoom } }
             let pinching = abs(scroll.zoomScale - 1) > 0.0001
             if !pinching {
                 let size = CGSize(width: model.totalSize.width * zoom, height: model.totalSize.height * zoom)
@@ -531,7 +546,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            g === fingerTap || g is PencilSeenGesture
+            g === fingerTap || g is PencilSeenGesture || g is HoldObserverGesture
         }
 
         @objc func fingerTap(_ g: UITapGestureRecognizer) {
@@ -570,6 +585,7 @@ struct EditorPageView: View {
     private var pageContent: PageContent {
         var c = model.content(for: pageID)
         if typing { c.richText = nil }          // la zone d'écriture prend le relais
+        if model.tool == .text && !isKeyboard { c.editingTables = true }   // tableaux modifiables
         c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
         return c
     }
@@ -578,6 +594,28 @@ struct EditorPageView: View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
         PageContentView(content: pageContent)
+            .overlay {
+                // Repères de marges (transparents) pendant le réglage.
+                if typing, let indent = model.marginGuide {
+                    GeometryReader { g in
+                        let m = PageMetrics.margin
+                        let left = m + indent, right = g.size.width - m - indent
+                        ZStack(alignment: .topLeading) {
+                            Rectangle().fill(Theme.lavender.opacity(0.25)).frame(width: left)
+                            Rectangle().fill(Theme.lavender.opacity(0.25)).frame(width: max(g.size.width - right, 0))
+                                .offset(x: right)
+                            Path { p in
+                                p.move(to: CGPoint(x: left, y: 0)); p.addLine(to: CGPoint(x: left, y: g.size.height))
+                                p.move(to: CGPoint(x: right, y: 0)); p.addLine(to: CGPoint(x: right, y: g.size.height))
+                            }
+                            .stroke(Theme.ink.opacity(0.55), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4]))
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .animation(Motion.snappy, value: model.marginGuide != nil)
             .overlay(alignment: .topLeading) {
                 if typing {
                     RichTextEditor(model: model, pageID: pageID)
@@ -613,5 +651,12 @@ struct EditorPageView: View {
                                onCommit: { model.commit() })
                     .allowsHitTesting(model.tool == .text && !isKeyboard)
             }
+            .overlay(alignment: .topLeading) {
+                // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
+                if model.tool == .text && !isKeyboard {
+                    TableEditorLayer(model: model, pageID: pageID)
+                }
+            }
+            .coordinateSpace(name: "tablepage")
     }
 }

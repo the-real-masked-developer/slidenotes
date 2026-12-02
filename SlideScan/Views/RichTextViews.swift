@@ -147,10 +147,17 @@ struct RichTextEditor: UIViewRepresentable {
 
         /// La barre clavier affiche le style là où se trouve le curseur.
         private func syncStyle(_ tv: UITextView) {
-            let loc = tv.selectedRange.location
-            let attrs: [NSAttributedString.Key: Any] = tv.attributedText.length > 0 && loc > 0
-                ? tv.attributedText.attributes(at: min(loc - 1, tv.attributedText.length - 1), effectiveRange: nil)
-                : tv.typingAttributes
+            let sel = tv.selectedRange
+            let text = tv.attributedText ?? NSAttributedString()
+            let attrs: [NSAttributedString.Key: Any]
+            if sel.length > 0, sel.location < text.length {
+                // Texte sélectionné : on montre son style (gras, italique, souligné… visibles sur les icônes).
+                attrs = text.attributes(at: sel.location, effectiveRange: nil)
+            } else if text.length > 0, sel.location > 0 {
+                attrs = text.attributes(at: min(sel.location - 1, text.length - 1), effectiveRange: nil)
+            } else {
+                attrs = tv.typingAttributes
+            }
             let s = RichStyle.of(attrs)
             if s != model.typingStyle { model.typingStyle = s }
             tv.typingAttributes = s.attributes
@@ -164,10 +171,10 @@ struct RichTextToolbar: View {
     @State private var showColors = false
     @State private var showStyles = false
     @State private var showFonts = false
+    @State private var showSpacing = false
+    @State private var showMargins = false
 
     private var s: RichStyle { model.typingStyle }
-    private static let spacings: [(CGFloat, String)] = [(1.0, "Simple"), (1.2, "1,2 (par défaut)"), (1.5, "1,5"), (2.0, "Double")]
-    private static let margins: [(CGFloat, String)] = [(0, "Normales"), (28, "Moyennes"), (56, "Larges")]
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -229,24 +236,33 @@ struct RichTextToolbar: View {
                     }
                 } label: { icon(s.align.icon) }
                 .accessibilityLabel("Alignement")
-                Menu {
-                    ForEach(Self.spacings, id: \.0) { item in
-                        Button { model.applyRichStyle(paragraph: true) { $0.lineMultiple = item.0 } } label: {
-                            if abs(s.lineMultiple - item.0) < 0.01 { Label(item.1, systemImage: "checkmark") } else { Text(item.1) }
-                        }
+                Button { showSpacing = true } label: { icon("arrow.up.and.down.text.horizontal") }
+                    .accessibilityLabel("Interligne")
+                    .help("Interligne")
+                    .popover(isPresented: $showSpacing) {
+                        ValueSliderPanel(title: "Interligne", icon: "arrow.up.and.down.text.horizontal",
+                                         value: Binding(get: { Double(model.typingStyle.lineMultiple) },
+                                                        set: { v in model.applyRichStyle(paragraph: true) { $0.lineMultiple = CGFloat(v) } }),
+                                         range: 0.8...3, step: 0.05, format: { String(format: "%.2f", $0) })
+                            .presentationCompactAdaptation(.popover)
+                            .lavenderPanel()
                     }
-                } label: { icon("arrow.up.and.down.text.horizontal") }
-                .accessibilityLabel("Interligne")
-                .help("Interligne")
-                Menu {
-                    ForEach(Self.margins, id: \.0) { item in
-                        Button { model.applyRichStyle(paragraph: true) { $0.indent = item.0 } } label: {
-                            if abs(s.indent - item.0) < 0.5 { Label(item.1, systemImage: "checkmark") } else { Text(item.1) }
-                        }
+                Button { showMargins = true } label: { icon("rectangle.leadingthird.inset.filled") }
+                    .accessibilityLabel("Marges")
+                    .help("Marges")
+                    .popover(isPresented: $showMargins) {
+                        ValueSliderPanel(title: "Marges du paragraphe", icon: "rectangle.leadingthird.inset.filled",
+                                         value: Binding(get: { Double(model.typingStyle.indent) },
+                                                        set: { v in
+                                                            model.applyRichStyle(paragraph: true) { $0.indent = CGFloat(v) }
+                                                            model.marginGuide = CGFloat(v)
+                                                        }),
+                                         range: 0...120, step: 2, format: { "\(Int($0)) pt" })
+                            .onAppear { model.marginGuide = model.typingStyle.indent }
+                            .onDisappear { model.marginGuide = nil }
+                            .presentationCompactAdaptation(.popover)
+                            .lavenderPanel()
                     }
-                } label: { icon("rectangle.leadingthird.inset.filled") }
-                .accessibilityLabel("Marges")
-                .help("Marges")
                 Button { model.toggleBullets() } label: { icon("list.bullet") }
                     .accessibilityLabel("Liste à puces")
                 if model.textEditing {
@@ -360,8 +376,19 @@ enum ParagraphKind: String, CaseIterable, Identifiable {
 
     private var base: CGFloat { max(RichText.defaultStyle.size, 8) }
 
-    /// Taille, graisse, couleur et retrait du style (la police choisie est conservée).
+    /// Applique le style du thème d'écriture choisi (police, taille, graisse, couleur, retrait, interligne).
+    @MainActor
     func apply(_ s: inout RichStyle) {
+        if let t = WritingThemes.shared.current.styles[rawValue] {
+            let align = s.align
+            s = t
+            s.align = align
+            return
+        }
+        applyClassic(&s)
+    }
+
+    private func applyClassic(_ s: inout RichStyle) {
         s.italic = false; s.underline = false; s.strike = false; s.indent = 0; s.bullet = false
         switch self {
         case .title:    s.size = (base * 2).rounded(); s.bold = true; s.colorHex = "#1E2430"; s.lineMultiple = 1.05
@@ -375,6 +402,7 @@ enum ParagraphKind: String, CaseIterable, Identifiable {
     }
 
     /// Style reconnu à l'endroit du curseur.
+    @MainActor
     static func detect(_ s: RichStyle) -> ParagraphKind {
         for k in allCases {
             var t = s
@@ -391,12 +419,34 @@ enum ParagraphKind: String, CaseIterable, Identifiable {
 struct ParagraphStylePanel: View {
     let model: NotebookEditorModel
     let onDone: () -> Void
+    private var themes: WritingThemes { WritingThemes.shared }
 
     var body: some View {
         let current = ParagraphKind.detect(model.typingStyle)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Styles").font(.headline).padding(.bottom, 4)
+                Text("Thème d'écriture").font(.headline)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(themes.all) { t in
+                            let on = t.id == themes.currentID
+                            Button { withAnimation(Motion.snappy) { themes.currentID = t.id } } label: {
+                                Text(t.name)
+                                    .font(NoteFonts.font(t.styles[ParagraphKind.title.rawValue]?.font, size: 14, bold: true))
+                                    .padding(.horizontal, 12).frame(height: 32)
+                                    .foregroundStyle(on ? Theme.panel : Theme.ink)
+                                    .background(on ? Theme.ink : Theme.card, in: Capsule())
+                            }
+                            .contextMenu {
+                                Button("Dupliquer", systemImage: "plus.square.on.square") { themes.duplicate(t) }
+                                if !t.builtIn {
+                                    Button("Supprimer", systemImage: "trash", role: .destructive) { themes.delete(t.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Styles").font(.headline).padding(.top, 8).padding(.bottom, 4)
                 ForEach(ParagraphKind.allCases) { k in
                     let preview = styled(k)
                     Button {
@@ -419,8 +469,13 @@ struct ParagraphStylePanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
+                    .contextMenu {
+                        Button("Redéfinir avec le texte du curseur", systemImage: "arrow.triangle.2.circlepath") {
+                            themes.redefine(k, as: model.typingStyle)
+                        }
+                    }
                 }
-                Text("Le style s'applique au paragraphe où se trouve le curseur.")
+                Text("Le style s'applique au paragraphe du curseur. Appui long sur un style : le redéfinir avec le texte du curseur (ton propre thème est créé). Appui long sur un thème : dupliquer ou supprimer.")
                     .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6)).padding(.top, 4)
             }
             .padding(16)
@@ -471,5 +526,133 @@ struct FontPanel: View {
         .foregroundStyle(Theme.ink)
         .frame(width: 320)
         .frame(maxHeight: 560)
+    }
+}
+
+/// Curseur avec sa valeur affichée (interligne, marges).
+struct ValueSliderPanel: View {
+    let title: String
+    let icon: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(title, systemImage: icon).font(.headline)
+                Spacer()
+                Text(format(value)).font(.title3.monospacedDigit().weight(.semibold))
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: value)
+            }
+            Slider(value: $value, in: range, step: step)
+            HStack {
+                Text(format(range.lowerBound)); Spacer(); Text(format(range.upperBound))
+            }
+            .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(18)
+        .frame(width: 300)
+    }
+}
+
+// MARK: - Thèmes d'écriture (pages clavier)
+
+/// Jeu de styles (Titre, Sous-titre, Titre 1…) : intégré ou enregistré par l'utilisateur.
+struct WritingTheme: Codable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    var builtIn = false
+    var styles: [String: RichStyle]           // clé : ParagraphKind.rawValue
+
+    static func make(id: String, name: String, font: String, title: String, heading: String, text: String,
+                     muted: String, titleScale: CGFloat = 2) -> WritingTheme {
+        let base = max(RichText.defaultStyle.size, 8)
+        func st(_ size: CGFloat, bold: Bool = false, italic: Bool = false, color: String, indent: CGFloat = 0,
+                line: CGFloat = 1.2) -> RichStyle {
+            var s = RichStyle()
+            s.font = font; s.size = size.rounded(); s.bold = bold; s.italic = italic; s.colorHex = color
+            s.indent = indent; s.lineMultiple = line
+            return s
+        }
+        return WritingTheme(id: id, name: name, builtIn: true, styles: [
+            ParagraphKind.title.rawValue: st(base * titleScale, bold: true, color: title, line: 1.05),
+            ParagraphKind.subtitle.rawValue: st(base * 1.35, color: muted, line: 1.1),
+            ParagraphKind.heading1.rawValue: st(base * 1.45, bold: true, color: heading, line: 1.1),
+            ParagraphKind.heading2.rawValue: st(base * 1.15, bold: true, color: text, line: 1.15),
+            ParagraphKind.body.rawValue: st(base, color: text),
+            ParagraphKind.quote.rawValue: st(base, italic: true, color: muted, indent: 28),
+            ParagraphKind.caption.rawValue: st(base * 0.8, color: muted, line: 1.15),
+        ])
+    }
+}
+
+@MainActor @Observable
+final class WritingThemes {
+    static let shared = WritingThemes()
+    private let customKey = "keyboard.themes"
+    private let currentKey = "keyboard.theme"
+
+    var builtIns: [WritingTheme] {
+        [WritingTheme.make(id: "classique", name: "Classique", font: "system", title: "#1E2430", heading: "#2E5BBA",
+                           text: "#1E2430", muted: "#5B6472"),
+         WritingTheme.make(id: "elegant", name: "Élégant", font: "system-serif", title: "#544575", heading: "#7A4FB3",
+                           text: "#2B2635", muted: "#7B7390"),
+         WritingTheme.make(id: "moderne", name: "Moderne", font: "Avenir Next", title: "#0F172A", heading: "#1F7A6D",
+                           text: "#1E293B", muted: "#64748B", titleScale: 2.2),
+         WritingTheme.make(id: "manuscrit", name: "Manuscrit", font: "Noteworthy", title: "#2E5BBA", heading: "#C2502E",
+                           text: "#1E2430", muted: "#8A6A55"),
+         WritingTheme.make(id: "nuit", name: "Papier Nuit", font: "system", title: "#F2EAF4", heading: "#C8BCE6",
+                           text: "#E8E2D6", muted: "#A9A3B8")]
+    }
+    private(set) var custom: [WritingTheme] = []
+    var currentID: String { didSet { UserDefaults.standard.set(currentID, forKey: currentKey) } }
+
+    var all: [WritingTheme] { custom + builtIns }
+    var current: WritingTheme { all.first { $0.id == currentID } ?? builtIns[0] }
+
+    private init() {
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: customKey), let list = try? JSONDecoder().decode([WritingTheme].self, from: data) {
+            custom = list
+        }
+        currentID = d.string(forKey: currentKey) ?? "classique"
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(custom) { UserDefaults.standard.set(data, forKey: customKey) }
+    }
+
+    /// Redéfinit un style du thème courant. Un thème intégré n'est jamais modifié : une copie personnelle est créée.
+    func redefine(_ kind: ParagraphKind, as style: RichStyle) {
+        var theme = current
+        theme.styles[kind.rawValue] = style
+        if theme.builtIn {
+            theme.id = UUID().uuidString
+            theme.name = "Mon thème \(custom.count + 1)"
+            theme.builtIn = false
+            custom.append(theme)
+        } else if let i = custom.firstIndex(where: { $0.id == theme.id }) {
+            custom[i] = theme
+        }
+        save()
+        currentID = theme.id
+    }
+
+    func duplicate(_ t: WritingTheme) {
+        var c = t
+        c.id = UUID().uuidString; c.name = t.name + " (copie)"; c.builtIn = false
+        custom.append(c)
+        save()
+        currentID = c.id
+    }
+
+    func delete(_ id: String) {
+        custom.removeAll { $0.id == id }
+        save()
+        if currentID == id { currentID = "classique" }
     }
 }

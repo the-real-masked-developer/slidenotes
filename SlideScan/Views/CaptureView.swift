@@ -5,7 +5,7 @@ struct CaptureView: View {
     let docID: UUID
     var insertAfter: UUID? = nil
     /// Mode « photo sur la page » : la photo est renvoyée telle quelle et l'appareil se ferme.
-    var onCapture: ((Data) -> Void)? = nil
+    var onCapture: ((Data, Quad?) -> Void)? = nil
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = CameraService()
@@ -15,6 +15,15 @@ struct CaptureView: View {
     @State private var pinchBase: CGFloat = 1
     @State private var focusPoint: CGPoint?
     @State private var lastInserted: UUID?
+    /// Mode Sélection : après la photo, on entoure soi-même la zone à garder (diapo en partie masquée…).
+    @State private var selectionMode = false
+    @State private var pendingSelection: PendingSelection?
+
+    struct PendingSelection: Identifiable {
+        let id = UUID()
+        let data: Data
+        let image: UIImage
+    }
 
     private var slides: [Slide] { store.document(docID)?.slides ?? [] }
 
@@ -51,6 +60,14 @@ struct CaptureView: View {
             camera.start()
         }
         .onDisappear { camera.stop() }
+        .fullScreenCover(item: $pendingSelection) { pending in
+            SelectionCaptureView(image: pending.image,
+                                 onCancel: { pendingSelection = nil; camera.detectionPaused = false },
+                                 onConfirm: { quad in
+                                     pendingSelection = nil
+                                     finish(pending.data, chosen: quad)
+                                 })
+        }
         .fullScreenCover(item: $review, onDismiss: { camera.detectionPaused = false }) { model in
             PageEditorView(model: model, isNew: true,
                        onCancel: { review = nil },
@@ -76,6 +93,19 @@ struct CaptureView: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .glassCapsule()
             Spacer()
+            Button {
+                selectionMode.toggle()
+                if selectionMode { camera.autoCapture = false }
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Label("Sélection", systemImage: "selection.pin.in.out")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(selectionMode ? Color.white : Color.primary)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+            .buttonStyle(PressStyle())
+            .glassCapsule(tint: selectionMode ? .indigo : nil, interactive: true)
+            .accessibilityHint("Après la photo, entoure la partie à garder")
             Button {
                 camera.autoCapture.toggle()
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -195,9 +225,23 @@ struct CaptureView: View {
     // MARK: Logique
 
     private func handlePhoto(_ data: Data) {
+        if selectionMode {
+            camera.detectionPaused = true
+            Task {
+                let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                    ImageProcessor.uprightImage(from: data).map { UIImage(cgImage: $0) }
+                }.value
+                if let image { pendingSelection = PendingSelection(data: data, image: image) } else { camera.detectionPaused = false }
+            }
+            return
+        }
+        finish(data, chosen: nil)
+    }
+
+    private func finish(_ data: Data, chosen: Quad?) {
         if let onCapture {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            onCapture(data)
+            onCapture(data, chosen)
             dismiss()
             return
         }
@@ -206,7 +250,7 @@ struct CaptureView: View {
         withAnimation(.easeIn(duration: 0.25).delay(0.08)) { flash = false }
         processing = true
         Task {
-            let model = await ReviewModel.fromCapture(data)
+            let model = await ReviewModel.fromCapture(data, chosen: chosen)
             processing = false
             if let model { review = model } else { camera.detectionPaused = false }
         }
@@ -240,4 +284,79 @@ private struct CameraPreview: UIViewRepresentable {
         return v
     }
     func updateUIView(_ uiView: PreviewUIView, context: Context) {}
+}
+
+/// Mode Sélection : la photo figée, on tire un cadre (au stylet ou au doigt) autour de la partie à garder.
+struct SelectionCaptureView: View {
+    let image: UIImage
+    let onCancel: () -> Void
+    let onConfirm: (Quad) -> Void
+    @State private var start: CGPoint?
+    @State private var rect: CGRect?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Button("Annuler", action: onCancel).foregroundStyle(.white)
+                Spacer()
+                Text("Entoure la partie à garder").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Spacer()
+                Button("Toute la photo") { onConfirm(.full) }.foregroundStyle(.white)
+            }
+            .padding(.horizontal, 16).padding(.top, 8)
+            GeometryReader { g in
+                let fit = fitted(in: g.size)
+                ZStack(alignment: .topLeading) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(width: fit.width, height: fit.height)
+                        .position(x: fit.midX, y: fit.midY)
+                    if let r = rect {
+                        Path { p in
+                            p.addRect(CGRect(origin: .zero, size: g.size))
+                            p.addRect(r)
+                        }
+                        .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+                        Rectangle().stroke(Color.indigo, style: StrokeStyle(lineWidth: 2.5, dash: [8, 5]))
+                            .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 2)
+                    .onChanged { v in
+                        let s = clamp(v.startLocation, fit), e = clamp(v.location, fit)
+                        rect = CGRect(x: min(s.x, e.x), y: min(s.y, e.y), width: abs(e.x - s.x), height: abs(e.y - s.y))
+                    })
+                .onChange(of: g.size) { _, _ in rect = nil }
+                .overlay(alignment: .bottom) {
+                    Button {
+                        guard let r = rect, r.width > 12, r.height > 12 else { return }
+                        // Cadre → coordonnées normalisées de la photo (origine en haut à gauche).
+                        func n(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - fit.minX) / fit.width, y: (p.y - fit.minY) / fit.height) }
+                        onConfirm(Quad(topLeft: n(CGPoint(x: r.minX, y: r.minY)), topRight: n(CGPoint(x: r.maxX, y: r.minY)),
+                                       bottomRight: n(CGPoint(x: r.maxX, y: r.maxY)), bottomLeft: n(CGPoint(x: r.minX, y: r.maxY))))
+                    } label: {
+                        Label("Garder cette partie", systemImage: "checkmark")
+                            .font(.headline).foregroundStyle(.white)
+                            .padding(.horizontal, 24).padding(.vertical, 14)
+                    }
+                    .buttonStyle(PressStyle())
+                    .glassCapsule(tint: .indigo, interactive: true)
+                    .opacity((rect?.width ?? 0) > 12 ? 1 : 0.4)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private func fitted(in size: CGSize) -> CGRect {
+        let s = min(size.width / max(image.size.width, 1), size.height / max(image.size.height, 1))
+        let w = image.size.width * s, h = image.size.height * s
+        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+    }
+
+    private func clamp(_ p: CGPoint, _ r: CGRect) -> CGPoint {
+        CGPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    }
 }

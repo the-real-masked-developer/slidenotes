@@ -137,19 +137,29 @@ enum RichText {
         CGSize(width: pageWidth - 2 * PageMetrics.margin, height: pageHeight - 2 * PageMetrics.margin)
     }
 
-    /// Ce qui tient sur la page, et le reste (pour la page suivante). Coupe de préférence entre deux mots.
+    /// Ce qui tient sur la page, et le reste (pour la page suivante). On mesure ligne par ligne sur une hauteur
+    /// illimitée (comme l'affiche la zone d'écriture) : la coupure tombe toujours au début d'une ligne, et une ligne
+    /// vide finale (touche Entrée) ne fait pas partir le texte sur une autre page.
     static func split(_ a: NSAttributedString, size: CGSize) -> (fit: NSAttributedString, rest: NSAttributedString) {
         guard a.length > 0 else { return (a, NSAttributedString()) }
         let storage = NSTextStorage(attributedString: a)
         let layout = NSLayoutManager()
-        let container = NSTextContainer(size: size)
+        let container = NSTextContainer(size: CGSize(width: size.width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
+        // Tout tient : rien à déplacer.
+        if layout.usedRect(for: container).height <= size.height + 0.5 { return (a, NSAttributedString()) }
+        var cut: Int?
         let glyphs = layout.glyphRange(for: container)
-        var end = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil).upperBound
-        guard end < a.length else { return (a, NSAttributedString()) }
+        layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, lineGlyphs, stop in
+            if rect.maxY > size.height + 0.5 {
+                cut = layout.characterRange(forGlyphRange: lineGlyphs, actualGlyphRange: nil).location
+                stop.pointee = true
+            }
+        }
+        guard var end = cut, end < a.length else { return (a, NSAttributedString()) }
         end = max(end, 1)
         return (a.attributedSubstring(from: NSRange(location: 0, length: end)),
                 a.attributedSubstring(from: NSRange(location: end, length: a.length - end)))

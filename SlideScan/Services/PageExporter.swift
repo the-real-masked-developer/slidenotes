@@ -41,7 +41,7 @@ enum PageExporter {
 
     private static func renderPDF(title: String, pages: [Page], to url: URL) throws {
         var box = CGRect(x: 0, y: 0, width: PageMetrics.width, height: PageMetrics.minHeight)
-        let info = [kCGPDFContextTitle as String: title, kCGPDFContextCreator as String: "SlideScan"] as CFDictionary
+        let info = [kCGPDFContextTitle as String: title, kCGPDFContextCreator as String: "Sidenotes"] as CFDictionary
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, info) else { throw CocoaError(.fileWriteUnknown) }
         for (n, page) in pages.enumerated() {
             renderer(page, title: title, number: n + 1).render { size, draw in

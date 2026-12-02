@@ -1,106 +1,212 @@
 import SwiftUI
 
-/// Volet des pages, à gauche : miniatures, aller à une page, sélection multiple
-/// (exporter, pivoter, supprimer…), appui long puis glisser pour réorganiser.
+/// Volet des pages, à gauche : miniatures par deux, numéro et options sous chaque page, marque-pages (avec filtre),
+/// sélection multiple (exporter, pivoter, supprimer…), appui long puis glisser pour réorganiser.
 struct PagesSidebar: View {
     let model: NotebookEditorModel
     let onSelect: (Int) -> Void
     let onExport: (ExportFormat, [UUID]) -> Void
+    let onOpenCopy: (UUID) -> Void
     let onClose: () -> Void
+    @Environment(LibraryStore.self) private var store
 
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
+    @State private var bookmarksOnly = false
     @State private var confirmDelete = false
+    @State private var clearID: UUID?
+    @State private var trashID: UUID?
+    @State private var moveIDs: [UUID]?
 
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private var orderedSelection: [UUID] { model.pageIDs.filter { selected.contains($0) } }
+    private struct Item: Identifiable { let index: Int; let id: UUID }
+    private var shown: [Item] {
+        model.pageIDs.enumerated()
+            .filter { !bookmarksOnly || model.slide($0.element)?.bookmarked == true }
+            .map { Item(index: $0.offset, id: $0.element) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Pages").font(.headline)
-                Text("\(model.pageIDs.count)").font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Button(selecting ? "OK" : "Sélectionner") {
-                    withAnimation(Motion.snappy) { selecting.toggle(); selected = [] }
+            header
+            if bookmarksOnly && shown.isEmpty {
+                ContentUnavailableView("Aucune page marquée", systemImage: "bookmark",
+                                       description: Text("Touche le ruban d'une page pour la marquer."))
+                    .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(shown) { item in cell(index: item.index, id: item.id) }
+                    }
+                    .padding(12)
                 }
-                .font(.subheadline.weight(.semibold))
-                Button { onClose() } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
-                        .background(Theme.ink.opacity(0.1), in: Circle())
-                }
-                .accessibilityLabel("Fermer le volet des pages")
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-
-            List {
-                ForEach(Array(model.pageIDs.enumerated()), id: \.element) { index, id in
-                    row(index: index, id: id)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
-                }
-                .onMove { from, to in withAnimation(Motion.snappy) { model.movePages(fromOffsets: from, toOffset: to) } }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-
             if selecting {
-                actionBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                actionBar.transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
                 Text("Maintiens une page puis glisse-la pour la déplacer.")
-                    .font(.caption2).foregroundStyle(.secondary).padding(10)
+                    .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6)).padding(8)
             }
         }
-        .frame(width: 230)
+        .frame(width: 300)
         .frame(maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
         .tint(Theme.ink)
-        .background(Theme.panel)          // volet uni (pas de flou)
+        .background(Theme.panel)
         .environment(\.colorScheme, .light)
-        .overlay(alignment: .trailing) { Divider() }
-        .confirmationDialog("Supprimer \(selected.count) page\(selected.count > 1 ? "s" : "") ?", isPresented: $confirmDelete,
-                            titleVisibility: .visible) {
-            Button("Supprimer", role: .destructive) {
-                model.deletePages(orderedSelection)
+        .alert("Supprimer \(selected.count) page\(selected.count > 1 ? "s" : "") ?", isPresented: $confirmDelete) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer", role: .destructive) { model.deletePages(orderedSelection); selected = [] }
+        }
+        .alert("Effacer tout le contenu de cette page ?", isPresented: Binding(get: { clearID != nil }, set: { if !$0 { clearID = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Effacer la page", role: .destructive) { if let id = clearID { model.clearPage(id) } }
+        } message: { Text("Encre, textes, images, photos et tableaux sont retirés. Le papier reste. Tu peux annuler juste après.") }
+        .alert("Supprimer cette page ?", isPresented: Binding(get: { trashID != nil }, set: { if !$0 { trashID = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer la page", role: .destructive) { if let id = trashID { model.deletePage(id) } }
+        }
+        .sheet(isPresented: Binding(get: { moveIDs != nil }, set: { if !$0 { moveIDs = nil } })) {
+            DocumentChooser(exclude: model.docID, title: "Déplacer vers…") { doc in
+                if let ids = moveIDs { model.movePages(ids, toDocument: doc) }
+                moveIDs = nil
                 selected = []
             }
+            .environment(store)
+            .lavenderPanel()
         }
     }
 
-    private func row(index: Int, id: UUID) -> some View {
-        let isOn = selected.contains(id)
-        let landscape = model.slide(id)?.isLandscape ?? false
-        return HStack(alignment: .center, spacing: 10) {
-            if selecting {
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20)).foregroundStyle(isOn ? Color.indigo : Color.secondary)
-                    .transition(.scale.combined(with: .opacity))
+    // MARK: En-tête
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text("Pages").font(.headline)
+            Text("\(model.pageIDs.count)").font(.subheadline).foregroundStyle(Theme.ink.opacity(0.6))
+            Spacer()
+            Button { withAnimation(Motion.snappy) { bookmarksOnly.toggle() } } label: {
+                Image(systemName: bookmarksOnly ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 15, weight: .semibold)).frame(width: 32, height: 32)
+                    .background(bookmarksOnly ? Theme.lavender : .clear, in: Circle())
             }
+            .accessibilityLabel(bookmarksOnly ? "Afficher toutes les pages" : "Afficher seulement les pages marquées")
+            Button { withAnimation(Motion.snappy) { selecting.toggle(); selected = [] } } label: {
+                Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
+                    .font(.system(size: 17, weight: .semibold)).frame(width: 32, height: 32)
+            }
+            .accessibilityLabel(selecting ? "Terminer la sélection" : "Sélectionner des pages")
+            Button { onClose() } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
+                    .background(Theme.ink.opacity(0.1), in: Circle())
+            }
+            .accessibilityLabel("Fermer le volet des pages")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            if selecting {
+                Button(selected.count == model.pageIDs.count ? "Tout désélectionner" : "Tout sélectionner") {
+                    withAnimation(Motion.snappy) {
+                        selected = selected.count == model.pageIDs.count ? [] : Set(model.pageIDs)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .fixedSize()
+                .offset(y: 14)
+            }
+        }
+        .padding(.bottom, selecting ? 14 : 0)
+    }
+
+    // MARK: Une page
+
+    private func cell(index: Int, id: UUID) -> some View {
+        let isOn = selected.contains(id)
+        let slide = model.slide(id)
+        let landscape = slide?.isLandscape ?? false
+        let marked = slide?.bookmarked == true
+        return VStack(spacing: 4) {
             PageThumb(model: model, pageID: id)
                 .aspectRatio(landscape ? PageMetrics.minHeight / PageMetrics.width : PageMetrics.width / PageMetrics.minHeight,
                              contentMode: .fit)
-                .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5)
-                    .stroke(index == model.currentPage || isOn ? Color.indigo : Color.gray.opacity(0.3),
+                    .stroke(index == model.currentPage || isOn ? Theme.ink : Color.gray.opacity(0.3),
                             lineWidth: index == model.currentPage || isOn ? 2.5 : 0.5))
                 .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-                .overlay(alignment: .bottomLeading) {
-                    Text("\(index + 1)").font(.caption2.weight(.bold)).monospacedDigit()
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.thinMaterial, in: Capsule()).padding(5)
+                .overlay(alignment: .topTrailing) {
+                    // Ruban marque-page : un toucher pour marquer / démarquer.
+                    Button { model.setBookmark(!marked, page: id) } label: {
+                        Image(systemName: marked ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(marked ? Color(hex: "#C2502E") : Color.gray.opacity(0.5))
+                            .padding(5)
+                    }
+                    .accessibilityLabel(marked ? "Retirer le marque-page" : "Marquer la page")
                 }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if selecting {
-                withAnimation(Motion.snappy) { if isOn { selected.remove(id) } else { selected.insert(id) } }
-            } else {
-                onSelect(index)
+                .overlay(alignment: .topLeading) {
+                    if selecting {
+                        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 20)).foregroundStyle(isOn ? Theme.ink : Color.gray)
+                            .background(Circle().fill(.white).padding(2)).padding(5)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if selecting {
+                        withAnimation(Motion.snappy) { if isOn { selected.remove(id) } else { selected.insert(id) } }
+                    } else {
+                        onSelect(index)
+                    }
+                }
+                .draggable(id.uuidString)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let s = items.first, let from = UUID(uuidString: s), from != id else { return false }
+                    withAnimation(Motion.snappy) { model.movePage(from, to: id) }
+                    return true
+                }
+            // Numéro et options de la page.
+            Menu { pageMenu(id: id, landscape: landscape) } label: {
+                HStack(spacing: 3) {
+                    Text("\(index + 1)").font(.caption.weight(.semibold)).monospacedDigit()
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                }
+                .padding(.horizontal, 8).frame(height: 22)
+                .background(Theme.card, in: Capsule())
             }
+            .accessibilityLabel("Page \(index + 1), options")
         }
     }
+
+    @ViewBuilder
+    private func pageMenu(id: UUID, landscape: Bool) -> some View {
+        Section {
+            Button("Ajouter une page avant", systemImage: "arrow.up.doc") { model.addPage(before: id) }
+            Button("Ajouter une page après", systemImage: "arrow.down.doc") { model.addPage(after: id) }
+        }
+        Section {
+            Button("Copier", systemImage: "doc.on.doc") { model.copyPage(id) }
+            if NotebookEditorModel.pageClipboard != nil {
+                Button("Coller après", systemImage: "doc.on.clipboard") { model.pastePage(after: id) }
+            }
+            Button("Dupliquer", systemImage: "plus.square.on.square") { model.duplicatePage(id) }
+            Button(landscape ? "Pivoter en portrait" : "Pivoter en paysage", systemImage: "rotate.right") {
+                model.setLandscape(!landscape, pages: [id])
+            }
+            Button("Déplacer vers…", systemImage: "folder") { moveIDs = [id] }
+            Menu("Exporter", systemImage: "square.and.arrow.up") {
+                Button("PDF", systemImage: "doc.richtext") { onExport(.pdf, [id]) }
+                Button("Image PNG", systemImage: "photo") { onExport(.png, [id]) }
+            }
+            Button("Ouvrir une copie dans un nouvel onglet", systemImage: "plus.rectangle.on.rectangle") { onOpenCopy(id) }
+        }
+        Section {
+            Button("Effacer la page", systemImage: "eraser", role: .destructive) { clearID = id }
+            Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { trashID = id }
+        }
+    }
+
+    // MARK: Sélection multiple
 
     private var actionBar: some View {
         HStack(spacing: 4) {
@@ -114,10 +220,9 @@ struct PagesSidebar: View {
                 Button("Paysage", systemImage: "rectangle") { model.setLandscape(true, pages: orderedSelection) }
             } label: { action("rotate.right", "Pivoter") }
             Menu {
-                Button("Tout sélectionner", systemImage: "checkmark.circle") { selected = Set(model.pageIDs) }
-                Button("Dupliquer", systemImage: "plus.square.on.square") {
-                    for id in orderedSelection { model.duplicatePage(id) }
-                }
+                Button("Marquer", systemImage: "bookmark") { for id in orderedSelection { model.setBookmark(true, page: id) } }
+                Button("Déplacer vers…", systemImage: "folder") { moveIDs = orderedSelection }
+                Button("Dupliquer", systemImage: "plus.square.on.square") { for id in orderedSelection { model.duplicatePage(id) } }
                 Menu("Type de page", systemImage: "doc.text") {
                     ForEach(PaperStyle.allCases) { p in
                         Button(p.label, systemImage: p.icon) { for id in orderedSelection { model.setPaper(p, for: id) } }
@@ -134,9 +239,36 @@ struct PagesSidebar: View {
     private func action(_ icon: String, _ label: String) -> some View {
         VStack(spacing: 3) {
             Image(systemName: icon).font(.system(size: 17, weight: .medium))
-            Text(label).font(.caption2.weight(.medium))
+            Text(label).font(.caption2.weight(.medium)).lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+/// Choisir un autre carnet (déplacer des pages).
+struct DocumentChooser: View {
+    let exclude: UUID
+    let title: String
+    let onPick: (UUID) -> Void
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(store.sortedDocuments.filter { $0.id != exclude }) { doc in
+                Button { onPick(doc.id) } label: {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color(hex: doc.coverHex ?? Swatches.covers[0])).frame(width: 24, height: 32)
+                        Text(doc.title).foregroundStyle(.primary)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.panel)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+        }
     }
 }

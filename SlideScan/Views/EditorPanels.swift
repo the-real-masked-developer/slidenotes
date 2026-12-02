@@ -181,6 +181,7 @@ struct MorePanel: View {
                     toggleRow("Page de couverture", icon: "book.closed", isOn: Binding(
                         get: { store.hasCoverPage(model.docID) },
                         set: { on in model.saveNow(); store.setCoverPage(on, for: model.docID); model.reload() }))
+                    if store.hasCoverPage(model.docID) { coverStyles }
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Défilement des pages", systemImage: "scroll").font(.subheadline.weight(.medium))
                         Picker("Défilement", selection: Binding(get: { model.horizontalScroll }, set: { model.horizontalScroll = $0 })) {
@@ -206,6 +207,42 @@ struct MorePanel: View {
         .foregroundStyle(Theme.ink)
         .frame(width: 340)
         .frame(maxHeight: 620)
+    }
+
+    /// Styles de la page de garde, en mini aperçus.
+    private var coverStyles: some View {
+        let doc = model.document
+        let current = doc?.coverStyle ?? CoverStyle.classic.rawValue
+        return VStack(alignment: .leading, spacing: 8) {
+            Label("Style de couverture", systemImage: "paintbrush.pointed").font(.subheadline.weight(.medium))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(CoverStyle.allCases) { st in
+                        Button {
+                            model.saveNow()
+                            store.setCoverStyle(st.rawValue, for: model.docID)
+                            model.reload()
+                        } label: {
+                            VStack(spacing: 4) {
+                                CoverPageView(cover: CoverInfo(title: doc?.title ?? "Cours", colorHex: doc?.coverHex ?? "#9C8FC9",
+                                                               date: doc?.createdAt ?? .now, font: doc?.coverFont, style: st.rawValue),
+                                              tone: .white)
+                                    .scaleEffect(0.09).frame(width: 54, height: 76)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .overlay(RoundedRectangle(cornerRadius: 4)
+                                        .stroke(current == st.rawValue ? Theme.ink : Theme.ink.opacity(0.2), lineWidth: current == st.rawValue ? 2.5 : 1))
+                                Text(st.label).font(.caption2).lineLimit(1)
+                            }
+                            .frame(width: 64)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(2)
+            }
+        }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>) -> some View {

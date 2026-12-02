@@ -36,10 +36,12 @@ struct PageContent {
     var richText: NSAttributedString? = nil          // page « écriture clavier »
     var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
     var hiddenCaption: UUID? = nil                   // texte de diapo masqué (modifié sur place)
+    var tables: [PageTable] = []                     // tableaux de la page
+    var editingTables = false                        // tableaux en cours d'édition (affichés par l'éditeur)
 
     /// Bas du contenu libre (photos, images) : la page s'allonge si besoin.
     var elementsBottom: CGFloat {
-        (photos.map(\.frame.maxY) + images.map(\.frame.maxY)).max() ?? 0
+        (photos.map(\.frame.maxY) + images.map(\.frame.maxY) + tables.map(\.frame.maxY)).max() ?? 0
     }
 }
 
@@ -49,6 +51,7 @@ struct CoverInfo {
     var colorHex: String
     var date: Date
     var font: String? = nil
+    var style: String? = nil
 }
 
 /// État d'édition d'une page : photo/rognage, texte, notes manuscrites, zones de texte, IA.
@@ -125,11 +128,12 @@ final class ReviewModel: Identifiable {
     static func blank() -> ReviewModel { ReviewModel(originalData: nil, original: nil, cropped: nil) }
 
     /// Photo → image droite → détection → recadrage. L'OCR est lancé juste après.
-    static func fromCapture(_ data: Data) async -> ReviewModel? {
+    /// `chosen` : zone choisie à la main (mode Sélection) ; sinon détection automatique.
+    static func fromCapture(_ data: Data, chosen: Quad? = nil) async -> ReviewModel? {
         let enhance = SettingsKeys.enhanceByDefault
         let result = await Task.detached(priority: .userInitiated) { () -> (CGImage, Quad, UIImage)? in
             guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-            let quad = QuadDetector.detect(in: cg) ?? .full
+            let quad = chosen ?? QuadDetector.detect(in: cg) ?? .full
             guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
             return (cg, quad, crop)
         }.value
