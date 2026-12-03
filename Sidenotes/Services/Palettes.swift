@@ -120,6 +120,19 @@ final class PaletteStore {
 }
 
 /// Curseur d'épaisseur en biseau (fin → épais), avec aperçu du trait en direct.
+/// Échelle logarithmique des épaisseurs : autant de précision entre 0,1 et 1 qu'entre 10 et 100.
+enum WidthScale {
+    static func position(of v: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
+        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
+        return min(max(log(max(v, lo) / lo) / log(hi / lo), 0), 1)
+    }
+    static func value(at t: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
+        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
+        let v = lo * pow(hi / lo, min(max(t, 0), 1))
+        return v < 1 ? (v * 20).rounded() / 20 : (v < 10 ? (v * 10).rounded() / 10 : v.rounded())
+    }
+}
+
 struct WidthSlider: View {
     @Binding var value: CGFloat
     let range: ClosedRange<CGFloat>
@@ -128,10 +141,7 @@ struct WidthSlider: View {
     private let trackWidth: CGFloat = 240
     private let curve: CGFloat = 1.6           // plus de précision sur les traits fins
 
-    private var t: CGFloat {
-        let span = max(range.upperBound - range.lowerBound, 0.001)
-        return pow(min(max((value - range.lowerBound) / span, 0), 1), 1 / curve)
-    }
+    private var t: CGFloat { WidthScale.position(of: value, in: range) }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -143,7 +153,7 @@ struct WidthSlider: View {
             .stroke(color, style: StrokeStyle(lineWidth: min(max(value * previewScale, 1), 34), lineCap: .round))
             .frame(width: trackWidth, height: 52)
 
-            Text(String(format: "%.1f pt", value)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            Text(String(format: value < 10 ? "%.1f pt" : "%.0f pt", value)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
 
             GeometryReader { g in
                 let w = g.size.width, h = g.size.height
@@ -161,8 +171,7 @@ struct WidthSlider: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    let nt = min(max(v.location.x / w, 0), 1)
-                    value = range.lowerBound + (range.upperBound - range.lowerBound) * pow(nt, curve)
+                    value = WidthScale.value(at: v.location.x / w, in: range)
                 })
             }
             .frame(width: trackWidth, height: 34)

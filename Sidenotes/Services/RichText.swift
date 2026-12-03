@@ -103,7 +103,7 @@ enum RichText {
         var s = RichStyle()
         if let f = UserDefaults.standard.string(forKey: "keyboard.font") { s.font = f }
         let size = UserDefaults.standard.double(forKey: "keyboard.size")
-        if size >= 8 { s.size = size }
+        if size >= 8 { s.size = min(size, 36) }   // (une ancienne erreur pouvait l'avoir gonflée)
         return s
     }
 

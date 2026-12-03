@@ -199,27 +199,36 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 
 | Réglage | Effet |
 |---|---|
-| **Moteur : Natif** (par défaut) | Tracé **natif** de l'iPad, sans aucun filtre. |
-| **Moteur : PenEngineV1** | Le **moteur d'écriture maison** de l'app trace le trait. Le curseur de stabilisation (grisé en Natif) règle le lissage de 0 à 100 %. |
+| **Moteur : PenEngineV2** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
+| **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
+| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
-Le moteur maison :
-- **lisse en direct**, fort quand tu écris lentement (tremblements), presque pas quand tu écris vite (aucun retard) ;
-- utilise tous les points du stylet et les points **anticipés** par iOS pour coller à la pointe ;
-- dessine **l'aperçu et le trait final avec le même rendu** : ce que tu vois en écrivant est exactement ce qui reste, à l'épaisseur choisie ;
-- propose le **stylo bille** et le **stylo plume** (le pinceau reste en tracé natif).
+Le moteur maison (PenEngineV2) :
+- **aucune latence** : la pointe du trait reste exactement sous le stylet (tous les points du stylet, plus les points **anticipés** par iOS) ;
+- **lissage qui arrondit les angles** : un cercle tracé à la main devient bien rond ; la partie déjà écrite s'arrondit pendant que tu avances, la pointe ne bouge pas ;
+- trait **net pendant l'écriture**, à tous les zooms (plus de crénelage avant de lever le stylet) ;
+- **stylo bille** régulier, **stylo plume** dont le trait s'élargit ou s'affine selon le sens (comme un bec biseauté), **stylo pinceau** qui s'épaissit en appuyant ;
+- aperçu et trait final identiques.
 
 **Autres réglages** : **sensibilité à la pression** et **détection de l'inclinaison** du stylet, chacune désactivable, dans les options du stylo et dans *Réglages › Pages › Écriture au stylet*.
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV1**. **Natif** (par défaut) : le tracé de l'iPad, le plus fiable. **PenEngineV1** (le moteur maison) : lissage en direct ; le trait s'affiche **net pendant** que tu écris, à tous les zooms. Couper la pression ou l'inclinaison fait passer par PenEngineV1.
+**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV2** (PenEngineV2 par défaut). Couper la pression ou l'inclinaison fait passer par PenEngineV2.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
 **Gribouiller pour effacer** : gribouille en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi).
 
-**Épaisseurs** : **5 pastilles** dans la barre flottante, qui montrent la **vraie taille du trait** au zoom actuel, plus un **curseur** pour régler finement. La mine descend jusqu'à **0,1 pt**.
+**Épaisseurs** : une **échelle commune** à tous les stylos (le chiffre = l'épaisseur visible du trait, en points de page) :
+
+| Pastille | 1 | 2 | 3 (standard) | 4 | 5 |
+|---|---|---|---|---|---|
+| Stylos | 0,5 | 0,8 | **1,2** (stylo 0,5 mm) | 2 | 3,5 |
+| Surligneur | 5 | 9 | **14** | 20 | 30 |
+
+Le **curseur** de la barre flottante va de **0,1 à 60 pt** pour les stylos (1 à 80 pour le surligneur), avec autant de précision sur les traits fins que sur les épais. Les pastilles montrent la **vraie taille du trait** au zoom actuel. Les épaisseurs ont été remises à cette échelle une fois.
 
 **Surligneur** : pointe **ronde** et transparente, comme dans GoodNotes, avec l'interrupteur **Lignes droites** et le maintien pour un trait droit.
 
@@ -233,7 +242,7 @@ Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gard
 |---|---|
 | **Styles** | Comme dans Word : **Titre**, **Sous-titre**, **Titre 1**, **Titre 2**, **Normal**, **Citation**, **Légende**. Chaque style est affiché avec son vrai rendu ; il s'applique au paragraphe du curseur. |
 | **Police** | 14 polices soignées, chacune **affichée avec un aperçu** dans sa propre écriture |
-| **− 14 +** | Taille du texte |
+| **− 14 +** et curseur | Taille du texte : **−/+** d'un point, **curseur** rapide dans la barre (6 à 96 pt), et **touche le chiffre** pour les **tailles prêtes** (10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64) et un grand curseur. |
 | **B I U S** | Gras, italique, souligné, barré |
 | ● | Couleur du texte |
 | ≡ | Alignement : à gauche, centré, à droite, justifié |
@@ -541,6 +550,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (4) | **Pages clavier** : curseur de taille du texte dans la barre et tailles prêtes ; corrigé : choisir *Titre* (ou un autre style) agrandissait la ligne à chaque fois et revenait sur *Normal*. **Moteur maison PenEngineV2, par défaut** : aucune latence, vrai lissage qui arrondit les courbes (0 % = brut, 100 % = très arrondi), trait net pendant l'écriture, les trois stylos (bille, plume, pinceau) passent par lui. **Épaisseurs** : échelle commune à tous les stylos (1,2 pt = standard), de 0,1 à 60 pt. |
 | 03/12/2026 (3) | Corrigé : toucher le bouton **⋯** d'un carnet ou d'un dossier n'active plus la sélection multiple et ne referme plus son menu. |
 | 03/12/2026 (2) | **Corrections après tes essais** : texte lisible dans la fenêtre *Nouveau carnet* (même en mode sombre) ; **aperçus de couverture et couleurs** qui réagissent enfin au toucher ; **explorateur de dossiers** qui ne plante plus sur iPad (premier lancement et Réglages) ; premier lancement avec **Bibliothèque et Sauvegardes** côte à côte et le chemin choisi affiché ; le choix attend la fin d'une sauvegarde au lieu d'échouer. **Écriture** : trait **net pendant l'écriture** (plus de crénelage), épaisseurs identiques entre moteurs et stylos, **Natif** par défaut. **Glisser pour ranger** : couleurs de la barre flottante et pages du volet avec un trait qui montre où déposer ; carnets et dossiers de l'accueil à glisser sur un dossier. **Favoris** : petit cœur rose. |
 | 03/12/2026 | **Tout s'appelle Sidenotes** : identifiant de l'app, fichiers `.sidenotes`, dossiers. ⚠️ Supprime l'ancienne app avant d'installer celle-ci (c'est une nouvelle app pour iOS). **Choix des dossiers corrigé** : la bibliothèque est rangée exactement dans le dossier choisi. **Nouveau carnet** : grande fenêtre avec aperçus. **Accueil** : ⋯ en haut à droite, couverture personnalisable en vignettes. **＋ des onglets** : dossiers, sous-dossiers, recherche, import de PDF. **Mode Objet** séparé du lasso : déplacer, redimensionner, **pivoter** images, photos, textes et tableaux. **Tableaux** : taille au glissé, en-tête et couleurs, bordures, sur toutes les pages. **Moteur** : sélecteur Natif / PenEngineV1, trait visible pendant l'écriture, formes ajustables sans lever le stylet, mine jusqu'à 0,1 pt, 5 épaisseurs + curseur, pression et inclinaison dans les options du stylo. Nouvelles **couleurs 2026**. **Annuler / Rétablir** réparés (aussi au clavier) et grisés quand inutiles. **Page clavier** : plus de retour en arrière en tapant vite ; sauts de page, de section, tables des matières. **Photo** ajustée à la page. **Ajouter une page** : « Comme cette page », juste après. Barres flottantes grises, onglet actif mis en valeur. **Croix d'onglet et enregistrement façon GoodNotes** (enregistré à la fermeture et 3 s après chaque modification). |

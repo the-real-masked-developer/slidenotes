@@ -25,6 +25,8 @@ final class PageCell: UIView {
     let host: UIHostingController<EditorPageView>
     let ink = PageInkView()
     let capture = PageInkView()
+    /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
+    let live = CAShapeLayer()
 
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
@@ -64,6 +66,11 @@ final class PageCell: UIView {
             addSubview(v)
         }
 
+        live.contentsScale = UIScreen.main.scale
+        live.zPosition = 100
+        live.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer.addSublayer(live)
+
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
         layer.shadowRadius = 8
@@ -84,6 +91,11 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
+        if live.frame != CGRect(origin: .zero, size: f.size) {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            live.frame = CGRect(origin: .zero, size: f.size)
+            CATransaction.commit()
+        }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
         // pour un aperçu aussi net que le trait final, à tous les zooms.
@@ -258,8 +270,8 @@ struct NotebookCanvas: UIViewRepresentable {
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
             ink.isUserInteractionEnabled = draw && !live && free
             ink.drawingGestureRecognizer.isEnabled = draw && !live && free
-            // Moteur maison : la toile d'aperçu affiche le trait en cours (elle ne capte rien elle-même).
-            capture.isHidden = !(draw && live)
+            // Moteur maison : l'aperçu est dessiné dans le calque vectoriel `live` de la page.
+            capture.isHidden = true
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -293,7 +305,14 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Réglages du moteur maison pour le trait qui commence.
         func engineConfig() -> InkEngine.Config? {
             guard let ink = model.engineInk else { return nil }
-            return InkEngine.Config(inkType: ink.type, color: ink.color, width: ink.width,
+            let nib: InkEngine.Nib
+            switch (model.tool, model.penStyle) {
+            case (.highlighter, _): nib = .highlighter
+            case (_, .ballpoint): nib = .ballpoint
+            case (_, .fountain): nib = .fountain
+            case (_, .brush): nib = .brush
+            }
+            return InkEngine.Config(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
                                     smoothing: model.engineSmoothing, straight: model.engineStraight,
                                     shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
                                     tilt: NotebookEditorModel.tiltOn, highlighter: model.tool == .highlighter)
@@ -302,7 +321,7 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Toile de la page sous le stylet, et sa toile d'aperçu.
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, preview: cell.capture, zoom: zoom)
+                return InkEngine.Target(ink: cell.ink, host: cell, layer: cell.live, zoom: zoom)
             }
             return nil
         }

@@ -136,24 +136,30 @@ final class InkCaptureGesture: UIGestureRecognizer {
     }
 }
 
-/// Moteur d'écriture maison (stabilisation activée, et toujours pour le surligneur).
-/// - Entrée : tous les points du stylet (coalescés) + points anticipés par iOS pour l'affichage.
-/// - Lissage : filtre adaptatif One Euro (fort quand on écrit lentement, presque nul quand on écrit vite).
-/// - Rendu : l'aperçu en direct ET le trait final sont dessinés par le même moteur (PencilKit), avec les mêmes
-///   points et la même épaisseur : ce qu'on voit pendant le geste est exactement ce qui reste.
-/// - Formes : stylet immobile 0,5 s → ligne, cercle, rectangle, triangle (aussi « trait droit si on maintient »).
+/// Moteur d'écriture maison PenEngineV2 (par défaut ; toujours pour le surligneur).
+/// - Entrée : tous les points du stylet (coalescés) + points anticipés par iOS, sans aucun filtre en temps réel :
+///   la pointe du trait reste exactement sous le stylet (aucune latence).
+/// - Lissage façon GoodNotes : le tracé est rééchantillonné (1 pt d'écran) puis lissé par une moyenne gaussienne
+///   centrée, dont la largeur suit le curseur (0 % = tracé brut, 100 % = courbes très arrondies). La fenêtre se
+///   resserre aux extrémités : début et pointe ne bougent pas, la partie déjà écrite s'arrondit à mesure qu'on avance.
+/// - Aperçu : dessin vectoriel (calque Core Animation) en coordonnées d'écran → net à tous les zooms, très rapide.
+/// - Trait final : encre « stylo » de PencilKit, mêmes points et mêmes épaisseurs que l'aperçu.
+/// - Formes : stylet immobile 0,5 s → ligne, cercle, rectangle, triangle, ajustables tant que le stylet est posé.
 @MainActor
 final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     let gesture = InkCaptureGesture()
 
-    /// Toile de la page (trait final) et toile d'aperçu de la même page (coordonnées de page).
-    struct Target { let ink: PKCanvasView; let preview: PKCanvasView; let zoom: CGFloat }
+    /// Toile de la page (trait final), vue de la page (coordonnées d'écran) et calque d'aperçu.
+    struct Target { let ink: PKCanvasView; let host: UIView; let layer: CAShapeLayer; let zoom: CGFloat }
     var target: ((UITouch) -> Target?)?
 
+    enum Nib { case ballpoint, fountain, brush, highlighter }
+
     struct Config {
-        var inkType: PKInk.InkType
+        var inkType: PKInk.InkType   // encre du trait final
+        var nib: Nib
         var color: UIColor
-        var width: CGFloat           // épaisseur voulue, en points de page
+        var width: CGFloat           // épaisseur visible voulue, en points de page
         var smoothing: Double        // 0…1
         var straight: Bool
         var shapes: Bool
@@ -172,13 +178,12 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         var azimuth: CGFloat
         var altitude: CGFloat
     }
+    /// Point prêt à dessiner : position lissée (page) et épaisseur visible (page).
+    private struct Dot { var p: CGPoint; var w: CGFloat; var t: TimeInterval; var az: CGFloat; var alt: CGFloat }
 
     private var cfg: Config?
     private var tgt: Target?
-    private var filter = OneEuroFilter(amount: 0)
     private var samples: [Sample] = []
-    private var lastRaw: Sample?
-    private var smoothedForce: CGFloat?
     private var created = Date()
     private var t0: TimeInterval = 0
     private var lastMove: TimeInterval = 0
@@ -188,7 +193,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     private var shapeBase: PKStroke?             // forme au moment de la reconnaissance
     private var shapeAnchor: CGPoint = .zero     // point fixe (origine du trait)
     private var shapeRef: CGPoint = .zero        // position du stylet au moment de la reconnaissance
-    private var sizeScale: CGFloat = 1
+    private var ratio: CGFloat = 1               // épaisseur dessinée par PencilKit / taille du point
 
     override init() {
         super.init()
@@ -202,87 +207,221 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         gesture.onCancel = { [weak self] in self?.cancel() }
     }
 
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     // MARK: Échantillons
 
-    private func sample(_ t: UITouch, in view: UIView) -> Sample {
+    private func sample(_ t: UITouch) -> Sample? {
+        guard let tgt else { return nil }
         let pencil = t.type == .pencil
-        let force: CGFloat = pencil && t.maximumPossibleForce > 0 ? min(t.force / t.maximumPossibleForce, 1) : 0.4
-        // La toile d'aperçu est zoomée nativement : ses coordonnées sont celles de la page × zoom.
-        let z = max(tgt?.zoom ?? 1, 0.01)
-        let loc = t.preciseLocation(in: view)
+        let force: CGFloat = pencil && t.maximumPossibleForce > 0 ? min(t.force / t.maximumPossibleForce, 1) : 0.5
+        let z = max(tgt.zoom, 0.01)
+        let loc = t.preciseLocation(in: tgt.host)
         return Sample(p: CGPoint(x: loc.x / z, y: loc.y / z), t: t.timestamp, force: force,
-                      azimuth: pencil ? t.azimuthAngle(in: view) : 0,
+                      azimuth: pencil ? t.azimuthAngle(in: tgt.host) : 0,
                       altitude: pencil ? t.altitudeAngle : .pi / 2)
     }
 
-    private func filtered(_ raw: Sample, with f: inout OneEuroFilter) -> Sample {
-        var s = raw
-        let z = max(tgt?.zoom ?? 1, 0.01)
-        if (cfg?.smoothing ?? 0) > 0.02 {
-            let q = f.filter(CGPoint(x: raw.p.x * z, y: raw.p.y * z), at: raw.t)   // lissage en coordonnées écran
-            s.p = CGPoint(x: q.x / z, y: q.y / z)
-        }
-        return s
-    }
-
-    private func add(_ raw: Sample) {
-        var s = filtered(raw, with: &filter)
-        // Pression lissée : pas de « grumeaux » d'épaisseur.
-        let f = smoothedForce.map { $0 + 0.3 * (raw.force - $0) } ?? raw.force
-        smoothedForce = f
-        s.force = f
+    private func add(_ s: Sample) {
+        if let last = samples.last, hypot(s.p.x - last.p.x, s.p.y - last.p.y) < 0.01 { return }
         samples.append(s)
-        lastRaw = raw
         let z = max(tgt?.zoom ?? 1, 0.01)
-        if hypot(raw.p.x - lastMovePoint.x, raw.p.y - lastMovePoint.y) * z > 2.5 {
+        if hypot(s.p.x - lastMovePoint.x, s.p.y - lastMovePoint.y) * z > 2.5 {
             lastMove = CACurrentMediaTime()
-            lastMovePoint = raw.p
+            lastMovePoint = s.p
         }
     }
 
-    private func size(_ s: Sample) -> CGFloat {
-        guard let cfg else { return 2 }
-        var factor: CGFloat = 1
-        if cfg.pressure && !cfg.highlighter {
-            factor = cfg.inkType == .fountainPen ? 0.55 + 0.9 * s.force : 0.85 + 0.35 * s.force
-        }
-        return max(cfg.width * factor * sizeScale, 0.3)
-    }
+    // MARK: Lissage et épaisseurs
 
-    private func point(_ s: Sample) -> PKStrokePoint {
-        let tilt = cfg?.tilt ?? true
-        let w = size(s)
-        return PKStrokePoint(location: s.p, timeOffset: max(s.t - t0, 0), size: CGSize(width: w, height: w),
-                             opacity: 1, force: 1,
-                             azimuth: tilt ? s.azimuth : 0, altitude: tilt ? s.altitude : .pi / 2)
-    }
-
-    private func stroke(from list: [Sample]) -> PKStroke? {
-        guard let cfg, let first = list.first else { return nil }
-        var pts = list
-        if cfg.straight, let last = pts.last {
-            pts = (0...16).map { k in
-                let a = CGFloat(k) / 16
-                var s = last
-                s.p = CGPoint(x: first.p.x + (last.p.x - first.p.x) * a, y: first.p.y + (last.p.y - first.p.y) * a)
-                s.t = first.t + (last.t - first.t) * Double(a)
-                s.force = first.force
-                return s
+    /// Rééchantillonnage à pas constant (en points de page) : le lissage dépend de la distance, pas de la vitesse.
+    private func resample(_ list: [Sample], step: CGFloat) -> [Sample] {
+        guard list.count > 1 else { return list }
+        var out = [list[0]]
+        var carry: CGFloat = 0
+        for i in 1..<list.count {
+            let a = list[i - 1], b = list[i]
+            let d = hypot(b.p.x - a.p.x, b.p.y - a.p.y)
+            guard d > 0 else { continue }
+            var pos = step - carry
+            while pos < d {
+                let k = pos / d
+                out.append(Sample(p: CGPoint(x: a.p.x + (b.p.x - a.p.x) * k, y: a.p.y + (b.p.y - a.p.y) * k),
+                                  t: a.t + (b.t - a.t) * Double(k), force: a.force + (b.force - a.force) * k,
+                                  azimuth: b.azimuth, altitude: b.altitude))
+                pos += step
             }
-        } else if pts.count == 1 {
-            var q = first; q.p.x += 0.15; q.t += 0.001
-            pts.append(q)                                         // un simple point reste visible
+            carry = d - (pos - step)
+        }
+        if let last = list.last, let o = out.last, hypot(last.p.x - o.p.x, last.p.y - o.p.y) > 0.001 { out.append(last) }
+        return out
+    }
+
+    /// Moyenne gaussienne centrée, fenêtre resserrée aux extrémités (début et pointe fixes).
+    private func gaussian(_ v: [CGPoint], sigma: CGFloat) -> [CGPoint] {
+        guard sigma >= 0.35, v.count > 2 else { return v }
+        let r = Int((sigma * 2.5).rounded(.up))
+        let w = (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
+        let n = v.count
+        var out = v
+        for i in 1..<(n - 1) {
+            let rr = min(r, i, n - 1 - i)
+            var x: CGFloat = 0, y: CGFloat = 0, sum: CGFloat = 0
+            for k in -rr...rr {
+                let wk = w[abs(k)]
+                x += v[i + k].x * wk; y += v[i + k].y * wk; sum += wk
+            }
+            out[i] = CGPoint(x: x / sum, y: y / sum)
+        }
+        return out
+    }
+
+    private func gaussian1D(_ v: [CGFloat], sigma: CGFloat) -> [CGFloat] {
+        guard sigma >= 0.35, v.count > 2 else { return v }
+        let r = Int((sigma * 2.5).rounded(.up))
+        let w = (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
+        let n = v.count
+        var out = v
+        for i in 0..<n {
+            var acc: CGFloat = 0, sum: CGFloat = 0
+            for k in max(-r, -i)...min(r, n - 1 - i) { let wk = w[abs(k)]; acc += v[i + k] * wk; sum += wk }
+            out[i] = acc / sum
+        }
+        return out
+    }
+
+    /// Points lissés et épaisseurs, prêts pour l'aperçu et pour le trait final.
+    private func dots(from list: [Sample]) -> [Dot] {
+        guard let cfg, let first = list.first else { return [] }
+        let z = max(tgt?.zoom ?? 1, 0.01)
+        var src = list
+        if cfg.straight, let last = list.last {
+            var a = first, b = last
+            a.force = first.force; b.force = first.force
+            src = [a, b]
+        }
+        let step = 1 / z                                   // 1 point d'écran
+        let rs = resample(src, step: step)
+        let sigma = CGFloat(cfg.smoothing) * 10            // en points d'écran : 0 → aucun lissage, 100 % → ≈ 10 pt
+        let pts = cfg.straight ? rs.map(\.p) : gaussian(rs.map(\.p), sigma: sigma)
+        let forces = gaussian1D(rs.map(\.force), sigma: 6)
+        let n = pts.count
+        var widths = [CGFloat](repeating: cfg.width, count: n)
+        switch cfg.nib {
+        case .highlighter:
+            break
+        case .ballpoint:
+            if cfg.pressure { for i in 0..<n { widths[i] = cfg.width * (0.88 + 0.24 * forces[i]) } }
+        case .brush:
+            for i in 0..<n {
+                let f = cfg.pressure ? forces[i] : 0.5
+                widths[i] = cfg.width * (0.35 + 1.3 * f)
+            }
+        case .fountain:
+            // Plume biseautée : large quand on trace perpendiculairement au bec, fine dans son axe.
+            var factors = [CGFloat](repeating: 1, count: n)
+            for i in 0..<n {
+                let a = pts[max(i - 3, 0)], b = pts[min(i + 3, n - 1)]
+                let dir = atan2(b.y - a.y, b.x - a.x)
+                let nib = cfg.tilt && rs[i].azimuth != 0 ? rs[i].azimuth + .pi / 2 : -.pi / 4
+                let f = 0.3 + 0.7 * abs(sin(dir - nib))
+                factors[i] = f * (cfg.pressure ? 0.75 + 0.5 * forces[i] : 1)
+            }
+            factors = gaussian1D(factors, sigma: 3)
+            for i in 0..<n { widths[i] = cfg.width * 1.35 * factors[i] }
+        }
+        return (0..<n).map { i in Dot(p: pts[i], w: max(widths[i], 0.08), t: rs[i].t, az: rs[i].azimuth, alt: rs[i].altitude) }
+    }
+
+    /// Trait PencilKit (encre « stylo ») avec exactement ces points et ces épaisseurs.
+    private func stroke(from d: [Dot]) -> PKStroke? {
+        guard let cfg, let first = d.first else { return nil }
+        var list = d
+        if list.count == 1 { var q = first; q.p.x += 0.05; q.t += 0.001; list.append(q) }   // un point reste visible
+        // Un point sur deux suffit (pas d'un demi-point d'écran) : fichiers plus légers, même rendu.
+        let kept = list.enumerated().filter { $0.offset % 2 == 0 || $0.offset == list.count - 1 }.map(\.element)
+        let pts = kept.map { s in
+            PKStrokePoint(location: s.p, timeOffset: max(s.t - t0, 0), size: CGSize(width: s.w / ratio, height: s.w / ratio),
+                          opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
         }
         return PKStroke(ink: PKInk(cfg.inkType, color: cfg.color),
-                        path: PKStrokePath(controlPoints: pts.map(point), creationDate: created),
-                        transform: .identity, mask: nil)
+                        path: PKStrokePath(controlPoints: pts, creationDate: created), transform: .identity, mask: nil)
     }
 
-    private func show(_ s: PKStroke?) {
-        guard let preview = tgt?.preview else { return }
-        preview.drawing = s.map { PKDrawing(strokes: [$0]) } ?? PKDrawing()
+    // MARK: Aperçu vectoriel
+
+    private func render(_ d: [Dot]) {
+        guard let tgt, let cfg else { return }
+        let z = tgt.zoom
+        let layer = tgt.layer
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard !d.isEmpty else { layer.path = nil; return }
+        let path = CGMutablePath()
+        let constant = d.allSatisfy { abs($0.w - d[0].w) < 0.01 }
+        if constant {
+            // Épaisseur constante : un simple tracé à bouts ronds (le plus rapide).
+            path.move(to: CGPoint(x: d[0].p.x * z, y: d[0].p.y * z))
+            if d.count == 1 { path.addLine(to: CGPoint(x: d[0].p.x * z + 0.01, y: d[0].p.y * z)) }
+            for q in d.dropFirst() { path.addLine(to: CGPoint(x: q.p.x * z, y: q.p.y * z)) }
+            layer.fillColor = nil
+            layer.strokeColor = cfg.color.cgColor
+            layer.lineWidth = d[0].w * z
+            layer.lineCap = .round
+            layer.lineJoin = .round
+        } else {
+            // Épaisseur variable : union de « gélules » entre points voisins (toutes dans le même sens).
+            for i in 0..<d.count {
+                let a = CGPoint(x: d[i].p.x * z, y: d[i].p.y * z), ra = d[i].w * z / 2
+                if i == d.count - 1 {
+                    if d.count == 1 { path.addArc(center: a, radius: ra, startAngle: 0, endAngle: 2 * .pi, clockwise: false) }
+                    break
+                }
+                let b = CGPoint(x: d[i + 1].p.x * z, y: d[i + 1].p.y * z), rb = d[i + 1].w * z / 2
+                Self.addCapsule(path, a, ra, b, rb)
+            }
+            layer.fillColor = cfg.color.cgColor
+            layer.strokeColor = nil
+            layer.lineWidth = 0
+        }
+        layer.path = path
+    }
+
+    private static func addCapsule(_ path: CGMutablePath, _ a: CGPoint, _ ra: CGFloat, _ b: CGPoint, _ rb: CGFloat) {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let d = hypot(dx, dy)
+        if d <= abs(ra - rb) + 0.0001 {
+            let (c, r) = ra >= rb ? (a, ra) : (b, rb)
+            path.move(to: CGPoint(x: c.x + r, y: c.y))
+            path.addArc(center: c, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
+            path.closeSubpath()
+            return
+        }
+        let phi = atan2(dy, dx)
+        let alpha = acos(min(max((ra - rb) / d, -1), 1))
+        let bStart = phi - alpha, bEnd = phi + alpha
+        path.move(to: CGPoint(x: b.x + rb * cos(bStart), y: b.y + rb * sin(bStart)))
+        path.addArc(center: b, radius: rb, startAngle: bStart, endAngle: bEnd, clockwise: false)
+        path.addLine(to: CGPoint(x: a.x + ra * cos(bEnd), y: a.y + ra * sin(bEnd)))
+        path.addArc(center: a, radius: ra, startAngle: bEnd, endAngle: bStart + 2 * .pi, clockwise: false)
+        path.closeSubpath()
+    }
+
+    /// Points d'une forme (trait PencilKit) → points à dessiner.
+    private func dots(of stroke: PKStroke) -> [Dot] {
+        stroke.path.map { pt in
+            let p = pt.location.applying(stroke.transform)
+            return Dot(p: p, w: pt.size.width * ratio, t: 0, az: 0, alt: .pi / 2)
+        }
+    }
+
+    private func clear() {
+        guard let layer = tgt?.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.path = nil
+        CATransaction.commit()
     }
 
     // MARK: Geste
@@ -292,18 +431,16 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         tgt = target
         cfg = c
         shapeBase = nil
-        sizeScale = 1 / InkCalibration.ratio(c.inkType)       // épaisseur dessinée = épaisseur choisie
-        filter = OneEuroFilter(amount: c.smoothing)
-        samples = []
-        smoothedForce = nil
         shape = nil
+        ratio = InkCalibration.ratio(c.inkType)
+        samples = []
         created = Date()
-        let first = sample(t, in: target.preview)
+        guard let first = sample(t) else { return false }
         t0 = first.t
         lastMovePoint = first.p
         lastMove = CACurrentMediaTime()
         add(first)
-        show(stroke(from: samples))
+        render(dots(from: samples))
         holdTimer?.invalidate()
         if c.shapes {
             holdTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
@@ -316,22 +453,21 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     /// Stylet immobile 0,5 s : le trait devient une forme propre, tout de suite visible.
     private func checkHold() {
         guard shape == nil, cfg != nil, samples.count > 3, CACurrentMediaTime() - lastMove >= 0.5,
-              let raw = stroke(from: samples), let s = ShapeSnapper.snap(raw, held: true) else { return }
+              let raw = stroke(from: dots(from: samples)), let s = ShapeSnapper.snap(raw, held: true) else { return }
         shape = s
         shapeBase = s
         shapeAnchor = s.path.first?.location ?? samples[0].p
-        shapeRef = lastRaw?.p ?? samples.last?.p ?? shapeAnchor
+        shapeRef = samples.last?.p ?? shapeAnchor
         holdTimer?.invalidate()
-        show(s)
+        render(dots(of: s))
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func move(_ t: UITouch, _ e: UIEvent) {
-        guard let target = tgt, cfg != nil else { return }
+        guard cfg != nil else { return }
         if let base = shapeBase {
             // Comme Procreate : la forme suit le stylet (l'origine reste fixe ; taille et angle suivent la pointe).
-            let p = sample(t, in: target.preview).p
-            lastRaw?.p = p
+            guard let p = sample(t)?.p else { return }
             let v0 = CGVector(dx: shapeRef.x - shapeAnchor.x, dy: shapeRef.y - shapeAnchor.y)
             let v1 = CGVector(dx: p.x - shapeAnchor.x, dy: p.y - shapeAnchor.y)
             let l0 = hypot(v0.dx, v0.dy), l1 = hypot(v1.dx, v1.dy)
@@ -348,47 +484,32 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
             var s = base
             s.path = PKStrokePath(controlPoints: pts, creationDate: base.path.creationDate)
             shape = s
-            show(s)
+            render(dots(of: s))
             return
         }
-        for c in e.coalescedTouches(for: t) ?? [t] { add(sample(c, in: target.preview)) }
+        for c in e.coalescedTouches(for: t) ?? [t] { if let s = sample(c) { add(s) } }
         // Points anticipés : affichés tout de suite pour coller à la pointe, jamais enregistrés.
-        var f = filter
-        let predicted = (e.predictedTouches(for: t) ?? []).map { filtered(sample($0, in: target.preview), with: &f) }
-        show(stroke(from: samples + predicted))
+        let predicted = (e.predictedTouches(for: t) ?? []).compactMap { sample($0) }
+        render(dots(from: samples + predicted))
     }
 
     private func end(_ t: UITouch, _ e: UIEvent) {
         holdTimer?.invalidate()
-        guard let target = tgt, let c = cfg else { return }
+        guard let target = tgt, cfg != nil else { return }
         var final: PKStroke?
         var isShape = false
         if let s = shape {
             final = s; isShape = true
         } else {
-            for co in e.coalescedTouches(for: t) ?? [t] { add(sample(co, in: target.preview)) }
-            // Rattrapage : le trait finit exactement là où le stylet s'est levé.
-            if !c.straight, let raw = lastRaw, let last = samples.last,
-               hypot(raw.p.x - last.p.x, raw.p.y - last.p.y) * target.zoom > 0.5 {
-                for k in 1...3 {
-                    let a = CGFloat(k) / 3
-                    var q = last
-                    q.p = CGPoint(x: last.p.x + (raw.p.x - last.p.x) * a, y: last.p.y + (raw.p.y - last.p.y) * a)
-                    q.t = last.t + 0.002 * Double(k)
-                    samples.append(q)
-                }
-            }
-            final = stroke(from: samples)
+            for co in e.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { add(s) } }
+            final = stroke(from: dots(from: samples))
         }
         cfg = nil
-        if let final {
-            show(final)
-            onFinish?(final, target.ink, isShape)
-        }
-        // L'aperçu s'efface quand le trait définitif est affiché (même rendu : pas de saut).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+        if let final { onFinish?(final, target.ink, isShape) }
+        // L'aperçu s'efface une fois le trait définitif affiché (même rendu : pas de saut).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
             guard let self, self.cfg == nil else { return }
-            self.show(nil)
+            self.clear()
         }
     }
 
@@ -396,7 +517,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         holdTimer?.invalidate()
         cfg = nil
         samples = []
-        show(nil)
+        clear()
     }
 }
 

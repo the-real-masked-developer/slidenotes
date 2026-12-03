@@ -3,6 +3,13 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Clavier et moteur — 03/12/2026 (Claude, branche `claude/clavier-moteur`, inclut `claude/menu-accueil`) ⏳
+- Bug styles : `applyRichStyle` enregistrait la taille courante comme taille de départ (`keyboard.size`), base des styles → Titre doublait à chaque fois et n'était plus reconnu. Retiré ; taille de départ bornée à 36.
+- Taille du texte : curseur dans la barre (6…96) + `TextSizePanel` (tailles prêtes).
+- PenEngineV2 : plus de filtre One Euro en direct (latence). Rééchantillonnage 1 pt d'écran + moyenne gaussienne centrée (σ = lissage × 10 pt d'écran), fenêtre resserrée aux extrémités (pointe fixe). Aperçu vectoriel `CAShapeLayer` (`PageCell.live`) en coordonnées d'écran ; trait final encre `.pen` avec épaisseurs par point (÷ `InkCalibration.ratio`). Bille / plume (bec biseauté) / pinceau (pression) / surligneur. Par défaut (clé `tool.engineReset59`).
+- Échelle d'épaisseurs commune (`standardPenWidths` 0,5…3,5 ; surligneur 5…30), plage 0,1…60, curseur logarithmique (`WidthScale`), remise à l'échelle une fois (`tool.widthScale59`).
+- À vérifier sur appareil : performances de l'aperçu sur de très longs traits, rendu de l'encre `.pen` identique à l'aperçu.
+
 ## Retours v1.0.56 — 03/12/2026 (Claude) ✅ livré en v1.0.58 (PR #23, run 47013905808)
 - Fenêtres claires forcées en mode clair (`lavenderPanel`) : texte blanc invisible en mode sombre (Nouveau carnet, Couverture).
 - `CoverThumb` : miniature de couverture rendue à la taille d'une page puis réduite (l'ancienne réduisait une vue déjà petite → minuscule et non touchable). `contentShape` sur les vignettes.

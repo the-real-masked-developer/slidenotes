@@ -183,6 +183,8 @@ struct RichTextToolbar: View {
     @State private var showFonts = false
     @State private var showSpacing = false
     @State private var showMargins = false
+    @State private var showSize = false
+    static let sizeRange: ClosedRange<CGFloat> = 6...96
 
     private var s: RichStyle { model.typingStyle }
 
@@ -219,9 +221,26 @@ struct RichTextToolbar: View {
                         .lavenderPanel()
                 }
 
-                Button { model.applyRichStyle { $0.size = max(8, $0.size - 1) } } label: { icon("minus") }
-                Text("\(Int(s.size))").font(.subheadline.monospacedDigit().weight(.semibold)).frame(minWidth: 24)
-                Button { model.applyRichStyle { $0.size = min(48, $0.size + 1) } } label: { icon("plus") }
+                // Taille du texte : − / + , valeur (touche = tailles prêtes + grand curseur), et curseur rapide.
+                Button { model.applyRichStyle { $0.size = max(Self.sizeRange.lowerBound, $0.size - 1) } } label: { icon("minus") }
+                Button { showSize = true } label: {
+                    Text("\(Int(s.size.rounded()))").font(.subheadline.monospacedDigit().weight(.semibold))
+                        .frame(minWidth: 30).frame(height: 32)
+                        .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+                }
+                .accessibilityLabel("Taille du texte : \(Int(s.size)) points")
+                .help("Taille du texte")
+                .popover(isPresented: $showSize) {
+                    TextSizePanel(model: model)
+                        .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
+                }
+                Button { model.applyRichStyle { $0.size = min(Self.sizeRange.upperBound, $0.size + 1) } } label: { icon("plus") }
+                Slider(value: Binding(get: { Double(model.typingStyle.size) },
+                                      set: { v in model.applyRichStyle { $0.size = CGFloat(v.rounded()) } }),
+                       in: Double(Self.sizeRange.lowerBound)...Double(Self.sizeRange.upperBound))
+                    .frame(width: 120)
+                    .accessibilityLabel("Curseur de taille du texte")
                 divider
                 toggle("bold", on: s.bold, label: "Gras") { model.applyRichStyle { $0.bold.toggle() } }
                 toggle("italic", on: s.italic, label: "Italique") { model.applyRichStyle { $0.italic.toggle() } }
@@ -547,6 +566,51 @@ struct FontPanel: View {
         .foregroundStyle(Theme.ink)
         .frame(width: 320)
         .frame(maxHeight: 560)
+    }
+}
+
+/// Taille du texte : tailles prêtes (un toucher) et grand curseur.
+struct TextSizePanel: View {
+    let model: NotebookEditorModel
+    static let presets: [CGFloat] = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64]
+    private let grid = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
+    var body: some View {
+        let size = model.typingStyle.size
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("Taille du texte", systemImage: "textformat.size").font(.headline)
+                Spacer()
+                Text("\(Int(size.rounded())) pt").font(.title3.monospacedDigit().weight(.semibold))
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: size)
+            }
+            LazyVGrid(columns: grid, spacing: 8) {
+                ForEach(Self.presets, id: \.self) { p in
+                    let on = abs(size - p) < 0.5
+                    Button { model.applyRichStyle { $0.size = p } } label: {
+                        Text("\(Int(p))")
+                            .font(.system(size: min(9 + p * 0.25, 22), weight: on ? .bold : .medium))
+                            .frame(maxWidth: .infinity).frame(height: 38)
+                            .foregroundStyle(on ? Theme.panel : Theme.ink)
+                            .background(on ? Theme.ink : Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            Slider(value: Binding(get: { Double(model.typingStyle.size) },
+                                  set: { v in model.applyRichStyle { $0.size = CGFloat(v.rounded()) } }),
+                   in: Double(RichTextToolbar.sizeRange.lowerBound)...Double(RichTextToolbar.sizeRange.upperBound))
+            HStack {
+                Text("\(Int(RichTextToolbar.sizeRange.lowerBound))"); Spacer(); Text("\(Int(RichTextToolbar.sizeRange.upperBound))")
+            }
+            .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
+            Text("S'applique au texte sélectionné, ou à ce que tu vas taper.")
+                .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(18)
+        .frame(width: 320)
     }
 }
 
