@@ -146,4 +146,17 @@ require(ReorderMath.destination(from: 0, gap: ReorderMath.gap(from: 0, dx: 90, s
 require(ReorderMath.destination(from: 5, gap: ReorderMath.gap(from: 5, dx: -180, slot: 30, count: 8)) == 0, "glisser jusqu'au début")
 require(ReorderMath.destination(from: 6, gap: ReorderMath.gap(from: 6, dx: 900, slot: 30, count: 8)) == 7, "glisser au-delà de la fin")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering")
+// MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
+var slideA = [UInt8](repeating: 230, count: 24 * 16)
+for i in stride(from: 30, to: 120, by: 3) { slideA[i] = 40 }                 // quelques lignes de texte
+var noisy = slideA
+for i in 0..<noisy.count { noisy[i] = UInt8(max(0, min(255, Int(noisy[i]) + (i % 7) - 3))) }   // bruit de caméra
+var slideB = slideA
+for i in stride(from: 200, to: 330, by: 2) { slideB[i] = 40 }               // nouvelle diapo (texte ailleurs)
+let dimmed = slideA.map { UInt8(Int($0) * 9 / 10) }                          // lumière un peu plus faible
+require(!SlideChange.differs(slideA, noisy), "même diapo malgré le bruit : pas de nouvelle capture")
+require(!SlideChange.differs(slideA, dimmed), "même diapo malgré une lumière un peu différente")
+require(SlideChange.differs(slideA, slideB), "nouvelle diapo reconnue")
+require(SlideChange.differs(slideA, []), "pas d'empreinte précédente : capture")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change")

@@ -229,7 +229,8 @@ final class LibraryStore {
                                folderID: meta.folderID, defaultPaper: meta.defaultPaper, defaultTone: meta.defaultTone,
                                deletedAt: meta.deletedAt, decks: meta.decks, horizontal: meta.horizontal,
                                landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont,
-                               coverStyle: meta.coverStyle, aiNotes: meta.aiNotes)
+                               coverStyle: meta.coverStyle, aiNotes: meta.aiNotes,
+                               lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -974,6 +975,33 @@ final class LibraryStore {
             documents[i].slides[j].landscape = on
         }
         documents[i].landscape = on
+        persist(i)
+    }
+
+    /// Mode cours : mise en page des fiches diapo (« stack » / « side »).
+    func setLectureLayout(_ layout: String, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].lectureLayout = layout
+        persist(i)
+    }
+
+    /// Notes de l'IA dans le volet à côté de la page.
+    func setAIInPanel(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].aiInPanel = on
+        persist(i)
+    }
+
+    /// Volet IA d'une page : ajoute un message (question ou réponse), enregistré et synchronisé avec la page.
+    func appendChat(_ message: AIChatMessage, page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+        documents[i].slides[j].aiChat = (documents[i].slides[j].aiChat ?? []) + [message]
+        persist(i)
+    }
+
+    func clearChat(page slideID: UUID, in docID: UUID) {
+        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+        documents[i].slides[j].aiChat = nil
         persist(i)
     }
 

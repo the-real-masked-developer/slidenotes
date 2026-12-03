@@ -132,3 +132,22 @@ enum ReorderMath {
         return gap > from ? gap - 1 : gap
     }
 }
+
+/// Mode cours : la diapo visée est-elle une NOUVELLE diapo (et pas celle déjà prise) ?
+/// Empreinte = petite grille de luminosités (24 × 16) de la zone de la diapo.
+enum SlideChange {
+    /// Différent si au moins 6 % des cases ont changé nettement (texte ajouté, nouvelle diapo),
+    /// ou si la luminosité moyenne a beaucoup changé. Le bruit de la caméra et les petites variations de lumière ne comptent pas.
+    static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard a.count == b.count, !a.isEmpty else { return true }
+        var changed = 0
+        var sumA = 0, sumB = 0
+        for i in 0..<a.count {
+            let d = abs(Int(a[i]) - Int(b[i]))
+            if d > 28 { changed += 1 }
+            sumA += Int(a[i]); sumB += Int(b[i])
+        }
+        let meanShift = abs(sumA - sumB) / a.count
+        return changed * 100 >= a.count * 6 || meanShift > 40
+    }
+}

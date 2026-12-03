@@ -242,6 +242,9 @@ private struct EditorScreen: View {
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
     @State private var showFlashcards = false
     @State private var showPhotoCamera = false
+    @State private var showAIPanel = false
+    @State private var showLecture = false
+    @State private var showLectureCamera = false
     @State private var photoEdit: PhotoEdit?
     @State private var photoAI: PhotoEdit?
     @State private var photoText: UUID?
@@ -369,6 +372,47 @@ private struct EditorScreen: View {
                     .ignoresSafeArea()
                     .transition(.move(edge: .leading))
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Volet IA de la page, à droite (mode cours) : s'ouvre et se ferme avec ✨.
+            if showAIPanel {
+                LectureAIPanel(model: model) { withAnimation(Motion.snappy) { showAIPanel = false } }
+                    .padding(.top, headerHeight)
+                    .ignoresSafeArea()
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            // Mode cours : une diapo prise par l'autre appareil vient d'arriver.
+            if let i = model.newSlideBanner {
+                Button {
+                    model.scrollTo(i)
+                    withAnimation(Motion.snappy) { model.newSlideBanner = nil }
+                } label: {
+                    Label("Nouvelle diapo reçue · Voir", systemImage: "rectangle.stack.badge.plus")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Theme.ink, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                }
+                .buttonStyle(PressStyle())
+                .padding(.bottom, 60)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: i) {
+                    try? await Task.sleep(for: .seconds(12))
+                    withAnimation(Motion.snappy) { if model.newSlideBanner == i { model.newSlideBanner = nil } }
+                }
+            }
+        }
+        .animation(Motion.snappy, value: model.newSlideBanner)
+        .sheet(isPresented: $showLecture) {
+            LectureModeSheet(model: model,
+                             onStartCamera: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showLectureCamera = true } },
+                             onImportPDF: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPDFImporter = true } })
+                .lavenderPanel()
+        }
+        .fullScreenCover(isPresented: $showLectureCamera) {
+            LectureCameraView(model: model)
         }
         .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
@@ -626,6 +670,7 @@ private struct EditorScreen: View {
                           case .deletePage: confirmDeletePage = true
                           case .newTab: model.saveNow(); tabs.add()
                           case .paste: model.paste()
+                          case .lecture: showLecture = true
                           }
                           }
                       })
@@ -671,6 +716,12 @@ private struct EditorScreen: View {
                 }
                 .accessibilityLabel("Photographier une diapo sur cette page")
                 .buttonStyle(PressStyle())
+                if model.aiInPanel {
+                    barButton("sparkles.rectangle.stack", label: "Volet IA",
+                              tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
+                        withAnimation(Motion.snappy) { showAIPanel.toggle() }
+                    }
+                }
                 .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             }
             HStack(spacing: 2) {

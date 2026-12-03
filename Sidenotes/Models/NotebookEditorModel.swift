@@ -1087,8 +1087,13 @@ final class NotebookEditorModel {
 
     private func integrateRemote() {
         saveNow(reloadOnMerge: false)                     // nos changements d'abord (fusionnés si besoin)
+        let before = Set(pageIDs)
         store.refresh(docID)
         reload(keepInk: false)
+        // Mode cours : une nouvelle diapo est arrivée à la fin (prise par l'autre appareil).
+        if let last = pageIDs.last, !before.contains(last), !before.isEmpty {
+            newSlideBanner = pageIDs.count - 1
+        }
         toast = "Mis à jour depuis \(othersEditing.first.map { "l'\($0)" } ?? "un autre appareil")"
     }
 
@@ -1800,6 +1805,182 @@ final class NotebookEditorModel {
         }
     }
 
+    // MARK: Mode cours
+
+    enum LectureLayout: String, CaseIterable, Identifiable {
+        case stack, side
+        var id: String { rawValue }
+        var label: String { self == .stack ? "Photo au-dessus" : "Photo à gauche, texte à droite" }
+    }
+
+    /// Mise en page des fiches diapo de ce carnet.
+    var lectureLayout: LectureLayout {
+        get { LectureLayout(rawValue: document?.lectureLayout ?? "") ?? .stack }
+        set { store.setLectureLayout(newValue.rawValue, for: docID) }
+    }
+
+    /// Notes de l'IA dans le volet à côté de la page (et non sur la page).
+    var aiInPanel: Bool {
+        get { document?.aiInPanel ?? false }
+        set { store.setAIInPanel(newValue, for: docID) }
+    }
+
+    /// Une diapo vient d'arriver de l'autre appareil (mode cours) : indice de sa page, pour « Voir ».
+    var newSlideBanner: Int?
+
+    /// Mode cours : chaque diapo capturée devient une **fiche** à la fin du carnet : la photo, son texte lu
+    /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
+    /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
+    func addLectureSlide(_ data: Data, autoCrop: Bool = true) {
+        saveNow()
+        let layout = lectureLayout
+        guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { return }
+        if layout == .side { store.setLandscape(true, pages: [page], in: docID) }
+        reload()
+        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        let enhance = SettingsKeys.enhanceByDefault
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
+                guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+                let quad = autoCrop ? (QuadDetector.detect(in: cg) ?? .full) : .full
+                guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+                return (quad, crop)
+            }.value
+            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; return }
+            let quad = r.0, cropped = r.1
+            let id = UUID()
+            let paths = store.paths
+            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+            let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
+            let m = PageMetrics.margin, pw = slide.pageWidth, ph = slide.pageMinHeight
+            let width: CGFloat
+            if layout == .side {
+                // Colonne de gauche, la photo tient en hauteur dans la page.
+                width = min((pw - 3 * m) / 2, (ph - 2 * m) * aspect)
+            } else {
+                width = min(Self.fittedPhotoWidth(aspect: aspect, pageHeight: ph), pw - 2 * m)
+            }
+            var photo = SlidePhoto(id: id, origin: CGPoint(x: m, y: m), width: width, aspect: aspect,
+                                   quad: quad, detectedQuad: quad, enhance: enhance)
+            if layout == .side { photo.showText = false }      // le texte va dans la colonne de droite
+            pagePhotos[page, default: []].append(photo)
+            pendingOCR.insert(id)
+            commit()
+            relayout()
+            saveNow()                                         // enregistrée tout de suite : l'iPad la reçoit au plus vite
+            await recognizeText(of: id, image: cropped)
+            if layout == .side { placeSlideTextBox(for: id, on: page) }
+            saveNow()                                         // puis son texte
+        }
+    }
+
+    /// Fiche « photo à gauche » : le texte lu va dans une zone de texte modifiable, colonne de droite.
+    private func placeSlideTextBox(for id: UUID, on page: UUID) {
+        guard let p = photo(id), let slide = slide(page) else { return }
+        let text = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let m = PageMetrics.margin
+        let x0 = p.origin.x + p.width + m
+        let w = max(slide.pageWidth - x0 - m, 120)
+        var box = TextBox(text: text, center: .zero, width: w - 12, fontSize: 12, colorHex: "#1C1C1E")
+        box.autoFit = true
+        box.sourcePhoto = id
+        box.center = CGPoint(x: x0 + w / 2, y: m + box.height(fontSize: box.fontSize) / 2)
+        textBoxes[page, default: []].append(box)
+        commit()
+        relayout()
+    }
+
+    // MARK: Volet IA (par page)
+
+    var chatBusy: Set<UUID> = []
+
+    func chat(_ page: UUID) -> [AIChatMessage] { slide(page)?.aiChat ?? [] }
+
+    /// Ce que l'IA sait de la page : texte des diapos (ou du PDF), notes déjà rédigées, textes posés.
+    func aiContext(_ page: UUID) -> String {
+        guard let s = slide(page) else { return "" }
+        var parts: [String] = []
+        for p in pagePhotos[page] ?? s.photos {
+            let t = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { parts.append(t) }
+            for n in p.notes { parts.append("\(n.kind.title) : " + n.text.replacingOccurrences(of: "**", with: "")) }
+        }
+        let pdf = s.ocrText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isPDF, !pdf.isEmpty { parts.append(pdf) }
+        for b in textBoxes[page] ?? s.textBoxes where b.ai != true { parts.append(b.plainText) }
+        return parts.joined(separator: "\n\n")
+    }
+
+    static let chatSystem = """
+    Tu es l'assistant pédagogique de Sidenotes. Un étudiant suit un cours et te pose une question sur la diapo \
+    affichée. Réponds en français, clairement et simplement, en t'appuyant d'abord sur le contenu de la diapo. \
+    Sois concis (moins de 150 mots, sauf si on te demande plus). Mets les mots-clés en **gras**. \
+    Si la diapo ne permet pas de répondre, dis-le puis réponds avec tes connaissances.
+    """
+
+    /// Question à l'IA sur la page : la question et la réponse sont enregistrées dans le volet de la page.
+    func askAI(_ question: String, page: UUID) {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !chatBusy.contains(page) else { return }
+        guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages"; return }
+        saveNow()
+        store.appendChat(AIChatMessage(role: .user, text: q), page: page, in: docID)
+        chatBusy.insert(page)
+        let context = aiContext(page)
+        let history = chat(page).suffix(9).dropLast().map { ($0.role == .user ? "Étudiant : " : "Assistant : ") + $0.text }
+            .joined(separator: "\n")
+        let image = (pagePhotos[page]?.first).flatMap { UIImage(contentsOfFile: store.paths.photoCropped(docID, $0.id).path) }
+        let prompt = "Contenu de la diapo :\n\(context.isEmpty ? "(pas de texte reconnu)" : context)\n\n"
+            + (history.isEmpty ? "" : "Conversation précédente :\n\(history)\n\n") + "Question : \(q)"
+        Task {
+            defer { chatBusy.remove(page) }
+            do {
+                let r = try await AIText.complete(system: Self.chatSystem, prompt: prompt, image: image,
+                                                  job: .action(.question, slideText: context, question: q))
+                store.appendChat(AIChatMessage(role: .ai, text: r.text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                 page: page, in: docID)
+            } catch {
+                store.appendChat(AIChatMessage(role: .ai, text: "⚠️ " + error.localizedDescription), page: page, in: docID)
+            }
+        }
+    }
+
+    /// Réponse de l'IA posée sur la page, dans une zone de texte (sélectionnée : on la place où on veut).
+    func insertAIText(_ text: String, page: UUID) {
+        guard let s = slide(page) else { return }
+        finalizeSelection()
+        var box = TextBox(text: text, center: .zero, width: min(360, s.pageWidth - 2 * PageMetrics.margin), fontSize: 11,
+                          colorHex: "#2B2F3A")
+        box.autoFit = true
+        box.ai = true
+        box.center = CGPoint(x: s.pageWidth / 2, y: s.pageMinHeight * 0.6)
+        startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
+        commit()
+        toast = "Posé dans la page · glisse pour placer"
+    }
+
+    func clearChat(_ page: UUID) {
+        saveNow()
+        store.clearChat(page: page, in: docID)
+    }
+
+    /// Tout le volet d'une page en texte (copier, exporter).
+    func panelText(_ page: UUID) -> String {
+        var out: [String] = []
+        let n = (pageIDs.firstIndex(of: page) ?? 0) + 1
+        out.append("Page \(n)")
+        for p in pagePhotos[page] ?? [] where !p.notes.isEmpty {
+            out.append(Self.notesText(p.notes).replacingOccurrences(of: "**", with: ""))
+        }
+        for m in chat(page) {
+            out.append((m.role == .user ? "❓ " : "💬 ") + m.text.replacingOccurrences(of: "**", with: ""))
+        }
+        return out.joined(separator: "\n\n")
+    }
+
     /// Lecture du texte d'une diapo en arrière-plan, puis notes en marge automatiques.
     private func recognizeText(of id: UUID, image: UIImage) async {
         guard let cg = image.cgImage else { pendingOCR.remove(id); return }
@@ -1943,8 +2124,13 @@ final class NotebookEditorModel {
                 let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
                 guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
                 updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
-                // Les notes vont dans une zone de texte sous la photo (déplaçable, élargissable, police ajustée à la page).
-                if !notes.isEmpty { placeNotesBox(for: id) }
+                if aiInPanel {
+                    // Mode volet : les notes restent dans le volet IA, la page reste libre pour écrire.
+                    updatePhoto(id) { $0.showNotes = false }
+                } else if !notes.isEmpty {
+                    // Les notes vont dans une zone de texte sous la photo (déplaçable, élargissable, police ajustée à la page).
+                    placeNotesBox(for: id)
+                }
                 commit()
                 relayout()
             } catch {
@@ -1964,16 +2150,16 @@ final class NotebookEditorModel {
     /// Une zone de texte contient déjà les notes de cette photo ?
     func hasNotesBox(_ id: UUID) -> Bool {
         guard let page = pageID(ofPhoto: id) else { return false }
-        return (textBoxes[page] ?? []).contains { $0.sourcePhoto == id }
-            || (selection?.boxes ?? []).contains { $0.sourcePhoto == id }
+        return (textBoxes[page] ?? []).contains { $0.sourcePhoto == id && $0.ai == true }
+            || (selection?.boxes ?? []).contains { $0.sourcePhoto == id && $0.ai == true }
     }
 
     /// Affiche ou retire la zone de notes de l'IA d'une photo (les notes restent enregistrées avec la photo).
     func toggleNotesBox(_ id: UUID) {
         guard let page = pageID(ofPhoto: id) else { return }
         if hasNotesBox(id) {
-            textBoxes[page] = (textBoxes[page] ?? []).filter { $0.sourcePhoto != id }
-            if var sel = selection { sel.boxes.removeAll { $0.sourcePhoto == id }; selection = sel }
+            textBoxes[page] = (textBoxes[page] ?? []).filter { !($0.sourcePhoto == id && $0.ai == true) }
+            if var sel = selection { sel.boxes.removeAll { $0.sourcePhoto == id && $0.ai == true }; selection = sel }
         } else {
             placeNotesBox(for: id)
         }
@@ -1996,7 +2182,7 @@ final class NotebookEditorModel {
         guard let page = pageID(ofPhoto: id) else { return }
         updatePhoto(id) { $0.notesInBox = true; $0.showNotes = true }
         guard let p = photo(id) else { return }
-        textBoxes[page] = (textBoxes[page] ?? []).filter { $0.sourcePhoto != id }
+        textBoxes[page] = (textBoxes[page] ?? []).filter { !($0.sourcePhoto == id && $0.ai == true) }
         let text = Self.notesText(p.notes)
         guard !text.isEmpty else { return }
         var box = TextBox(text: text, center: .zero, width: max(p.width - 12, 120),

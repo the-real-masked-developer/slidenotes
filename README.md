@@ -133,6 +133,36 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 
 ---
 
+## 🎓 Mode cours (diapos automatiques + tes notes)
+
+Pendant le cours, chaque diapo arrive **toute seule** dans ton carnet, avec son texte, et tu écris tes notes à côté. Ouvre le carnet du cours, puis **⋯ › Carnet › Mode cours…**.
+
+| Tu as… | Tu fais… |
+|---|---|
+| **Un iPhone + l'iPad** (conseillé) | Sur l'iPhone : *Mode cours › Cet appareil filme les diapos*, et pose-le sur un support face à l'écran. Sur l'iPad : ouvre le même carnet et écris. Chaque diapo arrive à la fin du carnet ; le bouton **« Nouvelle diapo reçue · Voir »** t'y emmène quand tu veux, sans interrompre ton écriture. |
+| **Seulement l'iPad** | *Mode cours › Cet appareil filme les diapos* avec l'iPad posé sur un support ; écris entre deux diapos. |
+| **Le PDF du prof** | *Mode cours › J'ai le PDF du prof* : chaque page du PDF devient une page avec son texte. |
+
+**Sur l'appareil qui filme** :
+- **Continu** : chaque **nouvelle** diapo est prise toute seule (une diapo déjà prise n'est jamais reprise). Après 20 s sans toucher, l'écran s'assombrit pour la batterie (la caméra continue) ; touche pour le rallumer. **Pause** pendant les pauses du cours.
+- **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le carnet et sur l'iPad.
+- **Rogner** (activé ou non) : seule la diapo est gardée, ou la photo entière (tableau blanc, schéma au tableau…).
+- L'appareil ne se verrouille pas pendant le mode cours.
+
+**Chaque diapo devient une fiche**, au choix (*Mise en page des fiches*) :
+
+| Mise en page | Ce que tu obtiens |
+|---|---|
+| **Photo au-dessus** | Page en portrait : la diapo en haut, son texte dessous (touche-le pour le corriger), tes notes ensuite. |
+| **Photo à gauche** | Page en paysage : la diapo à gauche, son texte à droite dans une **zone de texte modifiable** (outil Texte : corriger, compléter, réorganiser), tes notes autour. |
+
+**Notes de l'IA** (*Dans le volet* / *Sur la page* / *Désactivées*) : **dans le volet**, elles ne prennent aucune place sur la page. Le bouton **✨ Volet IA** de la barre ouvre, à droite, le volet de la page affichée :
+- les notes de l'IA de la diapo (ou *Générer les notes de cette diapo*) ;
+- une **conversation** : pose une question sur la diapo, l'IA répond en s'appuyant sur son texte (diapo, PDF, tes zones de texte) ; tout est enregistré avec la page ;
+- **⋯ du volet** : *Copier tout le volet*, *Exporter le texte…*, *Poser les notes dans la page*, *Effacer la conversation* ; appui long sur une réponse : *Copier* ou *Poser dans la page*.
+
+Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad.
+
 ## 🧰 Toutes les fonctions
 
 ### Bibliothèque (accueil)
@@ -588,6 +618,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |
 | 03/12/2026 (10) | **Corrigé : un toucher sur un carnet ouvrait la sélection multiple** (et pouvait bloquer le glisser des pages et des couleurs) ; corrigé aussi : un trait pouvait être interrompu quand l'écran se mettait à jour pendant l'écriture. **Copier / couper / coller** tout le contenu (photos, images, textes, tableaux, encre), entre pages, carnets et autres apps. **Annuler à 2 doigts, rétablir à 3 doigts** (2 tapes). **Notes de l'IA activables par carnet**. **Icônes des objets à taille constante** quel que soit le zoom. Tests de non-régression automatiques à chaque compilation. |
 | 03/12/2026 (9) | **Corrigé : des traits disparaissaient en écrivant**. L'écriture liée ou rapide était parfois prise pour un « gribouillage pour effacer » ; la détection exige maintenant de vrais allers-retours serrés, un message s'affiche (Annuler remet tout) et la fonction est désactivable. **Épaisseur identique pendant et après l'écriture** : l'aperçu du moteur maison est dessiné par le même moteur de rendu que le trait final. **Notes de l'IA dans une zone de texte** déplaçable et redimensionnable, police ajustée seulement pour tenir dans la page. |
 | 03/12/2026 (8) | **Texte et notes d'une photo redimensionnables à part** : poignées à droite du texte de la diapo et des notes de l'IA, et bouton **Aa** de la mini-barre (curseurs, ou *Automatique*). La taille choisie ne change plus quand tu redimensionnes la photo. |

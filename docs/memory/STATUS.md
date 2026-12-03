@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Mode cours — 03/12/2026 (Claude, branche `claude/mode-cours`, sur `claude/avant-livraison`) ⏳
+- Choix de l'utilisateur : iPhone sur support (scénario principal), aussi PDF du prof et iPad seul ; les deux mises en page ; notes IA dans un volet latéral par page (conversation, copier/exporter), désactivable ; sur l'iPhone aussi un mode « quand je veux » et le rognage automatique activable.
+- `LectureModeSheet`, `LectureCameraView` (CameraService `continuous` : 4 analyses/s, empreinte 24×16 de la diapo, `SlideChange.differs` testé en CI ; écran assombri après 20 s en continu, verrouillage désactivé), `LectureAIPanel` (volet à droite, `Slide.aiChat` fusionné par élément).
+- `addLectureSlide(data, autoCrop:)` : nouvelle page lignée à la fin (paysage si « side »), photo placée, OCR, texte en `TextBox` à droite (side), enregistrement immédiat pour une réception rapide sur l'iPad. `ScanDocument.lectureLayout` / `aiInPanel` synchronisés. Bandeau « Nouvelle diapo reçue · Voir » dans `integrateRemote`.
+- À vérifier sur appareils : délai iPhone → iPad (synchro iCloud, sondage 4 s quand les deux sont ouverts), anti-doublon en salle, batterie sur 2 h.
+
 ## Avant livraison — 03/12/2026 (Claude, branche `claude/avant-livraison`, inclut `claude/traits-et-notes`) ⏳
 - RÉGRESSION (depuis v1.0.58) : un toucher sur un carnet ouvrait la sélection multiple. Cause : `LongPressGesture.sequenced` → `.first(true)` arrive dès que le doigt se pose ; je l'utilisais comme « appui long réussi ». Corrigé partout (accueil, volet des pages, couleurs) : seulement `.second(true, …)`, et `@GestureState` (volet, couleurs) remis à zéro tout seul. Voir [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
 - Traits qui disparaissent : en plus du gribouillage, `applyTool`/`show` réassignaient outil, encre et types de toucher à chaque mise à jour (OCR, notes IA, enregistrement) → peut interrompre un trait. Désormais écrits seulement s'ils changent (`sameTool`, `sameInk`).

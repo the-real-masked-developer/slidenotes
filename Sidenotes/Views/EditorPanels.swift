@@ -175,7 +175,7 @@ struct AddPagePanel: View {
 
 // MARK: - Plus d'options
 
-enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNative, search, rename, deletePage, newTab, paste }
+enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNative, search, rename, deletePage, newTab, paste, lecture }
 
 struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
@@ -205,6 +205,7 @@ struct MorePanel: View {
                 }
 
                 PanelSection(title: "Carnet") {
+                    PanelRow(icon: "graduationcap", title: "Mode cours…") { action(.lecture) }
                     PanelRow(icon: "rectangle.on.rectangle.angled", title: "Flashcards") { action(.flashcards) }
                     if compact { PanelRow(icon: "magnifyingglass", title: "Rechercher") { action(.search) } }
                     PanelRow(icon: "plus.rectangle.on.rectangle", title: "Ouvrir un autre carnet") { action(.newTab) }

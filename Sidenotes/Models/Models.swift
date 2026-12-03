@@ -92,6 +92,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
     var bookmarked: Bool?          // page marquée (marque-page)
     var tables: [PageTable]?       // tableaux posés sur la page
+    var aiChat: [AIChatMessage]?   // volet IA de la page (mode cours) : notes et questions-réponses
 
     var isLandscape: Bool { landscape ?? false }
     var isPDF: Bool { pdfAspect != nil }
@@ -628,6 +629,17 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var coverFont: String?         // police du titre de la couverture
     var coverStyle: String?        // style de la page de garde (CoverStyle)
     var aiNotes: Bool?             // notes de l'IA automatiques après une photo (nil = réglage général)
+    var lectureLayout: String?     // mode cours : « stack » (photo au-dessus) ou « side » (photo à gauche, texte à droite)
+    var aiInPanel: Bool?           // notes de l'IA dans le volet à côté de la page (et non sur la page)
+}
+
+/// Message du volet IA d'une page : question de l'étudiant ou réponse de l'IA.
+struct AIChatMessage: Codable, Identifiable, Equatable {
+    enum Role: String, Codable { case user, ai }
+    var id = UUID()
+    var role: Role
+    var text: String
+    var date = Date()
 }
 
 /// Dossier de la bibliothèque, avec icône personnalisable (symbole ou emoji) au centre.

@@ -13,6 +13,13 @@ final class CameraService: NSObject, ObservableObject {
 
     var onPhoto: ((Data) -> Void)?
     var detectionPaused = false
+    /// Mode cours : capture chaque NOUVELLE diapo toute seule (une diapo déjà prise n'est pas reprise),
+    /// avec des analyses espacées pour économiser la batterie.
+    var continuous = false
+    private let sigLock = NSLock()
+    private var slideBox: CGRect?                // zone de la diapo suivie (repère du capteur), lue par l'analyse vidéo
+    private var currentSignature: [UInt8]?       // empreinte de la diapo visée (dernière analyse)
+    private var shotSignature: [UInt8]?          // empreinte de la dernière diapo prise
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "sidenotes.session")
@@ -267,7 +274,25 @@ final class CameraService: NSObject, ObservableObject {
             lastExposureUpdate = now
             setPointOfInterest(shown.center, focus: false)
         }
+        if continuous {
+            let xs = shown.points.map(\.x), ys = shown.points.map(\.y)
+            let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 1) - (xs.min() ?? 0),
+                             height: (ys.max() ?? 1) - (ys.min() ?? 0))
+            sigLock.lock(); slideBox = box; sigLock.unlock()
+        }
         if autoCapture, stability >= 1, !isCapturing, now - lastAutoShot > 2.5 {
+            if continuous {
+                // Mode cours : seulement si la diapo a changé depuis la dernière prise.
+                sigLock.lock()
+                let current = currentSignature, previous = shotSignature
+                sigLock.unlock()
+                guard let current else { return }
+                if let previous, !SlideChange.differs(current, previous) {
+                    lastAutoShot = now                  // même diapo : on revérifie un peu plus tard
+                    return
+                }
+                sigLock.lock(); shotSignature = current; sigLock.unlock()
+            }
             lastAutoShot = now
             stableSince = nil
             stability = 0
@@ -280,12 +305,50 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !detectionPaused else { return }
         let now = CACurrentMediaTime()
-        // ≈ 15 analyses/s ; 8/s en mode Économie d'énergie.
-        let interval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066
+        // ≈ 15 analyses/s ; 8/s en mode Économie d'énergie ; 4/s en mode cours (la caméra tourne longtemps).
+        let interval = continuous ? 0.25 : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
         guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastDetection = now
+        if continuous {
+            sigLock.lock(); let box = slideBox; sigLock.unlock()
+            if let box, let sig = Self.signature(buffer, box: box) {
+                sigLock.lock(); currentSignature = sig; sigLock.unlock()
+            }
+        }
         let candidates = QuadDetector.detectLiveCandidates(in: buffer)
         DispatchQueue.main.async { self.handleLive(candidates) }
+    }
+}
+
+extension CameraService {
+    /// Empreinte de la diapo : luminosité moyenne de 24 × 16 cases dans sa zone (plan de luminance de l'image).
+    static func signature(_ buffer: CVPixelBuffer, box: CGRect) -> [UInt8]? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard CVPixelBufferGetPlaneCount(buffer) > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+        let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        guard w > 8, h > 8 else { return nil }
+        let px = base.assumingMemoryBound(to: UInt8.self)
+        let x0 = max(0, min(w - 2, Int(box.minX * CGFloat(w)))), x1 = max(x0 + 1, min(w - 1, Int(box.maxX * CGFloat(w))))
+        let y0 = max(0, min(h - 2, Int(box.minY * CGFloat(h)))), y1 = max(y0 + 1, min(h - 1, Int(box.maxY * CGFloat(h))))
+        let gx = 24, gy = 16
+        var out = [UInt8](repeating: 0, count: gx * gy)
+        for j in 0..<gy {
+            for i in 0..<gx {
+                let cx = x0 + (2 * i + 1) * (x1 - x0) / (2 * gx)
+                let cy = y0 + (2 * j + 1) * (y1 - y0) / (2 * gy)
+                var sum = 0, n = 0
+                for dy in -1...1 {
+                    for dx in -1...1 {
+                        let x = min(max(cx + dx * 2, 0), w - 1), y = min(max(cy + dy * 2, 0), h - 1)
+                        sum += Int(px[y * row + x]); n += 1
+                    }
+                }
+                out[j * gx + i] = UInt8(sum / n)
+            }
+        }
+        return out
     }
 }
 
