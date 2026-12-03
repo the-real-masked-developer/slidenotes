@@ -72,7 +72,7 @@
 - Les clés sont dans le trousseau, jamais dans le dépôt.
 
 ## Export
-- PDF (avec sommaire), PNG, `.sidenotes` (JSON complet, réimportable). Vers GoodNotes : « nouvelles pages » seulement (`exportedAt`). Le rendu d'export utilise les mêmes vues SwiftUI que l'écran (`PageExporter`).
+- PDF (avec sommaire), PNG, `.sidenotes` (JSON complet, réimportable). Ancienne décision (remplacée le 03/12/2026 à la demande de l’utilisateur) : export Goodnotes des « nouvelles pages » seulement (`exportedAt`). Le rendu d'export utilise les mêmes vues SwiftUI que l'écran (`PageExporter`).
 
 ## 2026-12-03 — Lot retours v1.0.53 (Claude)
 - **Identité Sidenotes partout** (remplace « Identité stable ») : bundle `com.monnom.sidenotes`, Keychain `Sidenotes`, `.sidenotes`, dossier de code `Sidenotes/`. Décidé par l'utilisateur, aucune donnée enregistrée. Le nom du dépôt reste `slidenotes`.
@@ -105,3 +105,5 @@
 
 ## 2026-12-03 — Export Goodnotes natif expérimental (ChatGPT)
 - Demande et prototype validés par l’utilisateur (7/7 sur appareil), intégration Swift autorisée. Format propriétaire non officiel schéma 24, conversion locale à la demande ; conserver PDF et .sidenotes, pas d’écriture dans Goodnotes ni de synchronisation automatique. Fond PDF issu des vues existantes, objets compatibles séparés. Les limitations visuelles et d’édition sont annoncées. Pas de changement de modèle persistant. Test sur appareil de l’export intégré indispensable.
+
+- **Retours du 03/12/2026 :** l’utilisateur valide l’ouverture du fichier produit par l’encodeur Swift sur tablette. Nom exact « Goodnotes (bêta) », PDF avec aperçu avant partage, suppression de l’envoi différentiel. Champ historique exportedAt conservé pour lecture des anciens carnets, aucun suivi d’envoi actif. Pas de synchronisation automatique, pas de test lourd ajouté.

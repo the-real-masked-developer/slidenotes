@@ -80,7 +80,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var version: Int
     var textBoxes: [TextBox] = []
     var blocks: [PageBlock] = []
-    var exportedAt: Date?          // dernier envoi (GoodNotes / PDF / PNG)
+    var exportedAt: Date?          // ancien suivi d'envoi, conservé pour la compatibilité des carnets
     var paper: String?             // motif (nil = défaut du carnet)
     var tone: String?              // teinte du papier (nil = défaut du carnet)
     var isCover = false            // page de couverture

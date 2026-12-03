@@ -286,7 +286,7 @@ struct PagesSidebar: View {
     private var actionBar: some View {
         HStack(spacing: 4) {
             Menu {
-                Button("PDF (vers GoodNotes)", systemImage: "doc.richtext") { onExport(.pdf, orderedSelection) }
+                Button(ExportFormat.pdf.label, systemImage: ExportFormat.pdf.icon) { onExport(.pdf, orderedSelection) }
                 Button(ExportFormat.png.label, systemImage: ExportFormat.png.icon) { onExport(.png, orderedSelection) }
                 Button(ExportFormat.native.label, systemImage: ExportFormat.native.icon) { onExport(.native, orderedSelection) }
             } label: { action("square.and.arrow.up", "Exporter") }

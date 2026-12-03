@@ -175,7 +175,7 @@ struct AddPagePanel: View {
 
 // MARK: - Plus d'options
 
-enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNative, exportGoodnotes, search, rename, deletePage, newTab, paste, lecture }
+enum MoreAction { case ai, pageText, flashcards, exportPDF, exportPNG, exportNative, exportGoodnotes, search, rename, deletePage, newTab, paste, lecture }
 
 struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
@@ -235,9 +235,8 @@ struct MorePanel: View {
                 }
 
                 PanelSection(title: "Exporter") {
-                    PanelRow(icon: "square.and.arrow.up.on.square", title: "Nouvelles pages vers GoodNotes",
-                             trailing: "\(store.newPagesCount(model.docID))") { action(.exportNew) }
                     PanelRow(icon: ExportFormat.goodnotes.icon, title: ExportFormat.goodnotes.label) { action(.exportGoodnotes) }
+                    PanelRow(icon: ExportFormat.pdf.icon, title: ExportFormat.pdf.label) { action(.exportPDF) }
                     PanelRow(icon: ExportFormat.png.icon, title: ExportFormat.png.label) { action(.exportPNG) }
                     PanelRow(icon: ExportFormat.native.icon, title: ExportFormat.native.label) { action(.exportNative) }
                 }

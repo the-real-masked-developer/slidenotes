@@ -39,7 +39,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
 | Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
-| Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+| Envoyer dans GoodNotes | Menu **⋯ › Exporter › Goodnotes (bêta)**. |
 | Options de la dernière diapo | Touche le **petit trombone** 📎 sur le bord de l'écran (ou sa bulle quand il en affiche une). |
 
 ### Apparence
@@ -130,7 +130,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 **Après le cours**
 1. Une diapo pas claire ? Touche la photo, puis **✨ › Substituts** pour une explication plus simple et une analogie.
 2. **⋯ › Flashcards › Générer** : 20 cartes sur le cours, puis révision.
-3. **⋯ › Vers GoodNotes › Nouvelles pages** si tu centralises tes cours dans GoodNotes.
+3. **⋯ › Exporter › Goodnotes (bêta)** si tu centralises tes cours dans GoodNotes.
 
 ---
 
@@ -459,7 +459,7 @@ Il est économe : aucune animation en continu, juste un clignement des yeux de t
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
 - **Flashcards**, **page de couverture** (activer ou désactiver).
-- **Vers GoodNotes** et **autres exports**.
+- **Exporter** : Goodnotes (bêta), PDF, PNG, carnet Sidenotes.
 - **Rechercher** dans tout le carnet (diapos, zones de texte, réponses IA), **renommer**.
 
 ### Flashcards
@@ -480,7 +480,7 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 | Onglet | Contenu |
 |---|---|
 | **Photo** | Flash, capture automatique, amélioration de l'image, placement des diapos |
-| **Pages** | Papier par défaut, écriture au clavier (police, taille), envoi vers GoodNotes |
+| **Pages** | Papier par défaut, écriture au clavier (police, taille) |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
 | **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes |
 | **App** | Mises à jour, icône, thème, compagnon (trombone et ses bulles) |
@@ -529,15 +529,13 @@ Dans **Réglages**, chaque modèle se choisit dans un **vrai sélecteur** :
 
 ## 📘 Continuer dans GoodNotes
 
-### Nouveau carnet Goodnotes natif (bêta)
+### Nouveau carnet Goodnotes (bêta)
 
-Dans ton carnet, ouvre **⋯ › Exporter › Goodnotes natif (bêta)**, confirme puis ouvre le fichier `.goodnotes` dans Goodnotes comme un nouveau carnet. L’export est local, sans compte ni API, et ne modifie pas les pages originales ni leur statut d’envoi. Les traits et surligneurs sont des objets Goodnotes ; les images et zones de texte non pivotées peuvent être modifiées. Le fond PDF reprend le vrai papier Sidenotes jusqu’aux bords ; les tableaux, légendes, pages clavier, schémas et pages contenant des objets pivotés restent dans ce fond pour préserver leur rendu. Les traits utilisent une largeur constante par segment visible, le surligneur une transparence de 50 %, et la décoration des zones IA peut différer. Le prototype a été validé sur appareil (7/7), mais l’export réel Sidenotes doit encore être testé. Garde le PDF et le `.sidenotes` pour les documents importants. Les métadonnées cachées, conversations IA, flashcards et historique ne sont pas transférés.
+Dans ton carnet, ouvre **⋯ › Exporter › Goodnotes (bêta)**, confirme puis ouvre le fichier `.goodnotes` dans Goodnotes comme un nouveau carnet. L’export est local, sans compte ni API, et ne modifie pas les pages originales. Les traits et surligneurs sont des objets Goodnotes ; les images et zones de texte non pivotées peuvent être modifiées. Le fond PDF reprend le vrai papier Sidenotes jusqu’aux bords ; les tableaux, légendes, pages clavier, schémas et pages contenant des objets pivotés restent dans ce fond pour préserver leur rendu. Les traits utilisent une largeur constante par segment visible, le surligneur une transparence de 50 %, et la décoration des zones IA peut différer. Le prototype a été validé sur appareil (7/7) et le fichier produit par l’encodeur Swift s’ouvre sur la tablette de l’utilisateur. L’export réel depuis Sidenotes doit encore être testé. Garde le PDF et le `.sidenotes` pour les documents importants. Les métadonnées cachées, conversations IA, flashcards et historique ne sont pas transférés.
 
-### Ajouter de nouvelles pages en PDF (fonction existante)
+### PDF
 
-1. Dans le carnet, va dans **⋯ › Vers GoodNotes › Nouvelles pages (n)**.
-2. Choisis **GoodNotes**, puis **« Importer dans un carnet existant »**.
-3. Les pages s'ajoutent à la suite de ton cours. La fois suivante, seules les pages **pas encore envoyées** sont proposées. Un point vert les signale dans la vue des pages.
+Choisis **PDF** dans le même menu ou touche le bouton d’export dans la barre du haut. Le fichier généré s’ouvre dans un aperçu natif : défile et zoome pour vérifier les pages, puis **Partager** pour l’enregistrer ou l’envoyer. **Fermer** quitte l’aperçu sans partage. Le PDF peut toujours être importé manuellement dans Goodnotes. L’ancienne fonction d’envoi des seules nouvelles pages a été supprimée à ta demande ; la sélection manuelle de pages reste possible.
 
 Ce qu'il faut savoir :
 - Le PDF contient un **sommaire** (onglet « Plan » de GoodNotes), avec une entrée par page titrée par la diapo.
@@ -673,7 +671,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 03/12/2026 (export expérimental) | **Goodnotes natif** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. À vérifier sur appareil ; export PDF habituel conservé. |
+| 03/12/2026 (export expérimental) | **Goodnotes (bêta)** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. Aperçu PDF avant partage, ancienne option nouvelles pages supprimée. À vérifier sur appareil. |
 | 03/12/2026 (13) | **Le compagnon 📎** : un petit trombone avec des yeux, sur le bord de l'écran, déplaçable. Après une nouvelle diapo, il propose de temps en temps « Tu veux décrire cette diapo ? :) » ; touche-le (ou la bulle) pour les options de la diapo. Se masque d'un toucher, bulles désactivables. |
 | 03/12/2026 (12) | **Pages de taille fixe** : ce qui est collé ou agrandi s'adapte à la page au lieu de l'allonger. **Étirer** une photo ou une zone de texte (poignées au milieu des côtés) ; zones de texte plus hautes, texte réorganisé sans changer de taille. **Défiler avec un objet sélectionné** (doigt sur l'objet = il se déplace). Mini-barre et poignées toujours touchables, même au bord de la page. La photo arrive **sur la page affichée**, avec ses **vraies couleurs** (retouche désactivée par défaut, et sans toucher aux couleurs). Par défaut : **pas de notes de l'IA ni de texte sous la photo** (réglable partout, aussi par carnet), choix pour le **texte des schémas**. **Meilleure détection des diapos**. **Dézoom plus large** pour voir plusieurs pages. Corrigé : un carnet « Écriture clavier » n'ouvrait pas la zone d'écriture sur sa première page. |
 | 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |

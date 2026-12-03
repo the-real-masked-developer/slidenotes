@@ -310,10 +310,10 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| EXP-01 | P2 | ⤴ Exporter en PDF ; ouvrir le PDF. | Toutes les pages, encre, textes, photos, tableaux, surligneurs identiques à l'écran. |
+| EXP-01 | P2 | ⤴ ou ⋯ › PDF ; parcourir et zoomer dans l’aperçu puis partager ; refaire et fermer. | Le fichier PDF réel est prévisualisé, partage explicite et fermeture sans envoi ; pages conformes. |
 | EXP-02 | P3 | ⋯ › PNG ; ⋯ › .sidenotes. | Fichiers créés ; le .sidenotes se réimporte (Accueil › ＋ › Importer). |
-| EXP-03 | P3 | ⋯ › Nouvelles pages vers GoodNotes. | Seules les pages pas encore envoyées partent. |
-| EXP-04 | P2 | ⋯ › Goodnotes natif (bêta) ; importer comme un nouveau carnet. | Toutes les pages, dimensions, orientation et ordre conservés ; l'original reste intact, statut d'envoi inchangé. |
+| EXP-03 | P3 | ⋯ › Exporter ; consulter les pages et réglages. | Goodnotes (bêta), PDF, PNG et Sidenotes ; aucun envoi automatique de nouvelles pages, aucun indicateur d’envoi obsolète. La sélection manuelle reste disponible. |
+| EXP-04 | P2 | ⋯ › Goodnotes (bêta) ; importer comme un nouveau carnet. | Toutes les pages, dimensions, orientation et ordre conservés ; l'original reste intact, statut d'envoi inchangé. |
 | EXP-05 | P2 | Dans Goodnotes, déplacer et effacer les traits et le surligneur, modifier une zone de texte, déplacer une photo/image. | Objets compatibles éditables indépendamment, pas de duplicata incrusté. |
 | EXP-06 | P2 | Papier quadrillé, ligné, pointillé, Nuit ; pages PDF, tableau et objets pivotés. | Fond fidèle aux dimensions, lignes horizontales jusqu'aux bords ; objets complexes visibles (non éditables), aucune page perdue. |
 | EXP-07 | P2 | Dessiner une courbe, effacer partiellement, exporter ; essayer une photo manquante. | L'encre effacée ne revient pas ; un média manquant entraîne un message d'erreur, pas un export incomplet. |
@@ -387,7 +387,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
-| 03/12/2026 | Export natif Goodnotes : EXP-04 à EXP-08, tests sur appareil à faire. |
+| 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |

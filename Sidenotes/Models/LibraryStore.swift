@@ -17,7 +17,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .native: return "Cahier Sidenotes (modifiable)"
         case .pdf: return "PDF"
         case .png: return "Images PNG"
-        case .goodnotes: return "Goodnotes natif (bêta)"
+        case .goodnotes: return "Goodnotes (bêta)"
         }
     }
     var icon: String {
@@ -1148,42 +1148,22 @@ final class LibraryStore {
         title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
     }
 
-    func newPagesCount(_ docID: UUID) -> Int {
-        document(docID)?.slides.filter { $0.exportedAt == nil }.count ?? 0
-    }
-
-    /// Marque les pages comme envoyées (après un partage réussi).
-    func markExported(_ slideIDs: [UUID], in docID: UUID) {
-        guard !slideIDs.isEmpty, let i = index(docID) else { return }
-        for j in documents[i].slides.indices where slideIDs.contains(documents[i].slides[j].id) {
-            documents[i].slides[j].exportedAt = .now
-        }
-        persist(i)
-    }
-
-    /// Renvoie le(s) fichier(s) à partager et les pages incluses.
-    func export(_ docID: UUID, as format: ExportFormat, onlyNew: Bool = false,
-                pages: [UUID]? = nil) async throws -> (urls: [URL], slideIDs: [UUID]) {
+    /// Export intégral ou sélection explicite, sans suivi d'envoi.
+    func export(_ docID: UUID, as format: ExportFormat, pages: [UUID]? = nil) async throws -> [URL] {
         guard var doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
-        if let pages {                                   // pages choisies dans le volet des pages
-            doc.slides = doc.slides.filter { pages.contains($0.id) }
-            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        if let pages {
+            let selected = Set(pages)
+            doc.slides = doc.slides.filter { selected.contains($0.id) }
         }
-        if onlyNew {
-            doc.slides = doc.slides.filter { $0.exportedAt == nil }
-            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
-        }
-        let ids = doc.slides.map(\.id)
-        let urls = try await exportFiles(doc, as: format, suffix: onlyNew ? " (nouvelles pages)" : "")
-        // A native Goodnotes file is a new notebook, not an acknowledged append.
-        return (urls, format == .goodnotes ? [] : ids)
+        guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        return try await exportFiles(doc, as: format)
     }
 
-    private func exportFiles(_ doc: ScanDocument, as format: ExportFormat, suffix: String) async throws -> [URL] {
+    private func exportFiles(_ doc: ScanDocument, as format: ExportFormat) async throws -> [URL] {
         let fm = FileManager.default
         let dir = exportsURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = safeName(doc.title) + safeName(suffix)
+        let name = safeName(doc.title)
 
         switch format {
         case .native:

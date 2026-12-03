@@ -165,9 +165,9 @@ struct SettingsView: View {
                         ForEach(PaperStyle.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                 } header: {
-                    Text("Pages & GoodNotes")
+                    Text("Pages")
                 } footer: {
-                    Text("Le papier remplit l'espace libre des pages, pour continuer à écrire dans GoodNotes. Pour y envoyer tes pages : bouton Partager du cahier › « Nouvelles pages », puis GoodNotes. Dans GoodNotes, choisis « Importer dans un carnet existant » pour ajouter les pages à la suite de ton cours.")
+                    Text("Dans le carnet, le menu Exporter propose Goodnotes (bêta) et PDF avec aperçu.")
                 }
                 }
 
@@ -606,7 +606,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .capture: return "Appareil photo, flash, capture automatique et placement des diapos."
-        case .pages: return "Papier par défaut, écriture au clavier et envoi vers GoodNotes."
+        case .pages: return "Papier par défaut et écriture au clavier."
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
         case .app: return "Mises à jour, icône et thème de l'app."

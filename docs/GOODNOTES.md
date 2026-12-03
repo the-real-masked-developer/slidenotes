@@ -1,6 +1,6 @@
 # Export natif Goodnotes (expérimental)
 
-Prototype schéma 24 validé par l'utilisateur le 03/12/2026 (sept manipulations d'import et d'édition). Le portage Swift utilise les structures documentées par gnnote : https://github.com/jakubfabrici/notability-goodnotes (docs/goodnotes-container.md, docs/goodnotes-stroke.md, docs/goodnotes-elements.md). Le format est propriétaire, non garanti par Goodnotes. Aucun fichier privé de l'utilisateur n'est versionné. Le module Foundation est isolé ; le fond PDF et l'adaptateur PencilKit utilisent uniquement les API publiques d'Apple. Les images PNG sont écrites dans le format documenté, différent du JPEG du prototype validé. LZ4 utilise des blocs littéraux valides, ZIP sans compression supplémentaire. Le portage n'est pas encore validé par Goodnotes.
+Prototype schéma 24 validé par l'utilisateur le 03/12/2026 (sept manipulations d'import et d'édition). Le portage Swift utilise les structures documentées par gnnote : https://github.com/jakubfabrici/notability-goodnotes (docs/goodnotes-container.md, docs/goodnotes-stroke.md, docs/goodnotes-elements.md). Le format est propriétaire, non garanti par Goodnotes. Aucun fichier privé de l'utilisateur n'est versionné. Le module Foundation est isolé ; le fond PDF et l'adaptateur PencilKit utilisent uniquement les API publiques d'Apple. Les images PNG sont écrites dans le format documenté, différent du JPEG du prototype validé. LZ4 utilise des blocs littéraux valides, ZIP sans compression supplémentaire. L’utilisateur a confirmé l’ouverture du second fichier produit par l’encodeur Swift sur sa tablette. L’adaptateur complet de Sidenotes reste à valider.
 
 ## Limites du premier portage
 
@@ -32,3 +32,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Interface validée
+
+Goodnotes (bêta) et PDF avec aperçu. L’envoi différentiel a été supprimé à la demande de l’utilisateur ; export complet ou sélection explicite. Aucun changement de format persistant.
