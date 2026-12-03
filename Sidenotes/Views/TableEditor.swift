@@ -25,6 +25,9 @@ struct TableEditorLayer: View {
                             .contentShape(Rectangle())
                             .onTapGesture { focused = NotebookEditorModel.CellRef(table: t.id, row: r, column: c) }
                     })
+                    // Quand une cellule est active, son appui long reste réservé à la
+                    // sélection de texte. Sinon maintenir puis déplacer depuis la grille.
+                    .simultaneousGesture(tableMove(t), including: focused?.table == t.id ? .subviews : .all)
                 }
                 .offset(x: t.origin.x, y: t.origin.y - 34)
             }
@@ -35,7 +38,27 @@ struct TableEditorLayer: View {
         .onAppear {
             if let ref = model.focusTableCell { DispatchQueue.main.async { focused = ref; model.focusTableCell = nil } }
         }
-        .onDisappear { model.flushTables() }
+        .onDisappear { model.setObjectDrag(false); model.flushTables() }
+    }
+
+    private func tableMove(_ t: PageTable) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .named("tablepage")))
+            .onChanged { value in
+                guard case .second(true, let drag?) = value, focused?.table != t.id else { return }
+                let start = dragStart[t.id] ?? t.origin
+                if dragStart[t.id] == nil { dragStart[t.id] = t.origin; model.setObjectDrag(true) }
+                model.updateTable(t.id, on: pageID) {
+                    $0.origin = CGPoint(x: max(0, start.x + drag.translation.width),
+                                        y: max(0, start.y + drag.translation.height))
+                }
+            }
+            .onEnded { _ in
+                guard dragStart.removeValue(forKey: t.id) != nil else { return }
+                model.setObjectDrag(false)
+                model.fitIntoPage(pageID, only: [t.id])
+                model.flushTables()
+            }
     }
 
     private func binding(_ id: UUID, _ r: Int, _ c: Int) -> Binding<String> {

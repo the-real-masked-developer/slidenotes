@@ -28,6 +28,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let zoom: CGFloat
     }
 
+    var beforeBegin: ((UITouch) -> Bool)?
     var configuration: (() -> Configuration?)?
     var destination: ((UITouch) -> Destination?)?
     var onFinish: ((PKStroke, PKCanvasView, Bool) -> Void)?
@@ -283,7 +284,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func start(_ t: UITouch, _ event: UIEvent) -> Bool {
-        guard let c = configuration?(), let dest = destination?(t) else { return false }
+        guard beforeBegin?(t) != false, let c = configuration?(), let dest = destination?(t) else { return false }
         cancel()
         config = c
         target = dest
@@ -569,6 +570,13 @@ final class GPenTGesture: UIGestureRecognizer {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let t = tracked, touches.contains(t) else { return }
+        cancel?()
+        tracked = nil
+        state = .cancelled
+    }
+
+    func cancelFingerGesture() {
+        guard tracked?.type == .direct else { return }
         cancel?()
         tracked = nil
         state = .cancelled

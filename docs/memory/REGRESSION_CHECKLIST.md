@@ -46,3 +46,5 @@
 - RG-23 (#40) : ancien réglage du moteur inconnu → GPen T, choix Natif maintenu, fallback personnalisé GPen T ; rouvrir anciens carnets sans réécriture des traits, vérifier formes/lasso/gomme. Avec options feutre ouvertes, le Pencil ne doit pas faire défiler ni créer un trait parasite ; reprise de l'écriture à tester physiquement.
 
 - RG-24 : même trait surligneur recroisé/repassé = même alpha ; deux traits = cumul ; contrôler largeur à la levée, opacité persistante, couche sur images/sous encre, export et gomme. Triangles/carrés dans les deux sens et départ au milieu d'un côté, plume >5,9 pt sans pâté ; onglet et volet, sortie de sélection sur page différente.
+
+- RG-26 : options non modales, tap doigt ferme sans encre, Pencil GPen T ferme et écrit dans même geste ; objet sur même/autre page puis Pencil, photo clavier, tableau cellule active et maintien hors édition, menu long press et URL sûre, animation voisinage pages. Vérifier clavier, sélection, lasso/gomme, annuler, persistance et exports.

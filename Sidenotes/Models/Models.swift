@@ -494,6 +494,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     /// Hauteur choisie à la main (poignées du haut / du bas), marges comprises. nil = la hauteur du texte.
     /// Jamais plus petite que le texte : rien n'est caché.
     var boxHeight: CGFloat?
+    var linkURL: String?           // URL facultative, anciens fichiers compatibles
 }
 
 extension TextBox {

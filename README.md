@@ -685,6 +685,7 @@ Sidenotes/
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
 | 03/12/2026 (18) | **Goodnotes (bêta)** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. Aperçu PDF avant partage, ancienne option nouvelles pages supprimée. À vérifier sur appareil. |
 | 03/12/2026 (17) | **Mises à jour avec Sideloadly** : détection des nouvelles releases, sauvegarde externe et partage du lien IPA vers le PC ; renouvellement automatique de signature géré par Sideloadly. À vérifier sur appareil. |
+| Retours #40 (interactions) | Options non modales, reprise GPen T depuis objet, appui long coller/lien, tableaux et photos sur clavier, animation du volet. À vérifier sur iPad. |
 | Retours #40 (mines et palettes) | Quatre mines, plage nominale jusqu'à 300 pt, onze collections d'encres et animation des couleurs. À vérifier sur iPad. |
 | Retours #40 (formes et surligneur) | Surligneur uniforme dans un même geste, opacité réglable, attaque plume large adoucie, polygones mieux reconnus, volet sous la barre et sortie d'objet sur autre page. À vérifier sur iPad. |
 | Retours #40 (en cours) | Retrait de l'ancien moteur d'écriture ; Natif et GPen T conservés. Le Pencil ne défile plus lorsque les panneaux bloquent l'encre. À vérifier sur iPad. |

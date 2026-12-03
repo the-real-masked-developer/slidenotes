@@ -312,6 +312,13 @@ struct SelectionLayer: View {
                 .accessibilityLabel("Assistant IA")
                 Divider().frame(height: 22)
             }
+            if let box = model.selection?.boxes.first, let raw = box.linkURL,
+               let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                Button { UIApplication.shared.open(url) } label: {
+                    Image(systemName: "link").frame(width: 38, height: 34)
+                }
+                .accessibilityLabel("Ouvrir le lien")
+            }
             Button { showColors = true } label: { Image(systemName: "paintpalette").frame(width: 38, height: 34) }
                 .popover(isPresented: $showColors) {
                     ColorPaletteView(hex: Binding(get: { colorHex }, set: { colorHex = $0; model.recolorSelection($0) }))

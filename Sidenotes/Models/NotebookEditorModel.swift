@@ -672,6 +672,19 @@ final class NotebookEditorModel {
     var captionEdit: CaptionEdit?
 
     /// Doigt sur une diapo : son texte → modification sur place ; son image → sélection et mini-barre d'options.
+    func hasPhotoOrImage(at p: CGPoint, on page: UUID) -> Bool {
+        (pagePhotos[page] ?? []).contains { $0.frame.contains(p) }
+            || (pageImages[page] ?? []).contains { $0.frame.contains(p) }
+    }
+
+    func hasObject(at p: CGPoint, on page: UUID) -> Bool {
+        hasPhotoOrImage(at: p, on: page)
+            || tables(page).contains { $0.frame.contains(p) }
+            || (textBoxes[page] ?? []).contains {
+                Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(p)
+            }
+    }
+
     func touchPhoto(at p: CGPoint, on page: UUID) {
         if let id = photoTextHit(at: p, on: page) {
             beginCaptionEdit(id, page: page, at: p)
@@ -1942,14 +1955,14 @@ final class NotebookEditorModel {
     }
 
     /// Colle sur la page affichée : contenu de Sidenotes (sélectionné, prêt à déplacer), image ou texte d'une autre app.
-    func paste() {
-        guard let page = currentPageID, let slide = slide(page) else { toast = "Ouvre une page pour coller"; return }
+    func paste(on requestedPage: UUID? = nil, at point: CGPoint? = nil) {
+        guard let page = requestedPage ?? currentPageID, let slide = slide(page) else { toast = "Ouvre une page pour coller"; return }
         let pb = UIPasteboard.general
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
-        let center = CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
+        let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
         finalizeSelection()
         if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
-            pasteClip(clip, on: page, pageSize: pageSize)
+            pasteClip(clip, on: page, pageSize: pageSize, at: point)
         } else if let image = pb.image {
             let id = UUID()
             store.writePageImage(image, id: id, in: docID)
@@ -1964,7 +1977,7 @@ final class NotebookEditorModel {
             let full = pageSize.width - 2 * PageMetrics.margin
             var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
             box.autoFit = true
-            Self.place(&box, top: PageMetrics.margin, midX: pageSize.width / 2)
+            Self.place(&box, top: point?.y ?? PageMetrics.margin, midX: center.x)
             startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
             commit()
             toast = "Texte collé"
@@ -1973,12 +1986,14 @@ final class NotebookEditorModel {
         }
     }
 
-    private func pasteClip(_ clip: ClipPayload, on page: UUID, pageSize: CGSize) {
+    private func pasteClip(_ clip: ClipPayload, on page: UUID, pageSize: CGSize, at point: CGPoint? = nil) {
         // Même page et encore visible à sa place : décalé (comme « Dupliquer ») ; sinon au centre de la page.
         let inPage = CGRect(origin: .zero, size: pageSize).contains(clip.bounds)
-        let target = inPage ? clip.bounds.offsetBy(dx: 24, dy: 24)
-                            : CGRect(x: (pageSize.width - clip.bounds.width) / 2, y: (pageSize.height - clip.bounds.height) / 2,
-                                     width: clip.bounds.width, height: clip.bounds.height)
+        let target: CGRect
+        if let point { target = CGRect(origin: point, size: clip.bounds.size) }
+        else if inPage { target = clip.bounds.offsetBy(dx: 24, dy: 24) }
+        else { target = CGRect(x: (pageSize.width - clip.bounds.width) / 2, y: (pageSize.height - clip.bounds.height) / 2,
+                               width: clip.bounds.width, height: clip.bounds.height) }
         let dx = target.minX - clip.bounds.minX, dy = target.minY - clip.bounds.minY
         let shift = CGAffineTransform(translationX: dx, y: dy)
         let p = store.paths
@@ -2015,6 +2030,25 @@ final class NotebookEditorModel {
         startSelection(Selection(pageID: page, strokes: strokes, boxes: boxes, images: images, photos: photos, tables: tables, bounds: .zero))
         commit()
         toast = "Collé · glisse pour placer"
+    }
+
+    func insertLink(_ address: String, title: String, on page: UUID, at point: CGPoint) {
+        guard slide(page) != nil else { return }
+        let raw = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate = raw.contains("://") ? raw : "https://" + raw
+        guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(),
+              ["https", "http"].contains(scheme), let host = url.host, !host.isEmpty else {
+            toast = "Adresse de lien invalide"; return
+        }
+        finalizeSelection()
+        let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var box = TextBox(text: label.isEmpty ? url.absoluteString : label, center: point,
+                          width: 240, fontSize: 14, colorHex: "#295DC4")
+        box.linkURL = url.absoluteString
+        textBoxes[page, default: []].append(box)
+        fitIntoPage(page, only: [box.id])
+        commit()
+        toast = "Lien ajouté · sélectionne-le pour l'ouvrir"
     }
 
     func deleteSelection() {
@@ -2078,8 +2112,12 @@ final class NotebookEditorModel {
             pendingOCR.insert(id)
             commit()
             if let i = pageIDs.firstIndex(of: page) { relayout(); scrollTo(i) }
-            // L'outil ne change pas : la diapo est posée, on la touche du doigt pour la déplacer ou la redimensionner.
-
+            // Sur page clavier, le UITextView ne doit pas rendre la photo inaccessible.
+            if slide(page)?.isKeyboard == true {
+                flushPendingRichEdit?()
+                activeTextView?.resignFirstResponder()
+                selectElement(at: CGPoint(x: photo.frame.midX, y: photo.origin.y + photo.imageHeight / 2), on: page)
+            }
             await recognizeText(of: id, image: cropped)
         }
     }

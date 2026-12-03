@@ -204,6 +204,7 @@ struct TextBoxStaticView: View {
         let lay = box.fitted(pageHeight: pageHeight)
         let c = box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center
         Text(box.ai == true ? TextBoxText.rich(box.text) : AttributedString(box.text))
+            .underline(box.linkURL != nil)
             .font(.system(size: lay.fontSize))
             .foregroundStyle(Color(hex: box.colorHex))
             .frame(width: box.width, alignment: .leading)

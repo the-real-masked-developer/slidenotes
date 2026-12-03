@@ -423,6 +423,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-25 | P1 | #40, mines et palettes | Installer sur préférences 5 mines, changer type, balayer jusqu'à 300 pt, ouvrir collections et déplacer une couleur. | 4 mines, sélection et extrêmes conservés, grandes largeurs optiques, palettes personnelles intactes, animation des voisins. Tests purs migration et raster grandes tailles. |
 
+| RG-26 | P1 | #40, interactions | Ouvrir options puis écrire au Pencil ; sélectionner objet puis écrire ; photo page clavier ; tableau actif et maintien ; appui long doigt sur page et déplacer pages. | Options fermées sans scroll/trait doigt, reprise GPen T, photo accessible, sélection texte intacte, coller au point/lien ouvrable, voisins animés. Vérification physique requise. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -460,3 +462,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | #40 | RG-24 : règle de composition inversée selon retour utilisateur, tests raster alpha et stockage, polygones, attaque plume, volet et sortie objet. |
 
 | #40 | RG-25 : migration quatre mines, max 300 pt, palettes et animation couleur, tests de grandes largeurs. |
+
+| #40 | RG-26 : panneau non modal, reprise objet, presse-papiers/lien, tableau et photo clavier, animation volet. |
