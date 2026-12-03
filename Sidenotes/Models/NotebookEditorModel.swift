@@ -390,7 +390,7 @@ final class NotebookEditorModel {
     func splitDrawing() -> [UUID: PKDrawing] {
         guard let sel = selection, !sel.strokes.isEmpty else { return inks }
         var r = inks
-        r[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+        r[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(r[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
         return r
     }
 
@@ -432,7 +432,9 @@ final class NotebookEditorModel {
             // (bille régulière, plume selon l'angle, pinceau selon l'appui).
             return (.pen, UIColor(Color(hex: penColors[penColorIndex])), penWidths[penWidthIndex])
         case .highlighter:
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.42)
+            // Transparence choisie pour des couleurs fluo bien vives, tout en laissant lire le texte de la diapo dessous
+            // (l'écriture manuscrite, elle, passe toujours par-dessus le surligneur).
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.45)
             return (.monoline, color, highlighterWidths[highlighterWidthIndex])
         default:
             return nil
@@ -1527,7 +1529,8 @@ final class NotebookEditorModel {
         let color = UIColor(Color(hex: hex))
         sel.strokes = sel.strokes.map { st in
             var c = st
-            let alpha: CGFloat = st.ink.inkType == .marker ? 0.55 : 1
+            // Un surligneur garde sa transparence (et reste donc sous l'écriture).
+            let alpha: CGFloat = InkOrder.isHighlight(st) ? st.ink.color.cgColor.alpha : 1
             c.ink = PKInk(st.ink.inkType, color: color.withAlphaComponent(alpha))
             return c
         }
@@ -1540,7 +1543,7 @@ final class NotebookEditorModel {
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
         guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
-        inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+        inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
@@ -1581,7 +1584,7 @@ final class NotebookEditorModel {
         guard let sel = selection else { return }
         selection = nil
         if let pi = pageIDs.firstIndex(of: sel.pageID) {
-            inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+            inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             pagePhotos[sel.pageID, default: []] += sel.photos
@@ -1882,7 +1885,12 @@ final class NotebookEditorModel {
         if let c = d.stringArray(forKey: "tool.penColors"), !c.isEmpty, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] {
             penColors = Swatches.filled(c, with: Swatches.penDefaults)
         }
-        if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
+        if !d.bool(forKey: "tool.hlFluo59") {
+            // v1.0.59 : surligneurs fluo, une fois (les pastels restent dans la palette « Surligneurs doux »).
+            d.set(true, forKey: "tool.hlFluo59")
+            highlighterColors = Swatches.highlighterDefaults
+            highlighterPaletteID = nil
+        } else if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
             highlighterColors = Swatches.filled(c, with: Swatches.highlighterDefaults)
         }
         func widths(_ key: String) -> [CGFloat]? {

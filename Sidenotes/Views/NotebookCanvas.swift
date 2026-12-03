@@ -20,13 +20,27 @@ final class PageInkView: PKCanvasView {
     var isCapture = false
 }
 
+/// Ordre des traits : surligneur dessous, écriture dessus.
+enum InkOrder {
+    /// Trait de surligneur : encre « marqueur » de PencilKit, ou encre régulière transparente (moteur maison).
+    static func isHighlight(_ s: PKStroke) -> Bool {
+        s.ink.inkType == .marker || (s.ink.inkType == .monoline && s.ink.color.cgColor.alpha < 0.9)
+    }
+    /// Surligneurs d'abord (dessous), puis l'écriture, chacun dans son ordre.
+    static func layered(_ strokes: [PKStroke]) -> [PKStroke] {
+        strokes.filter(isHighlight) + strokes.filter { !isHighlight($0) }
+    }
+}
+
 /// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
 final class PageCell: UIView {
     let host: UIHostingController<EditorPageView>
     let ink = PageInkView()
     let capture = PageInkView()
     /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
-    let live = CAShapeLayer()
+    /// Stylos : au-dessus de l'encre. Surligneur : SOUS l'encre (l'écriture reste nette par-dessus).
+    let liveAbove = CALayer()
+    let liveBelow = CALayer()
 
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
@@ -66,10 +80,15 @@ final class PageCell: UIView {
             addSubview(v)
         }
 
-        live.contentsScale = UIScreen.main.scale
-        live.zPosition = 100
-        live.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        layer.addSublayer(live)
+        // Ordre d'empilement : page (0) < surligneur en cours (5) < encre (10) < stylo en cours (100).
+        host.view.layer.zPosition = 0
+        ink.layer.zPosition = 10
+        capture.layer.zPosition = 11
+        for (l, z) in [(liveBelow, CGFloat(5)), (liveAbove, CGFloat(100))] {
+            l.zPosition = z
+            l.actions = ["bounds": NSNull(), "position": NSNull(), "sublayers": NSNull()]
+            layer.addSublayer(l)
+        }
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -91,9 +110,10 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
-        if live.frame != CGRect(origin: .zero, size: f.size) {
+        if liveAbove.frame != CGRect(origin: .zero, size: f.size) {
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            live.frame = CGRect(origin: .zero, size: f.size)
+            liveAbove.frame = CGRect(origin: .zero, size: f.size)
+            liveBelow.frame = CGRect(origin: .zero, size: f.size)
             CATransaction.commit()
         }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
@@ -321,7 +341,8 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Toile de la page sous le stylet, et sa toile d'aperçu.
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, host: cell, layer: cell.live, zoom: zoom)
+                return InkEngine.Target(ink: cell.ink, host: cell,
+                                        layer: model.tool == .highlighter ? cell.liveBelow : cell.liveAbove, zoom: zoom)
             }
             return nil
         }
@@ -340,7 +361,13 @@ struct NotebookCanvas: UIViewRepresentable {
             // la fusion avec l'autre appareil le reconnaît toujours.
             if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
             var d = current                                       // le modèle fait foi
-            d.strokes.append(contentsOf: strokes)
+            if model.tool == .highlighter {
+                // Le surligneur passe toujours SOUS l'écriture : surligner un mot ne le masque jamais,
+                // même s'il a été écrit avant. (Simple changement d'ordre : aucun trait n'est modifié.)
+                d.strokes = InkOrder.layered(d.strokes + strokes)
+            } else {
+                d.strokes.append(contentsOf: strokes)
+            }
             apply(d, to: ink)
         }
 

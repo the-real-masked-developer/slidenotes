@@ -187,7 +187,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 |---|---|---|
 | ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Visible **seulement** si « Dessiner avec le doigt » est activé et qu'aucun Apple Pencil n'a été utilisé (sinon le doigt fait déjà défiler). |
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
-| 🖍 **Surligneur** | Trait transparent | 8 couleurs, 3 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
+| 🖍 **Surligneur** | Trait **fluo** transparent, toujours **sous l'écriture** | 10 couleurs fluo, 5 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
 | ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
@@ -199,13 +199,14 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 
 | Réglage | Effet |
 |---|---|
-| **Moteur : PenEngineV2** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
+| **Moteur : PenEngineV3** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
 | **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
 | **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
-Le moteur maison (PenEngineV2) :
-- **aucune latence** : la pointe du trait reste exactement sous le stylet (tous les points du stylet, plus les points **anticipés** par iOS) ;
+Le moteur maison (PenEngineV3) :
+- **aucune latence** : la pointe du trait reste exactement sous le stylet (tous les points du stylet, jusqu'à 240 par seconde, plus les points **anticipés** par iOS) ;
+- **toujours fluide, même sur un très long trait** : seule la fin du trait est recalculée à chaque image, le reste est figé ;
 - **lissage qui arrondit les angles** : un cercle tracé à la main devient bien rond ; la partie déjà écrite s'arrondit pendant que tu avances, la pointe ne bouge pas ;
 - trait **net pendant l'écriture**, à tous les zooms (plus de crénelage avant de lever le stylet) ;
 - **stylo bille** régulier, **stylo plume** dont le trait s'élargit ou s'affine selon le sens (comme un bec biseauté), **stylo pinceau** qui s'épaissit en appuyant ;
@@ -215,7 +216,7 @@ Le moteur maison (PenEngineV2) :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV2** (PenEngineV2 par défaut). Couper la pression ou l'inclinaison fait passer par PenEngineV2.
+**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV3** (PenEngineV3 par défaut). Couper la pression ou l'inclinaison fait passer par PenEngineV3.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
@@ -230,7 +231,13 @@ Le moteur maison (PenEngineV2) :
 
 Le **curseur** de la barre flottante va de **0,1 à 60 pt** pour les stylos (1 à 80 pour le surligneur), avec autant de précision sur les traits fins que sur les épais. Les pastilles montrent la **vraie taille du trait** au zoom actuel. Les épaisseurs ont été remises à cette échelle une fois.
 
-**Surligneur** : pointe **ronde** et transparente, comme dans GoodNotes, avec l'interrupteur **Lignes droites** et le maintien pour un trait droit.
+**Surligneur** 🖍 :
+- **il ne masque jamais l'écriture** : le surligneur passe toujours **sous** ton écriture, même si tu surlignes un mot écrit avant (pendant le geste aussi). Le texte des diapos reste lisible à travers ;
+- **10 couleurs fluo** pour mémoriser avec un code couleur : jaune fluo, citron vert, vert fluo, cyan, bleu électrique, violet, magenta, rose fluo, orange fluo, ambre. Les pastels d'avant sont dans la palette **Surligneurs doux** ;
+- pointe **ronde**, trait régulier ; les passages qui se chevauchent dans un même trait ne foncent pas ;
+- interrupteur **Lignes droites**, et le maintien pour un trait droit.
+
+Astuce mémoire : une couleur par type d'information (jaune = définitions, vert = exemples, rose = à retenir pour l'examen, bleu = dates et chiffres…).
 
 ### Pages « écriture clavier » ⌨️
 Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gardant le stylet pour annoter.
@@ -275,7 +282,7 @@ Les palettes sont rangées en deux groupes : **Mes palettes** d'abord, puis les 
 
 **Couleurs par défaut** : 16 encres et 10 surligneurs aux tons 2026 (encres profondes, tons naturels, quelques couleurs vives). Si tu avais gardé les anciennes couleurs par défaut, elles sont remplacées ; tes couleurs personnalisées restent.
 
-**Palettes intégrées** : *Encres 2026*, *Surligneurs*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
+**Palettes intégrées** : *Encres 2026*, *Surligneurs fluo*, *Surligneurs doux*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
 
 Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
@@ -550,7 +557,8 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 03/12/2026 (4) | **Pages clavier** : curseur de taille du texte dans la barre et tailles prêtes ; corrigé : choisir *Titre* (ou un autre style) agrandissait la ligne à chaque fois et revenait sur *Normal*. **Moteur maison PenEngineV2, par défaut** : aucune latence, vrai lissage qui arrondit les courbes (0 % = brut, 100 % = très arrondi), trait net pendant l'écriture, les trois stylos (bille, plume, pinceau) passent par lui. **Épaisseurs** : échelle commune à tous les stylos (1,2 pt = standard), de 0,1 à 60 pt. |
+| 03/12/2026 (5) | **Moteur d'écriture PenEngineV3** : toujours fluide même sur un très long trait (seule la fin du trait est recalculée), pointe sans aucun retard, courbes lissées, trait net, plume au bec biseauté, attaque douce du pinceau et de la plume, aucun temps d'arrêt au premier trait. **Surligneur** : passe toujours **sous l'écriture** (il ne masque plus jamais ce que tu as écrit), **10 couleurs fluo** (les pastels restent dans *Surligneurs doux*). |
+| 03/12/2026 (4) | **Pages clavier** : curseur de taille du texte dans la barre et tailles prêtes ; corrigé : choisir *Titre* (ou un autre style) agrandissait la ligne à chaque fois et revenait sur *Normal*. **Moteur maison PenEngineV3, par défaut** : aucune latence, vrai lissage qui arrondit les courbes (0 % = brut, 100 % = très arrondi), trait net pendant l'écriture, les trois stylos (bille, plume, pinceau) passent par lui. **Épaisseurs** : échelle commune à tous les stylos (1,2 pt = standard), de 0,1 à 60 pt. |
 | 03/12/2026 (3) | Corrigé : toucher le bouton **⋯** d'un carnet ou d'un dossier n'active plus la sélection multiple et ne referme plus son menu. |
 | 03/12/2026 (2) | **Corrections après tes essais** : texte lisible dans la fenêtre *Nouveau carnet* (même en mode sombre) ; **aperçus de couverture et couleurs** qui réagissent enfin au toucher ; **explorateur de dossiers** qui ne plante plus sur iPad (premier lancement et Réglages) ; premier lancement avec **Bibliothèque et Sauvegardes** côte à côte et le chemin choisi affiché ; le choix attend la fin d'une sauvegarde au lieu d'échouer. **Écriture** : trait **net pendant l'écriture** (plus de crénelage), épaisseurs identiques entre moteurs et stylos, **Natif** par défaut. **Glisser pour ranger** : couleurs de la barre flottante et pages du volet avec un trait qui montre où déposer ; carnets et dossiers de l'accueil à glisser sur un dossier. **Favoris** : petit cœur rose. |
 | 03/12/2026 | **Tout s'appelle Sidenotes** : identifiant de l'app, fichiers `.sidenotes`, dossiers. ⚠️ Supprime l'ancienne app avant d'installer celle-ci (c'est une nouvelle app pour iOS). **Choix des dossiers corrigé** : la bibliothèque est rangée exactement dans le dossier choisi. **Nouveau carnet** : grande fenêtre avec aperçus. **Accueil** : ⋯ en haut à droite, couverture personnalisable en vignettes. **＋ des onglets** : dossiers, sous-dossiers, recherche, import de PDF. **Mode Objet** séparé du lasso : déplacer, redimensionner, **pivoter** images, photos, textes et tableaux. **Tableaux** : taille au glissé, en-tête et couleurs, bordures, sur toutes les pages. **Moteur** : sélecteur Natif / PenEngineV1, trait visible pendant l'écriture, formes ajustables sans lever le stylet, mine jusqu'à 0,1 pt, 5 épaisseurs + curseur, pression et inclinaison dans les options du stylo. Nouvelles **couleurs 2026**. **Annuler / Rétablir** réparés (aussi au clavier) et grisés quand inutiles. **Page clavier** : plus de retour en arrière en tapant vite ; sauts de page, de section, tables des matières. **Photo** ajustée à la page. **Ajouter une page** : « Comme cette page », juste après. Barres flottantes grises, onglet actif mis en valeur. **Croix d'onglet et enregistrement façon GoodNotes** (enregistré à la fermeture et 3 s après chaque modification). |

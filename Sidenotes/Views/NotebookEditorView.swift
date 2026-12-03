@@ -1287,7 +1287,7 @@ private struct ToolOptionsView: View {
                     Label("Moteur d'écriture", systemImage: "scribble.variable").font(.subheadline.weight(.semibold))
                     Picker("Moteur d'écriture", selection: $model.penEngineOn.animation(Motion.snappy)) {
                         Text("Natif").tag(false)
-                        Text("PenEngineV2").tag(true)
+                        Text("PenEngineV3").tag(true)
                     }
                     .pickerStyle(.segmented)
                     Text(model.penEngineOn ? "Moteur maison : aucune latence, courbes arrondies selon le lissage, trait net pendant l'écriture."

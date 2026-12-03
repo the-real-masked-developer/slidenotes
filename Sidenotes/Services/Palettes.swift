@@ -22,9 +22,15 @@ enum Swatches {
     /// tons chauds (ocre, safran, terracotta, corail), baies (framboise, prune) et la lavande de l'app.
     static let penDefaults = ["#1C1B22", "#4A4E5A", "#1F3A68", "#2F62C9", "#0F6E73", "#3C8C6E", "#6E8B3D", "#B8862B",
                               "#E3A21A", "#C9662B", "#D2503A", "#B83256", "#8E3A86", "#6A55B8", "#8A6A55", "#5E7C99"]
-    /// Surligneurs : pastels doux qui laissent l'encre bien lisible.
-    static let highlighterDefaults = ["#FFE58A", "#FFD0A8", "#FFB8C8", "#E2C6F5", "#C7D2FF", "#B8E6F0", "#B9EBD8",
-                                      "#D9EDB0", "#F3E3C3", "#FFC9E9"]
+    /// Surligneurs fluo : couleurs vives et saturées, faites pour mémoriser (code couleur par type d'information).
+    /// Posées sous l'écriture et en transparence, elles ne masquent jamais le texte.
+    static let highlighterDefaults = ["#FFF200", "#B6FF00", "#2BFF88", "#00E5FF", "#3D8BFF", "#A35CFF", "#F040FF",
+                                      "#FF4FA3", "#FF6A2B", "#FFB000"]
+    static let highlighterNames = ["Jaune fluo", "Citron vert", "Vert fluo", "Cyan", "Bleu électrique", "Violet",
+                                   "Magenta", "Rose fluo", "Orange fluo", "Ambre"]
+    /// Surligneurs doux (pastels), l'ancienne série.
+    static let softHighlighters = ["#FFE58A", "#FFD0A8", "#FFB8C8", "#E2C6F5", "#C7D2FF", "#B8E6F0", "#B9EBD8",
+                                   "#D9EDB0", "#F3E3C3", "#FFC9E9"]
     /// Anciennes valeurs par défaut (remplacées automatiquement si l'utilisateur ne les a pas modifiées).
     static let oldPenDefaults = ["#1E2430", "#2E5BBA", "#C2502E", "#1F7A6D", "#7A4FB3", "#B23A48", "#5B6472", "#B8862B"]
     static let oldHighlighterDefaults = ["#FFE07A", "#A9DFBF", "#CDB8F0", "#FFC3A0", "#F5B3C4", "#A8D8F0", "#D8E8A8", "#E8E2D6"]
@@ -55,7 +61,8 @@ final class PaletteStore {
 
     static let builtIns: [UserPalette] = [
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A0")!, name: "Encres 2026", colors: Swatches.penDefaults, builtIn: true),
-        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A6")!, name: "Surligneurs", colors: Swatches.highlighterDefaults, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A6")!, name: "Surligneurs fluo", colors: Swatches.highlighterDefaults, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A7")!, name: "Surligneurs doux", colors: Swatches.softHighlighters, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, name: "Essentiels", colors: Swatches.essentials, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!, name: "Terre & nature", colors: Swatches.earth, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!, name: "Pastels calmes", colors: Swatches.pastels, builtIn: true),
