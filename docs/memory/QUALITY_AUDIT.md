@@ -34,7 +34,7 @@ Dernière note lue : PR #15 commentaire 7311747533. Claude demande le sous-dossi
 - INK-01 à 16, TXT-01 à 12 : audit après intégration du dernier travail Claude, tests de régression stylet / clavier / synchronisation, pagination sans perte. Les modifications de Claude ne valent pas preuve de correction de chaque ID.
 - UX-01 à 20 : accessibilité, ergonomie et cohérence. Toute évolution visuelle importante exige une maquette HTML/CSS présentée avant implémentation.
 - PERF-01 à 14 : mesurer sur appareils et gros carnets. Limite de cache PDF/miniatures déjà ajoutée (PERF-09 partiel). Aucun gain CPU/RAM/latence annoncé sans profilage.
-- UPD-02,03,05,06,08 à 11 : parcours SideStore, vérification, récupération, rétention, documentation et coordination des publications.
+- UPD-02,03,05,06,08 à 11 : parcours Sideloadly, vérification, récupération, rétention, documentation et coordination des publications.
 - ARC-01 à 10 : persistance asynchrone, transactions, tâches, erreurs, concurrence Swift, modularisation, design system, journalisation, reproductibilité et mémoire. CI déclenchée pour les branches des deux IA dans #17.
 - Tests : suite Swift Foundation du lot #17 exécutée localement avec swiftc Linux (découpage sans perte, Unicode, limites, dossiers de sauvegarde et alias). CI macOS ajoutée ; ce n'est pas une suite XCTest complète ni un test iPad. À étendre aux fusions, restaurations, échecs de stockage, import/export PDF et gestes Pencil.
 
@@ -45,4 +45,4 @@ Dernière note lue : PR #15 commentaire 7311747533. Claude demande le sous-dossi
 3. Interrompre pendant un enregistrement et une sauvegarde ; vérifier les données après relancement. Les corrections actuelles ne garantissent pas la récupération de toutes les modifications non écrites.
 4. Supprimer une image, attendre la sauvegarde, annuler ; déplacer une photo entre deux pages. Tester deux appareils en conflit puis reconnexion.
 5. Générer des flashcards à partir d'un carnet dépassant 15 000 caractères, vérifier nombre et couverture de toutes les pages. Tester annulation, quota temporaire, fournisseur de secours désactivé.
-6. Mise à jour SideStore par-dessus l'installation existante, même identité de signature ; vérifier accès aux carnets et clés. Tester uniquement sur données factices avant de s'appuyer sur le nouveau système.
+6. Mise à jour Sideloadly par-dessus l'installation existante, même identité de signature ; vérifier accès aux carnets et clés. Tester uniquement sur données factices avant de s'appuyer sur le nouveau système.

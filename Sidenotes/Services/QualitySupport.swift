@@ -236,3 +236,311 @@ enum CoverLayout {
         titleOnColor(style: style, label: label) || darkPaper
     }
 }
+
+
+// MARK: - GPen T : géométrie indépendante, sans UIKit ni PencilKit.
+
+enum GPenTMath {
+    enum Nib { case ball, fountain, brush, marker }
+
+    static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        hypot(b.x - a.x, b.y - a.y)
+    }
+
+    /// Stabilisation locale, non récursive : une seule mesure réelle future suffit.
+    /// La pointe et le début restent bruts ; un point intérieur n'est jamais déplacé
+    /// de plus de 1,8 point écran. Les angles marqués sont protégés.
+    static func center(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint,
+                       amount: CGFloat, zoom: CGFloat) -> CGPoint {
+        let s = min(max(amount, 0), 1)
+        guard s > 0 else { return b }
+        let z = max(zoom, 0.01)
+        let u = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let v = CGPoint(x: c.x - b.x, y: c.y - b.y)
+        let d1 = hypot(u.x, u.y), d2 = hypot(v.x, v.y)
+        guard d1 > 0.0001, d2 > 0.0001 else { return b }
+        let cosine = min(1, max(-1, (u.x * v.x + u.y * v.y) / (d1 * d2)))
+        let corner: CGFloat = min(d1, d2) * z > 1.5
+            ? min(max((cosine - 0.20) / 0.65, 0), 1) : 1
+        let ratio = d1 / (d1 + d2)
+        let chord = CGPoint(x: a.x + (c.x - a.x) * ratio, y: a.y + (c.y - a.y) * ratio)
+        let dx = chord.x - b.x, dy = chord.y - b.y
+        let error = hypot(dx, dy)
+        guard error > 0 else { return b }
+        let w = min(0.82 * s * corner, (1.8 * s / z) / error)
+        return CGPoint(x: b.x + dx * w, y: b.y + dy * w)
+    }
+
+    /// Épaisseur optique relative à la mine sélectionnée ; sans dépendance au zoom.
+    static func width(_ nib: Nib, nominal: CGFloat, pressure: CGFloat,
+                      direction: CGFloat, azimuth: CGFloat?, altitude: CGFloat?,
+                      pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        let f = pressureEnabled ? min(max(pressure, 0), 1) : 0.5
+        let factor: CGFloat
+        switch nib {
+        case .ball:
+            factor = 0.94 + 0.12 * f
+        case .fountain:
+            let axis = tiltEnabled ? (azimuth.map { $0 + .pi / 2 } ?? -.pi / 4) : -.pi / 4
+            let broad = abs(sin(direction - axis))
+            factor = (0.25 + 1.13 * broad) * (0.85 + 0.30 * f)
+        case .brush:
+            let tilt: CGFloat = tiltEnabled ? (altitude.map { 1 + 0.30 * max(0, cos($0)) } ?? 1) : 1
+            factor = (0.19 + 1.62 * pow(f, 0.72)) * tilt
+        case .marker:
+            factor = 1
+        }
+        return max(0.035, nominal * factor)
+    }
+
+    static func bounds(_ points: [CGPoint]) -> CGRect {
+        guard let first = points.first else { return .null }
+        var x0 = first.x, x1 = first.x, y0 = first.y, y1 = first.y
+        for p in points.dropFirst() {
+            x0 = min(x0, p.x); x1 = max(x1, p.x)
+            y0 = min(y0, p.y); y1 = max(y1, p.y)
+        }
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    struct Shape {
+        var points: [CGPoint]
+        var anchor: CGPoint
+    }
+
+    /// La reconnaissance n'est appelée qu'après maintien. Elle rejette les boucles
+    /// irrégulières plutôt que de transformer automatiquement chaque boucle en cercle.
+    static func snap(_ points: [CGPoint], zoom: CGFloat) -> Shape? {
+        guard points.count >= 4, let first = points.first, let last = points.last else { return nil }
+        let length = zip(points, points.dropFirst()).reduce(CGFloat.zero) { $0 + distance($1.0, $1.1) }
+        guard length * max(zoom, 0.01) >= 20 else { return nil }
+        let chord = distance(first, last)
+        if chord >= length * 0.92 {
+            return Shape(points: [first, last], anchor: first)
+        }
+        guard chord <= length * 0.20 else { return nil }
+        let box = bounds(points)
+        guard min(box.width, box.height) * zoom >= 8 else { return nil }
+        let center = CGPoint(x: box.midX, y: box.midY)
+        let rx = box.width / 2, ry = box.height / 2
+        let error = points.reduce(CGFloat.zero) { sum, p in
+            let r = hypot((p.x - center.x) / rx, (p.y - center.y) / ry)
+            return sum + (r - 1) * (r - 1)
+        }
+        let rms = sqrt(error / CGFloat(points.count))
+        let perimeter = 2 * CGFloat.pi * sqrt((rx * rx + ry * ry) / 2)
+        if rms < 0.13, (0.72...1.35).contains(length / perimeter) {
+            let circular = (0.80...1.25).contains(rx / ry)
+            let a = circular ? (rx + ry) / 2 : rx, b = circular ? (rx + ry) / 2 : ry
+            let n = min(256, max(48, Int(perimeter * zoom / 2)))
+            let outline = (0...n).map { i -> CGPoint in
+                let t = 2 * CGFloat.pi * CGFloat(i) / CGFloat(n)
+                return CGPoint(x: center.x + a * cos(t), y: center.y + b * sin(t))
+            }
+            return Shape(points: outline, anchor: center)
+        }
+        // Polygones simples : simplification à l'échelle de la forme, puis contrôle
+        // du nombre de sommets, de la convexité et de la longueur.
+        let epsilon = hypot(box.width, box.height) * 0.065
+        let open = Array(points.dropLast())
+        guard let start = open.indices.max(by: { distance(open[$0], center) < distance(open[$1], center) }) else { return nil }
+        let ring = Array(open[start...]) + Array(open[..<start]) + [open[start]]
+        var vertices = simplify(ring, epsilon: epsilon)
+        if vertices.count > 1 { vertices.removeLast() }
+        var changed = true
+        while changed && vertices.count > 3 {
+            changed = false
+            for i in vertices.indices {
+                let a = vertices[(i + vertices.count - 1) % vertices.count]
+                let b = vertices[i], c = vertices[(i + 1) % vertices.count]
+                if InkHitGeometry.pointSegmentDistance(b, a, c) < epsilon * 0.6 {
+                    vertices.remove(at: i); changed = true; break
+                }
+            }
+        }
+        guard (3...4).contains(vertices.count) else { return nil }
+        let signs = vertices.indices.map { i -> CGFloat in
+            let a = vertices[i], b = vertices[(i + 1) % vertices.count], c = vertices[(i + 2) % vertices.count]
+            return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+        }
+        guard signs.allSatisfy({ $0 > 0 }) || signs.allSatisfy({ $0 < 0 }) else { return nil }
+        vertices.append(vertices[0])
+        let polygonLength = zip(vertices, vertices.dropFirst()).reduce(CGFloat.zero) { $0 + distance($1.0, $1.1) }
+        guard (0.75...1.18).contains(polygonLength / length) else { return nil }
+        return Shape(points: vertices, anchor: center)
+    }
+
+    private static func simplify(_ pts: [CGPoint], epsilon: CGFloat) -> [CGPoint] {
+        guard pts.count > 2, let first = pts.first, let last = pts.last else { return pts }
+        // Itératif : pas de récursion non bornée sur un tracé très long.
+        var keep: Set<Int> = [0, pts.count - 1]
+        var pending: [(Int, Int)] = [(0, pts.count - 1)]
+        while let (lo, hi) = pending.popLast() {
+            guard hi > lo + 1 else { continue }
+            var farthest = lo, error: CGFloat = epsilon
+            for i in (lo + 1)..<hi {
+                let d = InkHitGeometry.pointSegmentDistance(pts[i], pts[lo], pts[hi])
+                if d > error { error = d; farthest = i }
+            }
+            if farthest != lo {
+                keep.insert(farthest)
+                pending.append((lo, farthest)); pending.append((farthest, hi))
+            }
+        }
+        _ = first; _ = last
+        return keep.sorted().map { pts[$0] }
+    }
+}
+
+/// Intersections géométriques pour le lasso, indépendantes du moteur de tracé.
+enum InkHitGeometry {
+    static func pointSegmentDistance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
+        if len2 <= 0.0000001 { return GPenTMath.distance(p, a) }
+        let t = min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0), 1)
+        return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+    }
+
+    static func contains(_ p: CGPoint, polygon: [CGPoint]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        for i in polygon.indices {
+            let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+            if pointSegmentDistance(p, a, b) < 0.0001 { return true }
+            if (a.y > p.y) != (b.y > p.y) {
+                let x = a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)
+                if p.x < x { inside.toggle() }
+            }
+        }
+        return inside
+    }
+
+    static func segmentDistance(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) -> CGFloat {
+        let ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y
+        let den = ux * vy - uy * vx
+        if abs(den) > 0.0000001 {
+            let wx = c.x - a.x, wy = c.y - a.y
+            let t = (wx * vy - wy * vx) / den, s = (wx * uy - wy * ux) / den
+            if (0...1).contains(t) && (0...1).contains(s) { return 0 }
+        }
+        return min(min(pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d)),
+                   min(pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)))
+    }
+
+    /// Même une extrémité de trait, une traversée sans sommet intérieur, ou l'épaisseur
+    /// seule peuvent toucher le lasso. La boîte seule ne suffit jamais à sélectionner.
+    static func touches(_ points: [CGPoint], radii: [CGFloat], polygon: [CGPoint]) -> Bool {
+        guard !points.isEmpty, radii.count == points.count, polygon.count >= 3 else { return false }
+        let edges = polygon.indices.map { (polygon[$0], polygon[($0 + 1) % polygon.count]) }
+        if points.contains(where: { contains($0, polygon: polygon) }) { return true }
+        for i in points.indices {
+            let a = points[i], b = points[min(i + 1, points.count - 1)]
+            let r = max(radii[i], radii[min(i + 1, radii.count - 1)], 0)
+            for (c, d) in edges where segmentDistance(a, b, c, d) <= r + 0.0001 { return true }
+        }
+        return false
+    }
+
+    static func polygonsOverlap(_ a: [CGPoint], _ b: [CGPoint]) -> Bool {
+        guard a.count >= 3, b.count >= 3 else { return false }
+        if a.contains(where: { contains($0, polygon: b) }) || b.contains(where: { contains($0, polygon: a) }) { return true }
+        return touches(a + [a[0]], radii: Array(repeating: 0, count: a.count + 1), polygon: b)
+    }
+
+    static func rectangle(_ rect: CGRect, rotation: CGFloat = 0) -> [CGPoint] {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                       CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+        let cs = cos(rotation), sn = sin(rotation)
+        return corners.map { p in
+            let x = p.x - c.x, y = p.y - c.y
+            return CGPoint(x: c.x + x * cs - y * sn, y: c.y + x * sn + y * cs)
+        }
+    }
+}
+
+
+/// Segmente un geste de surligneur en passages. Les points adjacents appartiennent
+/// à la même surface ; un retour sur une zone plus ancienne ouvre un nouveau passage.
+/// La grille évite de comparer tous les points entre eux. La précision est relative
+/// à la mine, pas à l'écran ou à la fréquence des événements.
+struct MarkerPassTracker {
+    private struct Cell: Hashable { let x: Int; let y: Int }
+    private struct Entry { let point: CGPoint; let arc: CGFloat }
+    private var grid: [Cell: Entry] = [:]
+    private var last: CGPoint?
+    private var arc: CGFloat = 0
+    private var carry: CGFloat = 0
+    private let width: CGFloat
+    private let spacing: CGFloat
+
+    init(width: CGFloat) {
+        self.width = max(width, 0.1)
+        spacing = max(width * 0.25, 0.1)
+    }
+
+    private func key(_ p: CGPoint) -> Cell {
+        Cell(x: Int(floor(p.x / spacing)), y: Int(floor(p.y / spacing)))
+    }
+
+    /// Renvoie le premier point du nouveau passage, s'il y a véritable retour.
+    /// Les directions très rapprochées (jonctions, petits tremblements) sont exclues.
+    mutating func add(_ point: CGPoint) -> CGPoint? {
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        guard let a = last else {
+            last = point
+            grid[key(point)] = Entry(point: point, arc: 0)
+            return nil
+        }
+        let length = GPenTMath.distance(a, point)
+        guard length > 0.0001 else { return nil }
+        defer { last = point }
+        var result: CGPoint?
+        var offset = spacing - carry
+        // Les entrées représentent l'arc déjà parcouru, échantillonné à pas fixe.
+        while offset <= length {
+            let t = offset / length
+            let q = CGPoint(x: a.x + (point.x - a.x) * t, y: a.y + (point.y - a.y) * t)
+            let current = arc + offset
+            let cell = key(q)
+            var revisit = false
+            if result == nil {
+                for dx in -4...4 {
+                    for dy in -4...4 {
+                        guard let e = grid[Cell(x: cell.x + dx, y: cell.y + dy)],
+                              current - e.arc > width * 1.65,
+                              GPenTMath.distance(q, e.point) < width * 0.70 else { continue }
+                        revisit = true
+                        break
+                    }
+                    if revisit { break }
+                }
+            }
+            if revisit {
+                result = q
+                grid.removeAll(keepingCapacity: true)
+            }
+            if grid[cell] == nil { grid[cell] = Entry(point: q, arc: current) }
+            offset += spacing
+        }
+        carry = length - (offset - spacing)
+        arc += length
+        return result
+    }
+
+    static func split(_ points: [CGPoint], width: CGFloat) -> [[CGPoint]] {
+        guard let first = points.first else { return [] }
+        var tracker = MarkerPassTracker(width: width)
+        _ = tracker.add(first)
+        var passes: [[CGPoint]] = [[first]]
+        for point in points.dropFirst() {
+            if let split = tracker.add(point) {
+                passes[passes.count - 1].append(split)
+                passes.append([split, point])
+            } else {
+                passes[passes.count - 1].append(point)
+            }
+        }
+        return passes
+    }
+}

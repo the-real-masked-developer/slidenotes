@@ -3,6 +3,7 @@ import SwiftUI
 /// Mise en page d'une page de notes (largeur A4) : diapo, texte, blocs IA. Fond blanc.
 struct PageContentView: View {
     let content: PageContent
+    var exportHiddenPhotoImages: Set<UUID> = []
 
     var body: some View {
         if let cover = content.cover {
@@ -19,7 +20,8 @@ struct PageContentView: View {
                 .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
                 .overlay(alignment: .topLeading) {
                     PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
-                                pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption)
+                                pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption,
+                                exportHiddenImages: exportHiddenPhotoImages)
                 }
         } else {
             page
@@ -72,7 +74,8 @@ struct PageContentView: View {
         .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
         .overlay(alignment: .topLeading) {
             PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
-                        pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption)
+                        pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption,
+                                exportHiddenImages: exportHiddenPhotoImages)
         }
         .background {                                  // …le reste de la page porte le papier choisi
             if let pdf = content.pdfPage {
@@ -115,12 +118,14 @@ struct PhotosLayer: View {
     var pending: Set<UUID> = []
     var pendingNotes: Set<UUID> = []
     var hiddenCaption: UUID? = nil
+    var exportHiddenImages: Set<UUID> = []
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(photos) { photo in
                 PhotoElementView(photo: photo, image: files[photo.id], recognizing: pending.contains(photo.id),
-                                 writingNotes: pendingNotes.contains(photo.id), captionHidden: hiddenCaption == photo.id)
+                                 writingNotes: pendingNotes.contains(photo.id), captionHidden: hiddenCaption == photo.id,
+                                 exportImageHidden: exportHiddenImages.contains(photo.id))
                     .rotationEffect(.radians(photo.rotation ?? 0))
                     .position(x: photo.frame.midX, y: photo.frame.midY)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -138,6 +143,7 @@ struct PhotoElementView: View {
     var recognizing = false
     var writingNotes = false
     var captionHidden = false
+    var exportImageHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: photo.spacing) {
@@ -155,6 +161,7 @@ struct PhotoElementView: View {
                         .background(.black.opacity(0.55), in: Capsule()).padding(6)
                 }
             }
+            .opacity(exportImageHidden ? 0 : 1)
             if photo.showText, !photo.displayedText.isEmpty {
                 // Le texte apparaît en fondu dès que la lecture est terminée.
                 let full = photo.displayedText

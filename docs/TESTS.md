@@ -46,7 +46,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
 | AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
-| AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
+| AUTO-08 | Métadonnées de distribution (Sideloadly / mises à jour) : version, bundle, lien, empreintes SHA-256, absence de catalogue. (`scripts/test_*.py`) |
 
 ---
 
@@ -66,8 +66,8 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testPersistenceAfterRelaunch | SYN-01 (sans forcer l'arrêt) |
 | testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05, RG-14 |
 | testKeyboardFastTypingNoRollback | CLA-01, RG-13 |
-| testKeyboardOverflowKeepsEverything | CLA-05, RG-13 |
-| testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
+| testKeyboardOverflowKeepsEverything | CLA-05, RG-13, RG-19 (égalité exacte du texte, ordre et espaces) |
+| testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
@@ -81,7 +81,11 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 |---|---|---|---|
 | INS-01 | P1 | Installer le nouvel `Sidenotes.ipa` avec Sideloadly **par-dessus** la version actuelle, ouvrir l'app. | L'app s'ouvre ; tous les carnets, dossiers, réglages et clés IA sont là. |
 | INS-02 | P2 | Réglages › App : vérifier la version. | Le numéro correspond à la version installée. |
-| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe). | La nouvelle version est proposée ; une copie de la bibliothèque est faite avant. |
+| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe) ; préparer la mise à jour. | Version proposée ; copie externe avant partage du lien versionné de l’IPA vers le PC. |
+| INS-04 | P1 | Préparer avec un carnet ouvert ou sans sauvegarde externe distincte. | Erreur explicite ; aucun lien préparé n'est proposé. |
+| INS-05 | P1 | Partager le lien au PC, installer le nouvel IPA par-dessus dans Sideloadly avec même compte et identifiant, puis rouvrir l'app. | La version change ; contrôle après installation, carnets et accès vérifiés. |
+| INS-06 | P2 | Activer le renouvellement automatique Sideloadly ; renouveler via Wi-Fi ou USB. | Signature renouvelée sans changer la version ni effacer les données. |
+| INS-07 | P2 | Couper le réseau puis vérifier les mises à jour ; rétablir le réseau. | Erreur claire, dernier manifeste connu conservé ; nouvelle vérification possible. |
 
 ## 2. Premier lancement et dossiers (DEM)
 
@@ -134,7 +138,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (options du stylo › Moteur).
+Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options du stylo › Moteur).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -142,7 +146,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
 | STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
 | STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
-| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | 0,1 pt (très fin) à 60 pt (très épais), sans saut. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,1–12 pt bille, 0,1–18 pt plume, 0,1–32 pt pinceau ; autres moteurs : plage précédente. |
 | STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
 | STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
 | STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
@@ -160,9 +164,9 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net** (juste teinté). |
-| SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Toujours lisible, légèrement teinté ; jamais masqué. |
-| SUR-03 | P2 | Repasser sur la même zone dans un seul trait. | Pas de surépaisseur plus foncée dans un même trait. |
+| SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net**, sans altération de couleur. |
+| SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Encre manuscrite bleue conservée ; texte de photo toujours lisible. |
+| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : la zone recouverte s'intensifie également ; aucun point sombre dû à la fréquence d'échantillonnage. |
 | SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
@@ -184,7 +188,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | OBJ-01 | P1 | Toucher une photo de diapo (n'importe quel outil). | Elle est sélectionnée : cadre, poignées, mini-barre. Toucher ailleurs : retour à l'outil. |
 | OBJ-02 | P2 | Glisser, tirer un coin, poignée ronde de rotation. | Déplacée, redimensionnée, pivotée (crans de 15°). |
 | OBJ-03 | P2 | Zoomer fort puis dézoomer, avec une photo sélectionnée. | Mini-barre et poignées **gardent la même taille à l'écran**. |
-| OBJ-04 | P2 | Lasso libre puis rectangle autour d'encre et d'une image. | Tout est sélectionné ; déplacer, redimensionner (épaisseur des traits inchangée), couleur. |
+| OBJ-04 | P1 | Lasso libre puis rectangle : mordre une extrémité d'un trait et le coin d'une image ou d'une forme ; laisser un voisin hors contact. | Chaque objet touché est sélectionné en entier, voisin intact ; déplacer, redimensionner, couleur. |
 | OBJ-05 | P2 | Mini-barre : Dupliquer, Supprimer, ✓. | Copie décalée ; suppression ; fin de sélection. |
 | OBJ-06 | P2 | Toucher un tableau au doigt. | Sélectionné avec ses réglages (en-tête, couleurs, + ligne, + colonne, Écrire). |
 | OBJ-07 | P2 | Mini-barre de la photo : Rogner, Modifier le texte, Assistant IA, texte affiché/masqué. | Chaque bouton ouvre le bon outil. |
@@ -317,9 +321,14 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| EXP-01 | P2 | ⤴ Exporter en PDF ; ouvrir le PDF. | Toutes les pages, encre, textes, photos, tableaux, surligneurs identiques à l'écran. |
+| EXP-01 | P2 | ⤴ ou ⋯ › PDF ; parcourir et zoomer dans l’aperçu puis partager ; refaire et fermer. | Le fichier PDF réel est prévisualisé, partage explicite et fermeture sans envoi ; pages conformes. |
 | EXP-02 | P3 | ⋯ › PNG ; ⋯ › .sidenotes. | Fichiers créés ; le .sidenotes se réimporte (Accueil › ＋ › Importer). |
-| EXP-03 | P3 | ⋯ › Nouvelles pages vers GoodNotes. | Seules les pages pas encore envoyées partent. |
+| EXP-03 | P3 | ⋯ › Exporter ; consulter les pages et réglages. | Goodnotes (bêta), PDF, PNG et Sidenotes ; aucun envoi automatique de nouvelles pages, aucun indicateur d’envoi obsolète. La sélection manuelle reste disponible. |
+| EXP-04 | P2 | ⋯ › Goodnotes (bêta) ; importer comme un nouveau carnet. | Toutes les pages, dimensions, orientation et ordre conservés ; l'original reste intact, statut d'envoi inchangé. |
+| EXP-05 | P2 | Dans Goodnotes, déplacer et effacer les traits et le surligneur, modifier une zone de texte, déplacer une photo/image. | Objets compatibles éditables indépendamment, pas de duplicata incrusté. |
+| EXP-06 | P2 | Papier quadrillé, ligné, pointillé, Nuit ; pages PDF, tableau et objets pivotés. | Fond fidèle aux dimensions, lignes horizontales jusqu'aux bords ; objets complexes visibles (non éditables), aucune page perdue. |
+| EXP-07 | P2 | Dessiner une courbe, effacer partiellement, exporter ; essayer une photo manquante. | L'encre effacée ne revient pas ; un média manquant entraîne un message d'erreur, pas un export incomplet. |
+| EXP-08 | P2 | Exporter un carnet avec texte Unicode, notes IA et images, comparer au PDF classique. | Texte visible conservé ; limitations de largeur/alpha/styles connues et annoncées. |
 
 ## 19. Synchro et sauvegardes (SYN)
 
@@ -361,6 +370,8 @@ Nécessite une clé IA (Réglages › IA).
 | RG-14 | P1 | v1.0.70+ | Nouveau carnet, type « Écriture clavier », sans couverture ; outil Abc ; toucher la page. | La zone d'écriture au clavier s'ouvre sur la **première** page (avant : rien ne se passait). |
 | RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
 | RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
+| RG-18 | P1 | Livraison groupée | Fermer les options en touchant la page, avec GPen T et dessin au doigt ; tracer ensuite un seul trait. | Aucun trait ni historique à la fermeture ; annuler le seul trait vide la page, rétablir le restitue. |
+| RG-19 | P1 | Livraison groupée | Taper par rafales, traverser une page en grande taille, modifier avec accents/suggestion, puis annuler/rétablir et rouvrir le carnet. | Aucun changement de focus obsolète, texte exact (ordre et espaces), composition non interrompue ; annuler/rétablir conserve toutes les pages. |
 | RG-17 | P1 | v1.0.83+ | Zoomer sur le titre de la couverture ; changer d'étiquette, de style, de titre. | Titre net ; la couverture se met à jour à chaque changement, sans plantage ni page blanche. |
 
 ## 22. Compagnon (COMP)
@@ -400,8 +411,13 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 ## Journal des modifications de ce fichier
 
+Échec CI groupée 47167577273 : 12/15 (annuler/rétablir, frappe rapide, débordement). Correctifs RG-18/19 : blocage de l'encre sous les options, pagination après pause, demande de focus consommée, historique conservé et assertion intégrale du texte. Nouveau contrôle CI requis ; tests de composition et d'historique multi-page sur appareil à faire.
+
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
+| 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
+| 03/12/2026 | GPen T : tests purs de stabilisation, mines, formes et intersections ; STY/SUR/OBJ adaptés aux trois moteurs. |
 | 03/12/2026 | Retours v1.0.82 : PAG-04 à PAG-06 (étiquette de couverture, titre net), section 23 Galerie (GAL-01 à GAL-07), COMP-01/05/06 revus (sans fond, à gauche, position libre retenue, réglage), AUTO-10, RG-17, test testCoverLabelChoice. |
 | 03/12/2026 | SUR-08 (surligneur dans la barre flottante, icône à sa couleur) ; test de l'interface testHighlighterInFloatingBar. |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |

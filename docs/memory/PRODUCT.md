@@ -7,9 +7,9 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 ## L'utilisateur
 - Étudiant (cours de médecine/biologie en **anglais** vus jusqu'ici : oncologie, carcinogenèse). Il veut des notes **en français** par défaut.
-- iPhone + iPad, **PC Windows**, **pas de Mac**. Compte Apple gratuit (signature 7 jours) ; priorité confirmée à la distribution gratuite via SideStore, sans abonnement développeur payant.
-- Utilise **GoodNotes** pour centraliser ses cours (export PDF « nouvelles pages » vers GoodNotes).
-- App **personnelle**, partage avec les amis via catalogue SideStore et GitHub Releases prévu ; pas de publication App Store demandée.
+- iPhone + iPad, **PC Windows**, **pas de Mac**. Compte Apple gratuit (signature 7 jours) ; distribution gratuite exclusivement via Sideloadly sur PC Windows, sans abonnement développeur payant.
+- Utilise **Goodnotes** pour centraliser ses cours : export « Goodnotes (bêta) » validé comme cible, PDF avec aperçu. Ancienne fonction « nouvelles pages » refusée le 03/12/2026.
+- App **personnelle**, partage avec les amis via IPA de GitHub Releases, chacun signant avec son compte Apple dans Sideloadly ; pas de publication App Store demandée.
 
 ## Exigences (par ordre d'importance)
 1. **Aucune perte de données** : bibliothèque hors de l'app (iCloud Drive), corbeille, sauvegardes, réinstallation transparente, sessions simultanées iPhone/iPad fusionnées.
@@ -42,3 +42,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 ## Maquettes
 - `docs/images/*.png` : maquettes HTML fidèles (bibliothèque, caméra, carnet, lasso, IA, flashcards, bannière). **Pas encore validées sur appareil**, à remplacer par de vraies captures.
+
+- 03/12/2026 — GPen T : moteur indépendant de Claude, choix des trois moteurs, faible latence visée, cinq mines réglables, bille/plume/pinceau, stabilisation, formes au maintien avec retour haptique, gribouillage sur encre/surligneur/formes, un objet par trait, surligneur rond uniforme dont les passages successifs s'additionnent, préservation de la couleur du stylo. Lasso commun au moindre contact d'un objet. Demande confirmée ; résultat à valider sur iPad.

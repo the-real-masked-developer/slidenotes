@@ -42,23 +42,26 @@ class ReleaseMetadataTests(unittest.TestCase):
     def test_metadata_matches_ipa(self):
         self.make_ipa()
         main("1.0.42", "42")
-        source = json.loads(pathlib.Path("source.json").read_text())
         manifest = json.loads(pathlib.Path("update.json").read_text())
-        entry = source["apps"][0]["versions"][0]
-        self.assertEqual(entry["version"], "1.0.42")
-        self.assertEqual(entry["downloadURL"], manifest["downloadURL"])
+        self.assertEqual(manifest["version"], "1.0.42")
+        self.assertEqual(manifest["bundleIdentifier"], BUNDLE)
+        self.assertEqual(manifest["minOSVersion"], "17.0")
+        self.assertEqual(manifest["downloadURL"], "https://github.com/the-real-masked-developer/slidenotes/releases/download/v1.0.42/Sidenotes.ipa")
+        self.assertEqual(manifest["releaseURL"], "https://github.com/the-real-masked-developer/slidenotes/releases/tag/v1.0.42")
         self.assertEqual(manifest["build"], "42")
         self.assertEqual(manifest["sha256"], hashlib.sha256(pathlib.Path("Sidenotes.ipa").read_bytes()).hexdigest())
-        self.assertEqual(entry["size"], pathlib.Path("Sidenotes.ipa").stat().st_size)
-        self.assertNotIn("marketplaceID", source["apps"][0])
-        self.assertTrue(source["apps"][0]["iconURL"].endswith("/v1.0.42/AppIcon.png"))
-        self.assertIn("AppIcon.png", pathlib.Path("SHA256SUMS").read_text())
+        self.assertEqual(manifest["size"], pathlib.Path("Sidenotes.ipa").stat().st_size)
+        self.assertFalse(pathlib.Path("source.json").exists())
+        checksums = dict(line.split("  ", 1)[::-1] for line in pathlib.Path("SHA256SUMS").read_text().splitlines())
+        self.assertEqual(set(checksums), {"Sidenotes.ipa", "update.json", "AppIcon.png"})
+        for filename, digest in checksums.items():
+            self.assertEqual(digest, hashlib.sha256(pathlib.Path(filename).read_bytes()).hexdigest())
 
     def test_refuses_wrong_bundle(self):
         self.make_ipa(bundle="com.example.other")
         with self.assertRaises(ValueError):
             main("1.0.42", "42")
-        self.assertFalse(pathlib.Path("source.json").exists())
+        self.assertFalse(pathlib.Path("update.json").exists())
 
     def test_refuses_wrong_version(self):
         self.make_ipa(version="1.0")

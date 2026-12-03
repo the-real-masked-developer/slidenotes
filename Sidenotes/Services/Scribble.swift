@@ -23,7 +23,7 @@ enum Scribble {
         for s in drawing.strokes {
             let pts = s.path.map { $0.location.applying(s.transform) }
             let inside = pts.filter { zone.contains($0) }.count
-            // Effacé si l'essentiel du trait est sous le gribouillage.
+            // Même règle prudente pour l'encre, les formes et les surligneurs ; la liste est complète.
             if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.75 { removed += 1 } else { kept.append(s) }
         }
         guard removed > 0 else { return nil }

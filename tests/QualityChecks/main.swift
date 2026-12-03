@@ -200,3 +200,42 @@ require(CoverLayout.lightText(style: "framed", label: "card", darkPaper: true), 
 require(!CoverLayout.lightText(style: "classic", label: "card", darkPaper: false), "carte sur papier blanc : texte foncé")
 
 print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels")
+
+// GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
+let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)
+require(GPenTMath.center(gpA, gpB, gpC, amount: 0, zoom: 1) == gpB, "GPen T 0 % brut")
+let gpSmooth = GPenTMath.center(gpA, gpB, gpC, amount: 0.8, zoom: 1)
+require(gpSmooth.y < gpB.y && gpSmooth.y >= 0, "GPen T réduit le tremblement")
+let gpCorner = CGPoint(x: 10, y: 0)
+require(GPenTMath.center(.zero, gpCorner, CGPoint(x: 10, y: 10), amount: 1, zoom: 2).x >= 9.5, "GPen T protège les angles")
+let gpFar = GPenTMath.center(.zero, CGPoint(x: 10, y: 5), CGPoint(x: 20, y: 0), amount: 1, zoom: 4)
+require(GPenTMath.distance(gpFar, CGPoint(x: 10, y: 5)) * 4 <= 1.8001, "déplacement écran borné")
+func gpWidth(_ nib: GPenTMath.Nib, _ f: CGFloat, _ dir: CGFloat = 0) -> CGFloat {
+    GPenTMath.width(nib, nominal: 2, pressure: f, direction: dir, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: true)
+}
+require(gpWidth(.brush, 0.9) > gpWidth(.brush, 0.1) * 2, "pinceau expressif")
+require(gpWidth(.marker, 0) == gpWidth(.marker, 1), "surligneur constant")
+require(gpWidth(.fountain, 0.5, .pi / 4) > gpWidth(.fountain, 0.5, -.pi / 4) * 3, "plume directionnelle")
+require(GPenTMath.snap((0...20).map { CGPoint(x: $0 * 2, y: 3) }, zoom: 1)?.points.count == 2, "maintien ligne")
+let gpCircle = (0...64).map { i -> CGPoint in
+    let a = CGFloat(i) * 2 * .pi / 64
+    return CGPoint(x: 50 + 25 * cos(a), y: 50 + 25 * sin(a))
+}
+require((GPenTMath.snap(gpCircle, zoom: 1)?.points.count ?? 0) >= 48, "maintien cercle")
+let gpLasso = InkHitGeometry.rectangle(CGRect(x: 0, y: 0, width: 10, height: 10))
+require(InkHitGeometry.touches([CGPoint(x: -100, y: 5), CGPoint(x: 100, y: 5)], radii: [0, 0], polygon: gpLasso), "lasso croisement sans point intérieur")
+require(InkHitGeometry.touches([CGPoint(x: 10.8, y: 2), CGPoint(x: 10.8, y: 9)], radii: [1, 1], polygon: gpLasso), "lasso touche l'épaisseur")
+require(!InkHitGeometry.touches([CGPoint(x: 12, y: 0), CGPoint(x: 12, y: 9)], radii: [1, 1], polygon: gpLasso), "lasso voisin non touché")
+require(InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 9, y: 9, width: 30, height: 30))), "lasso mord un objet")
+require(!InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 13, y: 13, width: 8, height: 8), rotation: .pi / 4)), "lasso ne prend pas objet éloigné")
+print("PASS: GPen T geometry, stabilization, nib response, shape snap, lasso intersections")
+
+let markerStraight = (0...100).map { CGPoint(x: $0, y: 0) }
+require(MarkerPassTracker.split(markerStraight, width: 10).count == 1, "surligneur uniforme en ligne droite")
+let markerReturn = markerStraight + (0..<100).reversed().map { CGPoint(x: $0, y: 0) }
+require(MarkerPassTracker.split(markerReturn, width: 10).count >= 2, "surligneur retour sans lever : couches cumulées")
+let markerCross = [CGPoint(x: 0, y: 0), CGPoint(x: 80, y: 80), CGPoint(x: 0, y: 80), CGPoint(x: 80, y: 0)]
+require(MarkerPassTracker.split(markerCross, width: 8).count >= 2, "surligneur croisement non local")
+let markerSmall = (0...100).map { CGPoint(x: CGFloat($0) * 0.6, y: CGFloat($0 % 2) * 0.05) }
+require(MarkerPassTracker.split(markerSmall, width: 10).count == 1, "pas de couches artificielles entre échantillons")
+print("PASS: marker pass accumulation")
