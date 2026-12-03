@@ -102,3 +102,8 @@
 - **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
 - **Batterie** : pas d'animation en boucle.
 
+
+## 03/12/2026 — GPen T (ChatGPT, implémentation expérimentale)
+- Capture dédiée UIKit (coalescés, prédictions limitées à l'aperçu), stabilisation non récursive à une mesure future, pointe brute, géométrie des mines indépendante, calques Core Animation vectoriels et conversion finale en PKStroke. Aucun changement de format. GPen T par défaut pour l'essai, Claude et Natif restent disponibles. Le choix et cinq mines par type sont locaux. Les formes sont reconnues par la géométrie GPen T et signalées par haptique.
+- Surligneur rond et uniforme par geste, composition source-over sous l'encre manuscrite (abandon du compositingFilter non supporté sur iOS ; voir audit). Les passages distincts s'additionnent. Les photos et textes imprimés sous la couche de marqueur restent teintés ; contrôle visuel nécessaire. Lasso par intersection plutôt que pourcentage ou centre. L'effacement gribouillé reste prudent, et voit aussi les surligneurs natifs.
+- Limites : rendu de l'aperçu et du PKStroke final non prouvé identique ; pas de mesures matérielles ; masques de traits partiellement gommés et géométrie exacte de PencilKit à vérifier. Le mode Natif peut utiliser le moteur Claude pour certaines fonctions personnalisées existantes. Voir GPenT_AUDIT.md.

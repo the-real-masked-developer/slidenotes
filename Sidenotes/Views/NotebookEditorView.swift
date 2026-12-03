@@ -806,7 +806,7 @@ private struct EditorScreen: View {
             eraserSwitch
             colorPresets($model.penColors, selected: $model.penColorIndex, tag: 0)
             addColorButton(highlighter: false)
-            widthPresets($model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
+            widthPresets($model.activePenWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
                          range: model.penWidthRange, dot: 1.2, tag: 0)
         case .highlighter:
             toolOptionsButton(icon: "highlighter", color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
@@ -1325,7 +1325,11 @@ private struct ToolOptionsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.tool == .highlighter {
                 Text("Surligneur").font(.headline)
-                Text("Pointe ronde et transparente. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
+                Picker("Moteur d'écriture", selection: $model.penEngine) {
+                    ForEach(PenEngineChoice.allCases) { choice in Text(choice.label).tag(choice) }
+                }
+                .pickerStyle(.segmented)
+                Text("Pointe ronde et transparente. Les passages superposés intensifient la couleur. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle(isOn: $model.highlighterStraight) {
                     Label("Lignes droites", systemImage: "line.diagonal")
@@ -1362,13 +1366,15 @@ private struct ToolOptionsView: View {
                 // Moteur d'écriture : natif de l'iPad, ou moteur maison (lissage en direct).
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Moteur d'écriture", systemImage: "scribble.variable").font(.subheadline.weight(.semibold))
-                    Picker("Moteur d'écriture", selection: $model.penEngineOn.animation(Motion.snappy)) {
-                        Text("Natif").tag(false)
-                        Text("PenEngineV3").tag(true)
+                    Picker("Moteur d'écriture", selection: $model.penEngine.animation(Motion.snappy)) {
+                        ForEach(PenEngineChoice.allCases) { choice in
+                            Text(choice.label).tag(choice)
+                        }
                     }
                     .pickerStyle(.segmented)
-                    Text(model.penEngineOn ? "Moteur maison : aucune latence, courbes arrondies selon le lissage, trait net pendant l'écriture."
-                         : "Tracé de l'iPad, sans lissage.")
+                    Text(model.penEngine == .gpenT ? "GPen T : aperçu vectoriel indépendant, stabilisation locale et pointe directe."
+                         : model.penEngine == .claude ? "PenEngineV3 : moteur Claude."
+                         : "Tracé PencilKit ; fonctions personnalisées selon les réglages.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()

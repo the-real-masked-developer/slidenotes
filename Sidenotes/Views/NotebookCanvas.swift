@@ -90,6 +90,7 @@ final class PageCell: UIView {
     let host: UIHostingController<EditorPageView>
     let ink = PageInkView()
     let capture = PageInkView()
+    let gpenOverlay = UIView()
     /// Surligneurs, affichés AU-DESSUS de l'écriture en mode « produit » (multiply), comme un vrai fluo :
     /// le papier prend la couleur, l'encre reste foncée et nette, juste teintée. Présente seulement s'il y a du surlignage.
     let marks = PageInkView()
@@ -151,6 +152,11 @@ final class PageCell: UIView {
         marks.layer.zPosition = 12
         marks.isUserInteractionEnabled = false
         marks.drawingGestureRecognizer.isEnabled = false
+        gpenOverlay.isUserInteractionEnabled = false
+        gpenOverlay.backgroundColor = .clear
+        gpenOverlay.clipsToBounds = true
+        gpenOverlay.layer.zPosition = 11
+        addSubview(gpenOverlay)
 
 
         layer.shadowColor = UIColor.black.cgColor
@@ -176,6 +182,7 @@ final class PageCell: UIView {
         if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
             pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
         }
+        if gpenOverlay.frame != bounds { gpenOverlay.frame = bounds }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
         // pour un aperçu aussi net que le trait final, à tous les zooms.
@@ -231,6 +238,10 @@ struct NotebookCanvas: UIViewRepresentable {
         c.engine.config = { [weak c] in c?.engineConfig() }
         c.engine.target = { [weak c] touch in c?.engineTarget(under: touch) }
         c.engine.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
+        scroll.addGestureRecognizer(c.gpen.gesture)
+        c.gpen.configuration = { [weak c] in c?.gpenConfig() }
+        c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
+        c.gpen.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
         // Tracé natif : on mesure si le stylet a été maintenu à la fin (formes « tracer puis maintenir »).
         scroll.addGestureRecognizer(c.hold)
         c.hold.cancelsTouchesInView = false
@@ -302,6 +313,7 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
         let engine = InkEngine()
+        let gpen = GPenTEngine()
         let hold = HoldObserverGesture()
         let inkDelegate = InkDelegate()
         weak var fingerTap: UITapGestureRecognizer?
@@ -351,11 +363,15 @@ struct NotebookCanvas: UIViewRepresentable {
             }
             // Sécurité : sans objet tenu, le défilement est toujours actif.
             if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
-            let engineOn = isLive && model.selection == nil
-            if engine.gesture.isEnabled != engineOn { engine.gesture.isEnabled = engineOn }
+            let engineOn = isLive && model.selection == nil && model.captionEdit == nil
+            let gpOn = engineOn && model.usesGPenT
+            let legacyOn = engineOn && !gpOn
+            if engine.gesture.isEnabled != legacyOn { engine.gesture.isEnabled = legacyOn }
+            if gpen.gesture.isEnabled != gpOn { gpen.gesture.isEnabled = gpOn }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
             if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }
+            if gpen.gesture.allowedTouchTypes != types { gpen.gesture.allowedTouchTypes = types }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
             let pencilScrolls = !(draw || model.tool == .lasso)
             let panTypes = pencilScrolls ? defaultPanTypes : [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -379,7 +395,12 @@ struct NotebookCanvas: UIViewRepresentable {
             if ink.isUserInteractionEnabled != native { ink.isUserInteractionEnabled = native }
             if ink.drawingGestureRecognizer.isEnabled != native { ink.drawingGestureRecognizer.isEnabled = native }
             // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
-            if capture.isHidden != !(draw && live) { capture.isHidden = !(draw && live) }
+            let previewZ: CGFloat = model.tool == .highlighter ? 9.5 : 11
+            if capture.layer.zPosition != previewZ { capture.layer.zPosition = previewZ }
+            if cell.gpenOverlay.layer.zPosition != previewZ { cell.gpenOverlay.layer.zPosition = previewZ }
+            let legacyPreview = draw && live && !model.usesGPenT
+            if capture.isHidden == legacyPreview { capture.isHidden = !legacyPreview }
+            if cell.gpenOverlay.isHidden == model.usesGPenT { cell.gpenOverlay.isHidden = !model.usesGPenT }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -422,11 +443,11 @@ struct NotebookCanvas: UIViewRepresentable {
                     cell.marks.layer.compositingFilter = nil
                 }
             } else {
-                let dark = darkPaper(ink.pageID)
-                cell.marks.drawing = PKDrawing(strokes: highlights)
-                cell.marks.layer.compositingFilter = dark ? nil : "multiplyBlendMode"
-                // Papier sombre : surligneurs SOUS l'écriture (en transparence simple) pour qu'elle reste lisible.
-                cell.marks.layer.zPosition = dark ? 9 : 12
+                let nextMarks = PKDrawing(strokes: highlights)
+                if !Self.sameInk(cell.marks.drawing, nextMarks) { cell.marks.drawing = nextMarks }
+                cell.marks.layer.compositingFilter = nil
+                // Composition source-over sous les traits : la teinte de l'encre manuscrite est conservée.
+                cell.marks.layer.zPosition = 9
                 cell.marks.isHidden = false
             }
         }
@@ -498,7 +519,30 @@ struct NotebookCanvas: UIViewRepresentable {
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
                 return InkEngine.Target(ink: cell.ink, host: cell, preview: cell.capture, zoom: zoom,
-                                        multiply: model.tool == .highlighter && !darkPaper(cell.ink.pageID))
+                                        multiply: false)
+            }
+            return nil
+        }
+
+        func gpenConfig() -> GPenTEngine.Configuration? {
+            guard let ink = model.engineInk else { return nil }
+            let nib: GPenTMath.Nib
+            switch (model.tool, model.penStyle) {
+            case (.highlighter, _): nib = .marker
+            case (_, .ballpoint): nib = .ball
+            case (_, .fountain): nib = .fountain
+            case (_, .brush): nib = .brush
+            }
+            return .init(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
+                         smoothing: CGFloat(model.engineSmoothing), straight: model.engineStraight,
+                         shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
+                         tilt: NotebookEditorModel.tiltOn)
+        }
+
+        func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
+            guard scroll?.isZooming != true else { return nil }
+            for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
+                return .init(ink: cell.ink, overlay: cell.gpenOverlay, zoom: max(zoom, 0.01))
             }
             return nil
         }
@@ -541,8 +585,8 @@ struct NotebookCanvas: UIViewRepresentable {
             if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
                 var before = d
                 before.strokes.removeLast()
-                if model.tool == .pen, let erased = Scribble.erase(with: last, in: before) {
-                    apply(full(erased, ink), to: ink)
+                if model.tool == .pen, let erased = Scribble.erase(with: last, in: full(before, ink)) {
+                    apply(erased, to: ink)
                     model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                     return
                 }
@@ -563,7 +607,12 @@ struct NotebookCanvas: UIViewRepresentable {
                 }
             }
             ink.strokeCount = d.strokes.count
-            model.drawingChanged(full(d, ink), page: ink.pageID)
+            let complete = full(d, ink)
+            if model.tool == .highlighter && !marksMerged {
+                apply(PKDrawing(strokes: InkOrder.layered(complete.strokes)), to: ink)
+            } else {
+                model.drawingChanged(complete, page: ink.pageID)
+            }
         }
 
         // MARK: Mise en page

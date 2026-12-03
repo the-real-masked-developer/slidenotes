@@ -73,6 +73,19 @@ enum PenStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// Choix local du moteur, indépendant du format d'encre enregistré.
+enum PenEngineChoice: String, CaseIterable, Identifiable {
+    case native, claude, gpenT
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .native: return "Natif"
+        case .claude: return "Claude"
+        case .gpenT: return "GPen T"
+        }
+    }
+}
+
 /// Lasso : à main levée ou rectangle.
 enum LassoShape: String, CaseIterable, Identifiable {
     case freehand, rectangle
@@ -153,7 +166,32 @@ final class NotebookEditorModel {
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
-    var penEngineOn = true { didSet { savePrefs() } }
+    var penEngine: PenEngineChoice = .gpenT { didSet { savePrefs() } }
+    var penEngineOn: Bool { penEngine != .native }
+    var usesGPenT: Bool { penEngine == .gpenT && (tool == .pen || tool == .highlighter) }
+    // Les cinq mines GPen T sont indépendantes pour chaque type de plume.
+    static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
+        switch style {
+        case .ballpoint: return 0.1...12
+        case .fountain: return 0.1...18
+        case .brush: return 0.1...32
+        }
+    }
+    static func gpenDefaults(_ style: PenStyle) -> [CGFloat] {
+        switch style {
+        case .ballpoint: return [0.35, 0.65, 1.2, 2.2, 4]
+        case .fountain: return [0.5, 0.9, 1.5, 3, 5]
+        case .brush: return [0.6, 1.2, 2.5, 5, 9]
+        }
+    }
+    var gpenWidths: [String: [CGFloat]] = [:] { didSet { savePrefs() } }
+    var activePenWidths: [CGFloat] {
+        get { penEngine == .gpenT ? (gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle)) : penWidths }
+        set {
+            if penEngine == .gpenT { gpenWidths[penStyle.rawValue] = newValue }
+            else { penWidths = newValue }
+        }
+    }
     /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
     var penStraight = false { didSet { savePrefs() } }
     /// Réglages (Réglages › Pages › Écriture au stylet).
@@ -166,10 +204,10 @@ final class NotebookEditorModel {
         switch tool {
         case .pen:
             // Épaisseur hors de ce que permet le tracé natif : le moteur maison prend le relais.
-            let n = nativeWidth(penWidths[penWidthIndex], penStyle.inkType)
+            let n = nativeWidth(activePenWidths[penWidthIndex], penStyle.inkType)
             let outOfRange = !penStyle.inkType.validWidthRange.contains(n)
             return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || outOfRange
-        case .highlighter: return true
+        case .highlighter: return penEngine != .native || highlighterStraight
         default: return false
         }
     }
@@ -201,7 +239,7 @@ final class NotebookEditorModel {
     /// Plage du curseur d'épaisseur pour chaque outil.
     var penWidthRange: ClosedRange<CGFloat> {
         // Même plage pour tous les stylos : de 0,1 pt à très épais (le moteur maison n'a pas les limites de PencilKit).
-        0.1...60
+        penEngine == .gpenT ? Self.gpenRange(penStyle) : 0.1...60
     }
     static let highlighterWidthRange: ClosedRange<CGFloat> = 1...80
     static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
@@ -524,7 +562,7 @@ final class NotebookEditorModel {
         switch tool {
         case .pen:
             let type = penStyle.inkType
-            let w = min(max(nativeWidth(penWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
+            let w = min(max(nativeWidth(activePenWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
             return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
         case .highlighter:
             let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.55)
@@ -543,7 +581,7 @@ final class NotebookEditorModel {
         case .pen:
             // Rendu final : encre « stylo » de PencilKit, avec l'épaisseur de chaque point calculée par le moteur
             // (bille régulière, plume selon l'angle, pinceau selon l'appui).
-            return (.pen, UIColor(Color(hex: penColors[penColorIndex])), penWidths[penWidthIndex])
+            return (usesGPenT && penStyle == .ballpoint ? .monoline : .pen, UIColor(Color(hex: penColors[penColorIndex])), activePenWidths[penWidthIndex])
         case .highlighter:
             // Surligneur affiché en mode « produit » : couleur bien vive sur le papier, l'encre dessous reste foncée
             // (juste teintée) et parfaitement lisible.
@@ -1451,21 +1489,24 @@ final class NotebookEditorModel {
     func select(polygon: [CGPoint], on page: UUID) {
         finalizeSelection()
         guard polygon.count > 2, pageIDs.contains(page) else { return }
-        let path = CGMutablePath()
-        path.addLines(between: polygon)
-        path.closeSubpath()
-
+        let lassoBounds = GPenTMath.bounds(polygon)
         var keep: [PKStroke] = []
         var picked: [PKStroke] = []
         for stroke in inks[page]?.strokes ?? [] {
-            let pts = stroke.path.map { $0.location.applying(stroke.transform) }
-            let inside = pts.filter { path.contains($0) }.count
-            if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(stroke) } else { keep.append(stroke) }
+            guard stroke.renderBounds.intersects(lassoBounds) else { keep.append(stroke); continue }
+            let scale = max(hypot(stroke.transform.a, stroke.transform.b), hypot(stroke.transform.c, stroke.transform.d))
+            let points = stroke.path.map { $0.location.applying(stroke.transform) }
+            let radii = stroke.path.map { max($0.size.width, $0.size.height) * scale / 2 }
+            if InkHitGeometry.touches(points, radii: radii, polygon: polygon) { picked.append(stroke) }
+            else { keep.append(stroke) }
         }
-        let boxes = (textBoxes[page] ?? []).filter { path.contains($0.center) }
-        let images = (pageImages[page] ?? []).filter { path.contains($0.center) }
-        let photos = (pagePhotos[page] ?? []).filter { path.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-        let tbls = tables(page).filter { path.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        func hit(_ frame: CGRect, _ rotation: CGFloat?) -> Bool {
+            InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: rotation ?? 0), polygon)
+        }
+        let boxes = (textBoxes[page] ?? []).filter { hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
+        let images = (pageImages[page] ?? []).filter { hit($0.frame, $0.rotation) }
+        let photos = (pagePhotos[page] ?? []).filter { hit($0.frame, $0.rotation) }
+        let tbls = tables(page).filter { hit($0.frame, $0.rotation) }
         guard !picked.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tbls.isEmpty else { return }
         pagePhotos[page]?.removeAll { p in photos.contains { $0.id == p.id } }
         if !tbls.isEmpty { setTables(tables(page).filter { t in !tbls.contains { $0.id == t.id } }, on: page) }
@@ -2508,7 +2549,10 @@ final class NotebookEditorModel {
 
     // MARK: Préférences d'outils
 
+    @ObservationIgnored private var loadingToolPrefs = false
+
     private func savePrefs() {
+        guard !loadingToolPrefs else { return }
         let d = UserDefaults.standard
         d.set(penStyle.rawValue, forKey: "tool.penStyle")
         d.set(penColors, forKey: "tool.penColors")
@@ -2522,6 +2566,8 @@ final class NotebookEditorModel {
         d.set(shapeSnap, forKey: "tool.shapeSnap")
         d.set(penStabilization, forKey: "tool.penStab")
         d.set(penEngineOn, forKey: "tool.penEngine")
+        d.set(penEngine.rawValue, forKey: "tool.penEngineChoice")
+        d.set(gpenWidths.mapValues { $0.map(Double.init) }, forKey: "tool.gpenWidths")
         d.set(penStraight, forKey: "tool.penStraight")
         d.set(highlighterStabilization, forKey: "tool.hlStab")
         d.set(highlighterStraight, forKey: "tool.hlStraight")
@@ -2535,14 +2581,27 @@ final class NotebookEditorModel {
     }
 
     private func loadPrefs() {
+        loadingToolPrefs = true
+        defer { loadingToolPrefs = false; savePrefs() }
         let d = UserDefaults.standard
+        let storedEngine = d.string(forKey: "tool.penEngineChoice").flatMap(PenEngineChoice.init(rawValue:))
+        let rawGPen = d.dictionary(forKey: "tool.gpenWidths") as? [String: [Double]] ?? [:]
+        var storedGPenWidths: [String: [CGFloat]] = [:]
+        for style in PenStyle.allCases {
+            if let values = rawGPen[style.rawValue], values.count == 5, values.allSatisfy({ $0.isFinite }) {
+                let r = Self.gpenRange(style)
+                storedGPenWidths[style.rawValue] = values.map { min(max(CGFloat($0), r.lowerBound), r.upperBound) }
+            }
+        }
         // v2 : nouvelles valeurs par défaut (bille, gomme partielle, 8 couleurs) appliquées une fois.
         let v2 = d.bool(forKey: "tool.v2")
         if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
         if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
         // v1.0.59 : PenEngineV2 (moteur maison) par défaut, une fois ; le tracé natif reste au choix.
-        penEngineOn = d.bool(forKey: "tool.engineReset59") ? (d.object(forKey: "tool.penEngine") as? Bool ?? true) : true
+        // Lire avant tout didSet (savePrefs écrit les valeurs courantes).
+        penEngine = storedEngine ?? .gpenT
+        gpenWidths = storedGPenWidths
         d.set(true, forKey: "tool.engineReset59")
         penStraight = d.bool(forKey: "tool.penStraight")
         if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
@@ -2566,6 +2625,8 @@ final class NotebookEditorModel {
             var w = a.map { CGFloat($0) }
             // Anciennes préférences à 3 épaisseurs → 5 (une plus fine, une plus épaisse ; les tiennes sont gardées).
             if w.count == 3, key != "tool.eraserWidths" { w = [max(w[0] * 0.5, 0.2)] + w + [w[2] * 1.6] }
+            let expected = key == "tool.eraserWidths" ? 3 : 5
+            guard w.count == expected, w.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
             return w
         }
         // v1.0.59 : nouvelle échelle commune des épaisseurs (les anciennes valeurs n'avaient pas le même sens).

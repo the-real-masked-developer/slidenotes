@@ -5,7 +5,7 @@
 
 ## GPen T — 03/12/2026 (ChatGPT, `chatgpt/gpen-t`) ⏳
 - L'utilisateur indique que le moteur Claude fonctionne mal et demande un troisième moteur indépendant (stylo + surligneur), sélection Natif/Claude/GPen T, cinq mines, stabilisation, maintien avec haptique, effacement gribouillé et lasso au moindre contact ; surligneur qui préserve l'encre.
-- Base inspectée : main `2d901a5551f54dc08c0341f1f81e3bc25b71a7ae`. PR #32 distribution et #33 export GoodNotes séparées ; ne pas écraser les travaux concurrents. Premier checkpoint : calculs purs indépendants et tests ; intégration UIKit et compilation à suivre.
+- Base inspectée : main `2d901a5551f54dc08c0341f1f81e3bc25b71a7ae`. PR #32 distribution et #33 export GoodNotes séparées ; ne pas écraser les travaux concurrents. GPen T : capture UIKit dédiée, aperçu Core Animation vectoriel, lissage local borné, pression et formes, conversion d'un geste en PKStroke. Sélection des trois moteurs ; GPen T par défaut pour le tester. Cinq mines par type. Lasso géométrique commun, surlignage source-over sous l'encre. Les recouvrements entre gestes s'additionnent ; recouvrement interne à un même geste uniforme, comportement à vérifier. Compilation et tests physiques nécessaires.
 
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
 - Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.

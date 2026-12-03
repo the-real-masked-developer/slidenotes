@@ -75,18 +75,16 @@ struct PageRenderView: View {
                     ForEach(page.textBoxes) { box in
                         TextBoxStaticView(box: box, pageHeight: page.content.minHeight)
                     }
-                    if let d = drawingImage(highlights: false) {
-                        Image(uiImage: d.image).resizable()
-                            .frame(width: d.rect.width, height: d.rect.height)
-                            .position(x: d.rect.midX, y: d.rect.midY)
-                    }
-                    // Surligneurs en mode « produit », comme à l'écran (sur papier sombre : simple transparence, dessous).
+                    // Comme dans le carnet : source-over sur le papier, puis encre au-dessus.
                     if let d = drawingImage(highlights: true) {
                         Image(uiImage: d.image).resizable()
                             .frame(width: d.rect.width, height: d.rect.height)
                             .position(x: d.rect.midX, y: d.rect.midY)
-                            .blendMode(page.content.tone.isDark ? .normal : .multiply)
-                            .zIndex(page.content.tone.isDark ? -1 : 1)
+                    }
+                    if let d = drawingImage(highlights: false) {
+                        Image(uiImage: d.image).resizable()
+                            .frame(width: d.rect.width, height: d.rect.height)
+                            .position(x: d.rect.midX, y: d.rect.midY)
                     }
                 }
             }

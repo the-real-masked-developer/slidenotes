@@ -131,7 +131,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (options du stylo › Moteur).
+Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options du stylo › Moteur).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -139,7 +139,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
 | STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
 | STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
-| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | 0,1 pt (très fin) à 60 pt (très épais), sans saut. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,1–12 pt bille, 0,1–18 pt plume, 0,1–32 pt pinceau ; autres moteurs : plage précédente. |
 | STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
 | STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
 | STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
@@ -157,9 +157,9 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net** (juste teinté). |
-| SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Toujours lisible, légèrement teinté ; jamais masqué. |
-| SUR-03 | P2 | Repasser sur la même zone dans un seul trait. | Pas de surépaisseur plus foncée dans un même trait. |
+| SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net**, sans altération de couleur. |
+| SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Encre manuscrite bleue conservée ; texte de photo toujours lisible. |
+| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever : vérifier séparément le comportement souhaité. |
 | SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
@@ -180,7 +180,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | OBJ-01 | P1 | Toucher une photo de diapo (n'importe quel outil). | Elle est sélectionnée : cadre, poignées, mini-barre. Toucher ailleurs : retour à l'outil. |
 | OBJ-02 | P2 | Glisser, tirer un coin, poignée ronde de rotation. | Déplacée, redimensionnée, pivotée (crans de 15°). |
 | OBJ-03 | P2 | Zoomer fort puis dézoomer, avec une photo sélectionnée. | Mini-barre et poignées **gardent la même taille à l'écran**. |
-| OBJ-04 | P2 | Lasso libre puis rectangle autour d'encre et d'une image. | Tout est sélectionné ; déplacer, redimensionner (épaisseur des traits inchangée), couleur. |
+| OBJ-04 | P1 | Lasso libre puis rectangle : mordre une extrémité d'un trait et le coin d'une image ou d'une forme ; laisser un voisin hors contact. | Chaque objet touché est sélectionné en entier, voisin intact ; déplacer, redimensionner, couleur. |
 | OBJ-05 | P2 | Mini-barre : Dupliquer, Supprimer, ✓. | Copie décalée ; suppression ; fin de sélection. |
 | OBJ-06 | P2 | Toucher un tableau au doigt. | Sélectionné avec ses réglages (en-tête, couleurs, + ligne, + colonne, Écrire). |
 | OBJ-07 | P2 | Mini-barre de la photo : Rogner, Modifier le texte, Assistant IA, texte affiché/masqué. | Chaque bouton ouvre le bon outil. |
@@ -382,6 +382,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | GPen T : tests purs de stabilisation, mines, formes et intersections ; STY/SUR/OBJ adaptés aux trois moteurs. |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
