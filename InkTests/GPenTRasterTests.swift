@@ -1,0 +1,105 @@
+import XCTest
+import UIKit
+import PencilKit
+@testable import Sidenotes
+
+final class GPenTRasterTests: XCTestCase {
+    @MainActor
+    func testInkWidthAndSerialization() throws {
+        for nib in [GPenTMath.Nib.ball, .fountain, .brush] {
+            let type: PKInk.InkType = nib == .ball ? .monoline : .pen
+            let range = GPenTMath.nominalRange(nib)
+            var previous: CGFloat = 0
+            for nominal in [range.lowerBound, 1, 2, 4, 8, range.upperBound] {
+                let width = GPenTMath.width(nib, nominal: nominal, pressure: 0.5,
+                                           direction: 0, azimuth: nil, altitude: nil,
+                                           pressureEnabled: true, tiltEnabled: false)
+                let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+                    (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, width)
+                }
+                let stroke = GPenTEngine.makeStroke(type: type, color: .black, samples: samples, created: Date())
+                let live = PKDrawing(strokes: [stroke])
+                let saved = try PKDrawing(data: live.dataRepresentation())
+                let a = try opticalWidth(live)
+                let b = try opticalWidth(saved)
+                XCTAssertGreaterThan(a, 0.15, "\(nib), \(nominal): visible")
+                XCTAssertGreaterThan(b, 0.15, "\(nib), \(nominal): visible après enregistrement")
+                XCTAssertGreaterThanOrEqual(a + 0.05, previous, "Progression raster")
+                XCTAssertLessThanOrEqual(abs(a - b), max(0.125, a * 0.05), "Aperçu et trait sérialisé")
+                XCTAssertLessThanOrEqual(abs(a - width), max(0.45, width * 0.25), "Largeur optique attendue")
+                previous = a
+            }
+        }
+    }
+
+    /// Le préfixe stabilisé d'un trait à pression variable doit survivre
+    /// à l'ajout de la pointe puis au cycle de stockage. Test du raster,
+    /// pas une simulation de la pression physique d'un Apple Pencil.
+    @MainActor
+    func testVariableWidthStablePrefix() throws {
+        for nib in [GPenTMath.Nib.fountain, .brush] {
+            let created = Date()
+            var pressure: CGFloat = 0.45
+            let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...44).map { i in
+                let target = 0.5 + 0.25 * sin(CGFloat(i) * 0.25)
+                pressure = GPenTMath.temporalBlend(previous: pressure, target: target,
+                                                  elapsed: 1.0 / 120, timeConstant: 0.025)
+                let width = GPenTMath.width(nib, nominal: 4, pressure: pressure,
+                                            direction: 0, azimuth: nil, altitude: nil,
+                                            pressureEnabled: true, tiltEnabled: false)
+                return (CGPoint(x: 12 + i * 2, y: 30), Double(i) / 120, width)
+            }
+            let live = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black,
+                                    samples: Array(samples.prefix(39)), created: created)])
+            let full = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black,
+                                    samples: samples, created: created)])
+            let saved = try PKDrawing(data: full.dataRepresentation())
+            for x in [CGFloat(28), 44, 60] {
+                let a = try opticalWidth(live, centerX: x)
+                let b = try opticalWidth(saved, centerX: x)
+                XCTAssertGreaterThan(a, 0.15)
+                XCTAssertLessThanOrEqual(abs(a - b), max(0.125, a * 0.05), "Préfixe stabilisé à x=\(x)")
+            }
+        }
+    }
+
+    @MainActor
+    func testFineAndWideInkAtDifferentRasterScales() throws {
+        for type in [PKInk.InkType.monoline, .pen] {
+            for width in [CGFloat(0.6), 1.2, 8, 12] {
+                let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+                    (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, width)
+                }
+                let drawing = PKDrawing(strokes: [GPenTEngine.makeStroke(type: type, color: .black,
+                                                samples: samples, created: Date())])
+                for scale in [CGFloat(2), 4] {
+                    let actual = try opticalWidth(drawing, scale: scale)
+                    XCTAssertGreaterThan(actual, 0.15, "Trait visible")
+                    XCTAssertLessThanOrEqual(abs(actual - width), max(0.45, width * 0.25), "Largeur au raster ×\(scale)")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60, scale: CGFloat = 4) throws -> CGFloat {
+        let image = drawing.image(from: CGRect(x: 0, y: 0, width: 120, height: 60), scale: scale)
+        let cg = try XCTUnwrap(image.cgImage)
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return try pixels.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                                                    bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                    space: CGColorSpaceCreateDeviceRGB(),
+                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let bytes = raw.bindMemory(to: UInt8.self)
+            var coverage: CGFloat = 0
+            let center = min(max(Int(centerX * scale), 4), w - 5)
+            for x in (center - 4)...(center + 4) {
+                for y in 0..<h { coverage += CGFloat(bytes[(y * w + x) * 4 + 3]) / 255 }
+            }
+            return coverage / (9 * scale)
+        }
+    }
+}

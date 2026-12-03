@@ -44,3 +44,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - `docs/images/*.png` : maquettes HTML fidèles (bibliothèque, caméra, carnet, lasso, IA, flashcards, bannière). **Pas encore validées sur appareil**, à remplacer par de vraies captures.
 
 - 03/12/2026 — GPen T : moteur indépendant de Claude, choix des trois moteurs, faible latence visée, cinq mines réglables, bille/plume/pinceau, stabilisation, formes au maintien avec retour haptique, gribouillage sur encre/surligneur/formes, un objet par trait, surligneur rond uniforme dont les passages successifs s'additionnent, préservation de la couleur du stylo. Lasso commun au moindre contact d'un objet. Demande confirmée ; résultat à valider sur iPad.
+
+- 03/12/2026 — #36 : retour confirmé GPen T, taille du curseur fidèle au trait, pas d'amincissement global à la levée, taille 1 visible, maximum proportionné, lissage et fluidité comparables à Goodnotes ; tests de régression et validation sur appareil obligatoires. Procreate : référence de séparation pression/lissage/extrémités.

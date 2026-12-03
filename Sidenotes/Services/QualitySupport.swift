@@ -271,6 +271,83 @@ enum GPenTMath {
         return CGPoint(x: b.x + dx * w, y: b.y + dy * w)
     }
 
+    /// Fenêtre à cinq points : élargit le lissage sur les portions régulières,
+    /// sans dépasser le déplacement maximal du filtre local ni traverser un angle.
+    /// Les points voisins sont toujours les mesures brutes, jamais les sorties filtrées.
+    static func smoothCenter(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint,
+                             outerLeft: CGPoint?, outerRight: CGPoint?,
+                             amount: CGFloat, zoom: CGFloat) -> CGPoint {
+        let local = center(a, b, c, amount: amount, zoom: zoom)
+        guard amount > 0, let left = outerLeft, let right = outerRight else { return local }
+        func cosine(_ x: CGPoint, _ y: CGPoint, _ z: CGPoint) -> CGFloat {
+            let ux = y.x - x.x, uy = y.y - x.y
+            let vx = z.x - y.x, vy = z.y - y.y
+            let d = hypot(ux, uy) * hypot(vx, vy)
+            return d > 0.000001 ? min(1, max(-1, (ux * vx + uy * vy) / d)) : -1
+        }
+        let continuity = min(cosine(left, a, b), min(cosine(a, b, c), cosine(b, c, right)))
+        let mix = 0.40 * min(max((continuity - 0.5) / 0.5, 0), 1)
+        guard mix > 0 else { return local }
+        let wide = center(left, b, right, amount: amount, zoom: zoom)
+        // Combinaison convexe de deux positions bornées : déplacement total également borné.
+        return CGPoint(x: local.x + (wide.x - local.x) * mix,
+                       y: local.y + (wide.y - local.y) * mix)
+    }
+
+    /// Filtre temporel : même réponse à un appui constant à 60, 120 ou 240 Hz.
+    /// La durée est en secondes ; les timestamps identiques ne comptent pas deux fois.
+    static func temporalBlend(previous: CGFloat, target: CGFloat,
+                              elapsed: TimeInterval, timeConstant: TimeInterval) -> CGFloat {
+        guard elapsed > 0 else { return previous }
+        let alpha = CGFloat(1 - exp(-elapsed / max(timeConstant, 0.001)))
+        return previous + (target - previous) * alpha
+    }
+
+    /// Inverse monotone d'une courbe de calibration optique. Les mesures
+    /// invisibles, non finies et les plateaux ne peuvent pas créer de division
+    /// par zéro. En dehors de la plage mesurée, ne pas extrapoler à l'aveugle.
+    struct WidthCalibration {
+        private let knots: [(size: CGFloat, optical: CGFloat)]
+        init(samples: [(size: CGFloat, optical: CGFloat)]) {
+            var accepted: [(size: CGFloat, optical: CGFloat)] = []
+            for sample in samples.sorted(by: { $0.size < $1.size }) {
+                guard sample.size.isFinite, sample.optical.isFinite,
+                      sample.size > 0, sample.optical > 0.01 else { continue }
+                if let last = accepted.last,
+                   (sample.size <= last.size || sample.optical <= last.optical + 0.0001) { continue }
+                accepted.append(sample)
+            }
+            knots = accepted
+        }
+        var isUsable: Bool { knots.count >= 2 }
+        func size(for width: CGFloat) -> CGFloat? {
+            guard isUsable, width.isFinite, let first = knots.first, let last = knots.last else { return nil }
+            if width <= first.optical { return first.size }
+            if width >= last.optical { return last.size }
+            for (a, b) in zip(knots, knots.dropFirst()) where width <= b.optical {
+                let t = (width - a.optical) / (b.optical - a.optical)
+                return a.size + (b.size - a.size) * t
+            }
+            return last.size
+        }
+    }
+
+    /// Taille optique en points de page. Le marqueur conserve sa plage indépendante.
+    static let minimumPenWidth: CGFloat = 0.6
+
+    static func nominalRange(_ nib: Nib) -> ClosedRange<CGFloat> {
+        switch nib {
+        case .ball: return minimumPenWidth...12
+        case .fountain: return minimumPenWidth...12
+        case .brush: return minimumPenWidth...16
+        case .marker: return 1...80
+        }
+    }
+
+    static func contactPressure(_ reported: CGFloat, previous: CGFloat, lifting: Bool) -> CGFloat {
+        min(max(lifting ? previous : reported, 0), 1)
+    }
+
     /// Épaisseur optique relative à la mine sélectionnée ; sans dépendance au zoom.
     static func width(_ nib: Nib, nominal: CGFloat, pressure: CGFloat,
                       direction: CGFloat, azimuth: CGFloat?, altitude: CGFloat?,
@@ -279,18 +356,20 @@ enum GPenTMath {
         let factor: CGFloat
         switch nib {
         case .ball:
-            factor = 0.94 + 0.12 * f
+            factor = 1
         case .fountain:
             let axis = tiltEnabled ? (azimuth.map { $0 + .pi / 2 } ?? -.pi / 4) : -.pi / 4
             let broad = abs(sin(direction - axis))
-            factor = (0.25 + 1.13 * broad) * (0.85 + 0.30 * f)
+            factor = (0.30 + 0.70 * broad) * (0.85 + 0.30 * f)
         case .brush:
             let tilt: CGFloat = tiltEnabled ? (altitude.map { 1 + 0.30 * max(0, cos($0)) } ?? 1) : 1
-            factor = (0.19 + 1.62 * pow(f, 0.72)) * tilt
+            factor = (0.38 + 0.62 * pow(f / 0.5, 0.8)) * tilt
         case .marker:
             factor = 1
         }
-        return max(0.035, nominal * factor)
+        let range = nominalRange(nib)
+        let base = min(max(nominal, range.lowerBound), range.upperBound)
+        return min(max(range.lowerBound, base * factor), range.upperBound)
     }
 
     static func bounds(_ points: [CGPoint]) -> CGRect {

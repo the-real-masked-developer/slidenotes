@@ -16,7 +16,7 @@ targets:
     platform: iOS
     sources: [Sidenotes]
     scheme:
-      testTargets: [SidenotesUITests]
+      testTargets: [SidenotesUITests, SidenotesInkTests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.monnom.sidenotes
@@ -61,5 +61,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.monnom.sidenotes.uitests
         TEST_TARGET_NAME: Sidenotes
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+
+  SidenotesInkTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [InkTests]
+    dependencies:
+      - target: Sidenotes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monnom.sidenotes.inktests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
