@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Distribution Sideloadly — 03/12/2026 (ChatGPT, branche `chatgpt/sideloadly-updates`) ⏳
+- Demande confirmée : remplacer entièrement l'intégration SideStore par Sideloadly. Base inspectée : `main` 2d901a5551f54dc08c0341f1f81e3bc25b71a7ae ; aucune PR ouverte au début du travail.
+- Code : détection GitHub inchangée, sauvegarde externe obligatoire avant partage depuis l'app, lien IPA versionné partageable vers le PC, installation sur place avec le même compte Apple et le même bundle ID. Contrôle post-installation conservé ; le daemon Sideloadly renouvelle la signature indépendamment de la version. Aucun changement de stockage, de trousseau, d'identité ou de design global.
+- CI : retrait du catalogue, maintien du manifeste, de l'IPA, de l'icône de release et des SHA-256. Tests de métadonnées adaptés, README et tests physiques actualisés. Anciennes entrées relatives à l'ancien installateur conservées à titre historique et remplacées pour tout comportement actif.
+- À vérifier : CI sur cette branche, mise à jour réelle iPhone/iPad, erreurs de sauvegarde, partage et renouvellement Wi-Fi/USB. Ne pas fusionner avant compilation verte.
+
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
 - Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
 - `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.

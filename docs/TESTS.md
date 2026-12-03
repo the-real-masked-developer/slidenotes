@@ -45,7 +45,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
-| AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
+| AUTO-08 | Métadonnées de distribution (Sideloadly / mises à jour) : version, bundle, lien, empreintes SHA-256, absence de catalogue. (`scripts/test_*.py`) |
 
 ---
 
@@ -78,7 +78,11 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 |---|---|---|---|
 | INS-01 | P1 | Installer le nouvel `Sidenotes.ipa` avec Sideloadly **par-dessus** la version actuelle, ouvrir l'app. | L'app s'ouvre ; tous les carnets, dossiers, réglages et clés IA sont là. |
 | INS-02 | P2 | Réglages › App : vérifier la version. | Le numéro correspond à la version installée. |
-| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe). | La nouvelle version est proposée ; une copie de la bibliothèque est faite avant. |
+| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe) ; préparer la mise à jour. | Version proposée ; copie externe avant partage du lien versionné de l’IPA vers le PC. |
+| INS-04 | P1 | Préparer avec un carnet ouvert ou sans sauvegarde externe distincte. | Erreur explicite ; aucun lien préparé n'est proposé. |
+| INS-05 | P1 | Partager le lien au PC, installer le nouvel IPA par-dessus dans Sideloadly avec même compte et identifiant, puis rouvrir l'app. | La version change ; contrôle après installation, carnets et accès vérifiés. |
+| INS-06 | P2 | Activer le renouvellement automatique Sideloadly ; renouveler via Wi-Fi ou USB. | Signature renouvelée sans changer la version ni effacer les données. |
+| INS-07 | P2 | Couper le réseau puis vérifier les mises à jour ; rétablir le réseau. | Erreur claire, dernier manifeste connu conservé ; nouvelle vérification possible. |
 
 ## 2. Premier lancement et dossiers (DEM)
 
@@ -382,6 +386,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |

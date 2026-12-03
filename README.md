@@ -44,7 +44,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 ### Apparence
 
-Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par SideStore.
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par Sideloadly.
 
 ### Aperçu
 
@@ -64,17 +64,8 @@ Dans **Réglages › Apparence**, choisis le thème de l'application (système, 
 
 Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêté gratuitement par GitHub**, puis ton **PC** pour l'installer.
 
-### Installation et mises à jour recommandées : SideStore
+### Installation et mises à jour avec Sideloadly depuis ton PC
 
-1. Installe SideStore avec le [guide officiel](https://docs.sidestore.io/docs/installation/prerequisites), sur ton PC et ton iPhone/iPad. Utilise le même compte Apple dédié à la signature ; garde ton compte iCloud habituel.
-2. Après la première publication réussie, ajoute la source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`. Les amis installent avec leur propre compte Apple.
-3. Installe Sidenotes depuis le catalogue. Si tu as déjà l'app, mets-la à jour par-dessus, sans la supprimer.
-4. Choisis une bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct. Dans **Réglages › Mises à jour**, touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, LocalDevVPN actif.
-5. Le renouvellement des signatures reste indépendant des mises à jour : vérifie les jours restants et renouvelle dans SideStore avant expiration.
-
-Le catalogue utilise la même icône Lavande que l'application. Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **Sidenotes-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
-
-### Alternative : installation avec Sideloadly depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
 2. Installe **[Sideloadly](https://sideloadly.io)**.
 3. Branche l'iPhone en USB, puis touche **« Faire confiance »** sur l'iPhone.
@@ -83,8 +74,18 @@ Le catalogue utilise la même icône Lavande que l'application. Les [Releases](h
 6. Active **Réglages › Confidentialité et sécurité › Mode développeur**. L'iPhone redémarre.
 7. Recommence pour l'iPad.
 
+### Mettre à jour sans perdre tes carnets
+
+1. Dans **Réglages › App › Mises à jour**, recherche une nouvelle version, puis touche **Sauvegarder et préparer la mise à jour**. Ferme d'abord le carnet et choisis un dossier de sauvegarde externe distinct.
+2. Après la sauvegarde, touche **Partager le lien de l’IPA vers le PC** et envoie le lien (ou copie-le). Télécharge l'IPA sur ton PC. Les [Releases GitHub](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent également les IPA stables non signés et leurs empreintes SHA-256.
+3. Ouvre le nouvel IPA dans Sideloadly avec le **même compte Apple et le même identifiant d’application** que précédemment. Active le renouvellement automatique et clique sur Start. Ne désinstalle pas Sidenotes.
+4. Rouvre l'app et vérifie le contrôle après mise à jour. Reconnecte les dossiers ou ressaisis les clés si nécessaire.
+5. Le daemon Sideloadly renouvelle la signature de l'IPA installé si le PC fonctionne et détecte l'appareil en Wi-Fi ou USB ; il ne récupère pas automatiquement les nouvelles releases GitHub. Voir la [FAQ officielle](https://sideloadly.io/faq).
+
+Pour tester une branche, prends le ZIP **Sidenotes-ipa** de sa compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans Sideloadly. Les artefacts de test expirent après 30 jours.
+
 ### ⚠️ À savoir avec un compte Apple gratuit
-- L'app **expire au bout de 7 jours**. Pour limiter les interventions, utilise **[AltStore](https://altstore.io)**, avec AltServer sur ton PC : il renouvelle l'app tout seul quand le PC et l'iPhone sont sur le même Wi-Fi. **[SideStore](https://sidestore.io)** fait la même chose directement depuis l'iPhone.
+- L'app **expire au bout de 7 jours** avec un compte gratuit si sa signature n'est pas renouvelée. Active le renouvellement automatique de Sideloadly et laisse son daemon actif sur ton PC ; l'appareil doit être détectable en Wi-Fi ou USB.
 - Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
 - 3 apps installées de cette façon au maximum par appareil.
 
@@ -561,7 +562,7 @@ Ce qu'il faut savoir :
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
-**Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une mise à jour lancée directement depuis SideStore contourne cette sauvegarde préalable.
+**Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque le partage du lien de mise à jour dans l'app en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une installation lancée directement depuis Sideloadly contourne cette sauvegarde préalable : fais une sauvegarde dans l'app avant.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
@@ -572,7 +573,7 @@ Ce qu'il faut savoir :
 <details>
 <summary><b>L'app ne s'ouvre plus / « n'est plus disponible »</b></summary>
 
-C'est l'expiration de 7 jours du compte Apple gratuit. Réinstalle-la avec Sideloadly, ou mieux, utilise AltStore ou SideStore. Tes carnets sont intacts s'ils sont dans iCloud Drive.
+C'est l'expiration de 7 jours du compte Apple gratuit. Renouvelle sa signature avec Sideloadly ou réinstalle-la par-dessus, sans supprimer l'app, avec le même compte Apple et le même identifiant d’application. Les carnets stockés dans iCloud Drive restent accessibles si leur dossier est intact.
 </details>
 
 <details>
@@ -659,7 +660,7 @@ Sidenotes/
 
 **Organisation du projet** : l'app est développée à deux IA (Claude et ChatGPT), qui suivent les mêmes règles ([`AGENTS.md`](AGENTS.md)) et partagent une mémoire commune dans [`docs/memory/`](docs/memory) (vision et préférences, décisions, travaux en cours).
 
-**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. SideStore signe et installe ensuite l'IPA avec ton identifiant Apple. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
+**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. Sideloadly signe et installe ensuite l'IPA avec ton identifiant Apple depuis ton PC. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
 
 ---
 
@@ -667,6 +668,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (14) | **Mises à jour avec Sideloadly** : détection des nouvelles releases, sauvegarde externe et partage du lien IPA vers le PC ; renouvellement automatique de signature géré par Sideloadly. À vérifier sur appareil. |
 | 03/12/2026 (13) | **Le compagnon 📎** : un petit trombone avec des yeux, sur le bord de l'écran, déplaçable. Après une nouvelle diapo, il propose de temps en temps « Tu veux décrire cette diapo ? :) » ; touche-le (ou la bulle) pour les options de la diapo. Se masque d'un toucher, bulles désactivables. |
 | 03/12/2026 (12) | **Pages de taille fixe** : ce qui est collé ou agrandi s'adapte à la page au lieu de l'allonger. **Étirer** une photo ou une zone de texte (poignées au milieu des côtés) ; zones de texte plus hautes, texte réorganisé sans changer de taille. **Défiler avec un objet sélectionné** (doigt sur l'objet = il se déplace). Mini-barre et poignées toujours touchables, même au bord de la page. La photo arrive **sur la page affichée**, avec ses **vraies couleurs** (retouche désactivée par défaut, et sans toucher aux couleurs). Par défaut : **pas de notes de l'IA ni de texte sous la photo** (réglable partout, aussi par carnet), choix pour le **texte des schémas**. **Meilleure détection des diapos**. **Dézoom plus large** pour voir plusieurs pages. Corrigé : un carnet « Écriture clavier » n'ouvrait pas la zone d'écriture sur sa première page. |
 | 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |
@@ -693,7 +695,7 @@ Sidenotes/
 | 01/12/2026 | **Pages et documents** : **onglets** pour ouvrir plusieurs carnets, **volet des pages** à gauche (sélection multiple, exporter, pivoter, supprimer, glisser pour réorganiser), pages **paysage**, défilement **vertical ou horizontal**, **tirer pour ajouter une page**, type de page retenu pour les nouvelles pages (ligné par défaut). **Stabilisation en temps réel** (filtre adaptatif, points anticipés, 0 % = tracé natif) et enregistrement plus léger (seules les pages modifiées sont réécrites : pas d'à-coup en écrivant). **Écriture clavier** : nouveau type de page avec barre clavier (police, taille, gras, italique, souligné, barré, couleur, alignement, interligne, marges, puces) et passage automatique à la page suivante. **14 polices** soignées, aussi pour les couvertures. **Accueil** : favoris, création de carnets et sous-dossiers directement dans un dossier. **Réglages en onglets**. **Import PDF** : depuis l'accueil (nouveau carnet découpé page par page, couverture en option) ou dans un carnet (pages ajoutées après la page affichée). |
 | 01/12/2026 | Nouveaux outils d'écriture : **écriture lissée** avec curseur de stabilisation (0 à 100 %), **stylo bille par défaut** (plume et pinceau au choix depuis l'icône de l'outil), surligneur avec stabilisation et **lignes droites**, **gomme partielle par défaut**, **lasso libre ou rectangle**, **8 couleurs** défilables, barre du haut fixe et **barre flottante** (annuler/rétablir + réglages de l'outil), bouton **galerie photo**, **bulles d'aide** par appui long. **Corrigé** : la mini-barre et les poignées d'une photo qui vient d'être prise ne réagissaient pas au toucher. **Nouveau** : toucher le texte reconnu d'une diapo l'ouvre pour le modifier. |
 | 01/12/2026 | Infrastructure de compilation modernisée : actions Node.js 24, versions épinglées, contrôle de l'archive après transfert et mises à jour de dépendances proposées automatiquement. |
-| 01/12/2026 | Distribution SideStore : versions automatiques, catalogue, updater natif et sauvegarde avant installation (PR #1, tests sur appareil à valider). |
+| 01/12/2026 | Distribution gratuite initiale : versions automatiques, updater natif et sauvegarde avant installation (PR #1, parcours d'installation remplacé le 03/12/2026). |
 | 30/11/2026 | Images IA : passage à **gpt-image-2.6 Flare** (gpt-image-1 a été arrêté par OpenAI) et nouveaux tarifs (≈ 0,04 € par image). **Modèles auto-réparants** : si un fournisseur arrête un modèle (gpt-5 le 11/12/2026, par exemple), l'app essaie automatiquement le suivant et retient celui qui marche. |
 | 01/12/2026 | **Apparence** : icône Lavande par défaut, Prune et Porcelaine sélectionnables, thème système/clair/sombre (compilation et test appareil à valider). |
 | 01/12/2026 | **iPad** : correction du plantage au premier lancement quand on choisit le dossier de la bibliothèque. |

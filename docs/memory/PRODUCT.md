@@ -7,9 +7,9 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 ## L'utilisateur
 - Étudiant (cours de médecine/biologie en **anglais** vus jusqu'ici : oncologie, carcinogenèse). Il veut des notes **en français** par défaut.
-- iPhone + iPad, **PC Windows**, **pas de Mac**. Compte Apple gratuit (signature 7 jours) ; priorité confirmée à la distribution gratuite via SideStore, sans abonnement développeur payant.
+- iPhone + iPad, **PC Windows**, **pas de Mac**. Compte Apple gratuit (signature 7 jours) ; distribution gratuite exclusivement via Sideloadly sur PC Windows, sans abonnement développeur payant.
 - Utilise **GoodNotes** pour centraliser ses cours (export PDF « nouvelles pages » vers GoodNotes).
-- App **personnelle**, partage avec les amis via catalogue SideStore et GitHub Releases prévu ; pas de publication App Store demandée.
+- App **personnelle**, partage avec les amis via IPA de GitHub Releases, chacun signant avec son compte Apple dans Sideloadly ; pas de publication App Store demandée.
 
 ## Exigences (par ordre d'importance)
 1. **Aucune perte de données** : bibliothèque hors de l'app (iCloud Drive), corbeille, sauvegardes, réinstallation transparente, sessions simultanées iPhone/iPad fusionnées.

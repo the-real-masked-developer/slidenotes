@@ -25,19 +25,13 @@ final class AppUpdater {
     private(set) var preparing = false
     private(set) var status: String?
     private(set) var verification: String?
+    private(set) var preparedDownloadURL: URL?
 
     var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
     var currentBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
     var availableVersion: String? { manifest?.version }
     var notes: String? { manifest?.localizedDescription }
     var releaseURL: URL? { manifest?.releaseURL }
-    var sourceURL: URL {
-        var components = URLComponents()
-        components.scheme = "sidestore"
-        components.host = "source"
-        components.queryItems = [URLQueryItem(name: "url", value: Self.base + "/latest/download/source.json")]
-        return components.url!
-    }
 
     private static func parts(_ value: String) -> [Int]? {
         let segments = value.split(separator: ".", omittingEmptySubsequences: false)
@@ -82,15 +76,20 @@ final class AppUpdater {
             let installedOS = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
             guard !Self.newer(candidate.minOSVersion, than: installedOS) else {
                 manifest = nil
+                preparedDownloadURL = nil
                 status = "Cette version nécessite un iOS plus récent."
                 lastCheck = .now
                 return
             }
             if Self.newer(candidate.version, than: currentVersion) {
+                if manifest?.downloadURL != candidate.downloadURL {
+                    preparedDownloadURL = nil
+                }
                 manifest = candidate
                 status = nil
             } else {
                 manifest = nil
+                preparedDownloadURL = nil
                 status = "Sidenotes est à jour."
             }
             lastCheck = .now
@@ -110,14 +109,15 @@ final class AppUpdater {
         let notebookIDs: [UUID]
     }
 
-    func prepareUpdate() async -> URL? {
-        guard let manifest, !preparing, !checking else { return nil }
+    func prepareUpdate() async {
+        guard let manifest, !preparing, !checking else { return }
+        preparedDownloadURL = nil
         preparing = true
         defer { preparing = false }
         do {
             guard let store = BackupManager.shared.store, store.openNotebookID == nil else {
                 status = "Ferme ton carnet avant de mettre à jour."
-                return nil
+                return
             }
             let snapshot = Snapshot(
                 build: currentBuild, version: currentVersion,
@@ -131,15 +131,10 @@ final class AppUpdater {
             try await BackupManager.shared.backupBeforeUpdate()
             let data = try JSONEncoder().encode(snapshot)
             UserDefaults.standard.set(data, forKey: Self.pendingKey)
-            var components = URLComponents()
-            components.scheme = "sidestore"
-            components.host = "install"
-            components.queryItems = [URLQueryItem(name: "url", value: manifest.downloadURL.absoluteString)]
-            status = "Sauvegarde terminée. Termine l’installation dans SideStore."
-            return components.url
+            preparedDownloadURL = manifest.downloadURL
+            status = "Sauvegarde terminée. Envoie le lien à ton PC, puis installe l’IPA avec Sideloadly."
         } catch {
-            status = "Mise à jour non lancée : \(error.localizedDescription)"
-            return nil
+            status = "Préparation impossible : \(error.localizedDescription)"
         }
     }
 
@@ -171,7 +166,6 @@ final class AppUpdater {
 }
 
 struct UpdateSection: View {
-    @Environment(\.openURL) private var openURL
     private var updater: AppUpdater { .shared }
 
     var body: some View {
@@ -183,23 +177,23 @@ struct UpdateSection: View {
                         .font(.headline)
                     if let notes = updater.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
                     Button {
-                        Task {
-                            if let url = await updater.prepareUpdate() {
-                                openURL(url) { accepted in
-                                    if !accepted { openURL(URL(string: "https://docs.sidestore.io/docs/installation/prerequisites")!) }
-                                }
-                            }
-                        }
+                        Task { await updater.prepareUpdate() }
                     } label: {
                         HStack {
                             if updater.preparing { ProgressView() }
-                            Text(updater.preparing ? "Sauvegarde en cours…" : "Sauvegarder et mettre à jour")
+                            Text(updater.preparing ? "Sauvegarde en cours…" : "Sauvegarder et préparer la mise à jour")
                         }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                     }
                     .buttonStyle(PressStyle())
                     .glassCapsule(tint: .indigo.opacity(0.18), interactive: true)
                     .disabled(updater.preparing || updater.checking)
+                    if let url = updater.preparedDownloadURL {
+                        ShareLink(item: url) {
+                            Label("Partager le lien de l’IPA vers le PC", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(updater.preparing || updater.checking)
+                    }
                     if let url = updater.releaseURL { Link("Notes de version", destination: url) }
                 }
             }
@@ -214,13 +208,11 @@ struct UpdateSection: View {
             .disabled(updater.checking || updater.preparing)
             if let status = updater.status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             if let verification = updater.verification { Text(verification).font(.footnote) }
-            Link("Ajouter le catalogue à SideStore", destination: updater.sourceURL)
-                .disabled(updater.preparing)
-            Link("Installer et configurer SideStore", destination: URL(string: "https://docs.sidestore.io/docs/installation/prerequisites")!)
+            Link("Configurer Sideloadly sur le PC", destination: URL(string: "https://sideloadly.io/faq")!)
         } header: {
             Text("Mises à jour")
         } footer: {
-            Text("Choisis un dossier de sauvegarde hors de l’app avant de mettre à jour. Active LocalDevVPN et utilise SideStore pour installer ou renouveler la signature. Ne supprime pas Sidenotes.")
+            Text("Choisis un dossier de sauvegarde externe distinct. Après la sauvegarde, partage le lien vers ton PC, télécharge l’IPA et installe-le avec Sideloadly sans supprimer Sidenotes. Garde le même compte Apple et le même identifiant d’application. Le renouvellement automatique de la signature se règle sur le PC.")
         }
         .task { await updater.checkIfNeeded() }
     }

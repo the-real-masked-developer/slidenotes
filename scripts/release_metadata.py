@@ -1,4 +1,4 @@
-"""Validate the IPA and generate matching SideStore and native update metadata."""
+"""Validate the IPA and generate native update metadata."""
 import datetime
 import hashlib
 import json
@@ -13,7 +13,6 @@ import zipfile
 REPO = "the-real-masked-developer/slidenotes"
 BUNDLE = "com.monnom.sidenotes"
 BASE = f"https://github.com/{REPO}/releases"
-SOURCE = f"{BASE}/latest/download/source.json"
 
 
 def write_json(path, value):
@@ -44,7 +43,7 @@ def main(version, build):
     with icon.open("rb") as stream:
         header = stream.read(33)
     if len(header) != 33 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR" or struct.unpack(">II", header[16:24]) != (1024, 1024):
-        raise ValueError("Invalid 1024px catalogue icon")
+        raise ValueError("Invalid 1024px release icon")
     with ipa.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
@@ -59,34 +58,13 @@ def main(version, build):
         "minOSVersion": info["MinimumOSVersion"],
         "sha256": checksum,
     }
-    write_json("source.json", {
-        "name": "Sidenotes",
-        "identifier": "com.monnom.sidenotes.source",
-        "sourceURL": SOURCE,
-        "apps": [{
-            "name": "Sidenotes",
-            "bundleIdentifier": BUNDLE,
-            "developerName": "Sidenotes",
-            "subtitle": "Tes cours, tes diapos et tes révisions",
-            "localizedDescription": "Photographie les diapositives, annote tes cahiers et révise avec les flashcards.",
-            "iconURL": f"{BASE}/download/v{version}/AppIcon.png",
-            "tintColor": "#C8BCE6",
-            "versions": [entry],
-            "version": version,
-            "versionDate": date,
-            "versionDescription": description,
-            "downloadURL": url,
-            "size": entry["size"],
-        }],
-        "news": [],
-    })
     write_json("update.json", {
         **entry,
         "build": build,
         "bundleIdentifier": BUNDLE,
         "releaseURL": f"{BASE}/tag/v{version}",
     })
-    files = ("Sidenotes.ipa", "source.json", "update.json", "AppIcon.png")
+    files = ("Sidenotes.ipa", "update.json", "AppIcon.png")
     with open("SHA256SUMS", "w", encoding="utf-8") as output:
         for name in files:
             with open(name, "rb") as stream:
