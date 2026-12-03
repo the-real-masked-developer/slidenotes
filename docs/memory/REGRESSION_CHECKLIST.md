@@ -42,3 +42,5 @@
 - RG-21 (#36) : vérifier que les deux derniers points seuls restent provisoires, angle et pointe préservés, pression indépendante du taux d'échantillonnage, préfixe raster à pression variable stable après ajout de la fin et stockage ; lissage/latence à vérifier sur Apple Pencil.
 
 - RG-22 (#36) : vérifier inversion monotone, repli, largeur optique raster à 2x/4x, aperçu nominal au zoom courant et limitation indiquée. Comparer les longues écritures sur appareil, première mine après changement de type et fréquence de rendu ; vérifier absence de perte du dernier point lors de la levée avant le prochain rafraîchissement.
+
+- RG-23 (#40) : ancien réglage du moteur inconnu → GPen T, choix Natif maintenu, fallback personnalisé GPen T ; rouvrir anciens carnets sans réécriture des traits, vérifier formes/lasso/gomme. Avec options feutre ouvertes, le Pencil ne doit pas faire défiler ni créer un trait parasite ; reprise de l'écriture à tester physiquement.

@@ -75,12 +75,11 @@ enum PenStyle: String, CaseIterable, Identifiable {
 
 /// Choix local du moteur, indépendant du format d'encre enregistré.
 enum PenEngineChoice: String, CaseIterable, Identifiable {
-    case native, claude, gpenT
+    case native, gpenT
     var id: String { rawValue }
     var label: String {
         switch self {
         case .native: return "Natif"
-        case .claude: return "Claude"
         case .gpenT: return "GPen T"
         }
     }
@@ -170,7 +169,7 @@ final class NotebookEditorModel {
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
     var penEngine: PenEngineChoice = .gpenT { didSet { savePrefs() } }
     var penEngineOn: Bool { penEngine != .native }
-    var usesGPenT: Bool { penEngine == .gpenT && (tool == .pen || tool == .highlighter) }
+    var usesGPenT: Bool { liveStabilization && (tool == .pen || tool == .highlighter) }
     // Les cinq mines GPen T sont indépendantes pour chaque type de plume.
     static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
         switch style {
@@ -2650,7 +2649,7 @@ final class NotebookEditorModel {
         if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
         if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
-        // v1.0.59 : PenEngineV2 (moteur maison) par défaut, une fois ; le tracé natif reste au choix.
+        // Les anciennes préférences de moteur non reconnues deviennent GPen T ; Natif reste au choix.
         // Lire avant tout didSet (savePrefs écrit les valeurs courantes).
         penEngine = storedEngine ?? .gpenT
         gpenWidths = storedGPenWidths

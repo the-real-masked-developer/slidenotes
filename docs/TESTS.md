@@ -139,7 +139,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options du stylo › Moteur).
+Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vérifier aussi la migration de l'ancien choix vers GPen T.
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -417,6 +417,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-22 | P1 | GPen T, calibration et aperçu | Changer type, zoom et largeur ; déplacer rapidement le curseur ; écrire un trait long puis relever entre deux rafraîchissements. | Aperçu nominal à l'échelle (réduction indiquée), trait continu et largeur calibrée ; dernier point préservé, pas de changement global à la levée. Tests purs inversion et raster 2x/4x, latence sur iPad. |
 
+| RG-23 | P1 | Retrait moteur historique #40 | Installer sur préférences anciennes ; choisir Natif puis fonctions personnalisées ; ouvrir le panneau surligneur et déplacer le Pencil sur la page. | Ancien choix migré vers GPen T ; anciens dessins intacts ; aucun défilement Pencil ni trait parasite quand le panneau bloque l'encre. Reprise immédiate à vérifier séparément. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -448,3 +450,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | RG-21 : fenêtre adaptative, pression temporelle et raster du préfixe variable. |
 
 | 03/12/2026 | RG-22 : calibration optique multi-tailles, aperçu et coalescence du rendu, tests raster 2x/4x. |
+
+| #40 | RG-23 : migration moteur, fallback GPen T et blocage du défilement Pencil pendant les options. |

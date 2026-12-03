@@ -1472,9 +1472,8 @@ private struct ToolOptionsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text(model.penEngine == .gpenT ? "GPen T : aperçu vectoriel indépendant, stabilisation locale et pointe directe."
-                         : model.penEngine == .claude ? "PenEngineV3 : moteur Claude."
-                         : "Tracé PencilKit ; fonctions personnalisées selon les réglages.")
+                    Text(model.penEngine == .gpenT ? "GPen T : rendu partagé, stabilisation locale et pointe directe."
+                         : "Tracé PencilKit ; GPen T prend le relais pour les réglages personnalisés incompatibles.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()

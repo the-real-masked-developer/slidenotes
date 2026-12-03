@@ -250,12 +250,12 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 
 | Réglage | Effet |
 |---|---|
-| **Moteur : PenEngineV3** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
+| **Moteur : GPen T** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
 | **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
 | **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
-Le moteur maison (PenEngineV3) :
+Le moteur maison (GPen T) :
 - **aucune latence** : la pointe du trait reste exactement sous le stylet (tous les points du stylet, jusqu'à 240 par seconde, plus les points **anticipés** par iOS) ;
 - **toujours fluide, même sur un très long trait** : seule la fin du trait est recalculée à chaque image, le reste est figé ;
 - **lissage qui arrondit les angles** : un cercle tracé à la main devient bien rond ; la partie déjà écrite s'arrondit pendant que tu avances, la pointe ne bouge pas ;
@@ -267,7 +267,7 @@ Le moteur maison (PenEngineV3) :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV3** (PenEngineV3 par défaut). Couper la pression ou l'inclinaison fait passer par PenEngineV3.
+**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / GPen T** (GPen T par défaut). Couper la pression ou l'inclinaison fait passer par GPen T.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
@@ -685,6 +685,7 @@ Sidenotes/
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
 | 03/12/2026 (18) | **Goodnotes (bêta)** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. Aperçu PDF avant partage, ancienne option nouvelles pages supprimée. À vérifier sur appareil. |
 | 03/12/2026 (17) | **Mises à jour avec Sideloadly** : détection des nouvelles releases, sauvegarde externe et partage du lien IPA vers le PC ; renouvellement automatique de signature géré par Sideloadly. À vérifier sur appareil. |
+| Retours #40 (en cours) | Retrait de l'ancien moteur d'écriture ; Natif et GPen T conservés. Le Pencil ne défile plus lorsque les panneaux bloquent l'encre. À vérifier sur iPad. |
 | 03/12/2026 (calibration en cours) | GPen T : mesure optique de plusieurs largeurs, aperçu nominal au zoom et rafraîchissement regroupé. À vérifier sur iPad. |
 | 03/12/2026 (lissage en cours) | GPen T : lissage adaptatif des courbes et transitions de pression plus progressives, tests supplémentaires. À vérifier sur iPad. |
 | 03/12/2026 (correctif en cours) | GPen T : aperçu des stylos par le même moteur que l'encre enregistrée, taille minimale revue, bille constante, levée sans pression artificielle. À vérifier sur iPad. |
@@ -736,4 +737,4 @@ Sidenotes/
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
 
 ### GPen T — moteur expérimental
-Dans les options du stylo ou du surligneur, choisis **GPen T**, **Claude** ou **Natif**. GPen T utilise cinq épaisseurs personnalisables par type de stylo. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. Les tailles proposées sont de 0,6 à 12 points pour bille/plume et de 0,6 à 16 points pour pinceau ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les passages se superposent et s'intensifient, même sans lever le Pencil. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
+Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'ancien moteur a été retiré ; les anciens dessins restent compatibles. GPen T utilise cinq épaisseurs personnalisables par type de stylo. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. Les tailles proposées sont de 0,6 à 12 points pour bille/plume et de 0,6 à 16 points pour pinceau ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les passages se superposent et s'intensifient, même sans lever le Pencil. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.

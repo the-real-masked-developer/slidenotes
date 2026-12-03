@@ -252,10 +252,6 @@ struct NotebookCanvas: UIViewRepresentable {
         c.defaultPanTypes = scroll.panGestureRecognizer.allowedTouchTypes
         // Tracé stabilisé en temps réel (stabilisation > 0 %) : un seul geste pour tout le carnet,
         // le trait est rendu puis ajouté à la toile de la page touchée.
-        scroll.addGestureRecognizer(c.engine.gesture)
-        c.engine.config = { [weak c] in c?.engineConfig() }
-        c.engine.target = { [weak c] touch in c?.engineTarget(under: touch) }
-        c.engine.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
         scroll.addGestureRecognizer(c.gpen.gesture)
         c.gpen.configuration = { [weak c] in c?.gpenConfig() }
         c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
@@ -331,7 +327,6 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var scroll: NotebookScrollView?
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
-        let engine = InkEngine()
         let gpen = GPenTEngine()
         let hold = HoldObserverGesture()
         let inkDelegate = InkDelegate()
@@ -383,20 +378,17 @@ struct NotebookCanvas: UIViewRepresentable {
             }
             // Sécurité : sans objet tenu, le défilement est toujours actif.
             if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
-            let engineOn = isLive && model.selection == nil && model.captionEdit == nil
-            let gpOn = engineOn && model.usesGPenT
-            let legacyOn = engineOn && !gpOn
-            if engine.gesture.isEnabled != legacyOn { engine.gesture.isEnabled = legacyOn }
+            let gpOn = isLive && model.selection == nil && model.captionEdit == nil
             if gpen.gesture.isEnabled != gpOn { gpen.gesture.isEnabled = gpOn }
             if gpOn, model.tool == .pen, let type = model.engineInk?.type {
                 gpen.prepareCalibration(type: type)
             }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
-            if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }
             if gpen.gesture.allowedTouchTypes != types { gpen.gesture.allowedTouchTypes = types }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
-            let pencilScrolls = !(draw || model.tool == .lasso)
+            // Un panneau bloque l'encre mais ne transforme pas le Pencil en doigt.
+            let pencilScrolls = !([.pen, .highlighter, .eraser, .lasso].contains(model.tool))
             let panTypes = pencilScrolls ? defaultPanTypes : [NSNumber(value: UITouch.TouchType.direct.rawValue)]
             if scroll.panGestureRecognizer.allowedTouchTypes != panTypes { scroll.panGestureRecognizer.allowedTouchTypes = panTypes }
             // Lasso, ou doigt qui écrit : on défile à deux doigts. Naviguer : un doigt.
@@ -421,9 +413,9 @@ struct NotebookCanvas: UIViewRepresentable {
             let previewZ: CGFloat = model.tool == .highlighter ? 9.5 : 11
             if capture.layer.zPosition != previewZ { capture.layer.zPosition = previewZ }
             if cell.gpenOverlay.layer.zPosition != previewZ { cell.gpenOverlay.layer.zPosition = previewZ }
-            let pencilPreview = draw && live && (!model.usesGPenT || model.tool == .pen)
+            let pencilPreview = draw && live && model.tool == .pen
             if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
-            let vectorPreview = draw && live && model.usesGPenT && model.tool == .highlighter
+            let vectorPreview = draw && live && model.tool == .highlighter
             if cell.gpenOverlay.isHidden == vectorPreview { cell.gpenOverlay.isHidden = !vectorPreview }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
@@ -529,32 +521,6 @@ struct NotebookCanvas: UIViewRepresentable {
         func visibleRect(in canvas: PKCanvasView) -> CGRect {
             guard let scroll else { return canvas.bounds }
             return scroll.convert(scroll.bounds, to: canvas).intersection(canvas.bounds)
-        }
-
-        /// Outil, couleur et épaisseur du trait stabilisé (mêmes valeurs que l'outil PencilKit).
-        /// Réglages du moteur maison pour le trait qui commence.
-        func engineConfig() -> InkEngine.Config? {
-            guard let ink = model.engineInk else { return nil }
-            let nib: InkEngine.Nib
-            switch (model.tool, model.penStyle) {
-            case (.highlighter, _): nib = .highlighter
-            case (_, .ballpoint): nib = .ballpoint
-            case (_, .fountain): nib = .fountain
-            case (_, .brush): nib = .brush
-            }
-            return InkEngine.Config(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
-                                    smoothing: model.engineSmoothing, straight: model.engineStraight,
-                                    shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
-                                    tilt: NotebookEditorModel.tiltOn, highlighter: model.tool == .highlighter)
-        }
-
-        /// Toile de la page sous le stylet, et sa toile d'aperçu.
-        func engineTarget(under touch: UITouch) -> InkEngine.Target? {
-            for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, host: cell, preview: cell.capture, zoom: zoom,
-                                        multiply: false)
-            }
-            return nil
         }
 
         func gpenConfig() -> GPenTEngine.Configuration? {
