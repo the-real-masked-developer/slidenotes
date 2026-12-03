@@ -19,6 +19,7 @@ Sidenotes est développé **à deux IA** (Claude et ChatGPT) pour un seul utilis
 - **Compilation verte** sur GitHub Actions (`.github/workflows/build-ipa.yml`) pour la branche ou la PR. Aucune IA ne dispose d'un Mac ni d'un iPhone : la compilation est la seule vérification automatique possible.
 - **Une fonctionnalité n'est « terminée » que vérifiée** : compilée ET testée par l'utilisateur sur son appareil. Tant que ce n'est pas le cas, elle est notée « à vérifier sur appareil » dans `STATUS.md`.
 - **README.md à jour dans le même commit** (section concernée + ligne au **Journal des versions**), écrit pour l'utilisateur final.
+- **Batterie de tests à jour dans le même commit** : [`docs/TESTS.md`](docs/TESTS.md). Nouvelle fonction → nouveaux tests ; comportement changé → tests modifiés ; régression corrigée → test « RG » ; calcul pur → test automatique dans `tests/QualityChecks` (code dans `QualitySupport.swift`). Avant de livrer, relire les tests de la section touchée et les règles de [`REGRESSION_CHECKLIST.md`](docs/memory/REGRESSION_CHECKLIST.md).
 - **Mémoire à jour** : nouvelle décision → `DECISIONS.md` ; travail commencé, fini, bug, préférence, maquette validée → `STATUS.md` / `PRODUCT.md`.
 - Pull request vers `main`, avec le résumé, ce qui a été vérifié et ce qui reste à vérifier.
 

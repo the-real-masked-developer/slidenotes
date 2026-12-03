@@ -586,6 +586,8 @@ Garde le **flash désactivé** (il se reflète sur l'écran ; c'est le réglage 
 
 ## 🛠 Pour les curieux : comment c'est fait
 
+**Tests** : la batterie de tests de l'app est dans [`docs/TESTS.md`](docs/TESTS.md) : un **test rapide** (≈ 20 min, à faire à chaque nouvelle version) et une **campagne complète** (≈ 2 h), avec un journal où noter les résultats. Une partie des vérifications tourne toute seule à chaque compilation.
+
 100 % natif Apple : **SwiftUI**, **PencilKit** (encre), **Vision** (détection de la diapo et lecture du texte, sur l'appareil), **Core Image** (redressement et netteté), **AVFoundation** (caméra), **PDFKit**.
 
 ```

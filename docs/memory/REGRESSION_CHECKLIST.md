@@ -1,5 +1,8 @@
 # Liste de non-régression (avant chaque livraison)
 
+> **La batterie de tests complète est [`docs/TESTS.md`](../TESTS.md)** (≈ 170 tests, test rapide P1, régressions RG).
+> Ce fichier garde les **règles de relecture du code** qui ont évité ou expliqué des régressions.
+
 > Mémoire commune Claude + ChatGPT. Les calculs purs sont testés automatiquement à chaque compilation
 > (`tests/QualityChecks`, étape « Tester les fonctions Swift de fiabilité ») ; les gestes et l'affichage se vérifient
 > en relisant le code concerné et, dès que possible, sur iPad. Toute régression signalée ajoute une ligne ici.
