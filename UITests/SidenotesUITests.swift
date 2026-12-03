@@ -45,6 +45,9 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(title)
         if keyboard {
+            // Sans page de couverture : la page clavier est la première, visible tout de suite.
+            let cover = app.switches["Page de couverture"].firstMatch
+            if cover.waitForExistence(timeout: 3), (cover.value as? String) == "1" { cover.tap() }
             let tile = app.buttons["Écriture clavier"].firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: 5))
             tile.tap()
@@ -145,7 +148,9 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(unique("Clavier"), keyboard: true))
         app.buttons["Texte"].firstMatch.tap()
         let editor = app.textViews.firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 8), "Zone d'écriture clavier")
+        let found = editor.waitForExistence(timeout: 8)
+        shot("page-clavier-ouverte")
+        XCTAssertTrue(found, "Zone d'écriture clavier")
         editor.tap()
         editor.typeText("Introduction au cours")
         let styles = app.buttons["keyboard.styles"]
@@ -160,6 +165,59 @@ final class SidenotesUITests: XCTestCase {
         }
         shot("page-clavier-titre")
         XCTAssertTrue((editor.value as? String ?? "").contains("Introduction au cours"), "CLA-01 : texte tapé intact")
+    }
+
+    /// RG-13, CLA-01, CLA-05 : frappe rapide par rafales, avec des pauses qui déclenchent l'historique (0,6 s),
+    /// l'enregistrement du texte (1 s) et l'enregistrement automatique (3 s) : aucune lettre perdue, aucun retour en arrière.
+    func testKeyboardFastTypingNoRollback() {
+        XCTAssertTrue(createNotebook(unique("Frappe"), keyboard: true))
+        app.buttons["Texte"].firstMatch.tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.tap()
+        let bursts = [
+            "La cellule est l'unité de base du vivant. ",
+            "Elle contient un noyau, des mitochondries et un réticulum. ",
+            "Les protéines sont fabriquées par les ribosomes. ",
+            "Fin du premier paragraphe."
+        ]
+        var typed = ""
+        for (i, b) in bursts.enumerated() {
+            editor.typeText(b)
+            typed += b
+            Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
+        }
+        let value = (editor.value as? String) ?? ""
+        shot("page-clavier-frappe")
+        XCTAssertEqual(value.replacingOccurrences(of: "\u{200B}", with: ""), typed, "RG-13 : texte intact après les enregistrements")
+    }
+
+    /// RG-13, CLA-05 : en grosse taille, le texte déborde sur la page suivante sans rien perdre.
+    func testKeyboardOverflowKeepsEverything() {
+        XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
+        app.buttons["Texte"].firstMatch.tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.tap()
+        let size = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Taille du texte'")).firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.tap()
+        let big = app.buttons["64"].firstMatch
+        XCTAssertTrue(big.waitForExistence(timeout: 5))
+        big.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)).tap()   // ferme le panneau
+        editor.tap()
+        let words = (1...30).map { "mot\($0)" }
+        for chunk in stride(from: 0, to: words.count, by: 10) {
+            editor.typeText(words[chunk..<min(chunk + 10, words.count)].joined(separator: " ") + " ")
+            Thread.sleep(forTimeInterval: 2)
+        }
+        Thread.sleep(forTimeInterval: 4)
+        shot("page-clavier-debordement")
+        let all = app.textViews.allElementsBoundByIndex.map { ($0.value as? String) ?? "" }.joined(separator: " ")
+        for w in words {
+            XCTAssertTrue(all.range(of: "\\b\(w)\\b", options: .regularExpression) != nil, "RG-13 : « \(w) » toujours là")
+        }
     }
 
     // MARK: Écriture, annuler, coller
@@ -182,9 +240,14 @@ final class SidenotesUITests: XCTestCase {
         waitForExpectations(timeout: 8)
         shot("carnet-trait")
         undo.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shot("carnet-apres-annuler")
         let redo = app.buttons["Rétablir"].firstMatch
-        expectation(for: enabled, evaluatedWith: redo)
-        waitForExpectations(timeout: 8)
+        XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
+        XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
+        redo.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
     }
 
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
@@ -233,7 +296,7 @@ final class SidenotesUITests: XCTestCase {
         shot("volet-pages")
         app.buttons["Fermer le volet des pages"].tap()
         goHome()
-        app.buttons["Réglages"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Réglages'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Données"].waitForExistence(timeout: 8))
         app.buttons["Données"].tap()
         shot("reglages-donnees")
