@@ -65,6 +65,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var adjustedShape: [CGPoint]?
     private var shapeReference: CGPoint = .zero
     private var pressureEstimate: CGFloat = 0.5
+    private var frameLink: CADisplayLink?
 
     override init() {
         super.init()
@@ -79,6 +80,30 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// Un seul redraw de stylo par rafraîchissement écran, même si plusieurs
+    /// événements coalescés arrivent dans la même frame. Aucun timer au repos.
+    private func startFrameLink() {
+        let proxy = GPenTFrameTarget(engine: self)
+        let link = CADisplayLink(target: proxy, selector: #selector(GPenTFrameTarget.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        link.isPaused = true
+        frameLink = link
+    }
+
+    private func stopFrameLink() {
+        frameLink?.invalidate()
+        frameLink = nil
+    }
+
+    fileprivate func flushPreview() {
+        frameLink?.isPaused = true
+        if config?.nib != .marker { show([]) }
+    }
+
+    func prepareCalibration(type: PKInk.InkType) {
+        GPenTCalibration.prepare(type)
+    }
 
     private func sample(_ touch: UITouch) -> Sample? {
         guard let target else { return nil }
@@ -298,6 +323,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             markerTracker = MarkerPassTracker(width: c.width)
         } else {
             dest.preview.drawing = PKDrawing()
+            startFrameLink()
         }
         append(first)
         show([])
@@ -332,7 +358,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         if config?.nib != .marker {
             // Les stylos n'utilisent pas les prédictions ; éviter également de
             // reconstruire un PKDrawing quand UIKit répète les mêmes mesures.
-            if real.count != before { show([]) }
+            if real.count != before { frameLink?.isPaused = false }
             return
         }
         let last = real.last?.time ?? 0
@@ -360,16 +386,19 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         if list.count == 1 { list.append(Dot(point: CGPoint(x: first.point.x + 0.01, y: first.point.y), time: first.time + 0.001, width: first.width)) }
         return Self.makeStroke(type: c.inkType, color: c.color,
                                samples: list.map { ($0.point, max(0, $0.time - firstTime), $0.width) },
-                               created: creationDate)
+                               created: creationDate, calibrate: c.nib != .marker)
     }
 
     /// Fabrique commune à l'aperçu, au trait final et au test raster sur simulateur.
     static func makeStroke(type: PKInk.InkType, color: UIColor,
-                           samples: [(CGPoint, TimeInterval, CGFloat)], created: Date) -> PKStroke {
+                           samples: [(CGPoint, TimeInterval, CGFloat)], created: Date,
+                           calibrate: Bool = true) -> PKStroke {
+        let curve = calibrate ? GPenTCalibration.curve(type) : nil
         let ratio = InkCalibration.ratio(type)
         let points = samples.map { point, time, width in
-            PKStrokePoint(location: point, timeOffset: time,
-                          size: CGSize(width: width / ratio, height: width / ratio),
+            let size = curve?.size(for: width) ?? width / ratio
+            return PKStrokePoint(location: point, timeOffset: time,
+                          size: CGSize(width: size, height: size),
                           opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
         }
         return PKStroke(ink: PKInk(type, color: color),
@@ -378,6 +407,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     private func end(_ t: UITouch, _ event: UIEvent) {
         guard let dest = target, let c = config else { cancel(); return }
+        stopFrameLink()
         holdTimer?.invalidate()
         holdTimer = nil
         if snapped == nil {
@@ -419,6 +449,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func cancel() {
+        stopFrameLink()
         holdTimer?.invalidate()
         holdTimer = nil
         target?.preview.drawing = PKDrawing()
@@ -435,6 +466,93 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         markerPoints.removeAll(keepingCapacity: true)
         snapped = nil
         adjustedShape = nil
+    }
+}
+
+/// Le display link retient ce proxy, pas le moteur ni le carnet.
+@MainActor
+private final class GPenTFrameTarget: NSObject {
+    weak var engine: GPenTEngine?
+    init(engine: GPenTEngine) { self.engine = engine }
+    @objc func tick(_ link: CADisplayLink) {
+        guard let engine else { link.invalidate(); return }
+        engine.flushPreview()
+    }
+}
+
+/// Calibration GPen T, indépendante de la calibration historique de Claude.
+/// Un atlas raster par type d'encre, partagé entre aperçu et trait final.
+/// Mesure par couverture alpha (y compris les pixels antialiasés).
+@MainActor
+private enum GPenTCalibration {
+    private static var cache: [String: GPenTMath.WidthCalibration] = [:]
+    private static var scheduled: Set<String> = []
+
+    static func prepare(_ type: PKInk.InkType) {
+        let key = type.rawValue
+        guard cache[key] == nil, scheduled.insert(key).inserted else { return }
+        DispatchQueue.main.async {
+            _ = curve(type)
+            scheduled.remove(key)
+        }
+    }
+
+    static func curve(_ type: PKInk.InkType) -> GPenTMath.WidthCalibration? {
+        let key = type.rawValue
+        if let stored = cache[key] { return stored.isUsable ? stored : nil }
+        let sizes: [CGFloat] = [0.2, 0.35, 0.6, 0.9, 1.4, 2, 3, 4.5, 6.5, 9, 13, 20, 32]
+        let band: CGFloat = 72
+        let scale: CGFloat = 4
+        let rect = CGRect(x: 0, y: 0, width: 96, height: band * CGFloat(sizes.count))
+        let date = Date()
+        let strokes = sizes.enumerated().map { row, size -> PKStroke in
+            let y = (CGFloat(row) + 0.5) * band
+            let points = (0...20).map { i in
+                PKStrokePoint(location: CGPoint(x: 8 + CGFloat(i) * 4, y: y),
+                              timeOffset: Double(i) * 0.01, size: CGSize(width: size, height: size),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(type, color: .black),
+                            path: PKStrokePath(controlPoints: points, creationDate: date),
+                            transform: .identity, mask: nil)
+        }
+        var image = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = PKDrawing(strokes: strokes).image(from: rect, scale: scale)
+        }
+        var measured: [CGFloat] = []
+        if let cg = image.cgImage, cg.width >= 9, cg.height >= sizes.count {
+            let w = cg.width, h = cg.height
+            let yScale = CGFloat(h) / rect.height
+            var pixels = [UInt8](repeating: 0, count: w * h * 4)
+            measured = pixels.withUnsafeMutableBytes { raw -> [CGFloat] in
+                guard let context = CGContext(data: raw.baseAddress, width: w, height: h,
+                                              bitsPerComponent: 8, bytesPerRow: w * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+                context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                let bytes = raw.bindMemory(to: UInt8.self)
+                return sizes.indices.map { row in
+                    let lo = Int(CGFloat(row) * band * yScale)
+                    let hi = min(h, Int(CGFloat(row + 1) * band * yScale))
+                    var coverage: CGFloat = 0
+                    for y in lo..<hi {
+                        for x in (w / 2 - 4)...(w / 2 + 4) {
+                            coverage += CGFloat(bytes[(y * w + x) * 4 + 3]) / 255
+                        }
+                    }
+                    return coverage / (9 * yScale)
+                }
+            }
+        }
+        // Le bitmap peut être orienté différemment suivant le contexte.
+        // Une ligne large doit être plus couvrante que la première ligne fine.
+        if let first = measured.first, let last = measured.last, first > last {
+            measured.reverse()
+        }
+        let result = GPenTMath.WidthCalibration(samples: zip(sizes, measured).map { (size: $0.0, optical: $0.1) })
+        cache[key] = result
+        return result.isUsable ? result : nil
     }
 }
 

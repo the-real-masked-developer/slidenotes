@@ -303,6 +303,35 @@ enum GPenTMath {
         return previous + (target - previous) * alpha
     }
 
+    /// Inverse monotone d'une courbe de calibration optique. Les mesures
+    /// invisibles, non finies et les plateaux ne peuvent pas créer de division
+    /// par zéro. En dehors de la plage mesurée, ne pas extrapoler à l'aveugle.
+    struct WidthCalibration {
+        private let knots: [(size: CGFloat, optical: CGFloat)]
+        init(samples: [(size: CGFloat, optical: CGFloat)]) {
+            var accepted: [(size: CGFloat, optical: CGFloat)] = []
+            for sample in samples.sorted(by: { $0.size < $1.size }) {
+                guard sample.size.isFinite, sample.optical.isFinite,
+                      sample.size > 0, sample.optical > 0.01 else { continue }
+                if let last = accepted.last,
+                   (sample.size <= last.size || sample.optical <= last.optical + 0.0001) { continue }
+                accepted.append(sample)
+            }
+            knots = accepted
+        }
+        var isUsable: Bool { knots.count >= 2 }
+        func size(for width: CGFloat) -> CGFloat? {
+            guard isUsable, width.isFinite, let first = knots.first, let last = knots.last else { return nil }
+            if width <= first.optical { return first.size }
+            if width >= last.optical { return last.size }
+            for (a, b) in zip(knots, knots.dropFirst()) where width <= b.optical {
+                let t = (width - a.optical) / (b.optical - a.optical)
+                return a.size + (b.size - a.size) * t
+            }
+            return last.size
+        }
+    }
+
     /// Taille optique en points de page. Le marqueur conserve sa plage indépendante.
     static let minimumPenWidth: CGFloat = 0.6
 

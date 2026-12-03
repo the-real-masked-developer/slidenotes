@@ -405,6 +405,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-21 | P1 | GPen T, lissage | Écrire courbes lentes, lettres anguleuses, accents et traits rapides à différents niveaux de stabilisation ; varier l'appui et relever. | Courbes stables, angles préservés, pas de saut de pression ni modification du préfixe ; tests purs 60/240 Hz et raster de préfixe. |
 
+| RG-22 | P1 | GPen T, calibration et aperçu | Changer type, zoom et largeur ; déplacer rapidement le curseur ; écrire un trait long puis relever entre deux rafraîchissements. | Aperçu nominal à l'échelle (réduction indiquée), trait continu et largeur calibrée ; dernier point préservé, pas de changement global à la levée. Tests purs inversion et raster 2x/4x, latence sur iPad. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -433,3 +435,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | RG-20 : tests purs des bornes, pression terminale et monotonie ; test raster PencilKit sur simulateur (avant/après sérialisation). |
 
 | 03/12/2026 | RG-21 : fenêtre adaptative, pression temporelle et raster du préfixe variable. |
+
+| 03/12/2026 | RG-22 : calibration optique multi-tailles, aperçu et coalescence du rendu, tests raster 2x/4x. |

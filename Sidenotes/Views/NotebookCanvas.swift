@@ -388,6 +388,9 @@ struct NotebookCanvas: UIViewRepresentable {
             let legacyOn = engineOn && !gpOn
             if engine.gesture.isEnabled != legacyOn { engine.gesture.isEnabled = legacyOn }
             if gpen.gesture.isEnabled != gpOn { gpen.gesture.isEnabled = gpOn }
+            if gpOn, model.tool == .pen, let type = model.engineInk?.type {
+                gpen.prepareCalibration(type: type)
+            }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
             if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }

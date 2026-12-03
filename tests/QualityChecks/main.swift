@@ -257,6 +257,20 @@ for nib in [GPenTMath.Nib.ball, .fountain, .brush] {
     }
 }
 require(gpWidth(.brush, 0.5) == 2, "pinceau calibré à pression moyenne")
+let calibration = GPenTMath.WidthCalibration(samples: [(size: 0.1, optical: 0),
+    (size: 0.5, optical: 0.3), (size: 1, optical: 0.6),
+    (size: 1.5, optical: 0.6), (size: 2, optical: 1.4),
+    (size: 3, optical: 1.2), (size: 4, optical: 3)])
+require(calibration.isUsable, "calibration optique utilisable")
+require(abs((calibration.size(for: 1) ?? 0) - 1.5) < 0.00001, "inverse interpolé")
+require(calibration.size(for: 0.1) == 0.5 && calibration.size(for: 10) == 4, "inverse borné")
+var previousCalibrationSize: CGFloat = 0
+for i in 1...400 {
+    let size = calibration.size(for: CGFloat(i) / 100) ?? 0
+    require(size >= previousCalibrationSize && size.isFinite, "inverse monotone malgré plateaux")
+    previousCalibrationSize = size
+}
+require(!GPenTMath.WidthCalibration(samples: [(size: 1, optical: 0)]).isUsable, "calibration vide : fallback")
 require(GPenTMath.snap((0...20).map { CGPoint(x: $0 * 2, y: 3) }, zoom: 1)?.points.count == 2, "maintien ligne")
 let gpCircle = (0...64).map { i -> CGPoint in
     let a = CGFloat(i) * 2 * .pi / 64

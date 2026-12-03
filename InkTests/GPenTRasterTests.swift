@@ -64,8 +64,25 @@ final class GPenTRasterTests: XCTestCase {
     }
 
     @MainActor
-    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60) throws -> CGFloat {
-        let scale: CGFloat = 4
+    func testFineAndWideInkAtDifferentRasterScales() throws {
+        for type in [PKInk.InkType.monoline, .pen] {
+            for width in [CGFloat(0.6), 1.2, 8, 12] {
+                let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+                    (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, width)
+                }
+                let drawing = PKDrawing(strokes: [GPenTEngine.makeStroke(type: type, color: .black,
+                                                samples: samples, created: Date())])
+                for scale in [CGFloat(2), 4] {
+                    let actual = try opticalWidth(drawing, scale: scale)
+                    XCTAssertGreaterThan(actual, 0.15, "Trait visible")
+                    XCTAssertLessThanOrEqual(abs(actual - width), max(0.45, width * 0.25), "Largeur au raster ×\(scale)")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60, scale: CGFloat = 4) throws -> CGFloat {
         let image = drawing.image(from: CGRect(x: 0, y: 0, width: 120, height: 60), scale: scale)
         let cg = try XCTUnwrap(image.cgImage)
         let w = cg.width, h = cg.height
