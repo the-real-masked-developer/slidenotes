@@ -716,13 +716,13 @@ private struct EditorScreen: View {
                 }
                 .accessibilityLabel("Photographier une diapo sur cette page")
                 .buttonStyle(PressStyle())
+                .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
                 if model.aiInPanel {
                     barButton("sparkles.rectangle.stack", label: "Volet IA",
                               tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
                         withAnimation(Motion.snappy) { showAIPanel.toggle() }
                     }
                 }
-                .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             }
             HStack(spacing: 2) {
                 ForEach(EditorTool.allCases.filter { $0 != .hand || model.showHandTool }, id: \.self) { t in
