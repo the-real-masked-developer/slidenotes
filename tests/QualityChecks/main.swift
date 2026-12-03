@@ -315,3 +315,14 @@ require(GPenTMath.snap(triangle, zoom: 1)?.points.count == 4, "triangle reconnu"
 let rectangle = polygonSamples([CGPoint(x: 10, y: 10), CGPoint(x: 70, y: 12), CGPoint(x: 72, y: 69), CGPoint(x: 9, y: 70)])
 require(GPenTMath.snap(rectangle, zoom: 1)?.points.count == 5, "carré reconnu")
 print("PASS: GPen T large fountain attack and polygon recognition")
+
+// Ordre des objets : les deux extrêmes et les déplacements d'un rang.
+let layerIDs = (0..<5).map { _ in UUID() }
+let layerOrder = ObjectLayerOrder.sorted([(layerIDs[0], nil), (layerIDs[1], 2), (layerIDs[2], 0), (layerIDs[3], 1), (layerIDs[4], nil)])
+require(layerOrder == [layerIDs[2], layerIDs[3], layerIDs[1], layerIDs[0], layerIDs[4]], "ordre stable des objets")
+let pickedLayers: Set<UUID> = [layerIDs[3], layerIDs[1]]
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .front) == [layerIDs[2], layerIDs[0], layerIDs[4], layerIDs[3], layerIDs[1]], "premier plan")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .back) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "arrière-plan")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .forward) == [layerIDs[2], layerIDs[0], layerIDs[3], layerIDs[1], layerIDs[4]], "avancer d'un rang")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .backward) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "reculer d'un rang")
+print("PASS: object layer ordering")

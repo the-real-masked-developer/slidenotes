@@ -425,6 +425,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-26 | P1 | #40, interactions | Ouvrir options puis écrire au Pencil ; sélectionner objet puis écrire ; photo page clavier ; tableau actif et maintien ; appui long doigt sur page et déplacer pages. | Options fermées sans scroll/trait doigt, reprise GPen T, photo accessible, sélection texte intacte, coller au point/lien ouvrable, voisins animés. Vérification physique requise. |
 
+| RG-27 | P1 | #40, calques | Superposer tableau, photo, image et texte ; chaque action d'ordre, sélectionner/désélectionner, annuler/rétablir, fermer et rouvrir ; exporter. | Ordre cohérent au repos et PDF/PNG, objet supérieur sélectionné, pas de réordre à la simple sélection. Goodnotes garde le visuel en fond, encre éditable. Tests purs des 4 actions. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -464,3 +466,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | #40 | RG-25 : migration quatre mines, max 300 pt, palettes et animation couleur, tests de grandes largeurs. |
 
 | #40 | RG-26 : panneau non modal, reprise objet, presse-papiers/lien, tableau et photo clavier, animation volet. |
+
+| #40 | RG-27 : rangs d'objets optionnels, quatre actions, historique et rendu partagé. |

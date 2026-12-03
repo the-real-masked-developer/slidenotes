@@ -599,3 +599,39 @@ enum InkHitGeometry {
 }
 
 
+
+/// Ordre des objets de page (fond → premier plan), déterministe même si
+/// plusieurs appareils ont attribué le même rang. Les nouveaux objets sans
+/// rang sont ajoutés au-dessus des rangs existants.
+enum ObjectLayerOrder {
+    enum Action { case front, back, forward, backward }
+    static func sorted(_ entries: [(UUID, Int?)]) -> [UUID] {
+        entries.enumerated().sorted { a, b in
+            switch (a.element.1, b.element.1) {
+            case let (x?, y?): return x == y ? a.offset < b.offset : x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return a.offset < b.offset
+            }
+        }.map { $0.element.0 }
+    }
+
+    static func move(_ order: [UUID], selected: Set<UUID>, action: Action) -> [UUID] {
+        var result = order
+        switch action {
+        case .front: return order.filter { !selected.contains($0) } + order.filter { selected.contains($0) }
+        case .back: return order.filter { selected.contains($0) } + order.filter { !selected.contains($0) }
+        case .forward:
+            guard result.count > 1 else { return result }
+            for i in stride(from: result.count - 2, through: 0, by: -1) {
+                if selected.contains(result[i]) && !selected.contains(result[i + 1]) { result.swapAt(i, i + 1) }
+            }
+        case .backward:
+            guard result.count > 1 else { return result }
+            for i in 1..<result.count {
+                if selected.contains(result[i]) && !selected.contains(result[i - 1]) { result.swapAt(i, i - 1) }
+            }
+        }
+        return result
+    }
+}

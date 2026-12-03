@@ -271,6 +271,7 @@ final class NotebookEditorModel {
         var boxes: [UUID: [TextBox]]
         var images: [UUID: [PageImage]]
         var photos: [UUID: [SlidePhoto]]
+        var tables: [UUID: [PageTable]] = [:]
     }
     @ObservationIgnored private var undoStack: [Snapshot] = []
     @ObservationIgnored private var redoStack: [Snapshot] = []
@@ -1203,7 +1204,8 @@ final class NotebookEditorModel {
         undoStack.removeAll()
         redoStack.removeAll()
         for id in pageIDs where slide(id)?.isKeyboard == true { _ = richText(id) }
-        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
+                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }))
         historyVersion += 1
     }
 
@@ -1213,7 +1215,8 @@ final class NotebookEditorModel {
         undoStack.append(current)
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
-        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
+                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }))
         historyVersion += 1
         scheduleSave()
     }
@@ -1223,6 +1226,7 @@ final class NotebookEditorModel {
             guard (current.boxes[id] ?? []) == (textBoxes[id] ?? []),
                   (current.images[id] ?? []) == (pageImages[id] ?? []),
                   (current.photos[id] ?? []) == (pagePhotos[id] ?? []),
+                  (current.tables[id] ?? []) == tables(id),
                   Self.inkPrint(current.inks[id] ?? PKDrawing()) == Self.inkPrint(inks[id] ?? PKDrawing()),
                   (current.rich[id] ?? NSAttributedString()).isEqual(to: richCache[id] ?? NSAttributedString()) else { return false }
         }
@@ -1258,6 +1262,7 @@ final class NotebookEditorModel {
         textBoxes = s.boxes
         pageImages = s.images
         pagePhotos = s.photos
+        for id in pageIDs where tables(id) != (s.tables[id] ?? []) { setTables(s.tables[id] ?? [], on: id) }
         current = s
         selectedBoxID = nil
         drawingRevision += 1
@@ -1546,14 +1551,74 @@ final class NotebookEditorModel {
         var images: [PageImage]
         var photos: [SlidePhoto] = []
         var tables: [PageTable] = []
+        var originalObjectOrder: [UUID]? = nil
         var bounds: CGRect
         var preview: UIImage?
+    }
+
+    private func objectOrder(_ page: UUID) -> [UUID] {
+        let t = tables(page).map { ($0.id, $0.layerOrder) }
+        let i = (pageImages[page] ?? []).map { ($0.id, $0.layerOrder) }
+        let p = (pagePhotos[page] ?? []).map { ($0.id, $0.layerOrder) }
+        let b = (textBoxes[page] ?? []).map { ($0.id, $0.layerOrder) }
+        return ObjectLayerOrder.sorted(t + i + p + b)
+    }
+
+    private func setObjectOrder(_ order: [UUID], on page: UUID) {
+        let ranks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        if var list = textBoxes[page] {
+            for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
+            textBoxes[page] = list
+        }
+        if var list = pageImages[page] {
+            for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
+            pageImages[page] = list
+        }
+        if var list = pagePhotos[page] {
+            for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
+            pagePhotos[page] = list
+        }
+        var list = tables(page)
+        for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
+        if list != tables(page) { setTables(list, on: page) }
+    }
+
+    /// Rétablir l'ordre de chaque liste après une simple sélection sans
+    /// modifier les rangs ni créer un pas d'historique fictif.
+    private func restoreObjectOrder(_ order: [UUID], on page: UUID) {
+        let ranks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        func sorted<T: Identifiable>(_ list: [T]) -> [T] where T.ID == UUID {
+            list.enumerated().sorted {
+                let a = ranks[$0.element.id] ?? Int.max, b = ranks[$1.element.id] ?? Int.max
+                return a == b ? $0.offset < $1.offset : a < b
+            }.map { $0.element }
+        }
+        if let list = textBoxes[page] { textBoxes[page] = sorted(list) }
+        if let list = pageImages[page] { pageImages[page] = sorted(list) }
+        if let list = pagePhotos[page] { pagePhotos[page] = sorted(list) }
+        let t = sorted(tables(page))
+        if t != tables(page) { setTables(t, on: page) }
+    }
+
+    func reorderSelectedObjects(_ action: ObjectLayerOrder.Action) {
+        guard let s = selection, s.strokes.isEmpty else { return }
+        let picked = Set(s.boxes.map(\.id) + s.images.map(\.id) + s.photos.map(\.id) + s.tables.map(\.id))
+        guard !picked.isEmpty else { return }
+        finalizeSelection(commitHistory: false)
+        let order = objectOrder(s.pageID)
+        let moved = ObjectLayerOrder.move(order, selected: picked, action: action)
+        guard moved != order else { commit(); return }
+        setObjectOrder(moved, on: s.pageID)
+        inkVersion += 1
+        commit()
+        toast = "Ordre des objets modifié"
     }
 
     /// Sélection au lasso (polygone en coordonnées de page).
     func select(polygon: [CGPoint], on page: UUID) {
         finalizeSelection()
         guard polygon.count > 2, pageIDs.contains(page) else { return }
+        let originalOrder = objectOrder(page)
         let lassoBounds = GPenTMath.bounds(polygon)
         var keep: [PKStroke] = []
         var picked: [PKStroke] = []
@@ -1580,7 +1645,7 @@ final class NotebookEditorModel {
         pageImages[page]?.removeAll { m in images.contains { $0.id == m.id } }
         inks[page] = PKDrawing(strokes: keep)
         drawingRevision += 1
-        startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, tables: tbls, bounds: .zero))
+        startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, tables: tbls, originalObjectOrder: originalOrder, bounds: .zero))
     }
 
     /// Toucher une image ou une zone de texte la sélectionne seule.
@@ -1595,24 +1660,34 @@ final class NotebookEditorModel {
     }
 
     func selectElement(at point: CGPoint, on page: UUID) {
-        if let photo = pagePhotos[page]?.last(where: { $0.frame.contains(point) }) {
-            finalizeSelection()
-            pagePhotos[page]?.removeAll { $0.id == photo.id }
-            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
-        } else if let img = pageImages[page]?.last(where: { $0.frame.contains(point) }) {
-            finalizeSelection()
-            pageImages[page]?.removeAll { $0.id == img.id }
-            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
-        } else if let table = tables(page).last(where: { $0.frame.contains(point) }) {
-            finalizeSelection()
-            setTables(tables(page).filter { $0.id != table.id }, on: page)
-            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table], bounds: .zero))
-        } else if let box = textBoxes[page]?.last(where: {
-            Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(point)
-        }) {
-            finalizeSelection()
-            textBoxes[page]?.removeAll { $0.id == box.id }
-            startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
+        finalizeSelection()
+        let order = objectOrder(page)
+        let height = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
+        for id in order.reversed() {
+            if let photo = pagePhotos[page]?.first(where: { $0.id == id && $0.frame.contains(point) }) {
+                pagePhotos[page]?.removeAll { $0.id == id }
+                startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo],
+                                         originalObjectOrder: order, bounds: .zero))
+                return
+            }
+            if let image = pageImages[page]?.first(where: { $0.id == id && $0.frame.contains(point) }) {
+                pageImages[page]?.removeAll { $0.id == id }
+                startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [image],
+                                         originalObjectOrder: order, bounds: .zero))
+                return
+            }
+            if let table = tables(page).first(where: { $0.id == id && $0.frame.contains(point) }) {
+                setTables(tables(page).filter { $0.id != id }, on: page)
+                startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table],
+                                         originalObjectOrder: order, bounds: .zero))
+                return
+            }
+            if let box = textBoxes[page]?.first(where: { $0.id == id && Self.frame(of: $0, pageHeight: height).contains(point) }) {
+                textBoxes[page]?.removeAll { $0.id == id }
+                startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [],
+                                         originalObjectOrder: order, bounds: .zero))
+                return
+            }
         }
     }
 
@@ -1854,6 +1929,11 @@ final class NotebookEditorModel {
         sel.tables = sel.tables.map { var c = $0; c.origin = c.origin.applying(shift); return c }
         sel.bounds = sel.bounds.offsetBy(dx: dx, dy: dy)
         sel.pageID = pageIDs[ti]
+        sel.originalObjectOrder = nil
+        for i in sel.boxes.indices { sel.boxes[i].layerOrder = nil }
+        for i in sel.images.indices { sel.images[i].layerOrder = nil }
+        for i in sel.photos.indices { sel.photos[i].layerOrder = nil }
+        for i in sel.tables.indices { sel.tables[i].layerOrder = nil }
         selection = sel
         UISelectionFeedbackGenerator().selectionChanged()
     }
@@ -1884,17 +1964,19 @@ final class NotebookEditorModel {
         if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
         drawingRevision += 1
         var copy = sel
-        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); return c }
+        copy.originalObjectOrder = nil
+        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
         copy.photos = sel.photos.map { ph in
             var c = ph
             c.id = UUID()
+            c.layerOrder = nil
             for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
                            (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
                 try? FileManager.default.copyItem(at: a, to: b)
             }
             return c
         }
-        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); return c }
+        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
         copy.images = sel.images.map { img in
             var c = img
             c.id = UUID()
@@ -2069,6 +2151,7 @@ final class NotebookEditorModel {
             pageImages[sel.pageID, default: []] += sel.images
             pagePhotos[sel.pageID, default: []] += sel.photos
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
+            if let order = sel.originalObjectOrder { restoreObjectOrder(order, on: sel.pageID) }
             // Page de taille fixe : ce qui a été agrandi (texte d'une photo compris) reste dans la page.
             let ids = sel.boxes.map { $0.id } + sel.photos.map { $0.id } + sel.images.map { $0.id } + sel.tables.map { $0.id }
             if !ids.isEmpty { fitIntoPage(sel.pageID, only: Set(ids)) }

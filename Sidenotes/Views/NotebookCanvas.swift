@@ -920,7 +920,10 @@ struct NotebookCanvas: UIViewRepresentable {
                 }
                 let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
                 if model.tool == .text && model.slide(id)?.isKeyboard == true {
-                    if model.hasPhotoOrImage(at: pagePoint, on: id) {
+                    if model.hasPhotoOrImage(at: pagePoint, on: id)
+                        || (model.textBoxes[id] ?? []).contains(where: {
+                            NotebookEditorModel.frame(of: $0, pageHeight: model.slide(id)?.pageMinHeight ?? PageMetrics.minHeight).contains(pagePoint)
+                        }) {
                         model.activeTextView?.resignFirstResponder()
                         model.touchPhoto(at: pagePoint, on: id)
                     }
@@ -976,7 +979,8 @@ struct EditorPageView: View {
     var body: some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
-        PageContentView(content: pageContent)
+        PageContentView(content: pageContent,
+                        textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []))
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
                 if typing, let indent = model.marginGuide {
@@ -1008,13 +1012,9 @@ struct EditorPageView: View {
             }
             .overlay(alignment: .topLeading) {
                 if typing {
-                    let c = model.content(for: pageID)
-                    ZStack(alignment: .topLeading) {
-                        FreeImagesView(images: c.images, files: c.imageFiles)
-                        PhotosLayer(photos: c.photos, files: c.photoFiles, pending: c.pendingOCR,
-                                    pendingNotes: c.pendingNotes, hiddenCaption: c.hiddenCaption)
-                    }
-                    .allowsHitTesting(false)
+                    var c = model.content(for: pageID)
+                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
+                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [])
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -1036,6 +1036,7 @@ struct EditorPageView: View {
                 }
             }
             .overlay {
+                if model.tool == .text && !isKeyboard {
                 TextBoxesLayer(boxes: model.boxesBinding(pageID),
                                selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
                                focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
@@ -1046,7 +1047,8 @@ struct EditorPageView: View {
                                onCommit: { model.commit() },
                                pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                handleScale: 1 / max(model.viewZoom, 0.05))
-                    .allowsHitTesting(model.tool == .text && !isKeyboard && model.selection?.pageID != pageID)
+                    .allowsHitTesting(model.selection?.pageID != pageID)
+                }
             }
             .overlay(alignment: .topLeading) {
                 // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).

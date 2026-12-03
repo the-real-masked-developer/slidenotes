@@ -130,6 +130,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var showNotes = true
     var diagram: DiagramSpec?           // schéma refait à neuf (structure + texte exact de la diapo)
     var rotation: Double?               // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     /// Taille choisie à la main pour le texte de la diapo / les notes de l'IA (pt), indépendante de la photo.
     /// nil = automatique (suit la photo et s'ajuste pour tenir sur la page).
     var textSize: CGFloat?
@@ -485,6 +486,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     var fontSize: CGFloat = 14
     var colorHex = "#1C1C1E"
     var rotation: Double?          // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     /// Police ajustée à la page : `fontSize` est la taille souhaitée, réduite si la zone dépasserait le bas de la page.
     var autoFit: Bool?
     /// Zone écrite par l'IA (notes d'une photo, réponses de l'assistant) : gras en **…**, fond léger.
@@ -544,6 +546,7 @@ struct PageTable: Codable, Identifiable, Equatable {
     var colorHex = "#544575"          // bordure
     var headerHex: String?            // couleur de l'en-tête (sinon celle de la bordure)
     var rotation: Double?             // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
 
     static let padding: CGFloat = 6
     static let minRow: CGFloat = 26
@@ -582,6 +585,7 @@ struct PageImage: Codable, Identifiable, Equatable {
     var width: CGFloat
     var aspect: CGFloat            // largeur / hauteur
     var rotation: Double?          // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     var height: CGFloat { width / max(aspect, 0.01) }
     var frame: CGRect { CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height) }
 }

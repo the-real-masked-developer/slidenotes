@@ -50,7 +50,13 @@ enum GoodnotesExporter {
         var staticBoxes = page.textBoxes
         var hiddenPhotos = Set<UUID>()
 
-        if !hasRotation {
+        // L'archive native sépare encore images et textes : ne pas inventer
+        // un ordre éditable incompatible avec les calques explicitement choisis.
+        let hasCustomOrder = original.images.contains { $0.layerOrder != nil }
+            || original.photos.contains { $0.layerOrder != nil }
+            || original.tables.contains { $0.layerOrder != nil }
+            || page.textBoxes.contains { $0.layerOrder != nil }
+        if !hasRotation && !hasCustomOrder {
             // Editable images are extracted without altering the source model.
             for image in original.images {
                 guard let ui = original.imageFiles[image.id], let data = ui.pngData() else {
@@ -203,15 +209,7 @@ private struct GoodnotesBackground: View {
     let size: CGSize
 
     var body: some View {
-        PageContentView(content: content, exportHiddenPhotoImages: hiddenPhotos)
-            .overlay(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    Color.clear
-                    ForEach(boxes) { box in
-                        TextBoxStaticView(box: box, pageHeight: content.minHeight)
-                    }
-                }
-            }
+        PageContentView(content: content, exportHiddenPhotoImages: hiddenPhotos, textBoxes: boxes)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
