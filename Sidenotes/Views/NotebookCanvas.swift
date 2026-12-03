@@ -788,7 +788,7 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Actif quand le doigt n'écrit pas (stylo au Pencil) et en mode Naviguer.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard g === fingerTap else { return true }
-            return model.selection == nil && ((drawMode && !model.fingerDrawing) || model.tool == .hand)
+            return (model.selection != nil && model.objectMode) || ((drawMode && !model.fingerDrawing) || model.tool == .hand)
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -813,6 +813,10 @@ struct NotebookCanvas: UIViewRepresentable {
             for (id, cell) in cells {
                 let p = g.location(in: cell)
                 guard cell.bounds.contains(p) else { continue }
+                if let selection = model.selection, model.objectMode {
+                    if selection.pageID != id { model.dismissSelection() }
+                    return
+                }
                 let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
                 model.touchPhoto(at: pagePoint, on: id)
                 return

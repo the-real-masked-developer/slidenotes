@@ -384,8 +384,8 @@ private struct EditorScreen: View {
                              },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
                     .environment(store)
-                    .padding(.top, headerHeight)
-                    .ignoresSafeArea()
+                    .padding(.top, chromeHeight + 8)
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .transition(.move(edge: .leading))
             }
         }
@@ -577,7 +577,7 @@ private struct EditorScreen: View {
             Text(doc?.title ?? "Carnet")
                 .font(.subheadline.weight(on ? .semibold : .regular))
                 .lineLimit(1)
-                .frame(maxWidth: compact ? 120 : 200, alignment: .leading)
+                .frame(minWidth: compact ? 100 : 150, maxWidth: compact ? 160 : 260, alignment: .leading)
             if on {
                 if !model.othersEditing.isEmpty {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 10, weight: .bold))
@@ -1431,6 +1431,13 @@ private struct ToolOptionsView: View {
                 .pickerStyle(.segmented)
                 Text("Pointe ronde et transparente. Les passages superposés intensifient la couleur. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
                     .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Label("Opacité", systemImage: "drop.halffull")
+                    Spacer()
+                    Text("\(Int((model.highlighterOpacity * 100).rounded())) %").monospacedDigit()
+                }.font(.subheadline)
+                Slider(value: $model.highlighterOpacity, in: 0.1...0.85, step: 0.01)
+                    .accessibilityLabel("Opacité du surligneur")
                 Toggle(isOn: $model.highlighterStraight) {
                     Label("Lignes droites", systemImage: "line.diagonal")
                 }

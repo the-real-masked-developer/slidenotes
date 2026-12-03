@@ -44,3 +44,5 @@
 - RG-22 (#36) : vérifier inversion monotone, repli, largeur optique raster à 2x/4x, aperçu nominal au zoom courant et limitation indiquée. Comparer les longues écritures sur appareil, première mine après changement de type et fréquence de rendu ; vérifier absence de perte du dernier point lors de la levée avant le prochain rafraîchissement.
 
 - RG-23 (#40) : ancien réglage du moteur inconnu → GPen T, choix Natif maintenu, fallback personnalisé GPen T ; rouvrir anciens carnets sans réécriture des traits, vérifier formes/lasso/gomme. Avec options feutre ouvertes, le Pencil ne doit pas faire défiler ni créer un trait parasite ; reprise de l'écriture à tester physiquement.
+
+- RG-24 : même trait surligneur recroisé/repassé = même alpha ; deux traits = cumul ; contrôler largeur à la levée, opacité persistante, couche sur images/sous encre, export et gomme. Triangles/carrés dans les deux sens et départ au milieu d'un côté, plume >5,9 pt sans pâté ; onglet et volet, sortie de sélection sur page différente.

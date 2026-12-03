@@ -167,7 +167,7 @@ Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vér
 |---|---|---|---|
 | SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net**, sans altération de couleur. |
 | SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Encre manuscrite bleue conservée ; texte de photo toujours lisible. |
-| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : la zone recouverte s'intensifie également ; aucun point sombre dû à la fréquence d'échantillonnage. |
+| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : opacité uniforme ; uniquement les gestes distincts se cumulent. |
 | SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
@@ -419,6 +419,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-23 | P1 | Retrait moteur historique #40 | Installer sur préférences anciennes ; choisir Natif puis fonctions personnalisées ; ouvrir le panneau surligneur et déplacer le Pencil sur la page. | Ancien choix migré vers GPen T ; anciens dessins intacts ; aucun défilement Pencil ni trait parasite quand le panneau bloque l'encre. Reprise immédiate à vérifier séparément. |
 
+| RG-24 | P1 | #40, surligneur et formes | Repasser/croiser sans lever, puis lever et repasser ; régler opacité, tracer triangle, carré et plume large ; ouvrir volet et toucher une autre page en mode objet. | Un geste uniforme, plusieurs gestes cumulés, largeur stable, opacité conservée, coins nets, pas de pâté, barre accessible, sélection quittée. Tests purs et raster sur simulateur, appareil requis. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -452,3 +454,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | RG-22 : calibration optique multi-tailles, aperçu et coalescence du rendu, tests raster 2x/4x. |
 
 | #40 | RG-23 : migration moteur, fallback GPen T et blocage du défilement Pencil pendant les options. |
+
+| #40 | RG-24 : règle de composition inversée selon retour utilisateur, tests raster alpha et stockage, polygones, attaque plume, volet et sortie objet. |

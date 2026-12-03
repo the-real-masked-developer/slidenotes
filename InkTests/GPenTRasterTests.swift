@@ -82,6 +82,44 @@ final class GPenTRasterTests: XCTestCase {
     }
 
     @MainActor
+    func testMarkerSelfOverlapAndSeparateGestures() throws {
+        func marker(_ points: [CGPoint]) -> PKStroke {
+            GPenTEngine.canonicalMarker(GPenTEngine.makeStroke(type: .monoline,
+                color: UIColor.yellow.withAlphaComponent(0.5),
+                samples: points.enumerated().map { ($0.element, Double($0.offset) * 0.01, CGFloat(3)) },
+                created: Date(), calibrate: false))
+        }
+        let line = (0...40).map { CGPoint(x: 20 + $0 * 2, y: 30) }
+        let first = marker(line)
+        let returning = marker(line + Array(line.reversed()))
+        let rect = CGRect(x: 0, y: 0, width: 120, height: 60)
+        let single = try alphaAtCenter(GPenMarkerRenderer.render([first], rect: rect, scale: 4))
+        let sameGesture = try alphaAtCenter(GPenMarkerRenderer.render([returning], rect: rect, scale: 4))
+        let separate = try alphaAtCenter(GPenMarkerRenderer.render([first, marker(line)], rect: rect, scale: 4))
+        XCTAssertGreaterThan(single, 0.25)
+        XCTAssertLessThan(abs(sameGesture - single), 0.04, "Un geste : alpha uniforme")
+        XCTAssertGreaterThan(separate, single + 0.1, "Deux gestes : alpha cumulé")
+        let reloaded = try XCTUnwrap(PKDrawing(data: PKDrawing(strokes: [returning]).dataRepresentation()).strokes.first)
+        XCTAssertEqual(GPenMarkerRenderer.geometry(returning).count, 1)
+        XCTAssertEqual(GPenMarkerRenderer.geometry(reloaded).count, 1)
+        let a = try XCTUnwrap(GPenMarkerRenderer.geometry(returning).first).boundingBoxOfPath
+        let b = try XCTUnwrap(GPenMarkerRenderer.geometry(reloaded).first).boundingBoxOfPath
+        XCTAssertLessThan(abs(a.height - b.height), 0.125, "Largeur après stockage")
+    }
+
+    private func alphaAtCenter(_ image: UIImage) throws -> CGFloat {
+        let cg = try XCTUnwrap(image.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        return try pixel.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.translateBy(x: -CGFloat(cg.width / 2), y: -CGFloat(cg.height / 2))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            return CGFloat(raw.bindMemory(to: UInt8.self)[3]) / 255
+        }
+    }
+
+    @MainActor
     private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60, scale: CGFloat = 4) throws -> CGFloat {
         let image = drawing.image(from: CGRect(x: 0, y: 0, width: 120, height: 60), scale: scale)
         let cg = try XCTUnwrap(image.cgImage)

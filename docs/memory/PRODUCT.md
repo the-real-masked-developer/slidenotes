@@ -48,3 +48,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - 03/12/2026 — #36 : retour confirmé GPen T, taille du curseur fidèle au trait, pas d'amincissement global à la levée, taille 1 visible, maximum proportionné, lissage et fluidité comparables à Goodnotes ; tests de régression et validation sur appareil obligatoires. Procreate : référence de séparation pression/lissage/extrémités.
 
 - #40 — 18 demandes de suivi confirmées après validation enthousiaste de GPen T (voir issue #40). Retirer le moteur historique actif, maintenir Natif et GPen T, préserver les anciens dessins. Quatre mines, plafond très grand jusqu'à environ demi-page, plume sans pâté, surligneur stable sous encre au-dessus images et opacité réglable. Gestes et objets, volet, onglets, palettes, animations et marges : voir issue. Aucune maquette encore approuvée pour ces changements.
+
+- #40 complément : poursuite des modifications validée. Nouvelle règle explicite du surligneur (remplace l'ancienne) : même geste sans lever = opacité uniforme, gestes distincts = cumul. Triangles, carrés et rectangles reconnus et corrigés au maintien ; lignes et cercles préservés.

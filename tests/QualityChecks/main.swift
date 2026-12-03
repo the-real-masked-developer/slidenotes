@@ -285,12 +285,23 @@ require(InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(
 require(!InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 13, y: 13, width: 8, height: 8), rotation: .pi / 4)), "lasso ne prend pas objet éloigné")
 print("PASS: GPen T geometry, stabilization, nib response, shape snap, lasso intersections")
 
-let markerStraight = (0...100).map { CGPoint(x: $0, y: 0) }
-require(MarkerPassTracker.split(markerStraight, width: 10).count == 1, "surligneur uniforme en ligne droite")
-let markerReturn = markerStraight + (0..<100).reversed().map { CGPoint(x: $0, y: 0) }
-require(MarkerPassTracker.split(markerReturn, width: 10).count >= 2, "surligneur retour sans lever : couches cumulées")
-let markerCross = [CGPoint(x: 0, y: 0), CGPoint(x: 80, y: 80), CGPoint(x: 0, y: 80), CGPoint(x: 80, y: 0)]
-require(MarkerPassTracker.split(markerCross, width: 8).count >= 2, "surligneur croisement non local")
-let markerSmall = (0...100).map { CGPoint(x: CGFloat($0) * 0.6, y: CGFloat($0 % 2) * 0.05) }
-require(MarkerPassTracker.split(markerSmall, width: 10).count == 1, "pas de couches artificielles entre échantillons")
-print("PASS: marker pass accumulation")
+// Régression #40 : attaque plume limitée seulement pour les grandes mines.
+require(GPenTMath.fountainAttack(width: 4, nominal: 5.9, distance: 0) == 4, "petite plume inchangée")
+require(GPenTMath.fountainAttack(width: 10, nominal: 10, distance: 0) < 5, "attaque large sans pâté")
+require(GPenTMath.fountainAttack(width: 10, nominal: 10, distance: 8) == 10, "largeur atteinte")
+func polygonSamples(_ vertices: [CGPoint]) -> [CGPoint] {
+    var points: [CGPoint] = []
+    let closed = vertices + [vertices[0]]
+    for (a,b) in zip(closed, closed.dropFirst()) {
+        for j in 0..<12 {
+            let t = CGFloat(j) / 12
+            points.append(CGPoint(x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t))
+        }
+    }
+    return points + [vertices[0]]
+}
+let triangle = polygonSamples([CGPoint(x: 0, y: 60), CGPoint(x: 35, y: 0), CGPoint(x: 78, y: 60)])
+require(GPenTMath.snap(triangle, zoom: 1)?.points.count == 4, "triangle reconnu")
+let rectangle = polygonSamples([CGPoint(x: 10, y: 10), CGPoint(x: 70, y: 12), CGPoint(x: 72, y: 69), CGPoint(x: 9, y: 70)])
+require(GPenTMath.snap(rectangle, zoom: 1)?.points.count == 5, "carré reconnu")
+print("PASS: GPen T large fountain attack and polygon recognition")

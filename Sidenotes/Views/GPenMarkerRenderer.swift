@@ -26,10 +26,11 @@ enum GPenMarkerRenderer {
         guard !pts.isEmpty else { return [] }
         let ratio = InkCalibration.ratio(.monoline)
         let width = max(0.05, pts.map { $0.size.width }.reduce(0, +) / CGFloat(pts.count) * ratio)
-        return MarkerPassTracker.split(pts.map(\.location), width: width).compactMap { points in
-            var transform = stroke.transform
-            return roundPath(points, width: width).copy(using: &transform)
-        }
+        var transform = stroke.transform
+        // Une seule couverture par geste, même si le chemin repasse sur lui-même.
+        // Deux PKStroke distincts restent composés séparément en source-over.
+        guard let path = roundPath(pts.map(\.location), width: width).copy(using: &transform) else { return [] }
+        return [path]
     }
 
     static func render(_ strokes: [PKStroke], rect: CGRect, scale: CGFloat) -> UIImage {

@@ -163,6 +163,7 @@ final class NotebookEditorModel {
     var penStabilization: Double = 0.45 { didSet { savePrefs() } }
     var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
     var highlighterStraight = false { didSet { savePrefs() } }
+    var highlighterOpacity: Double = 0.6 { didSet { savePrefs() } }
     var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
@@ -576,7 +577,7 @@ final class NotebookEditorModel {
             let w = min(max(nativeWidth(activePenWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
             return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
         case .highlighter:
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.55)
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
             return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
         case .eraser:
             return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
@@ -596,7 +597,7 @@ final class NotebookEditorModel {
         case .highlighter:
             // Surligneur affiché en mode « produit » : couleur bien vive sur le papier, l'encre dessous reste foncée
             // (juste teintée) et parfaitement lisible.
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.6)
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
             return (.monoline, color, highlighterWidths[highlighterWidthIndex])
         default:
             return nil
@@ -2622,6 +2623,7 @@ final class NotebookEditorModel {
         d.set(penStraight, forKey: "tool.penStraight")
         d.set(highlighterStabilization, forKey: "tool.hlStab")
         d.set(highlighterStraight, forKey: "tool.hlStraight")
+        d.set(highlighterOpacity, forKey: "tool.hlOpacity")
         d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
         d.set(true, forKey: "tool.v2")
         d.set(penPaletteID?.uuidString, forKey: "tool.penPalette")
@@ -2657,6 +2659,10 @@ final class NotebookEditorModel {
         penStraight = d.bool(forKey: "tool.penStraight")
         if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
         highlighterStraight = d.bool(forKey: "tool.hlStraight")
+        if d.object(forKey: "tool.hlOpacity") != nil {
+            let opacity = d.double(forKey: "tool.hlOpacity")
+            if opacity.isFinite { highlighterOpacity = min(0.85, max(0.1, opacity)) }
+        }
         penPaletteID = d.string(forKey: "tool.penPalette").flatMap(UUID.init(uuidString:))
         highlighterPaletteID = d.string(forKey: "tool.hlPalette").flatMap(UUID.init(uuidString:))
         // Les anciennes couleurs par défaut sont remplacées ; les couleurs choisies sont gardées et complétées jusqu'à 8.
