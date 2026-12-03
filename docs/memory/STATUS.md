@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Export natif Goodnotes — 03/12/2026 (ChatGPT, `chatgpt/goodnotes-export`) ⏳
+- Accord utilisateur pour le prototype autonome, avant intégration Swift. Aucun changement de l'app ni du pipeline. Export PDF existant à préserver.
+- Prototype synthétique `.goodnotes` schéma 24 généré localement (deux pages, huit tracés à largeur constante, dont un surligneur, huit zones RTF, une image JPEG, deux fonds PDF). Structure vérifiée par un second programme : CRC ZIP, flux protobuf, références, identifiants, décompression LZ4 et format TPL, ressources et événements. Import et édition dans Goodnotes non vérifiés ; test sur iPad demandé. L'échantillon privé n'est pas publié.
+- Référence technique expérimentale : https://github.com/jakubfabrici/notability-goodnotes (MIT), notamment docs/goodnotes-container.md, docs/goodnotes-stroke.md, docs/goodnotes-elements.md. Attribution à conserver si réutilisation de code. Le format n'est pas une API officielle ; pression variable, rotation et fidélité complète non démontrées.
+- Prochaines étapes conditionnées par le résultat sur appareil : confirmer import, lasso, gomme, texte, image, pages ; ensuite porter le convertisseur en Swift isolé et tester sur des fixtures synthétiques. Campagne approfondie facultative, sans ralentir la compilation normale. Aucun changement de main ni release.
+
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
 - Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
 - `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.
