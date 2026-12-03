@@ -3,7 +3,7 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
-## Texte d'une photo à part — 03/12/2026 (Claude, branche `claude/texte-photo-independant`) ⏳
+## Texte d'une photo à part — 03/12/2026 (Claude) ✅ livré en v1.0.68 (PR #27, run 47058044383)
 - `SlidePhoto.textSize` / `notesSize` (pt, optionnels, décodage tolérant ; nil = automatique). `fontSize` = texte de la diapo, `notesFontSize` = notes ; `autoSize` n'ajuste que la partie automatique. Sélection d'une photo seule non pivotée : poignées verticales à droite de chaque bloc (×2 par 150 pt), panneau `PhotoTextSizePanel` (curseurs 5…48, Automatique). `updateSelectedPhoto` met à jour aperçu et cadre.
 
 ## Import PDF — 03/12/2026 (Claude) ✅ livré en v1.0.66 (PR #26, run 47054581717)
