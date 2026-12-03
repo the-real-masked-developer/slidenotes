@@ -6,4 +6,5 @@ Payload/
 xcuserdata/
 
 # Ressources d'icônes générées par XcodeGen
-SlideScan/GeneratedIcons.xcassets/
+Sidenotes/GeneratedIcons.xcassets/
+__pycache__/

@@ -1,4 +1,4 @@
-name: SlideScan
+name: Sidenotes
 options:
   bundleIdPrefix: com.monnom
   preGenCommand: swift scripts/render_app_icons.swift
@@ -11,18 +11,18 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  SlideScan:
+  Sidenotes:
     type: application
     platform: iOS
-    sources: [SlideScan]
+    sources: [Sidenotes]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.monnom.slidescan
+        PRODUCT_BUNDLE_IDENTIFIER: com.monnom.sidenotes
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconPrune AppIconPorcelaine"
     info:
-      path: SlideScan/Info.plist
+      path: Sidenotes/Info.plist
       properties:
         CFBundleDisplayName: Sidenotes
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
@@ -33,18 +33,18 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: true
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.monnom.slidescan.notebook
-            UTTypeDescription: Cahier SlideScan
+          - UTTypeIdentifier: com.monnom.sidenotes.notebook
+            UTTypeDescription: Cahier Sidenotes
             UTTypeConformsTo: [public.data, public.content]
             UTTypeTagSpecification:
-              public.filename-extension: [slidenotes]
+              public.filename-extension: [sidenotes]
         CFBundleURLTypes:
-          - CFBundleURLName: com.monnom.slidescan
-            CFBundleURLSchemes: [slidescan]
+          - CFBundleURLName: com.monnom.sidenotes
+            CFBundleURLSchemes: [sidenotes]
         LSApplicationQueriesSchemes: [shortcuts]
         CFBundleDocumentTypes:
-          - CFBundleTypeName: Cahier SlideScan
+          - CFBundleTypeName: Cahier Sidenotes
             LSHandlerRank: Owner
-            LSItemContentTypes: [com.monnom.slidescan.notebook]
+            LSItemContentTypes: [com.monnom.sidenotes.notebook]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

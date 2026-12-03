@@ -4,7 +4,7 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 
 ## Méthode et niveau de preuve
 - Sources normatives et techniques : Apple HIG/WWDC, W3C WCAG, DTCG, MDN, web.dev.
-- Recherche UX : étude CHI 2026 de Google sur 48 participants et 10 applications ; critique experte NN/g de Liquid Glass iOS 26 (2025). Les résultats de Google ne sont pas un benchmark SlideNotes ; la critique porte sur la version étudiée.
+- Recherche UX : étude CHI 2026 de Google sur 48 participants et 10 applications ; critique experte NN/g de Liquid Glass iOS 26 (2025). Les résultats de Google ne sont pas un benchmark Sidenotes ; la critique porte sur la version étudiée.
 - Rapports professionnels : Figma, Envato, Adobe, LogoLounge (plus de 30 000 identités examinées selon l'auteur), WGSN/Coloro et Pantone. Signaux de marché et prévisions, pas preuves universelles d'ergonomie ou de succès commercial.
 
 ## Tendances et recommandations
@@ -22,11 +22,11 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 ## Technologies
 - Apple WWDC26 : SwiftUI et Liquid Glass raffinés, nouveaux réglages d'apparence et API Document. Auditer Xcode 27 séparément avec matrice de compatibilité et tests ; la toolchain de production actuelle reste inchangée. SwiftUI natif, PencilKit et repli matériaux iOS 17/18 conservés.
 - Icon Composer : fichier .icon multicouche, canevas 1024 x 1024 pour iOS/iPadOS, variantes clair/sombre/teinté/transparent selon OS, export aplati pour SideStore et communication. Ne pas promettre un rendu système à partir d'une simple image ; tester la compilation Xcode, le paquet signé et l'affichage sur appareils. Prévoir AppIcon compatible avec les anciens OS si nécessaire.
-- Web : CSS container queries pour composants adaptatifs, OKLCH pour palettes perceptuelles, View Transition API pour transitions d'état, anchor positioning pour menus et popovers avec repli si nécessaire. SVG pour symbole et pictogrammes. Pas de migration vers une WebView pour SlideNotes.
-- Design tokens : DTCG 2025.10 stable ; format ouvert pour échange et thèmes. Pour SlideNotes, centraliser d'abord les styles dans SwiftUI existant ; introduire un pipeline de tokens seulement si plusieurs cibles le justifient.
-- Qualité : WCAG 2.2 AA comme référence web, contraste texte normal 4,5:1 et composants pertinents 3:1 ; cibles tactiles Apple idéalement 44 x 44 pt ; Dynamic Type, VoiceOver, Reduce Motion, Reduce Transparency. Sur web, LCP <= 2,5 s, INP <= 200 ms, CLS <= 0,1 au 75e percentile comme objectifs Core Web Vitals. Pas de mesure SlideNotes effectuée.
+- Web : CSS container queries pour composants adaptatifs, OKLCH pour palettes perceptuelles, View Transition API pour transitions d'état, anchor positioning pour menus et popovers avec repli si nécessaire. SVG pour symbole et pictogrammes. Pas de migration vers une WebView pour Sidenotes.
+- Design tokens : DTCG 2025.10 stable ; format ouvert pour échange et thèmes. Pour Sidenotes, centraliser d'abord les styles dans SwiftUI existant ; introduire un pipeline de tokens seulement si plusieurs cibles le justifient.
+- Qualité : WCAG 2.2 AA comme référence web, contraste texte normal 4,5:1 et composants pertinents 3:1 ; cibles tactiles Apple idéalement 44 x 44 pt ; Dynamic Type, VoiceOver, Reduce Motion, Reduce Transparency. Sur web, LCP <= 2,5 s, INP <= 200 ms, CLS <= 0,1 au 75e percentile comme objectifs Core Web Vitals. Pas de mesure Sidenotes effectuée.
 
-## Direction SlideNotes proposée — calme, expressive, matérielle
+## Direction Sidenotes proposée — calme, expressive, matérielle
 - ADN : outil de savoir, capture → compréhension → mémorisation. Priorité au contenu, pas au spectacle.
 - Bibliothèque : surfaces claires chaudes ou sombres teintées, couvertures personnalisées, accents contrôlés. Carnet : papier opaque et outils verre natif ; ne pas modifier la palette d'encre utilisateur validée.
 - Palette candidate originale (pas des équivalences officielles Pantone/Coloro) : papier #F4F2EB, encre #202C32, teal #235C60, jade #8FC5B5, accent cobalt #3D63D8, accent argile #D69B80. Variantes et contrastes à mesurer avant adoption.
@@ -62,12 +62,12 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 - Rendu vérifié sous Chromium à 1120 et 390 px sans débordement horizontal. Effets de verre simulés, tailles de comparaison 24/40/60 px. Pas d'intégration iOS ni de refonte.
 
 ## Atelier interactif — 01/12/2026
-- Demande utilisateur : modifier indépendamment la couleur et le décalage des deux blocs, puis transmettre les valeurs exactes pour reconstruire le logo. [Éditeur HTML/CSS](../design/references/knowledge-flow-editor.html), autonome, SVG + JS sans dépendance. Palette et sélecteur libre pour chaque bloc et le fond ; déplacements X/Y indépendants de -24 à +24 par 0,5 unité dans le viewBox 100 × 100 ; références original/flow/modular/offset ; simulation verre optionnelle ; export JSON slidenotes-logo-v1. Valeurs initiales non validées.
+- Demande utilisateur : modifier indépendamment la couleur et le décalage des deux blocs, puis transmettre les valeurs exactes pour reconstruire le logo. [Éditeur HTML/CSS](../design/references/knowledge-flow-editor.html), autonome, SVG + JS sans dépendance. Palette et sélecteur libre pour chaque bloc et le fond ; déplacements X/Y indépendants de -24 à +24 par 0,5 unité dans le viewBox 100 × 100 ; références original/flow/modular/offset ; simulation verre optionnelle ; export JSON sidenotes-logo-v1. Valeurs initiales non validées.
 - Contrôles Chromium : palettes, valeur hex, translations SVG, géométrie, toggle verre, JSON et réinitialisation vérifiés ; pas de débordement à 1120 et 390 px. Presse-papiers et export de fichier non testés sur appareil. Aucun changement de code iOS ; attendre la configuration choisie par l'utilisateur.
 
 ## Collection lavande — 01/12/2026
 - L'utilisateur souhaite conserver l'icône telle qu'elle est et explorer des tons lavande. Interprétation de travail : géométrie originale 03 de l'éditeur, translations nulles ; aucune configuration personnalisée n'a été transmise. La couleur jade n'est pas retenue comme choix imposé.
-- [Planche HTML/CSS Lavender collection](../design/references/knowledge-flow-lavender.html) : huit palettes, commutateur plat/verre simulé, miniatures 24/40/60 px, choix et export des valeurs au format slidenotes-logo-v1. Lavender Ink recommandée par ChatGPT ; choix final non validé.
+- [Planche HTML/CSS Lavender collection](../design/references/knowledge-flow-lavender.html) : huit palettes, commutateur plat/verre simulé, miniatures 24/40/60 px, choix et export des valeurs au format sidenotes-logo-v1. Lavender Ink recommandée par ChatGPT ; choix final non validé.
 - Vérification Chromium par chargement du contenu HTML : huit cartes et 64 tracés, bascule verre, choix Moonstone et JSON correct, absence d'erreur JS et de débordement à 390 px. Presse-papiers non testé sur appareil. Aucun changement de code iOS.
 
 ## Choix utilisateur : trois palettes lavande et apparence — 01/12/2026

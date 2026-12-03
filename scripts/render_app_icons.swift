@@ -24,7 +24,7 @@ struct Palette: Decodable {
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let source = root.appendingPathComponent("docs/design/approved/knowledge-flow-palettes.json")
-let catalog = root.appendingPathComponent("SlideScan/GeneratedIcons.xcassets", isDirectory: true)
+let catalog = root.appendingPathComponent("Sidenotes/GeneratedIcons.xcassets", isDirectory: true)
 let palettes = try JSONDecoder().decode([Palette].self, from: Data(contentsOf: source))
 
 func rgb(_ hex: String) -> [CGFloat] {
@@ -151,7 +151,7 @@ let info: [String: Any] = ["author": "xcode", "version": 1]
 try FileManager.default.createDirectory(at: catalog, withIntermediateDirectories: true)
 try writeJSON(["info": info], at: catalog.appendingPathComponent("Contents.json"))
 for palette in palettes {
-    precondition(palette.schema == "slidenotes-logo-v1" && palette.shape == "original" && palette.glass)
+    precondition(palette.schema == "sidenotes-logo-v1" && palette.shape == "original" && palette.glass)
     precondition(palette.top.x == 0 && palette.top.y == 0 && palette.bottom.x == 0 && palette.bottom.y == 0)
     let (appName, previewName) = names[palette.id]!
     let appSet = catalog.appendingPathComponent(appName + ".appiconset", isDirectory: true)

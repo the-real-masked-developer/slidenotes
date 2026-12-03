@@ -1,6 +1,6 @@
 # AGENTS.md — Règles communes (Claude + ChatGPT)
 
-SlideNotes est développé **à deux IA** (Claude et ChatGPT) pour un seul utilisateur, étudiant, sans Mac. **GitHub est la source de vérité et la mémoire commune.** Ces règles valent pour les deux IA, à chaque intervention.
+Sidenotes est développé **à deux IA** (Claude et ChatGPT) pour un seul utilisateur, étudiant, sans Mac. **GitHub est la source de vérité et la mémoire commune.** Ces règles valent pour les deux IA, à chaque intervention.
 
 ## Avant d'intervenir
 1. Lire **ce fichier**, `CLAUDE.md` et la mémoire du projet dans `docs/memory/` :

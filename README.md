@@ -2,7 +2,7 @@
 
 *Make knowledge yours.*
 
-![SlideNotes : photographie la diapo, écris par-dessus, révise](docs/images/hero.png)
+![Sidenotes : photographie la diapo, écris par-dessus, révise](docs/images/hero.png)
 
 **Le cahier de cours qui photographie les diapos à ta place.**
 Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadrée, avec son texte retapé dessous. Tu écris par-dessus au stylet ou au clavier, l'IA t'explique ce que tu n'as pas compris, et tout se synchronise entre ton iPhone et ton iPad.
@@ -16,7 +16,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 1. [En 30 secondes](#-en-30-secondes)
 2. [Installer l'app (gratuit, sans Mac)](#-installer-lapp-gratuit-sans-mac)
 3. [Premier lancement](#-premier-lancement)
-4. [Une journée de cours avec SlideNotes](#-une-journée-de-cours-avec-slidenotes)
+4. [Une journée de cours avec Sidenotes](#-une-journée-de-cours-avec-sidenotes)
 5. [Toutes les fonctions](#-toutes-les-fonctions) · [Les réglages](#️-les-réglages)
 6. [L'assistant IA et ce qu'il coûte](#-lassistant-ia-et-ce-quil-coûte)
 7. [Continuer dans GoodNotes](#-continuer-dans-goodnotes)
@@ -67,17 +67,17 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 
 1. Installe SideStore avec le [guide officiel](https://docs.sidestore.io/docs/installation/prerequisites), sur ton PC et ton iPhone/iPad. Utilise le même compte Apple dédié à la signature ; garde ton compte iCloud habituel.
 2. Après la première publication réussie, ajoute la source : `https://github.com/the-real-masked-developer/slidenotes/releases/latest/download/source.json`. Les amis installent avec leur propre compte Apple.
-3. Installe SlideNotes depuis le catalogue. Si tu as déjà l'app, mets-la à jour par-dessus, sans la supprimer.
+3. Installe Sidenotes depuis le catalogue. Si tu as déjà l'app, mets-la à jour par-dessus, sans la supprimer.
 4. Choisis une bibliothèque iCloud Drive et un dossier de sauvegarde externe distinct. Dans **Réglages › Mises à jour**, touche **Sauvegarder et mettre à jour** puis confirme dans SideStore, LocalDevVPN actif.
 5. Le renouvellement des signatures reste indépendant des mises à jour : vérifie les jours restants et renouvelle dans SideStore avant expiration.
 
-Le catalogue utilise la même icône Lavande que l'application. Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **SlideScan-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
+Le catalogue utilise la même icône Lavande que l'application. Les [Releases](https://github.com/the-real-masked-developer/slidenotes/releases) contiennent l'IPA non signé après publication réussie. En attendant, ou pour tester une branche, prends le ZIP **Sidenotes-ipa** de la dernière compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans SideStore › My Apps › +. Les artefacts de test expirent après 30 jours.
 
 ### Alternative : installation avec Sideloadly depuis ton PC
 1. Installe **iTunes** et **iCloud** pour Windows, **téléchargés sur le site d'Apple** (pas les versions du Microsoft Store).
 2. Installe **[Sideloadly](https://sideloadly.io)**.
 3. Branche l'iPhone en USB, puis touche **« Faire confiance »** sur l'iPhone.
-4. Dans Sideloadly, glisse `SlideScan.ipa`, entre ton **identifiant Apple** (compte gratuit), puis clique sur **Start**.
+4. Dans Sideloadly, glisse `Sidenotes.ipa`, entre ton **identifiant Apple** (compte gratuit), puis clique sur **Start**.
 5. Sur l'iPhone, va dans **Réglages › Général › VPN et gestion de l'appareil**, puis fais confiance à ton identifiant.
 6. Active **Réglages › Confidentialité et sécurité › Mode développeur**. L'iPhone redémarre.
 7. Recommence pour l'iPad.
@@ -93,16 +93,16 @@ Le catalogue utilise la même icône Lavande que l'application. Les [Releases](h
 
 L'app te demande **où ranger tes carnets** :
 
-- **iCloud Drive (recommandé)**. Touche *Choisir un dossier*, va dans **iCloud Drive** et touche **Ouvrir**. Un dossier « SlideScan Library » est créé.
+- **iCloud Drive (recommandé)**. Touche *Choisir un dossier*, va dans **iCloud Drive** et touche **Ouvrir**. Un dossier « Sidenotes Library » est créé.
   - ✅ Synchronisé entre iPhone et iPad.
   - ✅ Conservé même si l'app est supprimée.
 - **Sur cet appareil seulement** : plus simple, mais tout disparaît si l'app est supprimée.
 
-Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Library » : tu retrouves tout.
+Sur ton **deuxième appareil**, choisis **le même dossier** « Sidenotes Library » : tu retrouves tout.
 
 ---
 
-## 🎓 Une journée de cours avec SlideNotes
+## 🎓 Une journée de cours avec Sidenotes
 
 **Avant le cours**
 1. **Nouveau carnet**. Donne-lui un titre (« Droit constitutionnel »), une couverture si tu veux, et un papier (blanc, granuleux ou crème ; ligné, quadrillé…).
@@ -133,12 +133,13 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 
 ### Bibliothèque (accueil)
 - **⭐ Favoris** : appui long sur un carnet ou un dossier › *Ajouter aux favoris*. Ils s'affichent **en haut de l'accueil**, avec une petite étoile.
-- **En haut à droite, en un toucher** : 📁＋ **nouveau dossier**, ⬇︎📄 **importer un PDF**, 🃏 **flashcards** (choisis un carnet et révise sans l'ouvrir), puis ＋ (nouveau carnet, importer un .slidenotes) et ⚙️ Réglages.
+- **En haut à droite, en un toucher** : 📁＋ **nouveau dossier**, ⬇︎📄 **importer un PDF**, 🃏 **flashcards** (choisis un carnet et révise sans l'ouvrir), puis ＋ (nouveau carnet, importer un .sidenotes) et ⚙️ Réglages.
 - **Dossiers et sous-dossiers** avec couleur et **icône au centre** : symboles d'études et de sciences, et tout un groupe **médecine vétérinaire** (patte, chien, chat, cheval, vache, chèvre, lapin, oiseau, poisson, tortue, bactérie, virus, cœur, cerveau, poumons, stéthoscope, tube à essai, fiole, seringue, pilules, perfusion, thermomètre, ECG, blouse, fiche de soin, sonde d'écho, radiographie…), tous en monochrome. Ou n'importe quel emoji.
 - **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
 - **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
-- **Nouveau carnet** : titre, couleur et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), **orientation** (portrait/paysage) et **sens de défilement**.
-- **Appui long** sur un carnet ou un dossier : favori, renommer, couleur, police de couverture, déplacer, supprimer.
+- **Nouveau carnet** : une grande fenêtre avec **aperçu en direct** de la couverture et de la première page. Tout se choisit en **vignettes** : couleur, style et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), couleur du papier, **orientation** (portrait/paysage) et **sens de défilement**.
+- **Bouton ⋯ en haut à droite** de chaque carnet ou dossier : favori, renommer, **Personnaliser la couverture…** (couleur, style et police en vignettes, avec aperçu), déplacer, supprimer. L'étoile des favoris est en haut à gauche.
+- **Appui long** sur un carnet ou un dossier : sélection multiple (supprimer, déplacer).
 - **📄 Importer un PDF** (bouton ＋ en haut › *Importer un PDF*) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*. **Chaque page du PDF devient une page du carnet**, nette à tous les zooms, sur laquelle tu écris au stylet. Le texte du PDF est pris en compte par la recherche, les flashcards et l'IA.
 - **Corbeille** : les carnets supprimés y restent **30 jours** (glisse vers la droite pour restaurer).
 - **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
@@ -146,7 +147,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 ### Le carnet
 - **Ouverture animée** : le carnet s'agrandit depuis sa couverture (iOS 18 et plus).
 - Les pages **défilent à la suite**, **vers le bas** ou **sur le côté** (au choix : *⋯ › Défilement des pages*, mémorisé par carnet). Pince pour zoomer, avec une encre toujours nette.
-- **Onglets** : ouvre **plusieurs carnets** et passe de l'un à l'autre d'un toucher (bouton **＋** à côté des onglets, ou *⋯ › Ouvrir un autre carnet*). Sur iPhone, les onglets apparaissent dès que deux carnets sont ouverts.
+- **Onglets** : ouvre **plusieurs carnets** et passe de l'un à l'autre d'un toucher (bouton **＋** à côté des onglets, ou *⋯ › Ouvrir un autre carnet*). Le **＋** permet de **parcourir les dossiers et sous-dossiers**, de chercher dans toute la bibliothèque (les carnets venus d'un PDF ont une petite icône) ou d'**importer un PDF** depuis Fichiers, ouvert directement dans un nouvel onglet. L'onglet actif a la couleur de la barre des outils ; le reste de la ligne (accueil, onglets, recherche, export, options) est d'un lavande plus foncé. Sur iPhone, les onglets apparaissent dès que deux carnets sont ouverts.
 - **Tirer pour ajouter une page** : arrivé à la dernière page, continue de tirer. Une icône se remplit ; **relâche quand elle est pleine** et une nouvelle page du type du carnet est créée.
 - **Type de page retenu** : la première page est **lignée** par défaut. Si tu changes le type d'une page (ou ajoutes une page d'un autre type), **toutes les nouvelles pages du carnet** prennent ce type.
 - **Portrait ou paysage** : *⋯ › Passer la page en paysage*, ou plusieurs pages d'un coup depuis le volet des pages. L'orientation est **retenue pour les nouvelles pages du carnet**.
@@ -161,14 +162,17 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « SlideScan Librar
 - Juste dessous, une **barre flottante** : **Annuler / Rétablir**, le type de stylo, la **gomme** (juste à côté du stylo : un toucher pour effacer, un autre pour revenir), les couleurs, le bouton **＋ couleurs** et les épaisseurs.
 - **Fenêtres maison** : les fenêtres du carnet (ajout de page, options, couleurs, outils) sont unies, lavande claire, sans flou.
 - **On ne quitte le carnet que par 🏠** : pincer ou glisser depuis le bord ne ramène plus à l'accueil par erreur.
-- **Ajouter une page** (📄＋) : choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu**. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
+- **Ajouter une page** (📄＋) : le premier bouton, **Comme cette page**, ajoute une page du même type **juste après celle que tu regardes**. Sinon, choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu** ; le type de la page actuelle est déjà entouré. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
 - **Volet des pages** (icône ▤ en haut à gauche) : les pages **par deux**, en miniature.
   - Touche une page pour y aller ; **maintiens-la puis glisse-la** pour la déplacer.
   - **Marque-pages** : touche le ruban 🔖 d'une page. Le bouton 🔖 en haut du volet n'affiche que les pages marquées.
   - **Sous chaque page**, son numéro avec une petite flèche ⌄ : ajouter une page avant / après, copier (puis *coller après*, même dans un autre carnet), dupliquer, pivoter, **déplacer vers un autre carnet**, exporter (PDF ou PNG), **ouvrir une copie dans un nouvel onglet**, **effacer la page** et **mettre à la corbeille** (en rouge, avec confirmation).
   - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
-- **Onglets** : la croix ✕ à côté du nom ferme le carnet, après confirmation (il est enregistré une dernière fois).
-- **Tableaux** (icône ▦ dans la barre des outils) : choisis le nombre de lignes et de colonnes. Avec l'outil Texte, touche une case pour écrire. La petite barre au-dessus du tableau permet de le déplacer, d'ajouter ou retirer une ligne ou une colonne, de choisir la ligne d'en-tête ou de le supprimer.
+- **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **3 secondes après ta dernière modification** (rien à faire, et la batterie est épargnée).
+- **Tableaux** (icône ▦ dans la barre des outils) : **glisse le doigt sur la grille** pour choisir la taille, active ou non la **ligne d'en-tête** et choisis sa couleur. Touche un tableau (au doigt) pour le sélectionner : sa barre propose **en-tête**, **couleur de l'en-tête**, **couleur des bordures**, + ligne, + colonne, **Écrire**, pivoter, dupliquer, supprimer. Tire un coin pour le redimensionner. On peut en mettre sur **n'importe quelle page, couverture comprise**.
+- **Mode Objet** (séparé du lasso) : touche une image, une photo, une zone de texte ou un tableau. Il est sélectionné, quel que soit l'outil : glisse pour déplacer, tire un coin pour **redimensionner**, poignée ronde pour **pivoter** (crans de 15°). Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
+- **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
+- **Barres flottantes** : gris chaud uni, pour qu'elles se distinguent de la page.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
 - **Indicateur de page** en bas (« 3 / 12 ») : touche-le pour voir toutes les pages.
 
@@ -200,13 +204,15 @@ Le moteur maison :
 - dessine **l'aperçu et le trait final avec le même rendu** : ce que tu vois en écrivant est exactement ce qui reste, à l'épaisseur choisie ;
 - propose le **stylo bille** et le **stylo plume** (le pinceau reste en tracé natif).
 
-**Autres réglages** (*Réglages › Pages › Écriture au stylet*) : **sensibilité à la pression** et **détection de l'inclinaison** du stylet, chacune désactivable.
+**Autres réglages** : **sensibilité à la pression** et **détection de l'inclinaison** du stylet, chacune désactivable, dans les options du stylo et dans *Réglages › Pages › Écriture au stylet*.
 
-**Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible.
+**Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
+
+**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV1**. Avec PenEngineV1, le trait s'affiche **pendant** que tu écris.
 
 **Gribouiller pour effacer** : gribouille en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi).
 
-**Épaisseurs** : les pastilles de la barre flottante montrent la **vraie taille du trait** au zoom actuel. La mine descend jusqu'à **0,2 pt**.
+**Épaisseurs** : **5 pastilles** dans la barre flottante, qui montrent la **vraie taille du trait** au zoom actuel, plus un **curseur** pour régler finement. La mine descend jusqu'à **0,1 pt**.
 
 **Surligneur** : pointe **ronde** et transparente, comme dans GoodNotes, avec l'interrupteur **Lignes droites** et le maintien pour un trait droit.
 
@@ -228,9 +234,10 @@ Pour taper ton cours au clavier, comme dans un traitement de texte, tout en gard
 | ▤ | Marges du paragraphe : normales, moyennes, larges |
 | • | Liste à puces |
 
-3. **Arrivé en bas de la page, le texte continue tout seul sur la page suivante** (créée si besoin, elle aussi en écriture clavier). Si tu effaces du texte, la suite remonte.
-4. Pour **annoter au stylet**, choisis simplement le stylo ✒️ : l'encre se pose par-dessus le texte. Reviens sur ⌨️ pour taper.
-5. Les nouvelles pages du carnet sont aussi en écriture clavier, tant que tu ne changes pas de type.
+3. **Insérer** (dans la barre clavier) : **saut de page**, **saut de section**, et trois **tables des matières** (simple, détaillée, numérotée) construites à partir de tes titres.
+4. **Arrivé en bas de la page, le texte continue tout seul sur la page suivante** (créée si besoin, elle aussi en écriture clavier). Si tu effaces du texte, la suite remonte.
+5. Pour **annoter au stylet**, choisis simplement le stylo ✒️ : l'encre se pose par-dessus le texte. Reviens sur ⌨️ pour taper.
+6. Les nouvelles pages du carnet sont aussi en écriture clavier, tant que tu ne changes pas de type.
 
 La police et la taille de départ se règlent dans **Réglages › Pages › Écriture au clavier**.
 
@@ -250,6 +257,8 @@ Le rond **＋** à côté des couleurs du stylo (ou un 2e toucher sur une couleu
 
 Les palettes sont rangées en deux groupes : **Mes palettes** d'abord, puis les **palettes standards**. Chaque groupe en montre deux ; *Voir toutes* ouvre le reste.
 
+**Couleurs par défaut** : 16 encres et 10 surligneurs aux tons 2026 (encres profondes, tons naturels, quelques couleurs vives). Si tu avais gardé les anciennes couleurs par défaut, elles sont remplacées ; tes couleurs personnalisées restent.
+
 **Palettes intégrées** : *Encres 2026*, *Surligneurs*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
 
 Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement.
@@ -265,6 +274,8 @@ Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou suppri
 - **Image (sans texte)** : une image simple, à placer au lasso.
 
 ### La photo de diapo
+La photo est **ajustée à la page** : elle ne l'agrandit plus démesurément.
+
 Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
 
 **Corriger le texte lu** : touche simplement le **texte sous la photo** (au doigt, quel que soit l'outil), et tu écris **directement sur la page**, le curseur là où tu as touché. Pas de fenêtre intermédiaire.
@@ -406,9 +417,9 @@ Dans **Réglages**, chaque modèle se choisit dans un **vrai sélecteur** :
 Ce qu'il faut savoir :
 - Le PDF contient un **sommaire** (onglet « Plan » de GoodNotes), avec une entrée par page titrée par la diapo.
 - Le papier ligné ou quadrillé te permet de continuer à écrire dans GoodNotes.
-- Tes traits SlideNotes arrivent comme une **image** dans GoodNotes : tu peux écrire par-dessus, mais pas les modifier. C'est le cas de tout PDF importé dans GoodNotes.
+- Tes traits Sidenotes arrivent comme une **image** dans GoodNotes : tu peux écrire par-dessus, mais pas les modifier. C'est le cas de tout PDF importé dans GoodNotes.
 
-**Autres exports** : **PDF**, **PNG** (une image par page) et **Carnet SlideNotes** (`.slidenotes`, modifiable et réimportable).
+**Autres exports** : **PDF**, **PNG** (une image par page) et **Carnet Sidenotes** (`.sidenotes`, modifiable et réimportable).
 
 ---
 
@@ -427,11 +438,13 @@ Ce qu'il faut savoir :
 | **Page protégée** | Une page supprimée d'un côté pendant que l'autre la modifie est **conservée**. |
 | **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
-| **Sauvegardes `.slidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+| **Sauvegardes `.sidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
-**Avant une mise à jour** : SlideNotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une mise à jour lancée directement depuis SideStore contourne cette sauvegarde préalable.
+**Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
-**Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.slidenotes`.
+**Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque l'installation en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une mise à jour lancée directement depuis SideStore contourne cette sauvegarde préalable.
+
+**Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
 ---
 
@@ -446,7 +459,7 @@ C'est l'expiration de 7 jours du compte Apple gratuit. Réinstalle-la avec Sidel
 <details>
 <summary><b>Après réinstallation, la bibliothèque est vide</b></summary>
 
-L'app te propose « Retrouve ta bibliothèque ». Choisis le dossier **SlideScan Library** dans iCloud Drive et tout revient. Sinon : *Réglages › Bibliothèque › Changer de dossier*.
+L'app te propose « Retrouve ta bibliothèque ». Choisis le dossier **Sidenotes Library** dans iCloud Drive et tout revient. Sinon : *Réglages › Bibliothèque › Changer de dossier*.
 </details>
 
 <details>
@@ -492,7 +505,7 @@ Garde le **flash désactivé** (il se reflète sur l'écran ; c'est le réglage 
 100 % natif Apple : **SwiftUI**, **PencilKit** (encre), **Vision** (détection de la diapo et lecture du texte, sur l'appareil), **Core Image** (redressement et netteté), **AVFoundation** (caméra), **PDFKit**.
 
 ```
-SlideScan/
+Sidenotes/
 ├── App/            Point d'entrée, synchro au retour dans l'app
 ├── Models/         Données : carnets, pages, éditeur, bibliothèque
 ├── Services/       Caméra, vision, IA, export, synchro, sauvegardes, stockage
@@ -521,6 +534,7 @@ SlideScan/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 | **Tout s'appelle Sidenotes** : identifiant de l'app, fichiers `.sidenotes`, dossiers. ⚠️ Supprime l'ancienne app avant d'installer celle-ci (c'est une nouvelle app pour iOS). **Choix des dossiers corrigé** : la bibliothèque est rangée exactement dans le dossier choisi. **Nouveau carnet** : grande fenêtre avec aperçus. **Accueil** : ⋯ en haut à droite, couverture personnalisable en vignettes. **＋ des onglets** : dossiers, sous-dossiers, recherche, import de PDF. **Mode Objet** séparé du lasso : déplacer, redimensionner, **pivoter** images, photos, textes et tableaux. **Tableaux** : taille au glissé, en-tête et couleurs, bordures, sur toutes les pages. **Moteur** : sélecteur Natif / PenEngineV1, trait visible pendant l'écriture, formes ajustables sans lever le stylet, mine jusqu'à 0,1 pt, 5 épaisseurs + curseur, pression et inclinaison dans les options du stylo. Nouvelles **couleurs 2026**. **Annuler / Rétablir** réparés (aussi au clavier) et grisés quand inutiles. **Page clavier** : plus de retour en arrière en tapant vite ; sauts de page, de section, tables des matières. **Photo** ajustée à la page. **Ajouter une page** : « Comme cette page », juste après. Barres flottantes grises, onglet actif mis en valeur. **Croix d'onglet et enregistrement façon GoodNotes** (enregistré à la fermeture et 3 s après chaque modification). |
 | 02/12/2026 | L'app s'appelle maintenant **Sidenotes**. **Moteur d'écriture maison** : interrupteur de stabilisation (curseur grisé quand c'est éteint), aperçu et trait final identiques, stylo bille et plume, lignes droites, pression et inclinaison désactivables, mine jusqu'à 0,2 pt, épaisseurs affichées à leur vraie taille. **Formes au maintien** réparées (aussi en tracé natif), **gribouiller pour effacer**. **Surligneur** à pointe ronde. **Accueil** : appui long = sélection multiple (supprimer, déplacer), confirmations au centre de l'écran, options par le bouton ⋯ de chaque carnet. **Tableaux** façon Word. **Volet des pages** : pages par deux, marque-pages et filtre, options sous chaque page (ajouter avant/après, copier/coller, déplacer vers un autre carnet, exporter, ouvrir une copie, effacer, corbeille). **Onglets** : barre unie, croix pour fermer avec confirmation. **Page clavier** : thèmes d'écriture (et les tiens), curseurs d'interligne et de marges avec repères, icônes B/I/U qui montrent l'état du texte sélectionné ; corrigé : le texte qui semblait s'effacer. **Couvertures** : six styles. **Photo** : la diapo touchée à l'écran est suivie, mode *Sélection* pour une diapo en partie cachée, plus de lasso imposé après la photo. Icônes : lasso en pointillés, texte « ABC ». Corrigés : plantage de l'outil Texte, image sur la page de garde. **Batterie** : synchro adaptative (toutes les 15 s quand tu es seul sur le carnet, 4 s si un autre appareil l'a ouvert, 30 s en mode Économie d'énergie), présence écrite toutes les 45 s, détection de la caméra ralentie en mode Économie d'énergie. |
 | 02/12/2026 | **Détection des diapos plus stable** : suivi de la même diapo, tolérance aux petits tremblements et aux images ratées, contour lissé, détection de secours, capture automatique après environ 1 seconde d'immobilité (et jamais quand le téléphone bouge). |
 | 01/12/2026 | Fiabilité pédagogique (à tester) : flashcards sur tout le contenu par lots, progression enregistrée à chaque réponse, choix explicite de GitHub en secours, délai maximal des Raccourcis, lecture OCR et recadrage protégés contre les résultats obsolètes, catalogue par fournisseur et cache de miniatures borné. |
