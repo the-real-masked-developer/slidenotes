@@ -207,7 +207,11 @@ final class SidenotesUITests: XCTestCase {
         let big = app.buttons["64"].firstMatch
         XCTAssertTrue(big.waitForExistence(timeout: 5))
         big.tap()
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)).tap()   // ferme le panneau
+        // Ferme le panneau en touchant la page (le coin bas-gauche, c'est le clavier à l'écran).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let hittable = NSPredicate(format: "isHittable == true")
+        expectation(for: hittable, evaluatedWith: editor)
+        waitForExpectations(timeout: 5)
         editor.tap()
         let words = (1...30).map { "mot\($0)" }
         for chunk in stride(from: 0, to: words.count, by: 10) {
