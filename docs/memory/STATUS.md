@@ -14,6 +14,7 @@
 - Retouche : filtres auto sans `CIVibrance`/`CIFaceBalance`/balance des blancs, saturation 1.
 - Dézoom jusqu'à 0,22 × la largeur ajustée.
 - BUG trouvé par les tests de l'interface : un carnet créé en « Écriture clavier » avait sa 1re page `paper == nil` → `isKeyboard` faux → pas d'éditeur. Corrigé à la création + `repairKeyboardPages` à l'ouverture.
+- Tests de l'interface (run 47106076517, avec le compagnon) : 12/13 OK, dont `testKeyboardFastTypingNoRollback` (pas de retour en arrière en simulé) et `testDrawUndoRedo`. Échec restant : le débordement tapait dans `textViews.firstMatch` = zone du clavier système → identifiant `keyboard.editor`, frappe via `app.typeText`. Prudence : `syncStyle` n'écrit plus `typingAttributes` pendant une saisie marquée (suggestion/correction) ni s'il ne change pas.
 - Tests de l'interface (run 47088927697) : 8/12 OK ; échecs dus à ce bug (3 tests clavier) et au test de dessin (outil Stylo déjà choisi → menu ouvert ; couverture). Tests rendus robustes (`editor.undo`/`editor.redo`, sans couverture, trait `isSelected`). Le « rollback » à la frappe reste à confirmer par ces tests.
 
 ## Mode cours — 03/12/2026 (Claude, branche `claude/mode-cours`, sur `claude/avant-livraison`) ⏳

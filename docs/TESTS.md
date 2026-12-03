@@ -368,6 +368,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
 | 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |
 | 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |

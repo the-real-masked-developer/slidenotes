@@ -149,7 +149,7 @@ final class SidenotesUITests: XCTestCase {
     func testKeyboardPageTitleStyle() {
         XCTAssertTrue(createNotebook(unique("Clavier"), keyboard: true))
         app.buttons["Texte"].firstMatch.tap()
-        let editor = app.textViews.firstMatch
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         let found = editor.waitForExistence(timeout: 8)
         shot("page-clavier-ouverte")
         XCTAssertTrue(found, "Zone d'écriture clavier")
@@ -174,7 +174,7 @@ final class SidenotesUITests: XCTestCase {
     func testKeyboardFastTypingNoRollback() {
         XCTAssertTrue(createNotebook(unique("Frappe"), keyboard: true))
         app.buttons["Texte"].firstMatch.tap()
-        let editor = app.textViews.firstMatch
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         editor.tap()
         let bursts = [
@@ -198,7 +198,7 @@ final class SidenotesUITests: XCTestCase {
     func testKeyboardOverflowKeepsEverything() {
         XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
         app.buttons["Texte"].firstMatch.tap()
-        let editor = app.textViews.firstMatch
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         editor.tap()
         let size = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Taille du texte'")).firstMatch
@@ -211,12 +211,14 @@ final class SidenotesUITests: XCTestCase {
         editor.tap()
         let words = (1...30).map { "mot\($0)" }
         for chunk in stride(from: 0, to: words.count, by: 10) {
-            editor.typeText(words[chunk..<min(chunk + 10, words.count)].joined(separator: " ") + " ")
+            // Le texte passe sur la page suivante et le curseur avec lui : on tape là où est le curseur.
+            app.typeText(words[chunk..<min(chunk + 10, words.count)].joined(separator: " ") + " ")
             Thread.sleep(forTimeInterval: 2)
         }
         Thread.sleep(forTimeInterval: 4)
         shot("page-clavier-debordement")
-        let all = app.textViews.allElementsBoundByIndex.map { ($0.value as? String) ?? "" }.joined(separator: " ")
+        let all = app.textViews.matching(identifier: "keyboard.editor").allElementsBoundByIndex
+            .map { ($0.value as? String) ?? "" }.joined(separator: " ")
         for w in words {
             XCTAssertTrue(all.range(of: "\\b\(w)\\b", options: .regularExpression) != nil, "RG-13 : « \(w) » toujours là")
         }
