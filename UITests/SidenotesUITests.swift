@@ -257,6 +257,23 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
     }
 
+    /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
+    func testCompanionMenu() {
+        XCTAssertTrue(createNotebook(unique("Compagnon")))
+        let buddy = app.descendants(matching: .any)["Compagnon"].firstMatch
+        XCTAssertTrue(buddy.waitForExistence(timeout: 5), "COMP-01 : le compagnon est affiché")
+        shot("compagnon")
+        buddy.tap()
+        let camera = app.buttons["Photographier une diapo"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 5), "COMP-02 : ses options s'ouvrent")
+        shot("compagnon-options")
+        let hide = app.buttons["Masquer le compagnon"].firstMatch
+        XCTAssertTrue(hide.exists)
+        hide.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.descendants(matching: .any)["Compagnon"].firstMatch.exists, "COMP-06 : compagnon masqué")
+    }
+
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
     func testPasteTextFromOtherApp() {
         XCTAssertTrue(createNotebook(unique("Coller")))

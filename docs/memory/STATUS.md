@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
+- Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
+- `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.
+- Modèle : `companionPhoto` (dernière diapo), `companionNudge`, `nudgeCompanion(for:)` appelé en fin de `recognizeText` (toutes les photos) et à la réception d'une diapo (`integrateRemote`) ; au plus une bulle / 2 min ; message selon l'état (pas de notes → décrire ; texte masqué → l'afficher). `revealPhoto(_:)`.
+- Batterie : aucune animation répétée ; un clignement toutes les 3,5–7 s (une tâche qui dort). Caché quand un volet (pages, IA) est ouvert.
+
 ## Retours pages — 03/12/2026 (Claude, branche `claude/retours-pages`, sur `claude/tests-auto`) ⏳
 - Défauts : notes IA off (`SideNotes.autoEnabled`), retouche off (`enhanceByDefault`), texte de diapo non affiché (`photo.showText`), texte des schémas gardé (`ocr.schemaText`) ; surcharges par carnet `ScanDocument.showSlideText` / `schemaText` (synchronisées). `recognizeText` : `ocrText` = tout, `text` = sans la partie schéma si on ne la garde pas.
 - Placement « here » par défaut (page affichée, sous le contenu sinon en haut ; jamais la couverture).

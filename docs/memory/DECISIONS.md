@@ -97,3 +97,8 @@
 - **Côtés = étirer, coins = proportionnel**. Le texte ne change jamais de taille quand on redimensionne une zone.
 - **Doigt sur l'objet sélectionné = déplacer ; ailleurs = défiler.**
 
+## 2026-12-03 — Compagnon (Claude, demande utilisateur)
+- Trombone **dessiné par l'app** (fil lavande foncé aux couleurs de Sidenotes, yeux ronds, pas de sourcils) : un personnage original, pas la copie d'une mascotte existante.
+- **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
+- **Batterie** : pas d'animation en boucle.
+

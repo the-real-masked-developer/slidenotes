@@ -68,6 +68,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testKeyboardOverflowKeepsEverything | CLA-05, RG-13 |
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
+| testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
@@ -354,6 +355,19 @@ Nécessite une clé IA (Réglages › IA).
 | RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
 | RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
 
+## 22. Compagnon (COMP)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| COMP-01 | P2 | Ouvrir un carnet (app neuve). | Le trombone est sur le bord droit, ses yeux clignent de temps en temps. |
+| COMP-02 | P2 | Le toucher sans diapo récente. | Options : *Photographier une diapo*, bulles, masquer. *Photographier* ouvre l'appareil photo. |
+| COMP-03 | P1 | Photographier une diapo (notes de l'IA coupées). | Une bulle « Tu veux décrire cette diapo ? :) » apparaît, puis disparaît seule (≈ 8 s). Une 2e diapo moins de 2 min après : pas de bulle. |
+| COMP-04 | P1 | Toucher la bulle (ou le trombone) après une diapo : essayer chaque option. | Décrire (notes de l'IA), texte lu affiché/masqué, Corriger, Rogner, Question à l'IA, Aller à la diapo (page affichée, diapo sélectionnée) : chacune fait ce qu'elle dit. |
+| COMP-05 | P2 | Glisser le trombone vers la gauche, en haut ; fermer et rouvrir le carnet. | Il se range sur le bord gauche à cette hauteur, et y reste. |
+| COMP-06 | P2 | Options › Masquer le compagnon ; puis Réglages › App › Compagnon. | Il disparaît (message) ; il revient avec le réglage. |
+| COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
+| COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
+
 ---
 
 ## Journal des campagnes
@@ -368,6 +382,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
 | 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |

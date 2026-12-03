@@ -1203,6 +1203,7 @@ final class NotebookEditorModel {
         // Mode cours : une nouvelle diapo est arrivée à la fin (prise par l'autre appareil).
         if let last = pageIDs.last, !before.contains(last), !before.isEmpty {
             newSlideBanner = pageIDs.count - 1
+            if let photo = pagePhotos[last]?.first { nudgeCompanion(for: photo.id) }
         }
         toast = "Mis à jour depuis \(othersEditing.first.map { "l'\($0)" } ?? "un autre appareil")"
     }
@@ -2184,6 +2185,45 @@ final class NotebookEditorModel {
         if autoAINotes, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
             generateNotes(for: id)
         }
+        nudgeCompanion(for: id)
+    }
+
+    // MARK: Compagnon (le petit trombone)
+
+    struct CompanionNudge: Equatable { var photo: UUID; var message: String; var token: Int }
+    /// Bulle du compagnon (nil : pas de bulle).
+    var companionNudge: CompanionNudge?
+    /// Dernière diapo ajoutée (prise, lue depuis la galerie, reçue de l'autre appareil) : ses options sont chez le compagnon.
+    var companionPhoto: UUID?
+    @ObservationIgnored private var lastNudge: Date = .distantPast
+    @ObservationIgnored private var nudgeCount = 0
+
+    /// Nouvelle diapo : le compagnon la retient et, de temps en temps seulement, propose une action dans une bulle.
+    func nudgeCompanion(for id: UUID) {
+        companionPhoto = id
+        guard CompanionSettings.enabled, CompanionSettings.bubbles, let p = photo(id),
+              Date().timeIntervalSince(lastNudge) > CompanionSettings.bubbleCooldown else { return }
+        let describe = ["Tu veux décrire cette diapo ? :)", "Je t'explique cette diapo ? :)", "Des notes sur celle-ci ? :)"]
+        var message: String?
+        if p.notes.isEmpty, !pendingNotes.contains(id), !(autoAINotes && ReviewModel.aiAvailable) {
+            message = describe[nudgeCount % describe.count]
+        } else if !p.showText, !p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            message = "J'ai lu le texte de la diapo. Je l'affiche ? :)"
+        }
+        guard let message else { return }
+        lastNudge = .now
+        nudgeCount += 1
+        companionNudge = CompanionNudge(photo: id, message: message, token: nudgeCount)
+    }
+
+    /// Va à la diapo et la sélectionne (cadre, poignées, mini-barre).
+    func revealPhoto(_ id: UUID) {
+        finalizeSelection()
+        guard let page = pagePhotos.first(where: { $0.value.contains { $0.id == id } })?.key,
+              let photo = pagePhotos[page]?.first(where: { $0.id == id }) else { return }
+        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        pagePhotos[page]?.removeAll { $0.id == id }
+        startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
     }
 
     /// Image simple sélectionnée → diapo : son texte est lu (et les notes en marge écrites), à la même place.

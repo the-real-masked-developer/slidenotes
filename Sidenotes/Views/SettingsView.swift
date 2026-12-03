@@ -60,6 +60,7 @@ struct SettingsView: View {
                 if tab == .app {
                 UpdateSection()
                 AppearanceSection()
+                CompanionSection()
                 }
 
                 if tab == .capture {
@@ -609,6 +610,30 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
         case .app: return "Mises à jour, icône et thème de l'app."
+        }
+    }
+}
+
+/// Le compagnon des carnets (petit trombone).
+private struct CompanionSection: View {
+    @AppStorage(CompanionSettings.enabledKey) private var enabled = true
+    @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $enabled) {
+                Label {
+                    Text("Afficher le compagnon")
+                } icon: {
+                    PaperclipBuddy().frame(width: 12, height: 26)
+                }
+            }
+            Toggle("Bulles de temps en temps", isOn: $bubbles)
+                .disabled(!enabled)
+        } header: {
+            Text("Compagnon")
+        } footer: {
+            Text("Un petit trombone posé sur le bord de l'écran, dans les carnets : glisse-le où tu veux. Après une nouvelle diapo, il propose parfois une action dans une bulle (au plus une toutes les 2 minutes, elle disparaît toute seule). Touche-le, ou touche la bulle, pour les options de la dernière diapo : la décrire, afficher son texte, la corriger, la rogner…")
         }
     }
 }

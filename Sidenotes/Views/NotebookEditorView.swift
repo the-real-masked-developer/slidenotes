@@ -405,6 +405,15 @@ private struct EditorScreen: View {
             }
         }
         .animation(Motion.snappy, value: model.newSlideBanner)
+        .overlay {
+            // Compagnon : petit trombone flottant (déplaçable), options de la dernière diapo et bulles de temps en temps.
+            if !showAIPanel && !showPages {
+                CompanionOverlay(model: model, topInset: chromeHeight + 6, bottomInset: 90,
+                                 onCamera: { showCapture = true })
+                    .ignoresSafeArea(.container, edges: .vertical)
+                    .transition(.opacity)
+            }
+        }
         .sheet(isPresented: $showLecture) {
             LectureModeSheet(model: model,
                              onStartCamera: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showLectureCamera = true } },

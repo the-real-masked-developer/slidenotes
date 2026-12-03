@@ -40,6 +40,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
 | Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Vers GoodNotes › Nouvelles pages**. |
+| Options de la dernière diapo | Touche le **petit trombone** 📎 sur le bord de l'écran (ou sa bulle quand il en affiche une). |
 
 ### Apparence
 
@@ -442,6 +443,19 @@ Autres choix dans **Réglages › Photos de diapo › Placement** :
 >
 > **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
+### Le compagnon 📎
+Un **petit trombone avec des yeux**, posé sur le bord droit de l'écran dans tes carnets.
+
+| Tu veux… | Tu fais… |
+|---|---|
+| Le déplacer | **Glisse-le** du doigt : il se range sur le bord le plus proche (gauche ou droite), à la hauteur choisie (mémorisée). |
+| Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
+| Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
+| Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
+| Le cacher | Dans ses options, *Masquer le compagnon*. Pour le revoir : *Réglages › App › Compagnon*. |
+
+Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
+
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
 - **Flashcards**, **page de couverture** (activer ou désactiver).
@@ -469,7 +483,7 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 | **Pages** | Papier par défaut, écriture au clavier (police, taille), envoi vers GoodNotes |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
 | **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes |
-| **App** | Mises à jour, icône, thème |
+| **App** | Mises à jour, icône, thème, compagnon (trombone et ses bulles) |
 
 ---
 
@@ -653,6 +667,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (13) | **Le compagnon 📎** : un petit trombone avec des yeux, sur le bord de l'écran, déplaçable. Après une nouvelle diapo, il propose de temps en temps « Tu veux décrire cette diapo ? :) » ; touche-le (ou la bulle) pour les options de la diapo. Se masque d'un toucher, bulles désactivables. |
 | 03/12/2026 (12) | **Pages de taille fixe** : ce qui est collé ou agrandi s'adapte à la page au lieu de l'allonger. **Étirer** une photo ou une zone de texte (poignées au milieu des côtés) ; zones de texte plus hautes, texte réorganisé sans changer de taille. **Défiler avec un objet sélectionné** (doigt sur l'objet = il se déplace). Mini-barre et poignées toujours touchables, même au bord de la page. La photo arrive **sur la page affichée**, avec ses **vraies couleurs** (retouche désactivée par défaut, et sans toucher aux couleurs). Par défaut : **pas de notes de l'IA ni de texte sous la photo** (réglable partout, aussi par carnet), choix pour le **texte des schémas**. **Meilleure détection des diapos**. **Dézoom plus large** pour voir plusieurs pages. Corrigé : un carnet « Écriture clavier » n'ouvrait pas la zone d'écriture sur sa première page. |
 | 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |
 | 03/12/2026 (10) | **Corrigé : un toucher sur un carnet ouvrait la sélection multiple** (et pouvait bloquer le glisser des pages et des couleurs) ; corrigé aussi : un trait pouvait être interrompu quand l'écran se mettait à jour pendant l'écriture. **Copier / couper / coller** tout le contenu (photos, images, textes, tableaux, encre), entre pages, carnets et autres apps. **Annuler à 2 doigts, rétablir à 3 doigts** (2 tapes). **Notes de l'IA activables par carnet**. **Icônes des objets à taille constante** quel que soit le zoom. Tests de non-régression automatiques à chaque compilation. |
