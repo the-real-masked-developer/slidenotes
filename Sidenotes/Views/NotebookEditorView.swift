@@ -236,6 +236,7 @@ private struct EditorScreen: View {
     @State private var editing: EditSession?
     @State private var shareItems: ShareItems?
     @State private var exporting = false
+    @State private var confirmGoodnotesExport = false
     @State private var exportError: String?
     @State private var renaming = false
     @State private var newTitle = ""
@@ -444,8 +445,10 @@ private struct EditorScreen: View {
                 .environment(store)
         }
         .sheet(item: $shareItems) { item in
-            ShareSheet(items: item.urls) { completed in
-                if completed { store.markExported(item.slideIDs, in: model.docID) }
+            if item.previewPDF, let url = item.urls.first {
+                PDFExportPreview(url: url)
+            } else {
+                ShareSheet(items: item.urls)
             }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
@@ -468,6 +471,12 @@ private struct EditorScreen: View {
             }
         } message: {
             Text("Tout est enregistré au fur et à mesure ; le carnet est enregistré une dernière fois avant d'être fermé.")
+        }
+        .alert("Exporter vers Goodnotes ?", isPresented: $confirmGoodnotesExport) {
+            Button("Exporter") { export(.goodnotes) }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Crée un nouveau carnet modifiable. Format expérimental : certaines largeurs, styles, rotations et objets complexes peuvent différer ou rester dans le fond PDF. Ton carnet Sidenotes reste intact.")
         }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -661,9 +670,10 @@ private struct EditorScreen: View {
             }
             .frame(width: 42, height: 40)
         }
+        .disabled(exporting)
         .accessibilityLabel("Exporter le carnet en PDF")
         .buttonStyle(PressStyle())
-        .tip("Exporter en PDF", "Tout le carnet en PDF (GoodNotes, Fichiers, mail…).", icon: "square.and.arrow.up")
+        .tip("Exporter en PDF", "Aperçu du PDF complet avant partage.", icon: "square.and.arrow.up")
     }
 
     private var moreButton: some View {
@@ -682,9 +692,10 @@ private struct EditorScreen: View {
                           case .ai: openCurrentPage(showAI: true)
                           case .pageText: openCurrentPage(showAI: false)
                           case .flashcards: model.saveNow(); showFlashcards = true
-                          case .exportNew: export(.pdf, onlyNew: true)
+                          case .exportPDF: export(.pdf)
                           case .exportPNG: export(.png)
                           case .exportNative: export(.native)
+                          case .exportGoodnotes: confirmGoodnotesExport = true
                           case .search: showSearch = true
                           case .rename: newTitle = title; renaming = true
                           case .deletePage: confirmDeletePage = true
@@ -1225,13 +1236,14 @@ private struct EditorScreen: View {
         }
     }
 
-    private func export(_ format: ExportFormat, onlyNew: Bool = false, pages: [UUID]? = nil) {
+    private func export(_ format: ExportFormat, pages: [UUID]? = nil) {
+        guard !exporting else { return }
         model.saveNow()
         exporting = true
         Task {
             do {
-                let result = try await store.export(model.docID, as: format, onlyNew: onlyNew, pages: pages)
-                shareItems = ShareItems(urls: result.urls, slideIDs: result.slideIDs)
+                let urls = try await store.export(model.docID, as: format, pages: pages)
+                shareItems = ShareItems(urls: urls, previewPDF: format == .pdf)
             } catch {
                 exportError = error.localizedDescription
             }
@@ -1262,12 +1274,7 @@ struct PagesOverview: View {
                                     .stroke(index == model.currentPage ? Color.indigo : Color.gray.opacity(0.3),
                                             lineWidth: index == model.currentPage ? 3 : 0.5))
                                 .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
-                            HStack(spacing: 4) {
-                                Text("\(index + 1)").font(.caption.weight(.semibold))
-                                if model.slide(id)?.exportedAt == nil {
-                                    Circle().fill(.green).frame(width: 6, height: 6).accessibilityLabel("Pas encore envoyée")
-                                }
-                            }
+                            Text("\(index + 1)").font(.caption.weight(.semibold))
                         }
                         .contentShape(Rectangle())
                         .staggeredAppear(index)
@@ -1378,7 +1385,7 @@ struct NotebookSearchView: View {
 struct ShareItems: Identifiable {
     let id = UUID()
     let urls: [URL]
-    var slideIDs: [UUID] = []
+    var previewPDF = false
 }
 
 /// Feuille de partage iOS : GoodNotes, Fichiers, AirDrop, Mail, Photos (PNG)…

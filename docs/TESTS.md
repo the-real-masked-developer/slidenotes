@@ -46,7 +46,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
 | AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
-| AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
+| AUTO-08 | Métadonnées de distribution (Sideloadly / mises à jour) : version, bundle, lien, empreintes SHA-256, absence de catalogue. (`scripts/test_*.py`) |
 
 ---
 
@@ -81,7 +81,11 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 |---|---|---|---|
 | INS-01 | P1 | Installer le nouvel `Sidenotes.ipa` avec Sideloadly **par-dessus** la version actuelle, ouvrir l'app. | L'app s'ouvre ; tous les carnets, dossiers, réglages et clés IA sont là. |
 | INS-02 | P2 | Réglages › App : vérifier la version. | Le numéro correspond à la version installée. |
-| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe). | La nouvelle version est proposée ; une copie de la bibliothèque est faite avant. |
+| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe) ; préparer la mise à jour. | Version proposée ; copie externe avant partage du lien versionné de l’IPA vers le PC. |
+| INS-04 | P1 | Préparer avec un carnet ouvert ou sans sauvegarde externe distincte. | Erreur explicite ; aucun lien préparé n'est proposé. |
+| INS-05 | P1 | Partager le lien au PC, installer le nouvel IPA par-dessus dans Sideloadly avec même compte et identifiant, puis rouvrir l'app. | La version change ; contrôle après installation, carnets et accès vérifiés. |
+| INS-06 | P2 | Activer le renouvellement automatique Sideloadly ; renouveler via Wi-Fi ou USB. | Signature renouvelée sans changer la version ni effacer les données. |
+| INS-07 | P2 | Couper le réseau puis vérifier les mises à jour ; rétablir le réseau. | Erreur claire, dernier manifeste connu conservé ; nouvelle vérification possible. |
 
 ## 2. Premier lancement et dossiers (DEM)
 
@@ -317,9 +321,14 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| EXP-01 | P2 | ⤴ Exporter en PDF ; ouvrir le PDF. | Toutes les pages, encre, textes, photos, tableaux, surligneurs identiques à l'écran. |
+| EXP-01 | P2 | ⤴ ou ⋯ › PDF ; parcourir et zoomer dans l’aperçu puis partager ; refaire et fermer. | Le fichier PDF réel est prévisualisé, partage explicite et fermeture sans envoi ; pages conformes. |
 | EXP-02 | P3 | ⋯ › PNG ; ⋯ › .sidenotes. | Fichiers créés ; le .sidenotes se réimporte (Accueil › ＋ › Importer). |
-| EXP-03 | P3 | ⋯ › Nouvelles pages vers GoodNotes. | Seules les pages pas encore envoyées partent. |
+| EXP-03 | P3 | ⋯ › Exporter ; consulter les pages et réglages. | Goodnotes (bêta), PDF, PNG et Sidenotes ; aucun envoi automatique de nouvelles pages, aucun indicateur d’envoi obsolète. La sélection manuelle reste disponible. |
+| EXP-04 | P2 | ⋯ › Goodnotes (bêta) ; importer comme un nouveau carnet. | Toutes les pages, dimensions, orientation et ordre conservés ; l'original reste intact, statut d'envoi inchangé. |
+| EXP-05 | P2 | Dans Goodnotes, déplacer et effacer les traits et le surligneur, modifier une zone de texte, déplacer une photo/image. | Objets compatibles éditables indépendamment, pas de duplicata incrusté. |
+| EXP-06 | P2 | Papier quadrillé, ligné, pointillé, Nuit ; pages PDF, tableau et objets pivotés. | Fond fidèle aux dimensions, lignes horizontales jusqu'aux bords ; objets complexes visibles (non éditables), aucune page perdue. |
+| EXP-07 | P2 | Dessiner une courbe, effacer partiellement, exporter ; essayer une photo manquante. | L'encre effacée ne revient pas ; un média manquant entraîne un message d'erreur, pas un export incomplet. |
+| EXP-08 | P2 | Exporter un carnet avec texte Unicode, notes IA et images, comparer au PDF classique. | Texte visible conservé ; limitations de largeur/alpha/styles connues et annoncées. |
 
 ## 19. Synchro et sauvegardes (SYN)
 
@@ -402,6 +411,8 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
+| 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
 | 03/12/2026 | GPen T : tests purs de stabilisation, mines, formes et intersections ; STY/SUR/OBJ adaptés aux trois moteurs. |
 | 03/12/2026 | Retours v1.0.82 : PAG-04 à PAG-06 (étiquette de couverture, titre net), section 23 Galerie (GAL-01 à GAL-07), COMP-01/05/06 revus (sans fond, à gauche, position libre retenue, réglage), AUTO-10, RG-17, test testCoverLabelChoice. |
 | 03/12/2026 | SUR-08 (surligneur dans la barre flottante, icône à sa couleur) ; test de l'interface testHighlighterInFloatingBar. |

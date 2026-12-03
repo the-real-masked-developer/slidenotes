@@ -1,0 +1,217 @@
+import SwiftUI
+import PencilKit
+import PDFKit
+import UIKit
+
+/// Export à la demande : fond PDF identique au carnet, objets compatibles éditables.
+@MainActor
+enum GoodnotesExporter {
+    static func export(title: String, pages: [ExportPage], to url: URL) async throws {
+        guard let first = pages.first else { throw GoodnotesArchive.Failure.invalidPage }
+        let preview = ImageRenderer(content: PageRenderView(page: first).environment(\.colorScheme, .light))
+        preview.proposedSize = ProposedViewSize(width: first.content.width, height: first.content.minHeight)
+        preview.scale = 0.25
+        guard let thumb = preview.uiImage?.jpegData(compressionQuality: 0.8) else {
+            throw GoodnotesArchive.Failure.invalidPage
+        }
+        var converted: [GoodnotesArchive.Page] = []
+        converted.reserveCapacity(pages.count)
+        for page in pages {
+            try Task.checkCancellation()
+            converted.append(try convert(page))
+            await Task.yield()
+        }
+        let snapshot = converted
+        try await Task.detached(priority: .userInitiated) {
+            try GoodnotesArchive.write(title: title, pages: snapshot, thumbnail: thumb, to: url)
+        }.value
+    }
+
+    private static func convert(_ page: ExportPage) throws -> GoodnotesArchive.Page {
+        let original = page.content
+        // Preserve the actual SwiftUI layout, including older pages taller than A4.
+        let measure = ImageRenderer(content: PageContentView(content: original))
+        measure.proposedSize = ProposedViewSize(width: original.width, height: original.minHeight)
+        var size = CGSize.zero
+        measure.render { measured, _ in size = measured }
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
+            throw GoodnotesArchive.Failure.invalidPage
+        }
+
+        // Keep complex or overlapping rotated objects in the background rather than
+        // dropping them or changing their stacking order. Editable ink stays separate.
+        let hasRotation = original.images.contains { abs($0.rotation ?? 0) > 0.0001 }
+            || original.photos.contains { abs($0.rotation ?? 0) > 0.0001 }
+            || page.textBoxes.contains { abs($0.rotation ?? 0) > 0.0001 }
+            || original.tables.contains { abs($0.rotation ?? 0) > 0.0001 }
+        var pictures: [GoodnotesArchive.Picture] = []
+        var texts: [GoodnotesArchive.TextObject] = []
+        var background = original
+        var staticBoxes = page.textBoxes
+        var hiddenPhotos = Set<UUID>()
+
+        if !hasRotation {
+            // Editable images are extracted without altering the source model.
+            for image in original.images {
+                guard let ui = original.imageFiles[image.id], let data = ui.pngData() else {
+                    throw GoodnotesArchive.Failure.invalidObject
+                }
+                pictures.append(.init(rect: image.frame, png: data))
+            }
+            background.images = []
+            background.imageFiles = [:]
+
+            for photo in original.photos {
+                guard let ui = original.photoFiles[photo.id], let data = ui.pngData() else {
+                    throw GoodnotesArchive.Failure.invalidObject
+                }
+                // PhotoElementView is centered on the measured object frame; its
+                // actual height can differ slightly from the estimated caption height.
+                let renderer = ImageRenderer(content: PhotoElementView(photo: photo, image: ui))
+                renderer.proposedSize = ProposedViewSize(width: photo.width, height: nil)
+                var height: CGFloat = 0
+                renderer.render { measured, _ in height = measured.height }
+                guard height.isFinite, height >= photo.imageHeight else {
+                    throw GoodnotesArchive.Failure.invalidObject
+                }
+                let rect = CGRect(x: photo.frame.midX - photo.width / 2,
+                                  y: photo.frame.midY - height / 2,
+                                  width: photo.width, height: photo.imageHeight)
+                pictures.append(.init(rect: rect, png: data))
+                hiddenPhotos.insert(photo.id)
+            }
+
+            // Native text objects. AI bold spans are preserved in RTF; their
+            // decorative lavender background is not a native Goodnotes text style.
+            staticBoxes = []
+            for box in page.textBoxes where !box.plainText.isEmpty {
+                let fit = box.fitted(pageHeight: original.minHeight)
+                let center = box.autoFit == true
+                    ? CGPoint(x: fit.frame.midX, y: fit.frame.midY) : box.center
+                let h = max(fit.frame.height - 12, 1)
+                let rect = CGRect(x: center.x - box.width / 2, y: center.y - fit.frame.height / 2 + 6,
+                                  width: box.width, height: h)
+                let color = UIColor(Color(hex: box.colorHex))
+                let fontSize = fit.fontSize * CGFloat(GoodnotesArchive.scale)
+                let attributed = NSMutableAttributedString(string: "")
+                if box.ai == true {
+                    let parts = box.text.components(separatedBy: "**")
+                    for (i, part) in parts.enumerated() {
+                        attributed.append(NSAttributedString(string: part, attributes: [
+                            .font: UIFont.systemFont(ofSize: fontSize, weight: i % 2 == 0 ? .regular : .bold),
+                            .foregroundColor: color
+                        ]))
+                    }
+                } else {
+                    attributed.append(NSAttributedString(string: box.text, attributes: [
+                        .font: UIFont.systemFont(ofSize: fontSize), .foregroundColor: color
+                    ]))
+                }
+                let rtf = try attributed.data(from: NSRange(location: 0, length: attributed.length),
+                                               documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+                texts.append(.init(rect: rect, rtf: rtf))
+            }
+        }
+
+        // Keep original dimensions even when extracting an image that previously
+        // determined the height. No artificial inset: paper reaches the page edges.
+        background.minHeight = size.height
+        background.pdfDrawnBelow = false
+        background.hiddenCaption = nil
+        background.pendingOCR = []
+        background.pendingNotes = []
+        background.editingTables = false
+        let view = GoodnotesBackground(content: background, boxes: staticBoxes,
+                                      hiddenPhotos: hiddenPhotos, size: size)
+        let renderer = ImageRenderer(content: view.environment(\.colorScheme, .light))
+        renderer.proposedSize = ProposedViewSize(size)
+        let output = NSMutableData()
+        guard let consumer = CGDataConsumer(data: output as CFMutableData) else {
+            throw GoodnotesArchive.Failure.invalidPage
+        }
+        var bounds = CGRect(origin: .zero, size: size)
+        guard let context = CGContext(consumer: consumer, mediaBox: &bounds, nil) else {
+            throw GoodnotesArchive.Failure.invalidPage
+        }
+        var rendered = false
+        renderer.render { measured, draw in
+            guard abs(measured.width - size.width) < 0.5,
+                  abs(measured.height - size.height) < 0.5 else { return }
+            context.beginPDFPage(nil)
+            draw(context)
+            context.endPDFPage()
+            rendered = true
+        }
+        context.closePDF()
+        let pdf = output as Data
+        guard rendered, let document = PDFDocument(data: pdf), document.pageCount == 1 else {
+            throw GoodnotesArchive.Failure.invalidPage
+        }
+        let ink = try strokes(page.drawing, dark: original.tone.isDark)
+        return .init(size: size, background: pdf, pictures: pictures, ink: ink, texts: texts)
+    }
+
+    private static func strokes(_ drawing: PKDrawing, dark: Bool) throws -> [GoodnotesArchive.Ink] {
+        var result: [GoodnotesArchive.Ink] = []
+        let ordered = dark ? InkOrder.layered(drawing.strokes)
+            : drawing.strokes.filter { !InkOrder.isHighlight($0) } + drawing.strokes.filter { InkOrder.isHighlight($0) }
+        for stroke in ordered {
+            let path = stroke.path
+            guard !path.isEmpty else { continue }
+            let color = stroke.ink.color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            if !color.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                var white: CGFloat = 0
+                guard color.getWhite(&white, alpha: &a) else { throw GoodnotesArchive.Failure.invalidObject }
+                r = white; g = white; b = white
+            }
+            let rgba = [r, g, b, a].map { min(1, max(0, Double($0))) }
+            let factor = sqrt(abs(stroke.transform.a * stroke.transform.d - stroke.transform.b * stroke.transform.c))
+            // Respect partial erasures: export only the visible path ranges.
+            let ranges = stroke.mask == nil ? [CGFloat(0)...CGFloat(path.count - 1)] : stroke.maskedPathRanges
+            for range in ranges {
+                var points: [CGPoint] = []
+                var widths: [CGFloat] = []
+                func append(_ point: PKStrokePoint) {
+                    points.append(point.location.applying(stroke.transform))
+                    widths.append(max(0.01, sqrt(max(0, point.size.width * point.size.height)) * factor))
+                }
+                if range.lowerBound == range.upperBound {
+                    append(path.interpolatedPoint(at: range.lowerBound))
+                } else {
+                    for point in path.interpolatedPoints(in: range, by: .distance(1)) {
+                        append(point)
+                    }
+                    // Make sure the final point is included.
+                    let end = path.interpolatedPoint(at: range.upperBound)
+                    if points.last != end.location.applying(stroke.transform) { append(end) }
+                }
+                guard !points.isEmpty else { continue }
+                let sorted = widths.sorted()
+                let width = sorted[sorted.count / 2]
+                result.append(.init(points: points, width: width, rgba: rgba, highlight: InkOrder.isHighlight(stroke)))
+            }
+        }
+        return result
+    }
+}
+
+private struct GoodnotesBackground: View {
+    let content: PageContent
+    let boxes: [TextBox]
+    let hiddenPhotos: Set<UUID>
+    let size: CGSize
+
+    var body: some View {
+        PageContentView(content: content, exportHiddenPhotoImages: hiddenPhotos)
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    ForEach(boxes) { box in
+                        TextBoxStaticView(box: box, pageHeight: content.minHeight)
+                    }
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+}
