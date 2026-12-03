@@ -10,13 +10,14 @@ extension UTType {
 }
 
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case native, pdf, png
+    case native, pdf, png, goodnotes
     var id: String { rawValue }
     var label: String {
         switch self {
         case .native: return "Cahier Sidenotes (modifiable)"
         case .pdf: return "PDF"
         case .png: return "Images PNG"
+        case .goodnotes: return "Goodnotes natif (bêta)"
         }
     }
     var icon: String {
@@ -24,6 +25,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .native: return "square.and.pencil"
         case .pdf: return "doc.richtext"
         case .png: return "photo.on.rectangle"
+        case .goodnotes: return "book.closed"
         }
     }
 }
@@ -1152,7 +1154,7 @@ final class LibraryStore {
 
     /// Marque les pages comme envoyées (après un partage réussi).
     func markExported(_ slideIDs: [UUID], in docID: UUID) {
-        guard let i = index(docID) else { return }
+        guard !slideIDs.isEmpty, let i = index(docID) else { return }
         for j in documents[i].slides.indices where slideIDs.contains(documents[i].slides[j].id) {
             documents[i].slides[j].exportedAt = .now
         }
@@ -1173,7 +1175,8 @@ final class LibraryStore {
         }
         let ids = doc.slides.map(\.id)
         let urls = try await exportFiles(doc, as: format, suffix: onlyNew ? " (nouvelles pages)" : "")
-        return (urls, ids)
+        // A native Goodnotes file is a new notebook, not an acknowledged append.
+        return (urls, format == .goodnotes ? [] : ids)
     }
 
     private func exportFiles(_ doc: ScanDocument, as format: ExportFormat, suffix: String) async throws -> [URL] {
@@ -1194,6 +1197,13 @@ final class LibraryStore {
             try PageExporter.pdf(title: doc.title, pages: pages, to: url)
             return [url]
 
+        case .goodnotes:
+            guard !failedDocuments.contains(doc.id) else { throw CocoaError(.fileWriteUnknown) }
+            let url = dir.appendingPathComponent("\(name).goodnotes")
+            let pages = try await renderGoodnotesPages(doc)
+            try await GoodnotesExporter.export(title: doc.title, pages: pages, to: url)
+            return [url]
+
         case .png:
             let pages = await renderPages(doc)
             var urls: [URL] = []
@@ -1205,6 +1215,32 @@ final class LibraryStore {
             }
             return urls
         }
+    }
+
+    /// Unlike preview rendering, a native export must not silently skip missing
+    /// media or unreadable drawings. All source files stay untouched.
+    private func renderGoodnotesPages(_ doc: ScanDocument) async throws -> [ExportPage] {
+        let p = paths
+        return try await Task.detached(priority: .userInitiated) {
+            try doc.slides.map { slide in
+                let url = p.drawing(doc.id, slide.id)
+                let drawing: PKDrawing
+                do {
+                    drawing = try PKDrawing(data: Data(contentsOf: url))
+                } catch let error as NSError where error.domain == NSCocoaErrorDomain
+                    && (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) {
+                    drawing = PKDrawing() // A page never written on has no drawing file.
+                }
+                let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
+                guard (!slide.hasPhoto || content.cropped != nil),
+                      (!slide.isPDF || content.pdfPage != nil),
+                      slide.images.allSatisfy({ content.imageFiles[$0.id] != nil }),
+                      slide.photos.allSatisfy({ content.photoFiles[$0.id] != nil }),
+                      slide.blocks.filter({ $0.kind == .image }).allSatisfy({ content.blockImages[$0.id] != nil })
+                else { throw GoodnotesArchive.Failure.invalidObject }
+                return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
+            }
+        }.value
     }
 
     private func renderPages(_ doc: ScanDocument) async -> [ExportPage] {

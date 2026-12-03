@@ -102,3 +102,6 @@
 - **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
 - **Batterie** : pas d'animation en boucle.
 
+
+## 2026-12-03 — Export Goodnotes natif expérimental (ChatGPT)
+- Demande et prototype validés par l’utilisateur (7/7 sur appareil), intégration Swift autorisée. Format propriétaire non officiel schéma 24, conversion locale à la demande ; conserver PDF et .sidenotes, pas d’écriture dans Goodnotes ni de synchronisation automatique. Fond PDF issu des vues existantes, objets compatibles séparés. Les limitations visuelles et d’édition sont annoncées. Pas de changement de modèle persistant. Test sur appareil de l’export intégré indispensable.

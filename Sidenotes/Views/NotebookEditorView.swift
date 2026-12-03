@@ -231,6 +231,7 @@ private struct EditorScreen: View {
     @State private var editing: EditSession?
     @State private var shareItems: ShareItems?
     @State private var exporting = false
+    @State private var confirmGoodnotesExport = false
     @State private var exportError: String?
     @State private var renaming = false
     @State private var newTitle = ""
@@ -458,6 +459,12 @@ private struct EditorScreen: View {
         } message: {
             Text("Tout est enregistré au fur et à mesure ; le carnet est enregistré une dernière fois avant d'être fermé.")
         }
+        .alert("Exporter vers Goodnotes ?", isPresented: $confirmGoodnotesExport) {
+            Button("Exporter") { export(.goodnotes) }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Crée un nouveau carnet modifiable. Format expérimental : certaines largeurs, styles, rotations et objets complexes peuvent différer ou rester dans le fond PDF. Ton carnet Sidenotes reste intact.")
+        }
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(exportError ?? "") }
@@ -674,6 +681,7 @@ private struct EditorScreen: View {
                           case .exportNew: export(.pdf, onlyNew: true)
                           case .exportPNG: export(.png)
                           case .exportNative: export(.native)
+                          case .exportGoodnotes: confirmGoodnotesExport = true
                           case .search: showSearch = true
                           case .rename: newTitle = title; renaming = true
                           case .deletePage: confirmDeletePage = true
