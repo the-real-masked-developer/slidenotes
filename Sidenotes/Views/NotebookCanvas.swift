@@ -18,6 +18,20 @@ final class PageInkView: PKCanvasView {
     /// Couche de capture (stabilisation > 0 %) : PencilKit y enregistre le trait, presque invisible ;
     /// le trait est ensuite lissé puis posé sur la toile de la page.
     var isCapture = false
+    /// Surligneurs de la page, affichés par la toile `marks` (au-dessus, en « produit ») et non par celle-ci.
+    var marks: [PKStroke] = []
+}
+
+/// Ordre des traits : surligneurs d'abord, puis l'écriture (affichage, gomme et export restent propres).
+enum InkOrder {
+    /// Trait de surligneur : encre « marqueur » de PencilKit, ou encre régulière transparente (moteur maison).
+    static func isHighlight(_ s: PKStroke) -> Bool {
+        s.ink.inkType == .marker || (s.ink.inkType == .monoline && s.ink.color.cgColor.alpha < 0.9)
+    }
+    /// Surligneurs d'abord (dessous), puis l'écriture, chacun dans son ordre.
+    static func layered(_ strokes: [PKStroke]) -> [PKStroke] {
+        strokes.filter(isHighlight) + strokes.filter { !isHighlight($0) }
+    }
 }
 
 /// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
@@ -25,6 +39,11 @@ final class PageCell: UIView {
     let host: UIHostingController<EditorPageView>
     let ink = PageInkView()
     let capture = PageInkView()
+    /// Surligneurs, affichés AU-DESSUS de l'écriture en mode « produit » (multiply), comme un vrai fluo :
+    /// le papier prend la couleur, l'encre reste foncée et nette, juste teintée. Présente seulement s'il y a du surlignage.
+    let marks = PageInkView()
+    /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
+    let liveAbove = CALayer()
 
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
@@ -46,7 +65,7 @@ final class PageCell: UIView {
         ink.clipsToBounds = true
         addSubview(ink)
 
-        for v in [capture] {
+        for v in [capture, marks] {
             v.pageID = pageID
             v.isCapture = true
             v.backgroundColor = .clear
@@ -63,6 +82,17 @@ final class PageCell: UIView {
             v.isHidden = true
             addSubview(v)
         }
+
+        // Ordre d'empilement : page (0) < encre (10) < surligneurs (12, « produit ») < trait en cours (100).
+        host.view.layer.zPosition = 0
+        ink.layer.zPosition = 10
+        capture.layer.zPosition = 11
+        marks.layer.zPosition = 12
+        marks.isUserInteractionEnabled = false
+        marks.drawingGestureRecognizer.isEnabled = false
+        liveAbove.zPosition = 100
+        liveAbove.actions = ["bounds": NSNull(), "position": NSNull(), "sublayers": NSNull()]
+        layer.addSublayer(liveAbove)
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -84,11 +114,16 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
+        if liveAbove.frame != CGRect(origin: .zero, size: f.size) {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            liveAbove.frame = CGRect(origin: .zero, size: f.size)
+            CATransaction.commit()
+        }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
         // pour un aperçu aussi net que le trait final, à tous les zooms.
         if capture.transform != .identity { capture.transform = .identity }
-        for v in [ink, capture] {
+        for v in [ink, capture, marks] {
             if v.frame != bounds { v.frame = bounds }
             if abs(v.zoomScale - zoom) > 0.0001 {
                 v.minimumZoomScale = min(zoom, v.zoomScale)
@@ -237,6 +272,11 @@ struct NotebookCanvas: UIViewRepresentable {
             let tool = model.pkTool
             let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
             for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
+            // Gomme choisie (ou quittée) : surligneurs réunis avec l'écriture pour pouvoir les effacer, ou séparés.
+            if marksMerged != shownMerged {
+                shownMerged = marksMerged
+                reloadInk()
+            }
             engine.gesture.isEnabled = isLive && model.selection == nil
             engine.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
@@ -258,8 +298,8 @@ struct NotebookCanvas: UIViewRepresentable {
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
             ink.isUserInteractionEnabled = draw && !live && free
             ink.drawingGestureRecognizer.isEnabled = draw && !live && free
-            // Moteur maison : la toile d'aperçu affiche le trait en cours (elle ne capte rien elle-même).
-            capture.isHidden = !(draw && live)
+            // Moteur maison : l'aperçu est dessiné dans le calque vectoriel `live` de la page.
+            capture.isHidden = true
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -271,11 +311,55 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         private func setInk(_ ink: PageInkView) {
-            let d = model.inks[ink.pageID] ?? PKDrawing()
+            show(model.inks[ink.pageID] ?? PKDrawing(), on: ink)
+        }
+
+        /// Gomme : surligneurs et écriture réunis dans la toile modifiable (la gomme efface les deux).
+        private var marksMerged: Bool { model.tool == .eraser }
+        private var shownMerged = false
+
+        /// Affiche l'encre d'une page : l'écriture dans la toile modifiable ; les surligneurs dans la toile `marks`,
+        /// au-dessus, en mode « produit » (sauf papier sombre, où le produit les rendrait invisibles).
+        private func show(_ d: PKDrawing, on ink: PageInkView) {
+            let cell = cells[ink.pageID]
+            let merged = marksMerged
+            let highlights = merged ? [] : d.strokes.filter(InkOrder.isHighlight)
             suppress = true
-            ink.drawing = d
+            if highlights.isEmpty {
+                ink.drawing = d
+            } else {
+                ink.drawing = PKDrawing(strokes: d.strokes.filter { !InkOrder.isHighlight($0) })
+            }
             suppress = false
-            ink.strokeCount = d.strokes.count
+            ink.marks = highlights
+            ink.strokeCount = ink.drawing.strokes.count
+            guard let cell else { return }
+            if highlights.isEmpty {
+                // Aucun surlignage : toile masquée, aucun calcul de mélange (économie d'énergie).
+                if !cell.marks.isHidden {
+                    cell.marks.isHidden = true
+                    cell.marks.drawing = PKDrawing()
+                    cell.marks.layer.compositingFilter = nil
+                }
+            } else {
+                let dark = darkPaper(ink.pageID)
+                cell.marks.drawing = PKDrawing(strokes: highlights)
+                cell.marks.layer.compositingFilter = dark ? nil : "multiplyBlendMode"
+                // Papier sombre : surligneurs SOUS l'écriture (en transparence simple) pour qu'elle reste lisible.
+                cell.marks.layer.zPosition = dark ? 9 : 12
+                cell.marks.isHidden = false
+            }
+        }
+
+        /// Papier sombre (Nuit) : pas de mode « produit » (le surligneur y deviendrait invisible).
+        func darkPaper(_ page: UUID) -> Bool {
+            guard let slide = model.slide(page) else { return false }
+            return PaperSpec.of(slide, in: model.document).tone.isDark
+        }
+
+        /// Toile modifiable → encre complète de la page (surligneurs mis de côté remis dessous).
+        private func full(_ d: PKDrawing, _ ink: PageInkView) -> PKDrawing {
+            ink.marks.isEmpty ? d : PKDrawing(strokes: ink.marks + d.strokes)
         }
 
         func inkView(under touch: UITouch) -> PKCanvasView? {
@@ -293,7 +377,14 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Réglages du moteur maison pour le trait qui commence.
         func engineConfig() -> InkEngine.Config? {
             guard let ink = model.engineInk else { return nil }
-            return InkEngine.Config(inkType: ink.type, color: ink.color, width: ink.width,
+            let nib: InkEngine.Nib
+            switch (model.tool, model.penStyle) {
+            case (.highlighter, _): nib = .highlighter
+            case (_, .ballpoint): nib = .ballpoint
+            case (_, .fountain): nib = .fountain
+            case (_, .brush): nib = .brush
+            }
+            return InkEngine.Config(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
                                     smoothing: model.engineSmoothing, straight: model.engineStraight,
                                     shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
                                     tilt: NotebookEditorModel.tiltOn, highlighter: model.tool == .highlighter)
@@ -302,7 +393,8 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Toile de la page sous le stylet, et sa toile d'aperçu.
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, preview: cell.capture, zoom: zoom)
+                return InkEngine.Target(ink: cell.ink, host: cell, layer: cell.liveAbove, zoom: zoom,
+                                        multiply: model.tool == .highlighter && !darkPaper(cell.ink.pageID))
             }
             return nil
         }
@@ -321,15 +413,18 @@ struct NotebookCanvas: UIViewRepresentable {
             // la fusion avec l'autre appareil le reconnaît toujours.
             if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
             var d = current                                       // le modèle fait foi
-            d.strokes.append(contentsOf: strokes)
+            if model.tool == .highlighter {
+                // Surligneurs rangés avant l'écriture (affichés à part, en « produit », au-dessus d'elle).
+                d.strokes = InkOrder.layered(d.strokes + strokes)
+            } else {
+                d.strokes.append(contentsOf: strokes)
+            }
             apply(d, to: ink)
         }
 
+        /// Nouvelle encre complète de la page : affichée (écriture / surligneurs) et enregistrée.
         private func apply(_ d: PKDrawing, to ink: PageInkView) {
-            suppress = true
-            ink.drawing = d
-            suppress = false
-            ink.strokeCount = d.strokes.count
+            show(d, on: ink)
             model.drawingChanged(d, page: ink.pageID)
         }
 
@@ -342,7 +437,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 var before = d
                 before.strokes.removeLast()
                 if model.tool == .pen, let erased = Scribble.erase(with: last, in: before) {
-                    apply(erased, to: ink)
+                    apply(full(erased, ink), to: ink)
                     return
                 }
                 var replacement: [PKStroke]?
@@ -362,7 +457,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 }
             }
             ink.strokeCount = d.strokes.count
-            model.drawingChanged(d, page: ink.pageID)
+            model.drawingChanged(full(d, ink), page: ink.pageID)
         }
 
         // MARK: Mise en page

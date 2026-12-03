@@ -958,9 +958,9 @@ private struct EditorScreen: View {
                         .accessibilityHint("Touche à nouveau pour l'ajuster")
                 }
                 // Curseur d'épaisseur directement dans la barre (règle l'épaisseur choisie).
-                Slider(value: Binding(get: { Double(widths.wrappedValue[selected.wrappedValue]) },
-                                      set: { widths.wrappedValue[selected.wrappedValue] = CGFloat($0) }),
-                       in: Double(range.lowerBound)...Double(range.upperBound))
+                Slider(value: Binding(get: { Double(WidthScale.position(of: widths.wrappedValue[selected.wrappedValue], in: range)) },
+                                      set: { widths.wrappedValue[selected.wrappedValue] = WidthScale.value(at: CGFloat($0), in: range) }),
+                       in: 0...1)
                     .frame(width: 110)
                     .tint(Theme.ink)
                 Text(String(format: widths.wrappedValue[selected.wrappedValue] < 10 ? "%.1f" : "%.0f",
@@ -1287,19 +1287,18 @@ private struct ToolOptionsView: View {
                     Label("Moteur d'écriture", systemImage: "scribble.variable").font(.subheadline.weight(.semibold))
                     Picker("Moteur d'écriture", selection: $model.penEngineOn.animation(Motion.snappy)) {
                         Text("Natif").tag(false)
-                        Text("PenEngineV1").tag(true)
+                        Text("PenEngineV3").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    Text(model.penStyle == .brush ? "PenEngineV1 : stylo bille et stylo plume (le pinceau reste natif)."
-                         : (model.penEngineOn ? "Lissage en direct, aperçu identique au trait final." : "Tracé de l'iPad, sans lissage."))
+                    Text(model.penEngineOn ? "Moteur maison : aucune latence, courbes arrondies selon le lissage, trait net pendant l'écriture."
+                         : "Tracé de l'iPad, sans lissage.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()
                 StabilizationSlider(value: $model.penStabilization)
-                    .disabled(!model.penEngineOn || model.penStyle == .brush)
-                    .opacity(model.penEngineOn && model.penStyle != .brush ? 1 : 0.4)
+                    .disabled(!model.penEngineOn)
+                    .opacity(model.penEngineOn ? 1 : 0.4)
                 Toggle(isOn: $model.penStraight) { Label("Lignes droites", systemImage: "line.diagonal") }
-                    .disabled(model.penStyle == .brush)
                 Toggle(isOn: $model.dashed) { Label("Pointillés", systemImage: "line.horizontal.3") }
             }
             Toggle(isOn: $model.shapeSnap) { Label("Formes et traits droits (tracer puis maintenir)", systemImage: "triangle") }
@@ -1317,13 +1316,13 @@ private struct StabilizationSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Label("Stabilisation du trait", systemImage: "scribble.variable").font(.subheadline)
+                Label("Lissage du trait", systemImage: "scribble.variable").font(.subheadline)
                 Spacer()
                 Text("\(Int((value * 100).rounded())) %").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
             Slider(value: $value, in: 0...1, step: 0.05)
-            Text("0 % : trait brut · plus haut : trait plus lisse et régulier")
+            Text("0 % : tracé brut · 100 % : courbes très arrondies. Aucun retard : la pointe reste sous le stylet.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

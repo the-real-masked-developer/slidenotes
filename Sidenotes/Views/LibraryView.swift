@@ -118,6 +118,9 @@ struct FolderContentView: View {
                                     .overlay(alignment: .topLeading) { if selecting { checkmark(selectedFolders.contains(f.id)) } }
                             }
                             .buttonStyle(PressStyle())
+                            // Appui long : sélection multiple ; puis glisser sur un dossier pour l'y ranger.
+                            // Posé avant le bouton ⋯ : maintenir ⋯ ouvre son menu sans lancer la sélection.
+                            .simultaneousGesture(liftGesture(MoveItem(id: f.id, kind: .folder)))
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { folderMenu(f) } label: { itemMenuLabel } }
                             }
@@ -134,8 +137,6 @@ struct FolderContentView: View {
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: DropFramesKey.self, value: [f.id: g.frame(in: .named("home"))])
                             })
-                            // Appui long : sélection multiple ; puis glisser sur un dossier pour l'y ranger.
-                            .simultaneousGesture(liftGesture(MoveItem(id: f.id, kind: .folder)))
                             .staggeredAppear(n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
@@ -148,11 +149,11 @@ struct FolderContentView: View {
                                     .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
                             }
                             .buttonStyle(PressStyle())
+                            .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
                             }
                             .opacity(dragItem?.id == doc.id ? 0.35 : 1)
-                            .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
                             .staggeredAppear(subfolders.count + n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }

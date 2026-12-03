@@ -134,11 +134,66 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
 
     var imageHeight: CGFloat { width / max(aspect, 0.01) }
     var scale: CGFloat { width / Self.baseWidth }
-    /// Taille du texte reconnu : celle du document (Réglages › Pages), la même quelle que soit la taille de la photo.
-    var fontSize: CGFloat { Self.captionSize }
+    /// Taille de base du texte sous les photos, pour une photo pleine largeur (Réglages › Pages, 8 à 16 pt).
+    static let captionSizeKey = "photo.captionSize"
     static var captionSize: CGFloat {
-        let s = UserDefaults.standard.double(forKey: "keyboard.size")
-        return s >= 8 ? CGFloat(s) : 13
+        let s = UserDefaults.standard.double(forKey: captionSizeKey)
+        return s >= 8 ? CGFloat(min(s, 16)) : 11
+    }
+    /// Taille la plus petite permise quand le texte est long (reste lisible, surtout en zoomant).
+    static let minCaptionSize: CGFloat = 6
+
+    /// Taille du texte sous la photo (texte lu et notes de l'IA) :
+    /// - proportionnelle à la largeur de la photo (une petite photo a un petit texte) ;
+    /// - réduite automatiquement si le texte est long, pour que la photo et son texte tiennent sur une page.
+    /// Aucun texte n'est jamais coupé : au pire, la taille minimale est gardée et la page s'allonge.
+    var fontSize: CGFloat {
+        let base = max(Self.captionSize * scale, Self.minCaptionSize)
+        var nh = Hasher()
+        if showNotes { for n in notes { nh.combine(n.kind.rawValue); nh.combine(n.text); nh.combine(n.details); nh.combine(n.showsDetailOnPage) } }
+        let key = FitKey(text: displayedText, showText: showText, notes: nh.finalize(), width: width,
+                         imageHeight: imageHeight, diagram: diagramHeight, base: base)
+        if let cached = SlidePhoto.cached(key) { return cached }
+        // Place disponible sous l'image : une page (marges comprises), à l'échelle de la photo ; au moins 60 % de l'image.
+        let budget = max((PageMetrics.minHeight - 2 * PageMetrics.margin) * scale - imageHeight - diagramHeight,
+                         imageHeight * 0.6)
+        var size = base
+        for _ in 0..<3 {
+            let h = extraHeight(fontSize: size)
+            guard h > budget, size > Self.minCaptionSize else { break }
+            // Hauteur ≈ proportionnelle au carré de la taille (lignes plus hautes ET plus nombreuses).
+            size = max(Self.minCaptionSize, size * sqrt(budget / h) * 0.98)
+        }
+        size = (size * 4).rounded(.down) / 4
+        SlidePhoto.store(size, for: key)
+        return size
+    }
+
+    private struct FitKey: Hashable {
+        let text: String
+        let showText: Bool
+        let notes: Int
+        let width: CGFloat
+        let imageHeight: CGFloat
+        let diagram: CGFloat
+        let base: CGFloat
+    }
+    // Mesures mémorisées (le calcul de mise en page est appelé souvent) ; verrou : l'export peut mesurer en parallèle.
+    private static var fitCache: [FitKey: CGFloat] = [:]
+    private static let fitLock = NSLock()
+    private static func cached(_ key: FitKey) -> CGFloat? {
+        fitLock.lock(); defer { fitLock.unlock() }
+        return fitCache[key]
+    }
+    private static func store(_ size: CGFloat, for key: FitKey) {
+        fitLock.lock(); defer { fitLock.unlock() }
+        if fitCache.count > 400 { fitCache.removeAll() }
+        fitCache[key] = size
+    }
+
+    /// Hauteur du texte et des notes pour une taille donnée.
+    private func extraHeight(fontSize size: CGFloat) -> CGFloat {
+        textHeight(fontSize: size) + notesHeight(fontSize: size)
     }
     var spacing: CGFloat { 8 * scale }
 
@@ -163,20 +218,24 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     }
 
     /// Hauteur du texte affiché sous l'image.
-    var textHeight: CGFloat {
+    var textHeight: CGFloat { textHeight(fontSize: fontSize) }
+
+    private func textHeight(fontSize size: CGFloat) -> CGFloat {
         let t = displayedText
         guard showText, !t.isEmpty else { return 0 }
         let rect = (t as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: UIFont.systemFont(ofSize: fontSize)], context: nil)
+            attributes: [.font: UIFont.systemFont(ofSize: size)], context: nil)
         return ceil(rect.height * 1.12) + spacing
     }
 
     /// Hauteur des notes en marge (cartes colorées sous la photo).
-    var notesHeight: CGFloat {
+    var notesHeight: CGFloat { notesHeight(fontSize: fontSize) }
+
+    private func notesHeight(fontSize size: CGFloat) -> CGFloat {
         guard showNotes, !notes.isEmpty else { return 0 }
-        let font = UIFont.systemFont(ofSize: fontSize * 0.95)
+        let font = UIFont.systemFont(ofSize: size * 0.95)
         let bulletWidth = width - 2 * SideNoteLayout.padding * scale - SideNoteLayout.indent * scale
         var total = SideNoteLayout.topGap * scale
         for n in notes {
