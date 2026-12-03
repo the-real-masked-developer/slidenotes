@@ -29,14 +29,7 @@ struct SelectionPreviewContent: View {
                     .position(x: t.frame.midX - o.x, y: t.frame.midY - o.y)
             }
             ForEach(selection.boxes) { box in
-                Text(box.text)
-                    .font(.system(size: box.fontSize))
-                    .foregroundStyle(Color(hex: box.colorHex))
-                    .frame(width: box.width, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(6)
-                    .rotationEffect(.radians(box.rotation ?? 0))
-                    .position(x: box.center.x - o.x, y: box.center.y - o.y)
+                TextBoxStaticView(box: box, offset: o)
             }
             if let ink { Image(uiImage: ink).resizable() }
         }
@@ -222,17 +215,17 @@ struct SelectionLayer: View {
                         .frame(width: 38, height: 34)
                 }
                 .accessibilityLabel(photo.showText ? "Masquer le texte" : "Afficher le texte")
+                let hasBox = model.hasNotesBox(photo.id)
                 Button {
-                    if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.togglePhotoNotes(photo.id) }
+                    if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.toggleNotesBox(photo.id) }
                 } label: {
-                    Image(systemName: photo.notes.isEmpty ? "note.text.badge.plus"
-                                      : (photo.showNotes ? "note.text" : "note"))
+                    Image(systemName: photo.notes.isEmpty ? "note.text.badge.plus" : (hasBox ? "note.text" : "note"))
                         .frame(width: 38, height: 34)
-                        .symbolEffect(.bounce, value: photo.showNotes)
+                        .symbolEffect(.bounce, value: hasBox)
                 }
-                .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes en marge"
-                                    : (photo.showNotes ? "Masquer les notes en marge" : "Afficher les notes en marge"))
-                if (photo.showText && !photo.displayedText.isEmpty) || (photo.showNotes && !photo.notes.isEmpty) {
+                .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes de l'IA"
+                                    : (hasBox ? "Retirer la zone de notes de l'IA" : "Afficher les notes de l'IA dans une zone de texte"))
+                if (photo.showText && !photo.displayedText.isEmpty) || (photo.showNotes && !photo.notes.isEmpty && photo.notesInBox != true) {
                     Button { showTextSizes = true } label: {
                         Image(systemName: "textformat.size").frame(width: 38, height: 34)
                     }
@@ -286,7 +279,7 @@ struct SelectionLayer: View {
                                                                 height: max(p.textHeight - p.spacing, 8))))
         }
         y += p.textHeight + p.diagramHeight
-        if p.showNotes, !p.notes.isEmpty {
+        if p.showNotes, !p.notes.isEmpty, p.notesInBox != true {
             let top = y + SideNoteLayout.topGap * p.scale
             out.append(PhotoTextBlock(part: .notes, rect: CGRect(x: p.origin.x, y: top, width: p.width,
                                                                  height: max(p.notesHeight - SideNoteLayout.topGap * p.scale, 8))))
@@ -406,7 +399,7 @@ struct PhotoTextSizePanel: View {
                         model.updateSelectedPhoto { $0.textSize = v }
                     }
                 }
-                if photo.showNotes, !photo.notes.isEmpty {
+                if photo.showNotes, !photo.notes.isEmpty, photo.notesInBox != true {
                     row("Notes de l'IA", icon: "sparkles", size: photo.notesFontSize, manual: photo.notesSize != nil) { v in
                         model.updateSelectedPhoto { $0.notesSize = v }
                     }

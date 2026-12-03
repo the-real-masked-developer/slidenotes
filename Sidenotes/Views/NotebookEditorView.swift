@@ -1460,8 +1460,10 @@ private struct FloatingBarStyle: ViewModifier {
 private struct PenInputToggles: View {
     @AppStorage("ink.pressure") private var pressure = true
     @AppStorage("ink.tilt") private var tilt = true
+    @AppStorage("ink.scribbleErase") private var scribble = true
     var body: some View {
         Toggle(isOn: $pressure) { Label("Sensibilité à la pression", systemImage: "hand.point.up.left") }
         Toggle(isOn: $tilt) { Label("Détection de la rotation", systemImage: "rotate.3d") }
+        Toggle(isOn: $scribble) { Label("Gribouiller pour effacer", systemImage: "scribble") }
     }
 }

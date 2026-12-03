@@ -133,6 +133,8 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     /// nil = automatique (suit la photo et s'ajuste pour tenir sur la page).
     var textSize: CGFloat?
     var notesSize: CGFloat?
+    /// Les notes de l'IA sont affichées dans une zone de texte à part (déplaçable, élargissable), plus sous la photo.
+    var notesInBox: Bool?
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
@@ -163,6 +165,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         if textSize != nil && notesSize != nil { return base }
         var nh = Hasher()
         if showNotes { for n in notes { nh.combine(n.kind.rawValue); nh.combine(n.text); nh.combine(n.details); nh.combine(n.showsDetailOnPage) } }
+        nh.combine(notesInBox ?? false)
         let key = FitKey(text: displayedText, showText: showText, notes: nh.finalize(), width: width,
                          imageHeight: imageHeight, diagram: diagramHeight, base: base, textSize: textSize, notesSize: notesSize)
         if let cached = SlidePhoto.cached(key) { return cached }
@@ -248,7 +251,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var notesHeight: CGFloat { notesHeight(fontSize: notesFontSize) }
 
     private func notesHeight(fontSize size: CGFloat) -> CGFloat {
-        guard showNotes, !notes.isEmpty else { return 0 }
+        guard showNotes, !notes.isEmpty, notesInBox != true else { return 0 }
         let font = UIFont.systemFont(ofSize: size * 0.95)
         let bulletWidth = width - 2 * SideNoteLayout.padding * scale - SideNoteLayout.indent * scale
         var total = SideNoteLayout.topGap * scale
@@ -356,7 +359,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
-        case textSize, notesSize
+        case textSize, notesSize, notesInBox
     }
 
     init(from decoder: Decoder) throws {
@@ -378,6 +381,7 @@ extension SlidePhoto {
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation)
         textSize = try c.decodeIfPresent(CGFloat.self, forKey: .textSize)
         notesSize = try c.decodeIfPresent(CGFloat.self, forKey: .notesSize)
+        notesInBox = try c.decodeIfPresent(Bool.self, forKey: .notesInBox)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -393,6 +397,7 @@ extension SlidePhoto {
         try c.encodeIfPresent(rotation, forKey: .rotation)
         try c.encodeIfPresent(textSize, forKey: .textSize)
         try c.encodeIfPresent(notesSize, forKey: .notesSize)
+        try c.encodeIfPresent(notesInBox, forKey: .notesInBox)
     }
 }
 
@@ -479,6 +484,48 @@ struct TextBox: Codable, Identifiable, Equatable {
     var fontSize: CGFloat = 14
     var colorHex = "#1C1C1E"
     var rotation: Double?          // radians (pivoter)
+    /// Police ajustée à la page : `fontSize` est la taille souhaitée, réduite si la zone dépasserait le bas de la page.
+    var autoFit: Bool?
+    /// Zone écrite par l'IA (notes d'une photo, réponses de l'assistant) : gras en **…**, fond léger.
+    var ai: Bool?
+    /// Photo dont cette zone contient les notes de l'IA (pour la remplacer si on les régénère).
+    var sourcePhoto: UUID?
+}
+
+extension TextBox {
+    static let minFitSize: CGFloat = 6
+
+    /// Texte tel qu'affiché (sans les marques de gras des zones de l'IA).
+    var plainText: String { ai == true ? text.replacingOccurrences(of: "**", with: "") : text }
+
+    /// Hauteur de la zone (marges comprises) pour une taille de police donnée.
+    func height(fontSize size: CGFloat) -> CGFloat {
+        let t = plainText.isEmpty ? " " : plainText
+        let r = (t as NSString).boundingRect(with: CGSize(width: max(width, 10), height: .greatestFiniteMagnitude),
+                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                              attributes: [.font: UIFont.systemFont(ofSize: size)], context: nil)
+        return ceil(r.height * 1.06) + 12
+    }
+
+    /// Mise en page d'une zone « ajustée à la page » : le haut de la zone reste en place ; si le texte descendrait
+    /// sous la marge du bas, la police est réduite (jusqu'à 6 pt). La largeur ne change jamais la taille de police.
+    func fitted(pageHeight: CGFloat) -> (fontSize: CGFloat, frame: CGRect) {
+        let base = height(fontSize: fontSize)
+        let top = center.y - base / 2
+        let available = pageHeight - PageMetrics.margin - top
+        var size = fontSize
+        var h = base
+        if autoFit == true, h > available {
+            for _ in 0..<4 {
+                guard h > available, size > Self.minFitSize else { break }
+                size = max(Self.minFitSize, size * sqrt(max(available, 1) / h) * 0.98)
+                h = height(fontSize: size)
+            }
+            size = (size * 4).rounded(.down) / 4
+            h = height(fontSize: size)
+        }
+        return (size, CGRect(x: center.x - width / 2 - 6, y: top, width: width + 12, height: h))
+    }
 }
 
 /// Tableau posé sur la page (coordonnées de page) : cellules de texte, lignes qui s'agrandissent avec le texte.

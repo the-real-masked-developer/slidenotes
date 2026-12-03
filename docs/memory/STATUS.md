@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Traits effacés, épaisseur, notes IA en zone de texte — 03/12/2026 (Claude, branche `claude/traits-et-notes`) ⏳
+- Traits qui disparaissaient (les deux moteurs) : `Scribble.isScribble` trop permissif (5 inversions de ±12 % suffisaient : l'écriture liée passait). Nouveau critère : ≥ 8 balayages couvrant ≥ 55 % de l'étendue (hystérésis 25 %), longueur > 6× l'étendue, zone allongée ; effacement si ≥ 75 % du trait est sous le gribouillage ; toast ; réglage `ink.scribbleErase`.
+- Épaisseur aperçu ≠ trait final : l'aperçu PenEngineV3 est désormais dessiné par PencilKit dans la toile `capture` (même géométrie que `ink`), morceaux figés de 64 points + fin vivante ; surligneur en un seul trait (transparence), toile en « produit ». Calque vectoriel supprimé.
+- Notes de l'IA → `TextBox` (`ai`, `autoFit`, `sourcePhoto`) sous la photo ; `SlidePhoto.notesInBox` masque les cartes (le schéma refait reste sous la photo). `TextBox.fitted(pageHeight:)` : haut fixe, police réduite seulement si la zone dépasse le bas de la page (min 6). Sélection au toucher (mode objet), coins = largeur (police inchangée). Réponses de l'assistant ajoutées à la page : mêmes zones.
+
 ## Texte d'une photo à part — 03/12/2026 (Claude) ✅ livré en v1.0.68 (PR #27, run 47058044383)
 - `SlidePhoto.textSize` / `notesSize` (pt, optionnels, décodage tolérant ; nil = automatique). `fontSize` = texte de la diapo, `notesFontSize` = notes ; `autoSize` n'ajuste que la partie automatique. Sélection d'une photo seule non pivotée : poignées verticales à droite de chaque bloc (×2 par 150 pt), panneau `PhotoTextSizePanel` (curseurs 5…48, Automatique). `updateSelectedPhoto` met à jour aperçu et cadre.
 

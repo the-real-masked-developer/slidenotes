@@ -73,14 +73,7 @@ struct PageRenderView: View {
                 ZStack(alignment: .topLeading) {
                     Color.clear
                     ForEach(page.textBoxes) { box in
-                        Text(box.text)
-                            .font(.system(size: box.fontSize))
-                            .foregroundStyle(Color(hex: box.colorHex))
-                            .frame(width: box.width, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(6)
-                            .rotationEffect(.radians(box.rotation ?? 0))
-                            .position(box.center)
+                        TextBoxStaticView(box: box, pageHeight: page.content.minHeight)
                     }
                     if let d = drawingImage(highlights: false) {
                         Image(uiImage: d.image).resizable()

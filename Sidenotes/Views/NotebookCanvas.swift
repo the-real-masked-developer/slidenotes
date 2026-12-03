@@ -93,8 +93,6 @@ final class PageCell: UIView {
     /// Surligneurs, affichés AU-DESSUS de l'écriture en mode « produit » (multiply), comme un vrai fluo :
     /// le papier prend la couleur, l'encre reste foncée et nette, juste teintée. Présente seulement s'il y a du surlignage.
     let marks = PageInkView()
-    /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
-    let liveAbove = CALayer()
 
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
@@ -146,16 +144,14 @@ final class PageCell: UIView {
             addSubview(v)
         }
 
-        // Ordre d'empilement : page (0) < encre (10) < surligneurs (12, « produit ») < trait en cours (100).
+        // Ordre d'empilement : page (0) < encre (10) < trait en cours (11) < surligneurs (12, « produit »).
         host.view.layer.zPosition = 0
         ink.layer.zPosition = 10
         capture.layer.zPosition = 11
         marks.layer.zPosition = 12
         marks.isUserInteractionEnabled = false
         marks.drawingGestureRecognizer.isEnabled = false
-        liveAbove.zPosition = 100
-        liveAbove.actions = ["bounds": NSNull(), "position": NSNull(), "sublayers": NSNull()]
-        layer.addSublayer(liveAbove)
+
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -179,11 +175,6 @@ final class PageCell: UIView {
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
         if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
             pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
-        }
-        if liveAbove.frame != CGRect(origin: .zero, size: f.size) {
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            liveAbove.frame = CGRect(origin: .zero, size: f.size)
-            CATransaction.commit()
         }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
@@ -364,8 +355,8 @@ struct NotebookCanvas: UIViewRepresentable {
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
             ink.isUserInteractionEnabled = draw && !live && free
             ink.drawingGestureRecognizer.isEnabled = draw && !live && free
-            // Moteur maison : l'aperçu est dessiné dans le calque vectoriel `live` de la page.
-            capture.isHidden = true
+            // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
+            capture.isHidden = !(draw && live)
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -459,7 +450,7 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Toile de la page sous le stylet, et sa toile d'aperçu.
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, host: cell, layer: cell.liveAbove, zoom: zoom,
+                return InkEngine.Target(ink: cell.ink, host: cell, preview: cell.capture, zoom: zoom,
                                         multiply: model.tool == .highlighter && !darkPaper(cell.ink.pageID))
             }
             return nil
@@ -471,6 +462,7 @@ struct NotebookCanvas: UIViewRepresentable {
             let current = model.inks[ink.pageID] ?? ink.drawing
             if !isShape, model.tool == .pen, let erased = Scribble.erase(with: stroke, in: current) {
                 apply(erased, to: ink)                       // gribouiller sur un trait l'efface
+                model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                 return
             }
             var strokes = [stroke]
@@ -504,6 +496,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 before.strokes.removeLast()
                 if model.tool == .pen, let erased = Scribble.erase(with: last, in: before) {
                     apply(full(erased, ink), to: ink)
+                    model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                     return
                 }
                 var replacement: [PKStroke]?
@@ -806,7 +799,8 @@ struct EditorPageView: View {
                                onAdd: { model.addBox(on: pageID, at: $0) },
                                onFinish: { model.finishBox($0, on: pageID) },
                                onDelete: { model.deleteBox($0, on: pageID) },
-                               onCommit: { model.commit() })
+                               onCommit: { model.commit() },
+                               pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
                     .allowsHitTesting(model.tool == .text && !isKeyboard)
             }
             .overlay(alignment: .topLeading) {

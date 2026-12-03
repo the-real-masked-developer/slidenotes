@@ -307,7 +307,8 @@ final class NotebookEditorModel {
         let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
         releaseImages(for: id)
         // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
-        let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0
+        let pageH = slide(id)?.pageMinHeight ?? PageMetrics.minHeight
+        let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0, pageHeight: pageH).maxY }.max() ?? 0
         let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
         return max(c.minHeight, ceil(size.height), ceil(elements))
     }
@@ -521,7 +522,10 @@ final class NotebookEditorModel {
         let onPhoto = (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) })
         let onImage = (pageImages[page] ?? []).contains(where: { $0.frame.contains(p) })
         let onTable = tables(page).contains(where: { $0.frame.contains(p) })
-        guard onPhoto || onImage || onTable else { return }
+        // Zone de texte de l'IA : touchée, elle se sélectionne aussi (déplacer, redimensionner, pivoter).
+        let pageH = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
+        let onAIBox = (textBoxes[page] ?? []).contains { $0.ai == true && Self.frame(of: $0, pageHeight: pageH).contains(p) }
+        guard onPhoto || onImage || onTable || onAIBox else { return }
         selectElement(at: p, on: page)            // mode objet : l'outil ne change pas
     }
 
@@ -1354,7 +1358,9 @@ final class NotebookEditorModel {
             finalizeSelection()
             setTables(tables(page).filter { $0.id != table.id }, on: page)
             startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table], bounds: .zero))
-        } else if let box = textBoxes[page]?.last(where: { Self.frame(of: $0).contains(point) }) {
+        } else if let box = textBoxes[page]?.last(where: {
+            Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(point)
+        }) {
             finalizeSelection()
             textBoxes[page]?.removeAll { $0.id == box.id }
             startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
@@ -1433,7 +1439,8 @@ final class NotebookEditorModel {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
-    static func frame(of box: TextBox) -> CGRect {
+    static func frame(of box: TextBox, pageHeight: CGFloat = PageMetrics.minHeight) -> CGRect {
+        if box.autoFit == true || box.ai == true { return box.fitted(pageHeight: pageHeight).frame }
         let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
         let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { max(1, Int(ceil(CGFloat($0.count) / charsPerLine))) }.reduce(0, +)
@@ -1802,12 +1809,70 @@ final class NotebookEditorModel {
                 let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
                 guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
                 updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
+                // Les notes vont dans une zone de texte sous la photo (déplaçable, élargissable, police ajustée à la page).
+                if !notes.isEmpty { placeNotesBox(for: id) }
                 commit()
                 relayout()
             } catch {
                 toast = "Notes IA : \(error.localizedDescription)"
             }
         }
+    }
+
+    // MARK: Notes de l'IA en zone de texte
+
+    /// Page qui porte cette photo (sélectionnée ou posée).
+    private func pageID(ofPhoto id: UUID) -> UUID? {
+        if let sel = selection, sel.photos.contains(where: { $0.id == id }) { return sel.pageID }
+        return pagePhotos.first { $0.value.contains { $0.id == id } }?.key
+    }
+
+    /// Une zone de texte contient déjà les notes de cette photo ?
+    func hasNotesBox(_ id: UUID) -> Bool {
+        guard let page = pageID(ofPhoto: id) else { return false }
+        return (textBoxes[page] ?? []).contains { $0.sourcePhoto == id }
+            || (selection?.boxes ?? []).contains { $0.sourcePhoto == id }
+    }
+
+    /// Affiche ou retire la zone de notes de l'IA d'une photo (les notes restent enregistrées avec la photo).
+    func toggleNotesBox(_ id: UUID) {
+        guard let page = pageID(ofPhoto: id) else { return }
+        if hasNotesBox(id) {
+            textBoxes[page] = (textBoxes[page] ?? []).filter { $0.sourcePhoto != id }
+            if var sel = selection { sel.boxes.removeAll { $0.sourcePhoto == id }; selection = sel }
+        } else {
+            placeNotesBox(for: id)
+        }
+        commit()
+        relayout()
+    }
+
+    /// Texte de la zone de notes : un titre par note, puis ses puces (le gras de l'IA est gardé).
+    static func notesText(_ notes: [SideNote]) -> String {
+        notes.map { n in
+            var lines = ["**✦ \(n.kind.title)**"]
+            if n.showsDetailOnPage { lines.append(n.details) } else { lines += n.bullets.map { "• " + $0 } }
+            return lines.joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
+
+    /// Notes de l'IA d'une photo → zone de texte juste sous la photo, de sa largeur.
+    /// Largeur et position modifiables ; la police ne dépend que de la place restante dans la page.
+    func placeNotesBox(for id: UUID) {
+        guard let page = pageID(ofPhoto: id) else { return }
+        updatePhoto(id) { $0.notesInBox = true; $0.showNotes = true }
+        guard let p = photo(id) else { return }
+        textBoxes[page] = (textBoxes[page] ?? []).filter { $0.sourcePhoto != id }
+        let text = Self.notesText(p.notes)
+        guard !text.isEmpty else { return }
+        var box = TextBox(text: text, center: .zero, width: max(p.width - 12, 120),
+                          fontSize: (max(SlidePhoto.captionSize * p.scale, 9) * 2).rounded() / 2, colorHex: "#2B2F3A")
+        box.autoFit = true
+        box.ai = true
+        box.sourcePhoto = id
+        let r = p.frame.rotatedBounds(p.rotation)
+        box.center = CGPoint(x: r.midX, y: r.maxY + 12 + box.height(fontSize: box.fontSize) / 2)
+        textBoxes[page, default: []].append(box)
     }
 
     func togglePhotoNotes(_ id: UUID) {
@@ -1852,8 +1917,10 @@ final class NotebookEditorModel {
                                                                width: w, aspect: aspect))
                 y += w / aspect + 16
             } else {
-                var box = TextBox(text: "✦ \(block.title)\n\(block.text)", center: .zero, width: photo.width - 12,
-                                  fontSize: 11, colorHex: "#3A3A8C")
+                var box = TextBox(text: "**✦ \(block.title)**\n\(block.text)", center: .zero, width: photo.width - 12,
+                                  fontSize: 11, colorHex: "#2B2F3A")
+                box.autoFit = true                   // police ajustée pour tenir dans la page
+                box.ai = true
                 let h = Self.frame(of: box).height
                 box.center = CGPoint(x: photo.origin.x + photo.width / 2, y: y + h / 2)
                 textBoxes[page, default: []].append(box)

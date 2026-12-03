@@ -169,7 +169,7 @@ struct PhotoElementView: View {
                     .padding(.top, SideNoteLayout.topGap * photo.scale - photo.spacing)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
-            if photo.showNotes, !photo.notes.isEmpty {
+            if photo.showNotes, !photo.notes.isEmpty, photo.notesInBox != true {
                 VStack(alignment: .leading, spacing: SideNoteLayout.cardGap * photo.scale) {
                     ForEach(photo.notes) { note in
                         SideNoteCard(note: note, scale: photo.scale, fontSize: photo.notesFontSize)

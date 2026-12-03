@@ -215,7 +215,7 @@ Le moteur maison (PenEngineV3) :
 - **lissage qui arrondit les angles** : un cercle tracé à la main devient bien rond ; la partie déjà écrite s'arrondit pendant que tu avances, la pointe ne bouge pas ;
 - trait **net pendant l'écriture**, à tous les zooms (plus de crénelage avant de lever le stylet) ;
 - **stylo bille** régulier, **stylo plume** dont le trait s'élargit ou s'affine selon le sens (comme un bec biseauté), **stylo pinceau** qui s'épaissit en appuyant ;
-- aperçu et trait final identiques.
+- aperçu et trait final **identiques** : pendant le geste, le trait est dessiné par le même moteur de rendu que le trait posé (PencilKit), avec les mêmes points et la même épaisseur. Rien ne change quand tu lèves le stylet.
 
 **Autres réglages** : **sensibilité à la pression** et **détection de l'inclinaison** du stylet, chacune désactivable, dans les options du stylo et dans *Réglages › Pages › Écriture au stylet*.
 
@@ -225,7 +225,7 @@ Le moteur maison (PenEngineV3) :
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
-**Gribouiller pour effacer** : gribouille en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi).
+**Gribouiller pour effacer** : fais **au moins 4 allers-retours serrés** en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi). Un message « Effacé par gribouillage » s'affiche : **Annuler** remet tout. L'écriture normale (même liée ou rapide) n'est jamais prise pour un gribouillage. Désactivable dans les options du stylo (*Gribouiller pour effacer*).
 
 **Épaisseurs** : une **échelle commune** à tous les stylos (le chiffre = l'épaisseur visible du trait, en points de page) :
 
@@ -356,7 +356,7 @@ Par défaut, **une diapo par page, à la suite** :
 Tu préfères tout enchaîner sur la page affichée ? Va dans **Réglages › Photos de diapo › Placement**.
 
 ### Notes en marge automatiques ✨
-Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge** en cartes colorées :
+Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge**, dans une **zone de texte** à part (fond lavande léger, liseré à gauche) :
 
 | Note | Ce qu'elle contient |
 |---|---|
@@ -367,7 +367,10 @@ Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes 
 
 - **Page aérée** : sur la page, chaque note ne montre que **l'essentiel**, en 2 à 4 puces courtes avec les mots-clés en **gras**. Le **détail complet** se déplie dans la fiche de la photo (bouton **I**).
 - **Une seule requête IA par photo**, quel que soit le nombre de notes : c'est économe en quota.
-- Les notes suivent la photo quand tu la déplaces ou l'agrandis. Le bouton 📝 de sa mini-barre les **affiche ou les masque** ; s'il n'y en a pas encore, il les **génère**.
+- **La zone de notes est indépendante de la photo** : touche-la pour la sélectionner, puis glisse-la pour la **déplacer** ou tire un coin pour la **redimensionner** (elle s'élargit ou se resserre, le texte se réorganise). Avec l'outil **Texte**, tu peux aussi **modifier** son contenu.
+- **La taille du texte ne dépend pas de la taille de la zone** : elle est réduite automatiquement seulement si la zone dépasserait le bas de la page (jusqu'à 6 pt). Remonte la zone ou élargis-la : le texte reprend sa taille.
+- Le bouton 📝 de la mini-barre de la photo **affiche ou retire** la zone de notes ; s'il n'y a pas encore de notes, il les **génère**. Les réponses de l'**assistant IA** ajoutées à la page arrivent elles aussi dans des zones de ce type.
+- Les anciennes notes en cartes (versions précédentes) passent dans une zone de texte au premier toucher du bouton 📝.
 - Pour **régénérer** ou **supprimer une note** : mini-barre de la photo › **I** (texte de la diapo).
 - **Quand la diapo contient un schéma**, au choix (*Réglages › Notes en marge › Quand un schéma est détecté*) :
   - **schéma refait à neuf** : l'app le redessine elle-même, en vectoriel et en couleurs, avec **le même texte** que la diapo. C'est net à tous les zooms et dans le PDF, et gratuit (même requête que les notes) ;
@@ -581,6 +584,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (9) | **Corrigé : des traits disparaissaient en écrivant**. L'écriture liée ou rapide était parfois prise pour un « gribouillage pour effacer » ; la détection exige maintenant de vrais allers-retours serrés, un message s'affiche (Annuler remet tout) et la fonction est désactivable. **Épaisseur identique pendant et après l'écriture** : l'aperçu du moteur maison est dessiné par le même moteur de rendu que le trait final. **Notes de l'IA dans une zone de texte** déplaçable et redimensionnable, police ajustée seulement pour tenir dans la page. |
 | 03/12/2026 (8) | **Texte et notes d'une photo redimensionnables à part** : poignées à droite du texte de la diapo et des notes de l'IA, et bouton **Aa** de la mini-barre (curseurs, ou *Automatique*). La taille choisie ne change plus quand tu redimensionnes la photo. |
 | 03/12/2026 (7) | **Import de PDF réparé et renforcé** : il pouvait ne rien faire sans prévenir (fichier iCloud pas téléchargé, deux sélecteurs de fichiers sur le même écran) ou bloquer l'app sur un gros PDF. Maintenant : import en arrière-plan avec progression, pages remises à l'endroit, page abîmée gardée en image, texte lu même sur un PDF scanné, messages clairs. **Pages PDF nettes à tous les zooms** (dessinées par tuiles à la finesse de l'écran). |
 | 03/12/2026 (6) | Corrigé : **texte sous les photos beaucoup trop gros** qui allongeait la page démesurément. Il suivait la taille des pages clavier, qu'une erreur (corrigée) pouvait faire doubler. Maintenant il a son propre réglage, suit la taille de la photo et rétrécit tout seul s'il est long, pour tenir sur une page sans jamais couper de texte. |
