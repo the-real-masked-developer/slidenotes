@@ -3,7 +3,7 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
-## Retours v1.0.56 — 03/12/2026 (Claude, branche `claude/retours-v56`) ⏳
+## Retours v1.0.56 — 03/12/2026 (Claude) ✅ livré en v1.0.58 (PR #23, run 47013905808)
 - Fenêtres claires forcées en mode clair (`lavenderPanel`) : texte blanc invisible en mode sombre (Nouveau carnet, Couverture).
 - `CoverThumb` : miniature de couverture rendue à la taille d'une page puis réduite (l'ancienne réduisait une vue déjà petite → minuscule et non touchable). `contentShape` sur les vignettes.
 - Explorateur de dossiers : `FolderPicker` présente `UIDocumentPickerViewController` directement en UIKit (plus de feuille SwiftUI fermée/rouverte, plantage iPad paysage). `DataFolderAction` attend la fin d'une sauvegarde (avant : `fileWriteUnknown` si une sauvegarde tournait juste après le choix du dossier de sauvegarde) et affiche le chemin choisi. Premier lancement : Bibliothèque + Sauvegardes, bouton Terminer.
