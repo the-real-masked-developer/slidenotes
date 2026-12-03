@@ -22,6 +22,57 @@ final class PageInkView: PKCanvasView {
     var marks: [PKStroke] = []
 }
 
+/// Page PDF dessinée par tuiles, à la résolution de l'écran pour le zoom actuel : texte et dessins du PDF
+/// restent nets à tous les zooms ; seules les parties visibles sont calculées (et gardées en mémoire), une fois.
+final class PDFTileView: UIView {
+    final class Tiled: CATiledLayer {
+        override class func fadeDuration() -> CFTimeInterval { 0.08 }
+    }
+    override class var layerClass: AnyClass { Tiled.self }
+    /// Document d'une page à dessiner (lu par les tuiles, qui se dessinent hors du fil principal).
+    /// On garde le document entier : une page PDF ne vit pas sans son document.
+    private let lock = NSLock()
+    private var _document: CGPDFDocument?
+    var document: CGPDFDocument? {
+        get { lock.lock(); defer { lock.unlock() }; return _document }
+        set { lock.lock(); _document = newValue; lock.unlock(); setNeedsDisplay() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        backgroundColor = .white
+        isUserInteractionEnabled = false
+        if let t = layer as? CATiledLayer {
+            t.tileSize = CGSize(width: 512, height: 512)
+            t.levelsOfDetail = 4
+            t.levelsOfDetailBias = 3          // jusqu'à 8× plus fin que l'échelle de base
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ layer: CALayer, in ctx: CGContext) {
+        let bounds = layer.bounds
+        ctx.setFillColor(UIColor.white.cgColor)
+        ctx.fill(ctx.boundingBoxOfClipPath)
+        guard let doc = document, let page = doc.page(at: 1), bounds.width > 0, bounds.height > 0 else { return }
+        let box = page.getBoxRect(.cropBox)
+        let rotated = ((page.rotationAngle % 360) + 360) % 180 != 0
+        let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
+        guard w > 0, h > 0 else { return }
+        ctx.saveGState()
+        ctx.interpolationQuality = .high
+        ctx.setRenderingIntent(.defaultIntent)
+        // Repère PDF (origine en bas à gauche) → repère de la vue.
+        ctx.translateBy(x: 0, y: bounds.height)
+        ctx.scaleBy(x: bounds.width / w, y: -bounds.height / h)
+        ctx.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(x: 0, y: 0, width: w, height: h),
+                                                 rotate: 0, preserveAspectRatio: true))
+        ctx.drawPDFPage(page)
+        ctx.restoreGState()
+    }
+}
+
 /// Ordre des traits : surligneurs d'abord, puis l'écriture (affichage, gomme et export restent propres).
 enum InkOrder {
     /// Trait de surligneur : encre « marqueur » de PencilKit, ou encre régulière transparente (moteur maison).
@@ -45,10 +96,22 @@ final class PageCell: UIView {
     /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
     let liveAbove = CALayer()
 
+    /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
+    private(set) var pdfView: PDFTileView?
+
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
         super.init(frame: .zero)
-        host.view.backgroundColor = .white
+        if let doc = model.pdfDocument(pageID) {
+            let v = PDFTileView(frame: .zero)
+            v.document = doc
+            v.layer.zPosition = -1
+            addSubview(v)
+            pdfView = v
+            host.view.backgroundColor = .clear       // le contenu (photos, tableaux…) se pose sur la page PDF
+        } else {
+            host.view.backgroundColor = .white
+        }
         host.safeAreaRegions = []
         addSubview(host.view)
 
@@ -114,6 +177,9 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
+        if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
+            pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
+        }
         if liveAbove.frame != CGRect(origin: .zero, size: f.size) {
             CATransaction.begin(); CATransaction.setDisableActions(true)
             liveAbove.frame = CGRect(origin: .zero, size: f.size)
@@ -677,6 +743,7 @@ struct EditorPageView: View {
         if typing { c.richText = nil }          // la zone d'écriture prend le relais
         if model.tool == .text && !isKeyboard { c.editingTables = true }   // tableaux modifiables
         c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
+        c.pdfDrawnBelow = true                        // à l'écran, la page PDF est dessinée en tuiles nettes sous le contenu
         return c
     }
 

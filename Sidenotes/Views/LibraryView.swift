@@ -56,6 +56,7 @@ struct FolderContentView: View {
     @State private var showSettings = false
     @State private var dataFolderError: String?
     @State private var showImporter = false
+    @State private var importIsPDF = false      // type du fichier attendu par le sélecteur (gardé après sa fermeture)
     @State private var newNotebookIn: LibraryFolder?
     @State private var showFlashcardsHub = false
     // Sélection multiple (appui long)
@@ -90,17 +91,6 @@ struct FolderContentView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             AppBackground()
-                // Sélecteur PDF posé ici : deux sélecteurs de fichiers sur la même vue ne fonctionnent pas.
-                .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-                    guard case .success(let url) = result else { return }
-                    // Copie locale : l'accès au fichier choisi ne dure pas jusqu'à la validation.
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
-                    if (try? FileManager.default.copyItem(at: url, to: tmp)) != nil {
-                        pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
-                    }
-                }
             if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty {
                 emptyState
             } else {
@@ -198,13 +188,13 @@ struct FolderContentView: View {
                     Image(systemName: "folder.badge.plus")
                 }
                 .accessibilityLabel(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier")
-                Button { showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
+                Button { importIsPDF = true; showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
                     .accessibilityLabel("Importer un PDF")
                 Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
                     .accessibilityLabel("Flashcards")
                 Menu {
                     Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
-                    Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { showImporter = true }
+                    Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 if folderID == nil {
                     Button { showSettings = true } label: {
@@ -268,13 +258,27 @@ struct FolderContentView: View {
                 DataFolderAction.choose(purpose, store: store) { message, _ in dataFolderError = message }
             }, storageError: $dataFolderError).environment(store)
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.sidenotes]) { result in
+        // Un seul sélecteur de fichiers pour cet écran (deux sélecteurs sur la même vue se gênent) :
+        // PDF ou carnet .sidenotes selon le bouton touché.
+        .fileImporter(isPresented: Binding(get: { showImporter || showPDFImporter },
+                                           set: { if !$0 { showImporter = false; showPDFImporter = false } }),
+                      allowedContentTypes: importIsPDF ? [.pdf] : [.sidenotes]) { result in
+            let pdf = importIsPDF
+            showImporter = false; showPDFImporter = false
             do {
                 let url = try result.get()
-                let id = try store.importNotebook(from: url)
-                store.moveDocument(id, to: folderID)
-                path.append(.notebook(id))
-            } catch { store.reportError("Import du carnet impossible : " + error.localizedDescription) }
+                if pdf {
+                    // Copie locale (rapatrie aussi un PDF d'iCloud Drive pas encore téléchargé).
+                    let tmp = try PDFImporter.temporaryCopy(of: url)
+                    pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
+                } else {
+                    let id = try store.importNotebook(from: url)
+                    store.moveDocument(id, to: folderID)
+                    path.append(.notebook(id))
+                }
+            } catch {
+                store.reportError((pdf ? "Import du PDF impossible : " : "Import du carnet impossible : ") + error.localizedDescription)
+            }
         }
         .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
             TextField("Titre", text: $renameText)
@@ -538,7 +542,7 @@ struct FolderContentView: View {
             Text("Aucun carnet").font(.title3.bold())
             Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { showImporter = true }
+            Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { importIsPDF = false; showImporter = true }
                 .font(.subheadline)
         }
         .padding(32)
@@ -1083,8 +1087,8 @@ struct PDFImportSheet: View {
     @State private var coverHex = FolderContentView.coverColors[0]
     @State private var error: String?
     @State private var working = false
-
-    private var pageCount: Int { PDFDocument(url: item.url)?.pageCount ?? 0 }
+    @State private var pageCount = 0
+    @State private var step: String?
 
     var body: some View {
         NavigationStack {
@@ -1092,7 +1096,15 @@ struct PDFImportSheet: View {
                 Section {
                     TextField("Titre du carnet", text: $title)
                 } footer: {
-                    Text("\(pageCount) page\(pageCount > 1 ? "s" : "") : chacune devient une page du carnet, sur laquelle tu peux écrire.")
+                    Text("\(pageCount) page\(pageCount > 1 ? "s" : "") : chacune devient une page du carnet, sur laquelle tu peux écrire. Le texte du PDF est lu (même s'il est scanné) pour la recherche, les flashcards et l'IA.")
+                }
+                if working {
+                    Section {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text(step ?? "Préparation…").font(.subheadline).monospacedDigit()
+                        }
+                    }
                 }
                 Section {
                     Toggle("Ajouter une page de couverture", isOn: $cover.animation(Motion.snappy))
@@ -1120,15 +1132,19 @@ struct PDFImportSheet: View {
                     if working { ProgressView() } else {
                         Button("Créer") {
                             working = true
-                            do {
-                                let id = try store.importPDF(from: item.url, title: title, cover: cover,
-                                                             coverHex: coverHex, folderID: folderID)
-                                try? FileManager.default.removeItem(at: item.url)
-                                onCreate(id)
-                            } catch let e {
-                                error = e.localizedDescription
+                            Task {
+                                do {
+                                    let id = try await store.importPDF(from: item.url, title: title, cover: cover,
+                                                                       coverHex: coverHex, folderID: folderID) { s in
+                                        Task { @MainActor in step = PDFImportStepText.of(s) }
+                                    }
+                                    try? FileManager.default.removeItem(at: item.url)
+                                    onCreate(id)
+                                } catch let e {
+                                    error = e.localizedDescription
+                                }
+                                working = false
                             }
-                            working = false
                         }
                         .bold()
                     }
@@ -1137,7 +1153,21 @@ struct PDFImportSheet: View {
             .alert("Import impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .onAppear { if title.isEmpty { title = item.name } }
+            .interactiveDismissDisabled(working)
+            .onAppear {
+                if title.isEmpty { title = item.name }
+                do { pageCount = try PDFImporter.pageCount(item.url) } catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
+
+/// Texte de progression de l'import d'un PDF.
+enum PDFImportStepText {
+    static func of(_ s: PDFImporter.Step) -> String {
+        switch s {
+        case .copying(let n, let total): return "Import des pages : \(n) / \(total)"
+        case .reading(let n, let total): return "PDF scanné : lecture du texte \(n) / \(total)"
         }
     }
 }

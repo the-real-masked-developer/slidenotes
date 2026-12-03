@@ -35,6 +35,7 @@ struct PageContent {
     var minHeight: CGFloat = PageMetrics.minHeight
     var richText: NSAttributedString? = nil          // page « écriture clavier »
     var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
+    var pdfDrawnBelow = false                         // à l'écran : la page PDF est dessinée par la page (tuiles), pas ici
     var hiddenCaption: UUID? = nil                   // texte de diapo masqué (modifié sur place)
     var tables: [PageTable] = []                     // tableaux de la page
     var editingTables = false                        // tableaux en cours d'édition (affichés par l'éditeur)

@@ -94,6 +94,7 @@ private struct PickerFolderLevel: View {
     @State private var query = ""
     @State private var importingPDF = false
     @State private var importError: String?
+    @State private var importStep: String?
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var folders: [LibraryFolder] { searching ? [] : store.subfolders(of: folderID) }
@@ -148,14 +149,30 @@ private struct PickerFolderLevel: View {
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importingPDF, allowedContentTypes: [.pdf]) { result in
             guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let id = try store.importPDF(from: url, title: url.deletingPathExtension().lastPathComponent,
-                                             cover: false, coverHex: Swatches.covers[0], folderID: folderID)
-                onPick(id)
-            } catch {
-                importError = error.localizedDescription
+            importStep = "Préparation…"
+            Task {
+                do {
+                    let id = try await store.importPDF(from: url, title: url.deletingPathExtension().lastPathComponent,
+                                                       cover: false, coverHex: Swatches.covers[0], folderID: folderID) { s in
+                        Task { @MainActor in importStep = PDFImportStepText.of(s) }
+                    }
+                    importStep = nil
+                    onPick(id)
+                } catch {
+                    importStep = nil
+                    importError = error.localizedDescription
+                }
+            }
+        }
+        .overlay {
+            if let importStep {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(importStep).font(.subheadline).monospacedDigit()
+                }
+                .padding(24)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(radius: 10)
             }
         }
         .alert("Import impossible", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
@@ -284,7 +301,7 @@ private struct EditorScreen: View {
                     .glassCapsule()
                     .padding(.top, chromeHeight + 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
-                    .task {
+                    .task(id: t) {
                         try? await Task.sleep(for: .seconds(2.5))
                         withAnimation { model.toast = nil }
                     }

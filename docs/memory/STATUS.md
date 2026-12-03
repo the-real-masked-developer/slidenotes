@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Import PDF — 03/12/2026 (Claude, branche `claude/import-pdf`) ⏳
+- Causes probables : copie silencieuse ratée (fichier iCloud non téléchargé, `try?`), deux `.fileImporter` imbriqués dans la bibliothèque, extraction PDFKit page par page sur le fil principal (gel / arrêt par iOS sur gros PDF), pages floues (contenu SwiftUI agrandi par transformation).
+- `Services/PDFImporter.swift` : copie coordonnée (`NSFileCoordinator`), extraction hors fil principal (`Task.detached`), page copiée en vectoriel par CoreGraphics remise à l'endroit, secours en image, texte PDFKit, OCR Vision si PDF scanné, progression. `importPDF` / `insertPDF` asynchrones.
+- Un seul `.fileImporter` dans la bibliothèque (`importIsPDF`). Affichage : `PDFTileView` (CATiledLayer, garde le `CGPDFDocument`) sous le contenu, hôte SwiftUI transparent (`pdfDrawnBelow`) ; exports et miniatures inchangés.
+
 ## Texte sous les photos — 03/12/2026 (Claude, même branche) ✅ livré en v1.0.64 (PR #25, run 47023932290)
 - Cause : `SlidePhoto.fontSize` lisait `keyboard.size`, gonflée par l'ancien bug des styles (doublement). Nouveau réglage `photo.captionSize` (11 pt, 8…16) × `scale` de la photo ; ajustement automatique (hauteur ≈ taille², 3 itérations) pour que texte + notes tiennent dans une page à l'échelle de la photo, minimum 6 pt, jamais de texte coupé. Cache de mesures verrouillé. `keyboard.size` > 36 remise à 14.
 
