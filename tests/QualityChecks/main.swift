@@ -53,9 +53,18 @@ for v in [0.1, 0.3, 0.5, 0.8, 1.2, 2, 3.5, 10, 30, 60] as [CGFloat] {
 
 // MARK: Non-régression : lissage du moteur d'écriture (le trait déjà écrit ne bouge plus)
 var seed: UInt64 = 42
-func nextRandom() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat(seed >> 33) / CGFloat(1 << 31) }
+func nextRandom() -> CGFloat {
+    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+    let high = Double(seed >> 33)
+    return CGFloat(high / 2147483648.0)
+}
 var walk: [CGPoint] = [CGPoint(x: 100, y: 100)]
-for _ in 0..<599 { let p = walk.last!; walk.append(CGPoint(x: p.x + nextRandom() * 2 - 0.6, y: p.y + nextRandom() * 2 - 1)) }
+for _ in 0..<599 {
+    let p = walk.last!
+    let dx: CGFloat = nextRandom() * 2 - 0.6
+    let dy: CGFloat = nextRandom() * 2 - 1
+    walk.append(CGPoint(x: p.x + dx, y: p.y + dy))
+}
 for sigma in [0, 2, 4.5, 10] as [CGFloat] {
     let kernel = InkMath.kernel(sigma: sigma)
     let radius = kernel.count - 1
@@ -77,27 +86,38 @@ require(InkMath.kernel(sigma: 0) == [1], "lissage 0 % = tracé brut")
 // MARK: Non-régression : « gribouiller pour effacer » ne se déclenche pas en écrivant
 func zigzag(passes: Int, width: CGFloat = 100, drift: CGFloat = 20, n: Int = 400) -> [CGPoint] {
     (0..<n).map { i -> CGPoint in
-        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(passes)
-        let k = Int(t), f = t - CGFloat(k)
-        return CGPoint(x: k % 2 == 0 ? width * f : width * (1 - f), y: drift * CGFloat(i) / CGFloat(n - 1))
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(passes)
+        let k = Int(t)
+        let f: CGFloat = t - CGFloat(k)
+        let x: CGFloat = k % 2 == 0 ? width * f : width * (1 - f)
+        return CGPoint(x: x, y: drift * u)
     }
 }
 func cursive(length: CGFloat = 150, n: Int = 500) -> [CGPoint] {
     (0..<n).map { i -> CGPoint in
-        let t = CGFloat(i) / CGFloat(n - 1) * length
-        return CGPoint(x: t + 4 * sin(t * 0.8), y: 8 * sin(t / 3) + 3 * cos(t * 0.8))
+        let t: CGFloat = CGFloat(i) / CGFloat(n - 1) * length
+        let x: CGFloat = t + 4 * sin(t * 0.8)
+        let y1: CGFloat = 8 * sin(t / 3)
+        let y2: CGFloat = 3 * cos(t * 0.8)
+        return CGPoint(x: x, y: y1 + y2)
     }
 }
 func arches(_ count: Int, n: Int = 300) -> [CGPoint] {          // « mmm »
     (0..<n).map { i -> CGPoint in
-        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(count) * .pi
-        return CGPoint(x: t * 6, y: -abs(sin(t)) * 15)
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(count) * CGFloat.pi
+        let y: CGFloat = -abs(sin(t)) * 15
+        return CGPoint(x: t * 6, y: y)
     }
 }
 func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
     (0..<n).map { i -> CGPoint in
-        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(count) * 2 * .pi
-        return CGPoint(x: t * 1.6 + 4 * sin(t), y: -30 * abs(sin(t / 2)))
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(count) * 2 * CGFloat.pi
+        let x: CGFloat = t * 1.6 + 4 * sin(t)
+        let y: CGFloat = -30 * abs(sin(t / 2))
+        return CGPoint(x: x, y: y)
     }
 }
 require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
@@ -108,9 +128,15 @@ require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour u
 require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
 require(!ScribbleShape.isZigzag(arches(3)) && !ScribbleShape.isZigzag(arches(6)), "« mmm » jamais pris pour un gribouillage")
 require(!ScribbleShape.isZigzag(loops(3)) && !ScribbleShape.isZigzag(loops(6)), "« lll » jamais pris pour un gribouillage")
-require(!ScribbleShape.isZigzag((0..<200).map { i in
-    CGPoint(x: 50 + 40 * cos(2 * .pi * CGFloat(i) / 200), y: 50 + 40 * sin(2 * .pi * CGFloat(i) / 200)) }), "cercle")
-require(!ScribbleShape.isZigzag((0..<100).map { CGPoint(x: CGFloat($0), y: CGFloat($0) / 2) }), "trait droit")
+func circle() -> [CGPoint] {
+    (0..<200).map { i -> CGPoint in
+        let a: CGFloat = 2 * CGFloat.pi * CGFloat(i) / 200
+        return CGPoint(x: 50 + 40 * cos(a), y: 50 + 40 * sin(a))
+    }
+}
+func straightLine() -> [CGPoint] { (0..<100).map { i -> CGPoint in CGPoint(x: CGFloat(i), y: CGFloat(i) / 2) } }
+require(!ScribbleShape.isZigzag(circle()), "cercle")
+require(!ScribbleShape.isZigzag(straightLine()), "trait droit")
 
 // MARK: Non-régression : réorganiser les couleurs en glissant
 require(ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 3 || ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 2, "sans glisser : même place")

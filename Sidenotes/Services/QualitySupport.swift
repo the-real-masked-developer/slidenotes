@@ -37,13 +37,18 @@ enum BackupDestination {
 /// Échelle logarithmique des épaisseurs : autant de précision entre 0,1 et 1 qu'entre 10 et 100.
 enum WidthScale {
     static func position(of v: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
-        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
-        return min(max(log(max(v, lo) / lo) / log(hi / lo), 0), 1)
+        let lo: CGFloat = max(r.lowerBound, 0.01)
+        let hi: CGFloat = max(r.upperBound, lo * 1.01)
+        let t: CGFloat = log(max(v, lo) / lo) / log(hi / lo)
+        return min(max(t, 0), 1)
     }
     static func value(at t: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
-        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
-        let v = lo * pow(hi / lo, min(max(t, 0), 1))
-        return v < 1 ? (v * 20).rounded() / 20 : (v < 10 ? (v * 10).rounded() / 10 : v.rounded())
+        let lo: CGFloat = max(r.lowerBound, 0.01)
+        let hi: CGFloat = max(r.upperBound, lo * 1.01)
+        let v: CGFloat = lo * pow(hi / lo, min(max(t, 0), 1))
+        if v < 1 { return (v * 20).rounded() / 20 }
+        if v < 10 { return (v * 10).rounded() / 10 }
+        return v.rounded()
     }
 }
 
@@ -52,7 +57,13 @@ enum InkMath {
     static func kernel(sigma: CGFloat) -> [CGFloat] {
         guard sigma >= 0.35 else { return [1] }
         let r = Int((sigma * 2.5).rounded(.up))
-        return (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
+        let twoSigma2: CGFloat = 2 * sigma * sigma
+        var out: [CGFloat] = []
+        for k in 0...r {
+            let d = CGFloat(k * k)
+            out.append(exp(-d / twoSigma2))
+        }
+        return out
     }
 
     /// Point i lissé parmi n points (`point(j)` donne le point j, pour j ≥ minIndex).
@@ -77,8 +88,10 @@ enum InkMath {
 enum ScribbleShape {
     static func isZigzag(_ pts: [CGPoint]) -> Bool {
         guard pts.count >= 16 else { return false }
-        let xs = pts.map(\.x), ys = pts.map(\.y)
-        let w = (xs.max() ?? 0) - (xs.min() ?? 0), h = (ys.max() ?? 0) - (ys.min() ?? 0)
+        let xs: [CGFloat] = pts.map(\.x)
+        let ys: [CGFloat] = pts.map(\.y)
+        let w: CGFloat = (xs.max() ?? 0) - (xs.min() ?? 0)
+        let h: CGFloat = (ys.max() ?? 0) - (ys.min() ?? 0)
         let along = w >= h
         let span = max(w, h), cross = min(w, h)
         guard span > 6 else { return false }
@@ -108,7 +121,9 @@ enum ScribbleShape {
 enum ReorderMath {
     /// Espace d'insertion (0…count) pour un élément parti de `from` et glissé de `dx` (cases de largeur `slot`).
     static func gap(from: Int, dx: CGFloat, slot: CGFloat, count: Int) -> Int {
-        min(max(Int(((CGFloat(from) + 0.5) * slot + dx) / slot + 0.5), 0), count)
+        let position: CGFloat = (CGFloat(from) + 0.5) * slot + dx
+        let index = Int(position / slot + 0.5)
+        return min(max(index, 0), count)
     }
     /// Indice final après « retirer puis insérer », ou nil si l'élément ne bouge pas.
     static func destination(from: Int, gap: Int) -> Int? {
