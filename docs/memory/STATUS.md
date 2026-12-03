@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Assurance qualité indépendante — 03/12/2026 (ChatGPT)
+- Branche `chatgpt/quality-assurance`, base `f2f2b3f373abc9d6e9f21eb665ac641065c0eaba`. Exigence confirmée : QA approfondie et benchmarks facultatifs, déclenchés à la demande, aucun allongement imposé au build normal. Contrôles rapides actuels conservés. Voir DECISIONS.md.
+- État : décision documentée ; aucun nouveau workflow ni test implémenté dans cette intervention. Prochaine étape : isoler les campagnes et valider leur indépendance du pipeline de publication ; reprendre les tests Claude sans les écraser, vérifier les cas limites avant de déclarer des bugs. Les tests sur appareils physiques restent distincts.
+
 ## Texte d'une photo à part — 03/12/2026 (Claude) ✅ livré en v1.0.68 (PR #27, run 47058044383)
 - `SlidePhoto.textSize` / `notesSize` (pt, optionnels, décodage tolérant ; nil = automatique). `fontSize` = texte de la diapo, `notesFontSize` = notes ; `autoSize` n'ajuste que la partie automatique. Sélection d'une photo seule non pivotée : poignées verticales à droite de chaque bloc (×2 par 150 pt), panneau `PhotoTextSizePanel` (curseurs 5…48, Automatique). `updateSelectedPhoto` met à jour aperçu et cadre.
 
