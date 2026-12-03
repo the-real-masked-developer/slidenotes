@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     guard condition() else {
@@ -37,4 +38,146 @@ let alias = root.appendingPathComponent("Alias", isDirectory: true)
 try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
 try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
 require(BackupDestination.resolve(alias, library: library).resolvingSymlinksInPath().path == backup.resolvingSymlinksInPath().path, "library alias")
-print("PASS: lossless text chunks, Unicode, limits, line boundaries and backup destinations")
+
+// MARK: Non-régression : épaisseurs (curseur logarithmique)
+let widthRange: ClosedRange<CGFloat> = 0.1...60
+require(WidthScale.position(of: 0.1, in: widthRange) == 0, "épaisseur minimale au début du curseur")
+require(WidthScale.position(of: 60, in: widthRange) == 1, "épaisseur maximale au bout du curseur")
+var lastPosition: CGFloat = -1
+for v in [0.1, 0.3, 0.5, 0.8, 1.2, 2, 3.5, 10, 30, 60] as [CGFloat] {
+    let t = WidthScale.position(of: v, in: widthRange)
+    require(t > lastPosition, "curseur d'épaisseur croissant (\(v))")
+    lastPosition = t
+    let back = WidthScale.value(at: t, in: widthRange)
+    require(abs(back - v) / v < 0.06, "aller-retour du curseur d'épaisseur (\(v) → \(back))")
+}
+
+// MARK: Non-régression : lissage du moteur d'écriture (le trait déjà écrit ne bouge plus)
+var seed: UInt64 = 42
+func nextRandom() -> CGFloat {
+    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+    let high = Double(seed >> 33)
+    return CGFloat(high / 2147483648.0)
+}
+var walk: [CGPoint] = [CGPoint(x: 100, y: 100)]
+for _ in 0..<599 {
+    let p = walk.last!
+    let dx: CGFloat = nextRandom() * 2 - 0.6
+    let dy: CGFloat = nextRandom() * 2 - 1
+    walk.append(CGPoint(x: p.x + dx, y: p.y + dy))
+}
+for sigma in [0, 2, 4.5, 10] as [CGFloat] {
+    let kernel = InkMath.kernel(sigma: sigma)
+    let radius = kernel.count - 1
+    let short = 400, long = 600
+    for i in 0..<(short - 1 - radius) {
+        let a = InkMath.smoothed(i, count: short, kernel: kernel) { walk[$0] }
+        let b = InkMath.smoothed(i, count: long, kernel: kernel) { walk[$0] }
+        require(a == b, "point figé inchangé quand le trait s'allonge (σ \(sigma), \(i))")
+        if i >= radius + 40 {
+            let c = InkMath.smoothed(i, count: long, kernel: kernel, minIndex: i - radius) { walk[$0] }
+            require(c == b, "calcul partiel identique au calcul complet (σ \(sigma), \(i))")
+        }
+    }
+    require(InkMath.smoothed(0, count: short, kernel: kernel) { walk[$0] } == walk[0], "début du trait fixe (σ \(sigma))")
+    require(InkMath.smoothed(short - 1, count: short, kernel: kernel) { walk[$0] } == walk[short - 1], "pointe du trait sous le stylet (σ \(sigma))")
+}
+require(InkMath.kernel(sigma: 0) == [1], "lissage 0 % = tracé brut")
+
+// MARK: Non-régression : « gribouiller pour effacer » ne se déclenche pas en écrivant
+func zigzag(passes: Int, width: CGFloat = 100, drift: CGFloat = 20, n: Int = 400) -> [CGPoint] {
+    (0..<n).map { i -> CGPoint in
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(passes)
+        let k = Int(t)
+        let f: CGFloat = t - CGFloat(k)
+        let x: CGFloat = k % 2 == 0 ? width * f : width * (1 - f)
+        return CGPoint(x: x, y: drift * u)
+    }
+}
+func cursive(length: CGFloat = 150, n: Int = 500) -> [CGPoint] {
+    (0..<n).map { i -> CGPoint in
+        let t: CGFloat = CGFloat(i) / CGFloat(n - 1) * length
+        let x: CGFloat = t + 4 * sin(t * 0.8)
+        let y1: CGFloat = 8 * sin(t / 3)
+        let y2: CGFloat = 3 * cos(t * 0.8)
+        return CGPoint(x: x, y: y1 + y2)
+    }
+}
+func arches(_ count: Int, n: Int = 300) -> [CGPoint] {          // « mmm »
+    (0..<n).map { i -> CGPoint in
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(count) * CGFloat.pi
+        let y: CGFloat = -abs(sin(t)) * 15
+        return CGPoint(x: t * 6, y: y)
+    }
+}
+func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
+    (0..<n).map { i -> CGPoint in
+        let u: CGFloat = CGFloat(i) / CGFloat(n - 1)
+        let t: CGFloat = u * CGFloat(count) * 2 * CGFloat.pi
+        let x: CGFloat = t * 1.6 + 4 * sin(t)
+        let y: CGFloat = -30 * abs(sin(t / 2))
+        return CGPoint(x: x, y: y)
+    }
+}
+require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
+require(ScribbleShape.isZigzag(zigzag(passes: 10).map { CGPoint(x: $0.y, y: $0.x) }), "vrai gribouillage vertical reconnu")
+require(ScribbleShape.isZigzag(zigzag(passes: 8)), "4 allers-retours suffisent")
+require(!ScribbleShape.isZigzag(zigzag(passes: 4)), "2 allers-retours ne suffisent pas")
+require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour un gribouillage")
+require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
+require(!ScribbleShape.isZigzag(arches(3)) && !ScribbleShape.isZigzag(arches(6)), "« mmm » jamais pris pour un gribouillage")
+require(!ScribbleShape.isZigzag(loops(3)) && !ScribbleShape.isZigzag(loops(6)), "« lll » jamais pris pour un gribouillage")
+func circle() -> [CGPoint] {
+    (0..<200).map { i -> CGPoint in
+        let a: CGFloat = 2 * CGFloat.pi * CGFloat(i) / 200
+        return CGPoint(x: 50 + 40 * cos(a), y: 50 + 40 * sin(a))
+    }
+}
+func straightLine() -> [CGPoint] { (0..<100).map { i -> CGPoint in CGPoint(x: CGFloat(i), y: CGFloat(i) / 2) } }
+require(!ScribbleShape.isZigzag(circle()), "cercle")
+require(!ScribbleShape.isZigzag(straightLine()), "trait droit")
+
+// MARK: Non-régression : réorganiser les couleurs en glissant
+require(ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 3 || ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 2, "sans glisser : même place")
+require(ReorderMath.destination(from: 2, gap: ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8)) == nil, "sans glisser : rien ne bouge")
+require(ReorderMath.destination(from: 0, gap: ReorderMath.gap(from: 0, dx: 90, slot: 30, count: 8)) == 3, "glisser de 3 cases vers la droite")
+require(ReorderMath.destination(from: 5, gap: ReorderMath.gap(from: 5, dx: -180, slot: 30, count: 8)) == 0, "glisser jusqu'au début")
+require(ReorderMath.destination(from: 6, gap: ReorderMath.gap(from: 6, dx: 900, slot: 30, count: 8)) == 7, "glisser au-delà de la fin")
+
+// MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
+var slideA = [UInt8](repeating: 230, count: 24 * 16)
+for i in stride(from: 30, to: 120, by: 3) { slideA[i] = 40 }                 // quelques lignes de texte
+var noisy = slideA
+for i in 0..<noisy.count { noisy[i] = UInt8(max(0, min(255, Int(noisy[i]) + (i % 7) - 3))) }   // bruit de caméra
+var slideB = slideA
+for i in stride(from: 200, to: 330, by: 2) { slideB[i] = 40 }               // nouvelle diapo (texte ailleurs)
+let dimmed = slideA.map { UInt8(Int($0) * 9 / 10) }                          // lumière un peu plus faible
+require(!SlideChange.differs(slideA, noisy), "même diapo malgré le bruit : pas de nouvelle capture")
+require(!SlideChange.differs(slideA, dimmed), "même diapo malgré une lumière un peu différente")
+require(SlideChange.differs(slideA, slideB), "nouvelle diapo reconnue")
+require(SlideChange.differs(slideA, []), "pas d'empreinte précédente : capture")
+
+// Détection des diapos : forme de diapo, taille, cadre de la photo.
+func rectCorners(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [CGPoint] {
+    [CGPoint(x: x, y: y), CGPoint(x: x + w, y: y), CGPoint(x: x + w, y: y + h), CGPoint(x: x, y: y + h)]
+}
+let photo = CGSize(width: 4000, height: 3000)
+let slide169: Double = SlideShape.score(corners: rectCorners(800, 700, 2400, 1350), image: photo, confidence: 0.8)
+let square: Double = SlideShape.score(corners: rectCorners(1000, 500, 1800, 1800), image: photo, confidence: 0.8)
+let tiny: Double = SlideShape.score(corners: rectCorners(100, 100, 320, 180), image: photo, confidence: 0.8)
+let frame: Double = SlideShape.score(corners: rectCorners(5, 5, 3990, 2990), image: photo, confidence: 0.8)
+let halfSlide: Double = SlideShape.score(corners: rectCorners(600, 600, 2800, 1575), image: photo, confidence: 0.8)
+let sideView: [CGPoint] = [CGPoint(x: 900, y: 800), CGPoint(x: 3000, y: 650), CGPoint(x: 3000, y: 2050), CGPoint(x: 900, y: 1900)]
+let side: Double = SlideShape.score(corners: sideView, image: photo, confidence: 0.8)
+let sliver: [CGPoint] = [CGPoint(x: 900, y: 1400), CGPoint(x: 3000, y: 200), CGPoint(x: 3000, y: 2800), CGPoint(x: 900, y: 1500)]
+let skewed: Double = SlideShape.score(corners: sliver, image: photo, confidence: 0.8)
+require(slide169 > square, "diapo 16:9 préférée à un carré de taille voisine")
+require(slide169 > tiny, "grande diapo préférée à un petit rectangle")
+require(halfSlide > frame, "l'écran est préféré au cadre de la photo")
+require(side > 0.5 * slide169, "diapo vue de côté toujours bien notée")
+require(skewed < side, "forme très déformée moins bien notée")
+require(SlideShape.score(corners: [], image: photo, confidence: 1) == 0, "pas de coins : note nulle")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape")

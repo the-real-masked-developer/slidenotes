@@ -6,7 +6,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKeys.flashMode) private var flashMode = 0
     @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = true
-    @AppStorage(SettingsKeys.enhanceDefault) private var enhance = true
+    @AppStorage(SettingsKeys.enhanceDefault) private var enhance = false
+    @AppStorage(SettingsKeys.showSlideTextKey) private var showSlideText = false
+    @AppStorage(SettingsKeys.schemaTextKey) private var schemaText = true
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
     @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
@@ -20,9 +22,9 @@ struct SettingsView: View {
     @State private var geminiKey = ""
     @State private var hasGemini = SettingsKeys.hasGeminiKey
     @AppStorage(SettingsKeys.imageProvider) private var imageProvider = "openai"
-    @AppStorage(SideNotes.enabledKey) private var autoNotes = true
+    @AppStorage(SideNotes.enabledKey) private var autoNotes = false
     @AppStorage(SideNotes.diagramModeKey) private var diagramMode = SideNotes.DiagramMode.both.rawValue
-    @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "perPage"
+    @AppStorage(NotebookEditorModel.layoutKey) private var slideLayout = "here"
     @AppStorage(AIPrompts.languageKey) private var notesLanguage = "fr"
     @AppStorage(AIPrompts.fieldKey) private var studyField = ""
     @State private var noteKinds = Set(SideNotes.enabledKinds)
@@ -58,6 +60,7 @@ struct SettingsView: View {
                 if tab == .app {
                 UpdateSection()
                 AppearanceSection()
+                CompanionSection()
                 }
 
                 if tab == .capture {
@@ -68,11 +71,11 @@ struct SettingsView: View {
                         Text("Activé").tag(1)
                     }
                     Toggle("Capture automatique par défaut", isOn: $autoCapture)
-                    Toggle("Améliorer la netteté par défaut", isOn: $enhance)
+                    Toggle("Retoucher la photo (lumière, contraste)", isOn: $enhance)
                 } header: {
                     Text("Appareil photo")
                 } footer: {
-                    Text("Le flash se reflète sur l'écran de projection : laisse-le désactivé pour les diapos projetées.")
+                    Text("Le flash se reflète sur l'écran de projection : laisse-le désactivé pour les diapos projetées. Retouche désactivée (par défaut) : la photo reste exactement comme prise, seule la perspective est redressée. Activée : lumière et contraste seulement, les couleurs ne changent jamais.")
                 }
                 }
 
@@ -351,15 +354,21 @@ struct SettingsView: View {
                 if tab == .capture {
                 Section {
                     Picker("Placement des diapos", selection: $slideLayout) {
+                        Text("Sur la page affichée").tag("here")
+                        Text("Sous le contenu, sinon nouvelle page").tag("flow")
                         Text("Une par page, à la suite").tag("perPage")
-                        Text("Sous le contenu de la page affichée").tag("flow")
                     }
+                    Toggle("Afficher le texte de la diapo sous la photo", isOn: $showSlideText)
+                    Toggle("Garder le texte des schémas", isOn: $schemaText)
                 } header: {
                     Text("Photos de diapo")
                 } footer: {
-                    Text(slideLayout == "perPage"
-                         ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur) avec ses notes dessous. Le reste de la page est libre pour écrire."
-                         : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
+                    Text((slideLayout == "here"
+                          ? "Chaque photo arrive sur la page affichée : sous ce qui s'y trouve s'il reste de la place, sinon en haut (glisse-la où tu veux)."
+                          : slideLayout == "perPage"
+                          ? "Chaque photo va à la fin du carnet, sur sa propre page, toujours au même endroit (en haut, pleine largeur). Le reste de la page est libre pour écrire."
+                          : "Chaque photo se place sous ce qu'il y a déjà sur la page affichée, ou sur une nouvelle page s'il n'y a plus de place.")
+                         + " Le texte de la diapo est toujours lu (recherche, flashcards, IA) ; l'afficher sous la photo est un choix. Texte des schémas : garde ou laisse de côté les étiquettes d'un schéma (diapo avec schéma + texte) dans le texte affiché ; il reste toujours enregistré. Chaque carnet peut avoir ses propres choix (⋯ › Carnet).")
                 }
                 }
 
@@ -601,6 +610,30 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
         case .app: return "Mises à jour, icône et thème de l'app."
+        }
+    }
+}
+
+/// Le compagnon des carnets (petit trombone).
+private struct CompanionSection: View {
+    @AppStorage(CompanionSettings.enabledKey) private var enabled = true
+    @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $enabled) {
+                Label {
+                    Text("Afficher le compagnon")
+                } icon: {
+                    PaperclipBuddy().frame(width: 12, height: 26)
+                }
+            }
+            Toggle("Bulles de temps en temps", isOn: $bubbles)
+                .disabled(!enabled)
+        } header: {
+            Text("Compagnon")
+        } footer: {
+            Text("Un petit trombone posé sur le bord de l'écran, dans les carnets : glisse-le où tu veux. Après une nouvelle diapo, il propose parfois une action dans une bulle (au plus une toutes les 2 minutes, elle disparaît toute seule). Touche-le, ou touche la bulle, pour les options de la dernière diapo : la décrire, afficher son texte, la corriger, la rogner…")
         }
     }
 }

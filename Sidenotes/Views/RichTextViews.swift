@@ -81,6 +81,7 @@ struct RichTextEditor: UIViewRepresentable {
         tv.attributedText = model.richText(pageID)
         tv.typingAttributes = model.typingStyle.attributes
         tv.delegate = context.coordinator
+        tv.accessibilityIdentifier = "keyboard.editor"          // tests automatiques
         context.coordinator.version = model.richVersion
         return tv
     }
@@ -170,7 +171,9 @@ struct RichTextEditor: UIViewRepresentable {
             }
             let s = RichStyle.of(attrs)
             if s != model.typingStyle { model.typingStyle = s }
-            tv.typingAttributes = s.attributes
+            // Jamais pendant une saisie en cours (suggestion, correction, accent) : la réécrire peut l'annuler
+            // et effacer des lettres. Et seulement si le style change vraiment.
+            if tv.markedTextRange == nil, RichStyle.of(tv.typingAttributes) != s { tv.typingAttributes = s.attributes }
         }
     }
 }
@@ -201,6 +204,8 @@ struct RichTextToolbar: View {
                     .background(Theme.lavender, in: RoundedRectangle(cornerRadius: 9))
                 }
                 .help("Styles")
+                .accessibilityIdentifier("keyboard.styles")          // tests automatiques
+                .accessibilityValue(ParagraphKind.detect(s).label)
                 .popover(isPresented: $showStyles) {
                     ParagraphStylePanel(model: model) { showStyles = false }
                         .presentationCompactAdaptation(.popover)
@@ -509,6 +514,7 @@ struct ParagraphStylePanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
+                    .accessibilityIdentifier("style.\(k.rawValue)")
                     .contextMenu {
                         Button("Redéfinir avec le texte du curseur", systemImage: "arrow.triangle.2.circlepath") {
                             themes.redefine(k, as: model.typingStyle)

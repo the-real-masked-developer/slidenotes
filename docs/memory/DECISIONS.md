@@ -90,3 +90,15 @@
 - **Échelle d'épaisseurs commune** à tous les stylos (épaisseur visible en points de page, 1,2 = standard).
 - **Surligneur en mode « produit »** (multiply) au-dessus de l'écriture : colore sans masquer (remplace « sous l'écriture », jugé trop discret par l'utilisateur). Couleurs fluo, opacité 0,6. Papier Nuit : simple transparence sous l'écriture.
 
+## 2026-12-03 — Pages fixes et objets (Claude, demande utilisateur)
+- **Pages de taille fixe** : les objets s'adaptent à la page (réduits / remontés), jamais l'inverse. Une page déjà plus longue (ancienne version) garde sa longueur tant que quelque chose y est posé plus bas : rien n'est jamais caché.
+- **Par défaut** : pas de notes de l'IA, pas de texte lu affiché sous la photo, pas de retouche (couleurs d'origine) ; tout est réglable (Réglages et par carnet). Le texte est toujours lu et enregistré (recherche, flashcards, IA).
+- **Photo sur la page affichée** par défaut (quitte à la replacer).
+- **Côtés = étirer, coins = proportionnel**. Le texte ne change jamais de taille quand on redimensionne une zone.
+- **Doigt sur l'objet sélectionné = déplacer ; ailleurs = défiler.**
+
+## 2026-12-03 — Compagnon (Claude, demande utilisateur)
+- Trombone **dessiné par l'app** (fil lavande foncé aux couleurs de Sidenotes, yeux ronds, pas de sourcils) : un personnage original, pas la copie d'une mascotte existante.
+- **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
+- **Batterie** : pas d'animation en boucle.
+

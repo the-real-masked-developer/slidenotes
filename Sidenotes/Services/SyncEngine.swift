@@ -33,6 +33,11 @@ struct StoredNotebook: Codable, Equatable {
     var favorite: Bool?
     var coverFont: String?
     var coverStyle: String?
+    var aiNotes: Bool?
+    var lectureLayout: String?
+    var aiInPanel: Bool?
+    var showSlideText: Bool?
+    var schemaText: Bool?
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
@@ -40,12 +45,17 @@ struct StoredNotebook: Codable, Equatable {
         deletedAt = d.deletedAt; decks = d.decks; pageOrder = d.slides.map(\.id)
         horizontal = d.horizontal; landscape = d.landscape; favorite = d.favorite; coverFont = d.coverFont
         coverStyle = d.coverStyle
+        aiNotes = d.aiNotes
+        lectureLayout = d.lectureLayout
+        aiInPanel = d.aiInPanel
+        showSlideText = d.showSlideText
+        schemaText = d.schemaText
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +79,11 @@ struct StoredNotebook: Codable, Equatable {
         favorite = try c.decodeIfPresent(Bool.self, forKey: .favorite)
         coverFont = try c.decodeIfPresent(String.self, forKey: .coverFont)
         coverStyle = try c.decodeIfPresent(String.self, forKey: .coverStyle)
+        aiNotes = try c.decodeIfPresent(Bool.self, forKey: .aiNotes)
+        lectureLayout = try c.decodeIfPresent(String.self, forKey: .lectureLayout)
+        aiInPanel = try c.decodeIfPresent(Bool.self, forKey: .aiInPanel)
+        showSlideText = try c.decodeIfPresent(Bool.self, forKey: .showSlideText)
+        schemaText = try c.decodeIfPresent(Bool.self, forKey: .schemaText)
     }
 
     func apply(to d: inout ScanDocument) {
@@ -76,6 +91,11 @@ struct StoredNotebook: Codable, Equatable {
         d.defaultTone = defaultTone; d.deletedAt = deletedAt; d.decks = decks
         d.horizontal = horizontal; d.landscape = landscape; d.favorite = favorite; d.coverFont = coverFont
         d.coverStyle = coverStyle
+        d.aiNotes = aiNotes
+        d.lectureLayout = lectureLayout
+        d.aiInPanel = aiInPanel
+        d.showSlideText = showSlideText
+        d.schemaText = schemaText
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -127,6 +147,8 @@ enum Merge {
         pick(\Slide.bookmarked, base: base, ours: ours, into: &r)
         r.tables = list(base: base.tables ?? [], ours: ours.tables ?? [], theirs: theirs.tables ?? [])
         if r.tables?.isEmpty == true && theirs.tables == nil && ours.tables == nil { r.tables = nil }
+        r.aiChat = list(base: base.aiChat ?? [], ours: ours.aiChat ?? [], theirs: theirs.aiChat ?? [])
+        if r.aiChat?.isEmpty == true && theirs.aiChat == nil && ours.aiChat == nil { r.aiChat = nil }
         r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
@@ -148,6 +170,11 @@ enum Merge {
         pick(\StoredNotebook.favorite, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.coverFont, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.coverStyle, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.aiNotes, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.lectureLayout, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.aiInPanel, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.showSlideText, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
         r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)
         r.updatedAt = max(ours.updatedAt, theirs.updatedAt)

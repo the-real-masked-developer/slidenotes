@@ -1,0 +1,389 @@
+# Batterie de tests de Sidenotes
+
+> **But** : attester que chaque fonction de l'app marche comme prévu, et repérer tout de suite une régression
+> (une fonction qui marchait et ne marche plus).
+>
+> **Règle** (Claude et ChatGPT) : toute évolution ou correction met à jour ce fichier **dans le même commit** :
+> nouveau test pour une nouvelle fonction, test modifié si le comportement change, test « RG » ajouté pour chaque
+> régression corrigée. Les tests ne sont jamais supprimés sans le dire dans le journal en bas de page.
+
+## Comment s'en servir
+
+| Quand | Quoi | Durée |
+|---|---|---|
+| **À chaque compilation** (automatique) | Les tests de calcul (section 0) tournent sur GitHub : si l'un échoue, la version n'est pas fabriquée. | 0 min |
+| **À chaque nouvelle version installée** | Le **test rapide** : tous les tests **P1** (liste juste dessous). | ≈ 20 min |
+| **Avant un examen, ou tous les mois** | La **campagne complète** : tous les tests. | ≈ 2 h |
+| **Après un correctif** | Le test du correctif + les tests de la même section. | 5 à 15 min |
+
+- **P1** = indispensable (perte de données, écriture, ouverture des carnets) ; **P2** = important ; **P3** = confort.
+- Matériel noté entre crochets : **[iPad]**, **[iPhone]**, **[2 appareils]**, **[Pencil]**. Sans mention : n'importe quel appareil.
+- Un test **réussit** seulement si **tout** le « Résultat attendu » est observé. Sinon : noter l'ID, ce qui s'est passé,
+  et si possible une capture d'écran, puis l'indiquer dans le **Journal des campagnes** (fin du fichier).
+- Préparer une fois un **carnet « Tests »** (dans un dossier « Tests ») et un **PDF d'essai** de quelques pages
+  (avec du texte), plus un **PDF scanné** (photo de document en PDF).
+
+### Test rapide (tous les P1)
+ACC-01, ACC-02, ACC-03, DEM-03, CAR-01, CAR-05, CAR-15, STY-01, STY-02, STY-03, STY-04, STY-05, STY-12, STY-14, SUR-01,
+OBJ-01, OBJ-08, OBJ-12, OBJ-13, OBJ-14, TXT-05, CLA-01, CLA-02, CLA-05, PHO-01, PHO-04, PHO-09, PHO-10, ANN-01, ANN-03,
+SYN-01, SYN-02, SYN-05, PDF-01, COURS-01, COURS-05, RG-01 à RG-08, RG-13 à RG-16.
+
+---
+
+## 0. Tests automatiques (à chaque compilation)
+
+Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Services/QualitySupport.swift`
+(utilisé tel quel par l'app). Étape GitHub « Tester les fonctions Swift de fiabilité ».
+
+| ID | Ce qui est vérifié |
+|---|---|
+| AUTO-01 | Découpage de longs textes pour l'IA sans perdre un seul caractère (Unicode, limites, fins de ligne). |
+| AUTO-02 | Dossier des sauvegardes : jamais mélangé avec la bibliothèque (sous-dossier « Sauvegardes » si besoin). |
+| AUTO-03 | Curseur d'épaisseur : 0,1 au début, 60 au bout, toujours croissant, aller-retour exact. |
+| AUTO-04 | Lissage du stylo : le trait déjà écrit ne bouge plus quand on continue ; début et pointe fixes ; 0 % = brut. |
+| AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
+| AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
+| AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
+| AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
+
+---
+
+### Tests de l'interface sur iPad simulé (automatiques)
+
+Fichier `UITests/SidenotesUITests.swift`, workflow « Tests de l'interface (iPad simulé) » (à chaque envoi de code ; ne bloque
+pas la fabrication de l'IPA). Un robot utilise l'app sur un iPad simulé, comme toi, et garde des **captures d'écran**
+(artefact « tests-interface »). Impossible en simulé : Apple Pencil (pression, inclinaison), caméra, iCloud entre deux
+appareils, batterie, installation Sideloadly : ces tests restent à faire sur tes appareils.
+
+| Test automatique | Tests couverts |
+|---|---|
+| testTapOpensNotebook | ACC-01, ACC-02, RG-01 |
+| testLongPressSelects | ACC-07 |
+| testItemMenuAndFavorite | ACC-03, ACC-04, RG-02 |
+| testNewNotebookSheetDarkMode | ACC-11, RG-09 (capture en mode sombre) |
+| testPersistenceAfterRelaunch | SYN-01 (sans forcer l'arrêt) |
+| testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05, RG-14 |
+| testKeyboardFastTypingNoRollback | CLA-01, RG-13 |
+| testKeyboardOverflowKeepsEverything | CLA-05, RG-13 |
+| testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
+| testPasteTextFromOtherApp | OBJ-11 (texte) |
+| testCompanionMenu | COMP-01, COMP-02, COMP-06 |
+| testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
+| testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
+
+## 1. Installation et mise à jour (INS)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| INS-01 | P1 | Installer le nouvel `Sidenotes.ipa` avec Sideloadly **par-dessus** la version actuelle, ouvrir l'app. | L'app s'ouvre ; tous les carnets, dossiers, réglages et clés IA sont là. |
+| INS-02 | P2 | Réglages › App : vérifier la version. | Le numéro correspond à la version installée. |
+| INS-03 | P2 | Réglages › App › Mises à jour (si une version plus récente existe). | La nouvelle version est proposée ; une copie de la bibliothèque est faite avant. |
+
+## 2. Premier lancement et dossiers (DEM)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| DEM-01 | P1 | Appareil sans données : ouvrir l'app. | Écran « Où ranger tes carnets ? » avec deux lignes : Bibliothèque et Sauvegardes, chacune avec « Choisir… ». |
+| DEM-02 | P1 | Bibliothèque › Choisir… › Sur mon iPad › entrer dans un dossier « Sidenotes/Bibliothèque » › Ouvrir. | L'explorateur ne plante pas (iPad en paysage compris) ; le chemin « Sidenotes › Bibliothèque » s'affiche en vert. |
+| DEM-03 | P1 | Faire de même pour Sauvegardes (« Sidenotes/Sauvegardes »), puis Terminer. | Chemin affiché en vert ; l'accueil s'ouvre. Dans l'app Fichiers, les carnets sont **directement** dans « Bibliothèque » (pas de sous-dossier caché). |
+| DEM-04 | P2 | Réglages › Données › changer le dossier de bibliothèque. | L'explorateur s'ouvre par-dessus les Réglages, sans plantage ; message vert ; les carnets sont copiés, aucun n'est perdu. |
+| DEM-05 | P2 | Choisir le dossier de sauvegarde juste après celui de la bibliothèque (sauvegarde en cours). | Pas d'erreur : l'app attend la fin de la sauvegarde puis applique le choix. |
+| DEM-06 | P2 | Bibliothèque dans iCloud Drive ; supprimer l'app, la réinstaller. | « Retrouve ta bibliothèque » ; en rechoisissant le dossier, tout revient (réglages compris, clés IA à ressaisir). |
+
+## 3. Accueil / bibliothèque (ACC)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| ACC-01 | P1 | Toucher **une fois** un carnet. | Le carnet s'ouvre (pas de sélection multiple). |
+| ACC-02 | P1 | Toucher une fois un dossier. | Le dossier s'ouvre. |
+| ACC-03 | P1 | Toucher le **⋯** d'un carnet (en haut à droite de sa couverture), maintenir le doigt dessus. | Le menu s'ouvre et **reste ouvert** ; pas de sélection multiple. |
+| ACC-04 | P2 | ⋯ › Ajouter aux favoris. | Petit **cœur rose** en haut à gauche ; le carnet apparaît dans « Favoris » en haut de l'accueil. |
+| ACC-05 | P2 | ⋯ › Renommer. | Le nouveau titre s'affiche partout (accueil, onglet, couverture). |
+| ACC-06 | P2 | ⋯ › Personnaliser la couverture… : changer couleur, style, police (toucher les vignettes). | Chaque vignette réagit au toucher ; l'aperçu change ; OK applique. |
+| ACC-07 | P1 | **Maintenir** un carnet ~½ s puis relâcher sans bouger. | Sélection multiple, ce carnet coché ; le carnet ne s'ouvre pas. |
+| ACC-08 | P2 | En sélection : cocher 2 carnets › Déplacer / Supprimer. | Les deux sont déplacés / mis à la corbeille. |
+| ACC-09 | P2 | Maintenir un carnet puis le **glisser sur un dossier**, relâcher. | Le dossier s'entoure pendant le survol ; le carnet y est rangé. |
+| ACC-10 | P3 | Dans un sous-dossier, maintenir puis glisser un carnet sur « Dépose ici pour sortir… ». | Le carnet remonte d'un niveau. |
+| ACC-11 | P2 | Nouveau carnet : titre, vignettes de couleur, style, police, papier, ton, portrait/paysage, défilement. Créer. | Grande fenêtre lisible (mode sombre compris : texte foncé sur fond clair) ; toutes les vignettes réagissent ; le carnet créé respecte les choix. |
+| ACC-12 | P2 | Corbeille : supprimer un carnet, ouvrir la corbeille, le restaurer. | Le carnet revient intact. |
+| ACC-13 | P3 | Tirer l'accueil vers le bas. | Rafraîchissement sans erreur. |
+
+## 4. Carnet : navigation, onglets, volet des pages (CAR)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| CAR-01 | P1 | Ouvrir un carnet, faire défiler, zoomer à deux doigts. | Fluide ; l'encre, le texte et les PDF restent nets au zoom. |
+| CAR-02 | P2 | ＋ des onglets : parcourir dossiers et sous-dossiers, ouvrir un carnet. | Nouvel onglet ; l'onglet actif a la couleur de la barre. |
+| CAR-03 | P2 | ＋ des onglets › Importer un PDF depuis Fichiers. | Progression affichée ; le PDF s'ouvre dans un nouvel onglet. |
+| CAR-04 | P1 | Écrire, puis **✕** de l'onglet (sans attendre). | L'onglet se ferme sans confirmation ; en rouvrant, le dernier trait est là. |
+| CAR-05 | P1 | Volet des pages ▤ : toucher une page. | La page s'affiche. |
+| CAR-06 | P2 | Volet : **maintenir** une page puis la glisser entre deux autres. | Un **trait vertical** montre l'emplacement ; la page y est déplacée. Toucher simple : pas de déplacement. |
+| CAR-07 | P3 | Volet : ruban 🔖 d'une page, puis filtre 🔖. | Seules les pages marquées s'affichent. |
+| CAR-08 | P2 | Volet : ⌄ sous une page › ajouter avant/après, dupliquer, pivoter, copier puis coller après, effacer, corbeille. | Chaque action fait ce qu'elle dit ; « Annuler » revient en arrière. |
+| CAR-09 | P3 | Volet : sélection ✓ de plusieurs pages › Exporter / Pivoter. | Appliqué aux pages cochées. |
+| CAR-10 | P2 | Tirer au-delà de la dernière page jusqu'à remplir l'icône. | Une page du type courant est ajoutée. |
+| CAR-11 | P2 | 📄＋ › « Comme cette page ». | Une page du même type est ajoutée **juste après** la page affichée. |
+| CAR-12 | P3 | ⋯ › Défilement horizontal, puis vertical. | Les pages se placent côte à côte, puis à la suite. |
+| CAR-13 | P3 | Pincer ou glisser depuis le bord. | On ne quitte pas le carnet par erreur (seulement par 🏠). |
+| CAR-14 | P2 | Pincer fort pour dézoomer. | On voit plusieurs pages à la fois (jusqu'à ≈ 1/5 de la largeur) ; zoomer à nouveau revient net. |
+| CAR-15 | P1 | Coller une grande image (ou un très long texte), agrandir une photo jusqu'au bas de la page. | **La page ne s'allonge jamais** : l'objet est réduit ou remonté dans la page ; un long texte réduit sa police ; rien n'est coupé. |
+
+## 5. Écriture au stylet (STY)
+
+Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (options du stylo › Moteur).
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| STY-01 | P1 | [Pencil] Écrire 2 minutes en continu (mots liés, rapides, « mmmm », « elle », boucles). | **Aucun trait ne disparaît**, ni pendant ni après. |
+| STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
+| STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
+| STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | 0,1 pt (très fin) à 60 pt (très épais), sans saut. |
+| STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
+| STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
+| STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
+| STY-09 | P2 | Options › couper Pression, puis Inclinaison. | Trait d'épaisseur constante / forme indépendante de l'angle. |
+| STY-10 | P2 | Tracer un trait, garder le stylet immobile ½ s, puis bouger sans lever. | Le trait devient une ligne droite (ou cercle, rectangle, triangle) ; elle suit la pointe, l'origine reste fixe. |
+| STY-11 | P3 | Options › Lignes droites ; Pointillés. | Chaque trait est droit / en tirets. |
+| STY-12 | P1 | Gribouiller **au moins 4 allers-retours serrés** sur un mot. | Le mot et le gribouillage disparaissent ; message « Effacé par gribouillage » ; Annuler les remet. |
+| STY-13 | P2 | Options › couper « Gribouiller pour effacer », gribouiller. | Le gribouillage reste un trait normal. |
+| STY-14 | P1 | Gomme partielle puis trait entier. | Efface une partie du trait / le trait entier ; rien d'autre. |
+| STY-15 | P3 | [Pencil 2/Pro] Double-tap sur le Pencil. | Passe à la gomme puis revient. |
+| STY-16 | P2 | ⋯ › Dessiner avec le doigt : écrire au doigt ; défiler à deux doigts. | Le doigt écrit ; deux doigts font défiler. |
+| STY-17 | P1 | Pendant qu'une photo est lue ou que l'IA écrit ses notes, écrire en continu. | Aucun trait interrompu ni disparu. |
+
+## 6. Surligneur (SUR)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net** (juste teinté). |
+| SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Toujours lisible, légèrement teinté ; jamais masqué. |
+| SUR-03 | P2 | Repasser sur la même zone dans un seul trait. | Pas de surépaisseur plus foncée dans un même trait. |
+| SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
+| SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
+| SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
+| SUR-07 | P3 | Couleurs : 10 fluo ; palette « Surligneurs doux » disponible. | Couleurs vives par défaut ; les pastels sont dans la palette. |
+
+## 7. Couleurs et palettes (COU)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| COU-01 | P2 | Toucher une couleur, puis la retoucher. | Choisie ; au 2ᵉ toucher, la fenêtre des couleurs s'ouvre. |
+| COU-02 | P2 | Barre flottante : maintenir une couleur, la glisser. | Un **trait vertical** montre où elle ira (pas de « + ») ; elle y est déposée ; un simple toucher ne la déplace jamais. |
+| COU-03 | P3 | Fenêtre des couleurs : ajouter, supprimer, réorganiser, appliquer une palette, enregistrer sa palette. | Chaque action fonctionne ; une palette intégrée modifiée crée « Ma palette ». |
+
+## 8. Objets, sélection, copier/coller (OBJ)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| OBJ-01 | P1 | Toucher une photo de diapo (n'importe quel outil). | Elle est sélectionnée : cadre, poignées, mini-barre. Toucher ailleurs : retour à l'outil. |
+| OBJ-02 | P2 | Glisser, tirer un coin, poignée ronde de rotation. | Déplacée, redimensionnée, pivotée (crans de 15°). |
+| OBJ-03 | P2 | Zoomer fort puis dézoomer, avec une photo sélectionnée. | Mini-barre et poignées **gardent la même taille à l'écran**. |
+| OBJ-04 | P2 | Lasso libre puis rectangle autour d'encre et d'une image. | Tout est sélectionné ; déplacer, redimensionner (épaisseur des traits inchangée), couleur. |
+| OBJ-05 | P2 | Mini-barre : Dupliquer, Supprimer, ✓. | Copie décalée ; suppression ; fin de sélection. |
+| OBJ-06 | P2 | Toucher un tableau au doigt. | Sélectionné avec ses réglages (en-tête, couleurs, + ligne, + colonne, Écrire). |
+| OBJ-07 | P2 | Mini-barre de la photo : Rogner, Modifier le texte, Assistant IA, texte affiché/masqué. | Chaque bouton ouvre le bon outil. |
+| OBJ-08 | P1 | Sélectionner une photo › 📄 Copier › ⋯ › Coller sur une autre page. | La photo (avec son texte) arrive sélectionnée ; la glisser à sa place. |
+| OBJ-09 | P2 | Couper (✂️) de l'encre au lasso, coller dans **un autre carnet** (autre onglet). | L'encre disparaît de l'origine, apparaît dans l'autre carnet. |
+| OBJ-10 | P2 | Copier une zone de texte, coller dans Notes (app Apple). | Notes reçoit le texte (et l'image). |
+| OBJ-11 | P3 | Copier une image dans Photos ou Safari, ⋯ › Coller dans un carnet. | L'image est collée, sélectionnée. |
+| OBJ-12 | P1 | Sélectionner une photo ; tirer le **milieu du côté droit**, puis le **milieu du bas**. | La photo s'élargit seulement, puis s'allonge seulement (image étirée). Les coins gardent les proportions. |
+| OBJ-13 | P1 | Objet sélectionné : glisser un doigt **à côté** de l'objet ; puis glisser un doigt **posé sur** l'objet. | À côté : les pages défilent, l'objet reste sélectionné. Sur l'objet : l'objet se déplace, la page ne défile pas. |
+| OBJ-14 | P1 | Sélectionner un objet collé au bord (haut, bas, gauche, droite) de la page, puis toucher la mini-barre, un coin, la poignée de rotation. | Mini-barre et poignées sont dans la page et réagissent toutes au toucher. |
+| OBJ-15 | P2 | Glisser un objet en dehors de la page (en bas, sur le côté). | Il revient dans la page (ou passe sur la page voisine s'il est lâché dessus). |
+
+## 9. Zones de texte (TXT)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| TXT-01 | P2 | Outil Texte (ABC) : toucher la page, taper. | Une zone apparaît, le texte s'écrit. |
+| TXT-02 | P2 | Poignées ✥ (déplacer), ↔ (élargir), × (supprimer) ; couleur et taille en bas. | Fonctionnent ; poignées à taille constante quel que soit le zoom. |
+| TXT-03 | P2 | Zone de notes de l'IA (fond lavande) : la toucher, la déplacer, tirer un coin. | Elle se déplace et s'élargit ; **la taille de police ne change pas** avec la largeur. |
+| TXT-04 | P2 | Descendre une zone de l'IA tout en bas de la page. | Sa police se réduit pour tenir dans la page (minimum 6 pt) ; remontée, elle reprend sa taille. |
+| TXT-05 | P1 | Zone de texte sélectionnée (au doigt ou au lasso) : tirer le milieu du côté droit, puis le milieu du bas ; outil Texte : poignée ↕. | Plus large : le texte se réorganise. Plus haute : place vide sous le texte. **La taille du texte ne change pas** ; jamais plus petite que son texte. |
+| TXT-06 | P2 | Outil Texte : taper un long texte dans une zone en bas de la page. | La police s'ajuste pour que tout reste dans la page. |
+
+## 10. Tableaux (TAB)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| TAB-01 | P2 | ▦ : glisser sur la grille pour choisir la taille, en-tête et couleur. | Le tableau inséré a la bonne taille et le bon en-tête. |
+| TAB-02 | P2 | Outil Texte : écrire dans les cases. | Le texte s'écrit ; la ligne s'agrandit. |
+| TAB-03 | P3 | Réglages du tableau : bordure, en-tête, + ligne / + colonne, redimensionner, pivoter. | Appliqués. Tableau possible sur la page de couverture. |
+
+## 11. Pages « écriture clavier » (CLA)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| CLA-01 | P1 | Taper vite plusieurs phrases. | Aucun retour en arrière, aucune lettre perdue. |
+| CLA-02 | P1 | Écrire une ligne, mettre le curseur au début (sans sélection), Styles › Titre. Répéter 3 fois. | La ligne devient un Titre **une fois** ; elle ne grossit plus aux répétitions ; « Titre » reste affiché. |
+| CLA-03 | P2 | Taille : − / +, curseur de la barre, toucher le chiffre › tailles prêtes. | La taille change ; le panneau propose 10 à 64 pt. |
+| CLA-04 | P2 | Police, B I U S, couleur, alignement, interligne, marges, puces. | Appliqués au texte sélectionné ou à la frappe ; les icônes B/I/U montrent l'état. |
+| CLA-05 | P1 | Taper jusqu'en bas de la page, continuer ; puis effacer. | Le texte continue sur la page suivante (créée) ; en effaçant, la suite remonte. |
+| CLA-06 | P2 | Insérer › Saut de page, Saut de section, Table des matières (3 sortes). | Corrects ; la table liste les titres (avec pages / numérotée). |
+| CLA-07 | P2 | Annuler / Rétablir après avoir tapé. | Le texte tapé est annulé / rétabli. |
+| CLA-08 | P3 | Thèmes d'écriture : changer de thème ; appui long sur un style › Redéfinir. | Les styles suivent le thème ; un thème perso est créé. |
+| CLA-09 | P3 | Stylo sur une page clavier. | L'encre se pose par-dessus le texte ; retour au clavier possible. |
+
+## 12. Photos de diapos (PHO)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| PHO-01 | P1 | 📷 : viser une diapo projetée. | Contour suivi ; capture automatique après ≈ 1 s d'immobilité ; la diapo arrive rognée sur la page. |
+| PHO-02 | P2 | Toucher l'écran sur une autre diapo ; mode Sélection. | La diapo touchée est suivie ; en Sélection, on entoure soi-même la zone. |
+| PHO-03 | P2 | Après la photo : texte lu sous la diapo ; le toucher pour corriger sur place. | Texte dans le bon ordre (titre, colonnes) ; modifiable directement. |
+| PHO-04 | P1 | Photo d'une diapo très chargée en texte. | La page ne s'allonge pas démesurément : le texte rétrécit pour tenir (≥ 6 pt), rien n'est coupé. |
+| PHO-05 | P2 | Sélectionner la photo, tirer la poignée **Aa** à droite du texte ; puis bouton **Aa** › Automatique. | La taille du texte change seule (taille affichée pendant le geste) ; Automatique revient au réglage auto. |
+| PHO-06 | P2 | Redimensionner la photo après avoir choisi une taille de texte. | La taille de texte choisie ne change pas. |
+| PHO-07 | P2 | 🖼 Galerie : ajouter une image, la toucher › Lire le texte. | Elle devient une diapo (texte lu) à la même place. |
+| PHO-08 | P3 | Réglages › Pages › Texte sous les photos : 8 puis 16 pt. | Le texte des photos suit. |
+| PHO-09 | P1 | Réglages par défaut (app neuve) : photographier une diapo depuis la page 3 d'un carnet. | La photo arrive **sur la page 3** (sous le contenu, sinon en haut) ; **pas de texte sous la photo**, **pas de notes de l'IA**. |
+| PHO-10 | P1 | Photographier une diapo très colorée (retouche désactivée, par défaut). | Couleurs identiques à la photo prise ; seule la perspective est redressée. Retouche activée : lumière/contraste seulement, couleurs inchangées. |
+| PHO-11 | P2 | Réglages › Photos de diapo : « Afficher le texte… » activé ; puis ⋯ › Carnet : désactivé pour ce carnet. | Activé : texte sous les nouvelles photos. Le choix du carnet l'emporte sur le réglage général. |
+| PHO-12 | P2 | Diapo avec schéma + texte ; « Garder le texte des schémas » activé puis désactivé (Réglages ou ⋯ › Carnet). | Activé : étiquettes du schéma dans le texte affiché. Désactivé : seulement le texte de la diapo ; tout reste enregistré (recherche, IA). |
+| PHO-13 | P2 | Viser une diapo de loin (fond d'amphi), de côté, puis avec un cadre (tableau, fenêtre) autour. | La diapo est trouvée et suivie, plutôt que le cadre ou un objet carré. |
+| PHO-14 | P3 | Réglages › Placement : « Une par page », puis « Sous le contenu, sinon nouvelle page ». | Chaque choix place la photo comme décrit. Sur la couverture, la photo va sur une autre page. |
+
+## 13. IA : notes, assistant, volet (IA)
+
+Nécessite une clé IA (Réglages › IA).
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| IA-01 | P2 | Photo d'une diapo (notes « sur la page »). | Les notes arrivent dans une **zone de texte** sous la photo (gras, fond lavande). |
+| IA-02 | P2 | Bouton 📝 de la mini-barre de la photo. | Retire puis remet la zone de notes. |
+| IA-03 | P2 | ⋯ › Carnet › couper « Notes de l'IA après chaque photo », prendre une photo. | Aucune note générée dans ce carnet ; les autres carnets ne changent pas. |
+| IA-04 | P2 | Assistant IA d'une photo › ajouter une réponse à la page. | Elle arrive dans une zone de texte de l'IA, déplaçable. |
+| IA-05 | P2 | Mode cours › Notes de l'IA « Dans le volet » ; prendre une photo ; bouton ✨. | Le volet s'ouvre à droite avec les notes ; **rien** n'est ajouté sur la page. |
+| IA-06 | P2 | Dans le volet : poser une question. | Réponse en français, sur la diapo ; la conversation est gardée en rouvrant le carnet (et sur l'autre appareil). |
+| IA-07 | P3 | Volet › ⋯ : Copier tout, Exporter, Poser les notes dans la page, Effacer ; appui long sur une réponse › Poser dans la page. | Chaque action fonctionne. |
+| IA-08 | P3 | Volet fermé / ouvert avec ✨ ; changer de page. | Le volet suit la page affichée. |
+
+## 14. Mode cours (COURS)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| COURS-01 | P1 | [2 appareils] Bibliothèque iCloud sur les deux. iPhone : ⋯ › Mode cours… › Cet appareil filme, **Continu**. iPad : même carnet ouvert. Faire défiler 5 diapos (ou des pages à l'écran d'un ordinateur). | Chaque nouvelle diapo est prise une fois ; elle arrive sur l'iPad en quelques secondes, avec « Nouvelle diapo reçue · Voir ». |
+| COURS-02 | P1 | Laisser la même diapo 1 minute. | **Aucun doublon.** |
+| COURS-03 | P2 | Ne pas toucher l'iPhone 20 s. | Écran assombri, la capture continue ; un toucher rallume. L'iPhone ne se verrouille pas. |
+| COURS-04 | P2 | Pause, changer de diapo, Reprendre. | Rien n'est pris pendant la pause. |
+| COURS-05 | P1 | [iPhone] « Quand je veux » : déclencher 2 photos. | Chacune part aussitôt dans le carnet (et sur l'iPad). |
+| COURS-06 | P2 | « Rogner » désactivé, prendre une photo. | La photo entière est gardée. |
+| COURS-07 | P2 | Mise en page « Photo au-dessus ». | Page portrait : diapo en haut, texte dessous, place pour écrire. |
+| COURS-08 | P2 | Mise en page « Photo à gauche ». | Page paysage : diapo à gauche, texte à droite dans une zone modifiable (outil Texte : corriger, réorganiser). |
+| COURS-09 | P2 | [iPad] Écrire pendant qu'une diapo arrive. | Le trait en cours n'est pas interrompu ; « Voir » emmène à la nouvelle fiche quand on veut. |
+| COURS-10 | P3 | iPad seul : Mode cours › Cet appareil filme. | Même fonctionnement sur l'iPad. |
+| COURS-11 | P3 | Mode cours › J'ai le PDF du prof. | Import du PDF ; le volet IA marche sur ces pages. |
+| COURS-12 | P2 | Mode cours continu pendant 2 h (vrai cours). | Batterie raisonnable (noter le % perdu) ; pas de chauffe excessive. |
+
+## 15. PDF (PDF)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| PDF-01 | P1 | Accueil › ⬇︎📄 : importer un PDF de cours (10 à 50 pages). | Progression « Import des pages » ; toutes les pages, dans l'ordre ; on écrit dessus. |
+| PDF-02 | P1 | Zoomer fort sur une page PDF. | Texte du PDF **net**. |
+| PDF-03 | P2 | Importer un PDF **scanné**. | « Lecture du texte » s'affiche ; la recherche retrouve ensuite des mots de ce PDF. |
+| PDF-04 | P2 | Importer un PDF d'iCloud Drive pas encore téléchargé. | Il est rapatrié et importé. |
+| PDF-05 | P2 | Importer un PDF protégé par mot de passe. | Message clair (pas d'échec silencieux). |
+| PDF-06 | P3 | PDF avec des pages pivotées. | Pages à l'endroit. |
+| PDF-07 | P2 | Dans un carnet : 📄＋ › Importer un PDF ; écrire pendant l'import. | Pages ajoutées après la page affichée ; l'écriture n'est pas bloquée. |
+
+## 16. Pages, papier, couverture (PAG)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| PAG-01 | P2 | 📄＋ : chaque type (vierge, ligné, quadrillé, pointillé, clavier) et chaque ton (blanc, granuleux, crème, nuit). | Aperçus fidèles ; la page ajoutée correspond. |
+| PAG-02 | P3 | ⋯ › Passer la page en paysage / portrait. | La page change d'orientation ; les nouvelles pages suivent. |
+| PAG-03 | P3 | ⋯ › Page de couverture ; styles ; image ou tableau sur la couverture. | Appliqués ; image et tableau possibles. |
+
+## 17. Annuler / rétablir (ANN)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| ANN-01 | P1 | Écrire 3 traits, Annuler 3 fois, Rétablir 3 fois. | Chaque trait part puis revient. Boutons grisés quand il n'y a plus rien à annuler / rétablir. |
+| ANN-02 | P2 | Annuler après : déplacement d'objet, suppression, collage, effacement par gribouillage. | Chaque action est annulée. |
+| ANN-03 | P1 | **Deux tapes rapides à deux doigts** ; puis **à trois doigts**. | Annulé (« ↶ Annulé ») ; rétabli (« ↷ Rétabli »). |
+| ANN-04 | P3 | ⋯ › Carnet › couper l'option, refaire ANN-03. | Plus d'effet. |
+
+## 18. Export (EXP)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| EXP-01 | P2 | ⤴ Exporter en PDF ; ouvrir le PDF. | Toutes les pages, encre, textes, photos, tableaux, surligneurs identiques à l'écran. |
+| EXP-02 | P3 | ⋯ › PNG ; ⋯ › .sidenotes. | Fichiers créés ; le .sidenotes se réimporte (Accueil › ＋ › Importer). |
+| EXP-03 | P3 | ⋯ › Nouvelles pages vers GoodNotes. | Seules les pages pas encore envoyées partent. |
+
+## 19. Synchro et sauvegardes (SYN)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| SYN-01 | P1 | Écrire, attendre 5 s, forcer la fermeture de l'app (balayer), rouvrir. | Tout est là (enregistrement automatique 3 s après la dernière modification). |
+| SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
+| SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
+| SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
+| SYN-05 | P1 | Restaurer : Accueil › ＋ › Importer un carnet › un `.sidenotes` de sauvegarde. | Carnet complet (pages, encre, photos, textes). |
+
+## 20. Réglages, apparence, recherche, flashcards (REG)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| REG-01 | P3 | Réglages › App › Apparence : thème clair / sombre / système ; icône Lavande / Prune / Porcelaine. | Appliqués ; fenêtres claires toujours lisibles en mode sombre. |
+| REG-02 | P3 | Réglages › Pages › Écriture au clavier (police, taille). | Les nouvelles pages clavier les utilisent. |
+| REG-03 | P2 | Recherche (🔍) d'un mot écrit au clavier, d'un mot de diapo, d'un mot de PDF. | Les pages correspondantes sont trouvées. |
+| REG-04 | P2 | ⋯ › Flashcards › Générer, réviser, quitter, revenir. | Cartes sur tout le carnet ; progression gardée. |
+| REG-05 | P3 | Accueil › 🃏 : choisir un carnet et réviser. | Flashcards sans ouvrir le carnet. |
+
+## 21. Régressions déjà corrigées (RG) — toujours à repasser
+
+| ID | P | Corrigé en | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| RG-01 | P1 | v1.0.68+ | Toucher une fois un carnet à l'accueil. | Il s'ouvre (et non la sélection multiple). |
+| RG-02 | P1 | v1.0.68+ | ⋯ d'un carnet › Ajouter aux favoris. | Le menu reste ouvert ; pas de sélection. |
+| RG-03 | P1 | v1.0.68+ | Écrire « elle », « mmmm », mots liés vite. | Aucun mot effacé (faux gribouillage). |
+| RG-04 | P1 | v1.0.68+ | Écrire pendant la lecture d'une photo / l'arrivée de notes IA. | Aucun trait interrompu. |
+| RG-05 | P1 | v1.0.64 | Styles › Titre répété sur une ligne. | La taille ne double pas. |
+| RG-06 | P1 | v1.0.64 | Photo d'une diapo très chargée. | La page ne s'allonge pas (taille fixe) ; le texte rétrécit, la photo se réduit au besoin. |
+| RG-07 | P1 | v1.0.58 | Premier lancement / Réglages › choisir un dossier (iPad paysage). | Pas de plantage. |
+| RG-08 | P1 | v1.0.58 | Écrire en zoomant (moteur maison). | Pas de crénelage pendant l'écriture. |
+| RG-09 | P2 | v1.0.58 | Fenêtre Nouveau carnet en mode sombre. | Texte lisible (foncé sur clair). |
+| RG-10 | P2 | v1.0.58 | Vignettes de couverture (Nouveau carnet, Personnaliser). | Elles réagissent au toucher. |
+| RG-11 | P2 | v1.0.66 | Import d'un PDF d'iCloud pas téléchargé. | Import réussi ou message clair (jamais « rien ne se passe »). |
+| RG-12 | P2 | v1.0.53 | Photo prise sur une page. | La page ne grandit pas énormément (photo ajustée à la page). |
+| RG-13 | P1 | v1.0.70+ | Page clavier : taper par rafales avec des pauses (1 à 4 s), puis jusqu'à déborder en grande taille. | Aucun retour en arrière, aucune lettre effacée ; la suite passe sur la page suivante. |
+| RG-14 | P1 | v1.0.70+ | Nouveau carnet, type « Écriture clavier », sans couverture ; outil Abc ; toucher la page. | La zone d'écriture au clavier s'ouvre sur la **première** page (avant : rien ne se passait). |
+| RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
+| RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
+
+## 22. Compagnon (COMP)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| COMP-01 | P2 | Ouvrir un carnet (app neuve). | Le trombone est sur le bord droit, ses yeux clignent de temps en temps. |
+| COMP-02 | P2 | Le toucher sans diapo récente. | Options : *Photographier une diapo*, bulles, masquer. *Photographier* ouvre l'appareil photo. |
+| COMP-03 | P1 | Photographier une diapo (notes de l'IA coupées). | Une bulle « Tu veux décrire cette diapo ? :) » apparaît, puis disparaît seule (≈ 8 s). Une 2e diapo moins de 2 min après : pas de bulle. |
+| COMP-04 | P1 | Toucher la bulle (ou le trombone) après une diapo : essayer chaque option. | Décrire (notes de l'IA), texte lu affiché/masqué, Corriger, Rogner, Question à l'IA, Aller à la diapo (page affichée, diapo sélectionnée) : chacune fait ce qu'elle dit. |
+| COMP-05 | P2 | Glisser le trombone vers la gauche, en haut ; fermer et rouvrir le carnet. | Il se range sur le bord gauche à cette hauteur, et y reste. |
+| COMP-06 | P2 | Options › Masquer le compagnon ; puis Réglages › App › Compagnon. | Il disparaît (message) ; il revient avec le réglage. |
+| COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
+| COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
+
+---
+
+## Journal des campagnes
+
+Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
+
+| Date | Version | Appareils | Type | Résultat | Échecs (ID : constat) |
+|---|---|---|---|---|---|
+| _à remplir_ | | | | | |
+
+## Journal des modifications de ce fichier
+
+| Date | Modification |
+|---|---|
+| 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
+| 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
+| 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
+| 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |
+| 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |

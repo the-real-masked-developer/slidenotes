@@ -242,6 +242,9 @@ private struct EditorScreen: View {
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
     @State private var showFlashcards = false
     @State private var showPhotoCamera = false
+    @State private var showAIPanel = false
+    @State private var showLecture = false
+    @State private var showLectureCamera = false
     @State private var photoEdit: PhotoEdit?
     @State private var photoAI: PhotoEdit?
     @State private var photoText: UUID?
@@ -261,7 +264,8 @@ private struct EditorScreen: View {
     @State private var showMorePanel = false
     @State private var showQuickColors = false
     /// Couleur maintenue dans la barre flottante : rangée (tag), position de départ, déplacement horizontal.
-    @State private var colorDrag: (tag: Int, from: Int, dx: CGFloat)?
+    /// (État du geste : remis à zéro tout seul si le geste s'interrompt.)
+    @GestureState private var colorDrag: (tag: Int, from: Int, dx: CGFloat)?
     @State private var closingTab: UUID?
     @State private var showTablePicker = false
     @State private var undoTaps = 0
@@ -368,6 +372,56 @@ private struct EditorScreen: View {
                     .ignoresSafeArea()
                     .transition(.move(edge: .leading))
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Volet IA de la page, à droite (mode cours) : s'ouvre et se ferme avec ✨.
+            if showAIPanel {
+                LectureAIPanel(model: model) { withAnimation(Motion.snappy) { showAIPanel = false } }
+                    .padding(.top, headerHeight)
+                    .ignoresSafeArea()
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            // Mode cours : une diapo prise par l'autre appareil vient d'arriver.
+            if let i = model.newSlideBanner {
+                Button {
+                    model.scrollTo(i)
+                    withAnimation(Motion.snappy) { model.newSlideBanner = nil }
+                } label: {
+                    Label("Nouvelle diapo reçue · Voir", systemImage: "rectangle.stack.badge.plus")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Theme.ink, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                }
+                .buttonStyle(PressStyle())
+                .padding(.bottom, 60)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: i) {
+                    try? await Task.sleep(for: .seconds(12))
+                    withAnimation(Motion.snappy) { if model.newSlideBanner == i { model.newSlideBanner = nil } }
+                }
+            }
+        }
+        .animation(Motion.snappy, value: model.newSlideBanner)
+        .overlay {
+            // Compagnon : petit trombone flottant (déplaçable), options de la dernière diapo et bulles de temps en temps.
+            if !showAIPanel && !showPages {
+                CompanionOverlay(model: model, topInset: chromeHeight + 6, bottomInset: 90,
+                                 onCamera: { showCapture = true })
+                    .ignoresSafeArea(.container, edges: .vertical)
+                    .transition(.opacity)
+            }
+        }
+        .sheet(isPresented: $showLecture) {
+            LectureModeSheet(model: model,
+                             onStartCamera: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showLectureCamera = true } },
+                             onImportPDF: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPDFImporter = true } })
+                .lavenderPanel()
+        }
+        .fullScreenCover(isPresented: $showLectureCamera) {
+            LectureCameraView(model: model)
         }
         .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
@@ -624,6 +678,8 @@ private struct EditorScreen: View {
                           case .rename: newTitle = title; renaming = true
                           case .deletePage: confirmDeletePage = true
                           case .newTab: model.saveNow(); tabs.add()
+                          case .paste: model.paste()
+                          case .lecture: showLecture = true
                           }
                           }
                       })
@@ -670,6 +726,12 @@ private struct EditorScreen: View {
                 .accessibilityLabel("Photographier une diapo sur cette page")
                 .buttonStyle(PressStyle())
                 .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
+                if model.aiInPanel {
+                    barButton("sparkles.rectangle.stack", label: "Volet IA",
+                              tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
+                        withAnimation(Motion.snappy) { showAIPanel.toggle() }
+                    }
+                }
             }
             HStack(spacing: 2) {
                 ForEach(EditorTool.allCases.filter { $0 != .hand || model.showHandTool }, id: \.self) { t in
@@ -697,6 +759,7 @@ private struct EditorScreen: View {
                             .bounce(on: model.tool == t)
                     }
                     .accessibilityLabel(t.label)
+                    .accessibilityAddTraits(model.tool == t ? .isSelected : [])
                     .tip(t.label, t.tip, icon: t.icon)
                 }
             }
@@ -712,13 +775,13 @@ private struct EditorScreen: View {
                 Image(systemName: "arrow.uturn.backward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: undoTaps)
             }
-            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.3)
+            .accessibilityLabel("Annuler").accessibilityIdentifier("editor.undo").buttonStyle(PressStyle()).disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.3)
             .tip("Annuler", "Défait la dernière action.", icon: "arrow.uturn.backward")
             Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
                 Image(systemName: "arrow.uturn.forward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: redoTaps)
             }
-            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.3)
+            .accessibilityLabel("Rétablir").accessibilityIdentifier("editor.redo").buttonStyle(PressStyle()).disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.3)
             .tip("Rétablir", "Refait l'action annulée.", icon: "arrow.uturn.forward")
             Divider().frame(height: 24).padding(.horizontal, 4)
             toolProperties
@@ -790,7 +853,7 @@ private struct EditorScreen: View {
                          icon: shape.icon)
                 }
             }
-            if !compact { hint("Les coins redimensionnent sans changer l'épaisseur") }
+            if !compact { hint("Coins : agrandir · côtés : étirer · l'épaisseur ne change pas") }
         case .text:
             if model.currentIsKeyboard {
                 RichTextToolbar(model: model)          // barre d'outils clavier
@@ -863,9 +926,7 @@ private struct EditorScreen: View {
         let count = colors.wrappedValue.count
         let drag = colorDrag?.tag == tag ? colorDrag : nil
         // Espace d'insertion visé (0…count) pendant le glissé.
-        let gap: Int? = drag.map { d in
-            min(max(Int(((CGFloat(d.from) + 0.5) * slot + d.dx) / slot + 0.5), 0), count)
-        }
+        let gap: Int? = drag.map { d in Self.colorGap(from: d.from, dx: d.dx, slot: slot, count: count) }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(colors.wrappedValue.indices, id: \.self) { i in
@@ -889,25 +950,19 @@ private struct EditorScreen: View {
                         .gesture(
                             LongPressGesture(minimumDuration: 0.35)
                                 .sequenced(before: DragGesture(minimumDistance: 0))
-                                .onChanged { value in
-                                    switch value {
-                                    case .first(true):
-                                        if colorDrag == nil {
-                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                            withAnimation(Motion.snappy) { colorDrag = (tag, i, 0) }
-                                        }
-                                    case .second(true, let d?):
-                                        colorDrag = (tag, i, d.translation.width)
-                                    default: break
-                                    }
+                                .updating($colorDrag) { value, state, _ in
+                                    // `.first` = appui en cours ; `.second` = appui long réussi (puis glissé).
+                                    guard case .second(true, let d) = value else { return }
+                                    if state == nil { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                                    state = (tag, i, d?.translation.width ?? 0)
                                 }
-                                .onEnded { _ in
-                                    if let g = gap, let d = colorDrag, g != d.from, g != d.from + 1 {
-                                        let to = g > d.from ? g - 1 : g
+                                .onEnded { value in
+                                    guard case .second(true, let d?) = value else { return }
+                                    let g = Self.colorGap(from: i, dx: d.translation.width, slot: slot, count: count)
+                                    if let to = ReorderMath.destination(from: i, gap: g) {
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        withAnimation(Motion.snappy) { model.moveQuickColor(from: d.from, to: to, highlighter: tag >= 10) }
+                                        withAnimation(Motion.snappy) { model.moveQuickColor(from: i, to: to, highlighter: tag >= 10) }
                                     }
-                                    withAnimation(Motion.snappy) { colorDrag = nil }
                                 }
                         )
                         .accessibilityLabel("Couleur \(i + 1)")
@@ -928,6 +983,11 @@ private struct EditorScreen: View {
         .scrollDisabled(drag != nil)
         .frame(maxWidth: slot * CGFloat(min(count, 8)))
         .layoutPriority(-1)
+    }
+
+    /// Espace d'insertion visé (0…count) quand une couleur partie de `from` a glissé de `dx`.
+    static func colorGap(from: Int, dx: CGFloat, slot: CGFloat, count: Int) -> Int {
+        ReorderMath.gap(from: from, dx: dx, slot: slot, count: count)
     }
 
     /// Diamètre de la pastille = épaisseur réelle du trait à l'écran (au zoom actuel).
@@ -1460,8 +1520,10 @@ private struct FloatingBarStyle: ViewModifier {
 private struct PenInputToggles: View {
     @AppStorage("ink.pressure") private var pressure = true
     @AppStorage("ink.tilt") private var tilt = true
+    @AppStorage("ink.scribbleErase") private var scribble = true
     var body: some View {
         Toggle(isOn: $pressure) { Label("Sensibilité à la pression", systemImage: "hand.point.up.left") }
         Toggle(isOn: $tilt) { Label("Détection de la rotation", systemImage: "rotate.3d") }
+        Toggle(isOn: $scribble) { Label("Gribouiller pour effacer", systemImage: "scribble") }
     }
 }

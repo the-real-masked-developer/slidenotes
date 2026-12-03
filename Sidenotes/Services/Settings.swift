@@ -44,7 +44,13 @@ enum SettingsKeys {
     static let githubFallbacks = ["openai/gpt-4.1", "openai/gpt-4o", "openai/gpt-5-mini", "openai/gpt-4.1-mini"]
     static let geminiFallbacks = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3-flash", "gemini-2.0-flash"]
 
-    static var enhanceByDefault: Bool { UserDefaults.standard.object(forKey: enhanceDefault) as? Bool ?? true }
+    static var enhanceByDefault: Bool { UserDefaults.standard.object(forKey: enhanceDefault) as? Bool ?? false }   // couleurs d'origine par défaut
+    /// Afficher le texte lu sous la photo (par défaut : non ; il est quand même lu pour la recherche et l'IA).
+    static let showSlideTextKey = "photo.showText"
+    static var showSlideTextByDefault: Bool { UserDefaults.standard.object(forKey: showSlideTextKey) as? Bool ?? false }
+    /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : oui ; toujours conservé en mémoire).
+    static let schemaTextKey = "ocr.schemaText"
+    static var schemaTextByDefault: Bool { UserDefaults.standard.object(forKey: schemaTextKey) as? Bool ?? true }
 }
 
 enum Keychain {

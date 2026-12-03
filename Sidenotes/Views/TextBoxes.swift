@@ -11,6 +11,10 @@ struct TextBoxesLayer: View {
     let onFinish: (UUID) -> Void
     let onDelete: (UUID) -> Void
     let onCommit: () -> Void
+    /// Hauteur de la page : les zones « ajustées » réduisent leur police pour ne pas dépasser le bas.
+    var pageHeight: CGFloat = PageMetrics.minHeight
+    /// Poignées à taille d'écran constante (inverse du zoom de la page).
+    var handleScale: CGFloat = 1
     @FocusState private var focused: UUID?
 
     var body: some View {
@@ -30,6 +34,8 @@ struct TextBoxesLayer: View {
             // Liaison par identifiant : une zone vide retirée ne fait plus planter l'affichage.
             ForEach(boxes) { box in
                 EditableTextBox(box: binding(for: box.id, fallback: box),
+                                pageHeight: pageHeight,
+                                handleScale: handleScale,
                                 isSelected: interactive && selectedID == box.id,
                                 focused: $focused,
                                 onSelect: { selectedID = box.id },
@@ -63,6 +69,8 @@ struct TextBoxesLayer: View {
 
 private struct EditableTextBox: View {
     @Binding var box: TextBox
+    let pageHeight: CGFloat
+    let handleScale: CGFloat
     let isSelected: Bool
     var focused: FocusState<UUID?>.Binding
     let onSelect: () -> Void
@@ -70,14 +78,28 @@ private struct EditableTextBox: View {
     let onDelete: () -> Void
     @State private var moveStart: CGPoint?
     @State private var widthStart: CGFloat?
+    @State private var heightStart: CGFloat?
 
     var body: some View {
-        TextField("Texte", text: $box.text, axis: .vertical)
-            .font(.system(size: box.fontSize))
+        let lay = box.fitted(pageHeight: pageHeight)
+        let ai = box.ai == true
+        Group {
+            if ai && !isSelected {
+                // Zone de l'IA au repos : gras rendu ; touchée (outil Texte) : modifiable.
+                Text(TextBoxText.rich(box.text))
+                    .frame(width: box.width, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                TextField("Texte", text: $box.text, axis: .vertical)
+                    .focused(focused, equals: box.id)
+                    .frame(width: box.width, alignment: .leading)
+            }
+        }
+            .font(.system(size: lay.fontSize))
             .foregroundStyle(Color(hex: box.colorHex))
-            .focused(focused, equals: box.id)
-            .frame(width: box.width, alignment: .leading)
+            .frame(minHeight: max((box.boxHeight ?? 0) - 12, 0), alignment: .top)   // hauteur choisie à la main
             .padding(6)
+            .background { if ai { AIBoxBackground() } }
             .background(isSelected ? Color.indigo.opacity(0.06) : .clear)
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
@@ -86,7 +108,7 @@ private struct EditableTextBox: View {
             .overlay(alignment: .topLeading) {
                 if isSelected {
                     handle("arrow.up.and.down.and.arrow.left.and.right")
-                        .offset(x: -16, y: -16)
+                        .offset(x: -16 * handleScale, y: -16 * handleScale)
                         .gesture(DragGesture(coordinateSpace: .named("page"))
                             .onChanged { v in
                                 let s = moveStart ?? box.center
@@ -98,13 +120,13 @@ private struct EditableTextBox: View {
             }
             .overlay(alignment: .topTrailing) {
                 if isSelected {
-                    handle("xmark", tint: .red).offset(x: 16, y: -16).onTapGesture { onDelete() }
+                    handle("xmark", tint: .red).offset(x: 16 * handleScale, y: -16 * handleScale).onTapGesture { onDelete() }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if isSelected {
                     handle("arrow.left.and.right")
-                        .offset(x: 16, y: 16)
+                        .offset(x: 16 * handleScale, y: 16 * handleScale)
                         .gesture(DragGesture(coordinateSpace: .named("page"))
                             .onChanged { v in
                                 let s = widthStart ?? box.width
@@ -114,8 +136,31 @@ private struct EditableTextBox: View {
                             .onEnded { _ in widthStart = nil; onCommit() })
                 }
             }
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    // Hauteur de la zone : plus haute (place pour écrire) ; jamais plus petite que son texte.
+                    handle("arrow.up.and.down")
+                        .offset(y: 16 * handleScale)
+                        .gesture(DragGesture(coordinateSpace: .named("page"))
+                            .onChanged { v in
+                                let s = heightStart ?? lay.frame.height
+                                heightStart = s
+                                var text = box
+                                text.boxHeight = nil
+                                let natural = text.fitted(pageHeight: pageHeight).frame.height
+                                let h = min(max(s + v.translation.height, 30), pageHeight - PageMetrics.margin)
+                                let before = box.fitted(pageHeight: pageHeight).frame.height
+                                box.boxHeight = h > natural + 1 ? h : nil
+                                if box.autoFit != true && box.ai != true {   // zone placée par son centre : le haut ne bouge pas
+                                    box.center.y += (box.fitted(pageHeight: pageHeight).frame.height - before) / 2
+                                }
+                            }
+                            .onEnded { _ in heightStart = nil; onCommit() })
+                }
+            }
             .rotationEffect(.radians(box.rotation ?? 0))
-            .position(box.center)
+            // Zone ajustée : son haut reste en place quand la police se réduit.
+            .position(box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center)
             .onTapGesture { onSelect() }
     }
 
@@ -127,6 +172,47 @@ private struct EditableTextBox: View {
             .background(tint, in: Circle())
             .frame(width: 40, height: 40)
             .contentShape(Circle())
+            .scaleEffect(handleScale)
+    }
+}
+
+/// Texte d'une zone (gras en **…** pour les zones de l'IA).
+enum TextBoxText {
+    static func rich(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+}
+
+/// Fond discret des zones écrites par l'IA : lavande très claire et liseré à gauche.
+struct AIBoxBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(Theme.lavender.opacity(0.2))
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Theme.lavenderDeep).frame(width: 3).padding(.vertical, 4)
+            }
+    }
+}
+
+/// Zone de texte figée (export, aperçu de la sélection) : même rendu que sur la page.
+struct TextBoxStaticView: View {
+    let box: TextBox
+    var pageHeight: CGFloat = PageMetrics.minHeight
+    var offset: CGPoint = .zero
+
+    var body: some View {
+        let lay = box.fitted(pageHeight: pageHeight)
+        let c = box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center
+        Text(box.ai == true ? TextBoxText.rich(box.text) : AttributedString(box.text))
+            .font(.system(size: lay.fontSize))
+            .foregroundStyle(Color(hex: box.colorHex))
+            .frame(width: box.width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: max((box.boxHeight ?? 0) - 12, 0), alignment: .top)
+            .padding(6)
+            .background { if box.ai == true { AIBoxBackground() } }
+            .rotationEffect(.radians(box.rotation ?? 0))
+            .position(x: c.x - offset.x, y: c.y - offset.y)
     }
 }
 

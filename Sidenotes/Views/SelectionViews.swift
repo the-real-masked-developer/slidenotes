@@ -29,14 +29,7 @@ struct SelectionPreviewContent: View {
                     .position(x: t.frame.midX - o.x, y: t.frame.midY - o.y)
             }
             ForEach(selection.boxes) { box in
-                Text(box.text)
-                    .font(.system(size: box.fontSize))
-                    .foregroundStyle(Color(hex: box.colorHex))
-                    .frame(width: box.width, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(6)
-                    .rotationEffect(.radians(box.rotation ?? 0))
-                    .position(x: box.center.x - o.x, y: box.center.y - o.y)
+                TextBoxStaticView(box: box, offset: o)
             }
             if let ink { Image(uiImage: ink).resizable() }
         }
@@ -60,10 +53,13 @@ struct SelectionLayer: View {
     @State private var showTextSizes = false
     // Poignée « taille du texte » d'une photo : partie tirée et taille au début du geste.
     @State private var sizeDrag: (part: PhotoTextPart, start: CGFloat)?
+    // Taille de la mini-barre (pour la garder entière dans la page, donc toujours touchable).
+    @State private var menuSize = CGSize(width: 320, height: 36)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             // Zone de lasso : glisser pour entourer, toucher pour sélectionner une image / un texte ou désélectionner.
+            // Hors de l'outil Lasso (objet touché au doigt) : aucun geste de glissé ici, le doigt fait défiler les pages.
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("selpage"))
@@ -82,7 +78,7 @@ struct SelectionLayer: View {
                         guard model.tool == .lasso else { return }
                         model.select(polygon: lasso, on: pageID)
                         lasso = []
-                    })
+                    }, including: model.tool == .lasso ? .all : .subviews)
                 .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
 
             if lasso.count > 1 {
@@ -93,6 +89,11 @@ struct SelectionLayer: View {
 
             if let sel = model.selection, sel.pageID == pageID {
                 let rect = live ?? sel.bounds
+                // Poignées et mini-barre : même taille à l'écran quel que soit le zoom de la page,
+                // et toujours DANS la page (hors de la page, rien n'est touchable).
+                let k = 1 / max(model.viewZoom, 0.05)
+                let page = model.displaySize(of: pageID)
+                let lay = Self.chrome(rect: rect, page: page, k: k, menu: menuSize)
                 if let img = sel.preview {
                     Image(uiImage: img).resizable()
                         .frame(width: rect.width, height: rect.height)
@@ -100,18 +101,26 @@ struct SelectionLayer: View {
                         .position(x: rect.midX, y: rect.midY)
                         .allowsHitTesting(false)
                 }
+                // Doigt posé sur l'objet : c'est l'objet qui se déplace (le carnet ne défile pas) ; toucher sans glisser :
+                // modifier le texte d'une diapo, ou désélectionner.
                 Rectangle()
                     .fill(Color.indigo.opacity(0.05))
                     .overlay(Rectangle().stroke(Color.indigo, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
-                    .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
-                    .gesture(DragGesture(coordinateSpace: .named("selpage"))
-                        .onChanged { v in live = sel.bounds.offsetBy(dx: v.translation.width, dy: v.translation.height) }
-                        .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
-                // Poignée de rotation : tourne tout ce qui est sélectionné autour du centre.
-                let knob = CGPoint(x: rect.midX, y: max(rect.minY - 30, 16))
-                Path { p in p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: knob) }
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("selpage"))
+                        .onChanged { v in
+                            model.setObjectDrag(true)
+                            guard live != nil || hypot(v.translation.width, v.translation.height) > 3 else { return }
+                            live = sel.bounds.offsetBy(dx: v.translation.width, dy: v.translation.height)
+                        }
+                        .onEnded { v in
+                            model.setObjectDrag(false)
+                            if let l = live { model.transformSelection(to: l) } else if hypot(v.translation.width, v.translation.height) <= 3 { tap(v.location) }
+                            live = nil
+                        })
+                // Poignée de rotation : du côté opposé à la mini-barre ; tourne tout ce qui est sélectionné autour du centre.
+                Path { p in p.move(to: CGPoint(x: lay.knob.x, y: lay.knobBelow ? rect.maxY : rect.minY)); p.addLine(to: lay.knob) }
                     .stroke(Theme.ink, lineWidth: 1.5)
                     .allowsHitTesting(false)
                 Image(systemName: "arrow.clockwise")
@@ -120,9 +129,11 @@ struct SelectionLayer: View {
                     .background(Circle().fill(.white).overlay(Circle().stroke(Theme.ink, lineWidth: 2)))
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
-                    .position(knob)
-                    .gesture(DragGesture(coordinateSpace: .named("selpage"))
+                    .scaleEffect(k)
+                    .position(lay.knob)
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("selpage"))
                         .onChanged { v in
+                            model.setObjectDrag(true)
                             let c = CGPoint(x: sel.bounds.midX, y: sel.bounds.midY)
                             let a0 = atan2(v.startLocation.y - c.y, v.startLocation.x - c.x)
                             let a1 = atan2(v.location.y - c.y, v.location.x - c.x)
@@ -131,8 +142,13 @@ struct SelectionLayer: View {
                             if abs(a / snap - (a / snap).rounded()) < 0.12 { a = (a / snap).rounded() * snap }
                             angle = a
                         }
-                        .onEnded { _ in model.rotateSelection(by: angle); angle = 0 })
+                        .onEnded { _ in
+                            model.setObjectDrag(false)
+                            if angle != 0 { model.rotateSelection(by: angle) }
+                            angle = 0
+                        })
                     .accessibilityLabel("Pivoter")
+                // Coins : agrandir / réduire en gardant les proportions.
                 ForEach(0..<4, id: \.self) { i in
                     Circle().fill(.white)
                         .transition(.scale.combined(with: .opacity))
@@ -140,23 +156,62 @@ struct SelectionLayer: View {
                         .frame(width: 18, height: 18)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
-                        .position(corner(i, of: rect))
-                        .gesture(DragGesture(coordinateSpace: .named("selpage"))
-                            .onChanged { v in live = resized(sel.bounds, corner: i, to: v.location) }
-                            .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
+                        .scaleEffect(k)
+                        .position(Self.inside(corner(i, of: rect), page: page, pad: 9 * k))
+                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("selpage"))
+                            .onChanged { v in
+                                model.setObjectDrag(true)
+                                live = resized(sel.bounds, corner: i, to: v.location)
+                            }
+                            .onEnded { _ in
+                                model.setObjectDrag(false)
+                                if let l = live { model.transformSelection(to: l) }
+                                live = nil
+                            })
+                        .accessibilityLabel("Redimensionner (proportions gardées)")
+                }
+                // Milieux des côtés : élargir OU allonger seulement (photo étirée, zone de texte plus large / plus haute).
+                if angle == 0 {
+                    ForEach(0..<4, id: \.self) { i in
+                        let horizontal = i == 0 || i == 2           // haut, bas
+                        if (horizontal ? rect.width : rect.height) / k > 76 {
+                            Capsule().fill(.white)
+                                .overlay(Capsule().stroke(Color.indigo, lineWidth: 2.5))
+                                .frame(width: horizontal ? 24 : 9, height: horizontal ? 9 : 24)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
+                                .scaleEffect(k)
+                                .position(Self.inside(edge(i, of: rect), page: page, pad: 6 * k))
+                                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("selpage"))
+                                    .onChanged { v in
+                                        model.setObjectDrag(true)
+                                        live = Self.stretched(sel.bounds, edge: i, to: v.location)
+                                    }
+                                    .onEnded { _ in
+                                        model.setObjectDrag(false)
+                                        if let l = live { model.transformSelection(to: l) }
+                                        live = nil
+                                    })
+                                .accessibilityLabel(horizontal ? "Changer la hauteur" : "Changer la largeur")
+                        }
+                    }
                 }
                 // Photo seule : poignées pour agrandir / réduire son texte et ses notes, indépendamment de la photo.
                 if live == nil, angle == 0, sel.photos.count == 1, sel.strokes.isEmpty, sel.boxes.isEmpty,
                    sel.images.isEmpty, sel.tables.isEmpty, (sel.photos[0].rotation ?? 0) == 0 {
-                    textSizeHandles(sel.photos[0])
+                    textSizeHandles(sel.photos[0], k: k, page: page)
                 }
-                // Mini-barre au-dessus ; s'il n'y a pas la place (photo en haut de page), juste à l'intérieur,
-                // centrée, loin des poignées des coins.
+                // Mini-barre : au-dessus, sinon en dessous, sinon juste à l'intérieur ; jamais hors de la page,
+                // et réduite si la page est très dézoomée (elle reste entière, donc touchable).
                 menu
-                    .position(x: rect.midX, y: rect.minY >= 64 ? rect.minY - 34 : rect.minY + 34)
+                    .background(GeometryReader { g in Color.clear.preference(key: SelectionMenuSizeKey.self, value: g.size) })
+                    .scaleEffect(lay.menuScale)
+                    .position(lay.menu)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
+        .onPreferenceChange(SelectionMenuSizeKey.self) { menuSize = $0 }
+        .onDisappear { model.setObjectDrag(false) }
         .animation(Motion.bouncy, value: model.selection?.pageID == pageID)
         .coordinateSpace(name: "selpage")
     }
@@ -222,17 +277,17 @@ struct SelectionLayer: View {
                         .frame(width: 38, height: 34)
                 }
                 .accessibilityLabel(photo.showText ? "Masquer le texte" : "Afficher le texte")
+                let hasBox = model.hasNotesBox(photo.id)
                 Button {
-                    if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.togglePhotoNotes(photo.id) }
+                    if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.toggleNotesBox(photo.id) }
                 } label: {
-                    Image(systemName: photo.notes.isEmpty ? "note.text.badge.plus"
-                                      : (photo.showNotes ? "note.text" : "note"))
+                    Image(systemName: photo.notes.isEmpty ? "note.text.badge.plus" : (hasBox ? "note.text" : "note"))
                         .frame(width: 38, height: 34)
-                        .symbolEffect(.bounce, value: photo.showNotes)
+                        .symbolEffect(.bounce, value: hasBox)
                 }
-                .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes en marge"
-                                    : (photo.showNotes ? "Masquer les notes en marge" : "Afficher les notes en marge"))
-                if (photo.showText && !photo.displayedText.isEmpty) || (photo.showNotes && !photo.notes.isEmpty) {
+                .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes de l'IA"
+                                    : (hasBox ? "Retirer la zone de notes de l'IA" : "Afficher les notes de l'IA dans une zone de texte"))
+                if (photo.showText && !photo.displayedText.isEmpty) || (photo.showNotes && !photo.notes.isEmpty && photo.notesInBox != true) {
                     Button { showTextSizes = true } label: {
                         Image(systemName: "textformat.size").frame(width: 38, height: 34)
                     }
@@ -262,6 +317,10 @@ struct SelectionLayer: View {
                     ColorPaletteView(hex: Binding(get: { colorHex }, set: { colorHex = $0; model.recolorSelection($0) }))
                         .presentationCompactAdaptation(.popover)
                 }
+            Button { model.copySelection() } label: { Image(systemName: "doc.on.doc").frame(width: 38, height: 34) }
+                .accessibilityLabel("Copier")
+            Button { model.cutSelection() } label: { Image(systemName: "scissors").frame(width: 38, height: 34) }
+                .accessibilityLabel("Couper")
             Button { model.duplicateSelection() } label: { Image(systemName: "plus.square.on.square").frame(width: 38, height: 34) }
             Button(role: .destructive) { model.deleteSelection() } label: { Image(systemName: "trash").frame(width: 38, height: 34) }
             Button { model.dismissSelection() } label: { Image(systemName: "checkmark").frame(width: 38, height: 34) }
@@ -286,7 +345,7 @@ struct SelectionLayer: View {
                                                                 height: max(p.textHeight - p.spacing, 8))))
         }
         y += p.textHeight + p.diagramHeight
-        if p.showNotes, !p.notes.isEmpty {
+        if p.showNotes, !p.notes.isEmpty, p.notesInBox != true {
             let top = y + SideNoteLayout.topGap * p.scale
             out.append(PhotoTextBlock(part: .notes, rect: CGRect(x: p.origin.x, y: top, width: p.width,
                                                                  height: max(p.notesHeight - SideNoteLayout.topGap * p.scale, 8))))
@@ -295,7 +354,7 @@ struct SelectionLayer: View {
     }
 
     @ViewBuilder
-    private func textSizeHandles(_ photo: SlidePhoto) -> some View {
+    private func textSizeHandles(_ photo: SlidePhoto, k: CGFloat, page: CGSize) -> some View {
         ForEach(Self.blocks(of: photo)) { block in
             let r = block.rect
             let dragging = sizeDrag?.part == block.part
@@ -312,7 +371,8 @@ struct SelectionLayer: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(Theme.ink, in: Capsule())
-                    .position(x: r.midX, y: max(r.minY - 16, 10))
+                    .scaleEffect(k)
+                    .position(x: r.midX, y: max(r.minY - 16 * k, 10 * k))
                     .allowsHitTesting(false)
             }
             // Poignée à droite du bloc : glisser vers le bas = plus grand, vers le haut = plus petit.
@@ -327,7 +387,8 @@ struct SelectionLayer: View {
             .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
             .frame(width: 44, height: 56)
             .contentShape(Rectangle())
-            .position(x: r.maxX + 22, y: r.midY)
+            .scaleEffect(k)
+            .position(Self.inside(CGPoint(x: r.maxX + 22 * k, y: r.midY), page: page, pad: 22 * k))
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("selpage"))
                 .onChanged { v in
                     if sizeDrag?.part != block.part {
@@ -335,8 +396,8 @@ struct SelectionLayer: View {
                         UISelectionFeedbackGenerator().selectionChanged()
                     }
                     guard let start = sizeDrag?.start else { return }
-                    // 150 pt de glissé = taille doublée (ou divisée par deux) ; pas d'un demi-point.
-                    let target = start * pow(2, v.translation.height / 150)
+                    // 150 pt de glissé à l'écran = taille doublée (ou divisée par deux) ; pas d'un demi-point.
+                    let target = start * pow(2, v.translation.height / (150 * k))
                     let range = SlidePhoto.manualSizeRange
                     let new = (min(max(target, range.lowerBound), range.upperBound) * 2).rounded() / 2
                     model.updateSelectedPhoto { p in
@@ -368,6 +429,67 @@ struct SelectionLayer: View {
         }
     }
 
+    /// Milieu d'un côté : 0 haut, 1 droite, 2 bas, 3 gauche.
+    private func edge(_ i: Int, of r: CGRect) -> CGPoint {
+        switch i {
+        case 0: return CGPoint(x: r.midX, y: r.minY)
+        case 1: return CGPoint(x: r.maxX, y: r.midY)
+        case 2: return CGPoint(x: r.midX, y: r.maxY)
+        default: return CGPoint(x: r.minX, y: r.midY)
+        }
+    }
+
+    /// Point gardé dans la page (à `pad` du bord) : une poignée hors de la page ne pourrait pas être touchée.
+    static func inside(_ p: CGPoint, page: CGSize, pad: CGFloat) -> CGPoint {
+        CGPoint(x: min(max(p.x, pad), max(page.width - pad, pad)), y: min(max(p.y, pad), max(page.height - pad, pad)))
+    }
+
+    /// Étirement depuis le milieu d'un côté : seule la largeur (gauche, droite) ou la hauteur (haut, bas) change.
+    static func stretched(_ b: CGRect, edge i: Int, to p: CGPoint) -> CGRect {
+        let minSize: CGFloat = 12
+        switch i {
+        case 0:
+            let y = min(p.y, b.maxY - minSize)
+            return CGRect(x: b.minX, y: y, width: b.width, height: b.maxY - y)
+        case 1: return CGRect(x: b.minX, y: b.minY, width: max(p.x - b.minX, minSize), height: b.height)
+        case 2: return CGRect(x: b.minX, y: b.minY, width: b.width, height: max(p.y - b.minY, minSize))
+        default:
+            let x = min(p.x, b.maxX - minSize)
+            return CGRect(x: x, y: b.minY, width: b.maxX - x, height: b.height)
+        }
+    }
+
+    /// Place de la mini-barre et de la poignée « pivoter » autour de la sélection, toujours dans la page.
+    struct Chrome { var menu: CGPoint; var menuScale: CGFloat; var knob: CGPoint; var knobBelow: Bool }
+
+    static func chrome(rect: CGRect, page: CGSize, k: CGFloat, menu: CGSize) -> Chrome {
+        // Mini-barre : jamais plus large que la page (page très dézoomée : elle rétrécit un peu).
+        let ms = min(k, (page.width - 8) / max(menu.width, 1))
+        let mw = menu.width * ms, mh = menu.height * ms
+        let gap = 12 * k
+        var y: CGFloat
+        var above = true
+        if rect.minY - gap - mh >= 2 {
+            y = rect.minY - gap - mh / 2                                  // au-dessus
+        } else if rect.maxY + gap + mh <= page.height - 2 {
+            y = rect.maxY + gap + mh / 2; above = false                   // en dessous
+        } else {
+            y = max(rect.minY, 2) + 30 * k + mh / 2                       // à l'intérieur, sous les poignées du haut
+        }
+        y = min(max(y, mh / 2 + 2), page.height - mh / 2 - 2)
+        let x = min(max(rect.midX, mw / 2 + 2), page.width - mw / 2 - 2)
+        // Pivoter : du côté opposé à la mini-barre ; pas la place : juste à l'intérieur, à côté de la poignée du milieu.
+        let lo = 22 * k, hi = page.height - 22 * k
+        var ky = above ? rect.maxY + 34 * k : rect.minY - 34 * k
+        var kx = rect.midX
+        if ky < lo || ky > hi {
+            ky = min(max(ky, lo), hi)
+            kx += 46 * k
+        }
+        kx = min(max(kx, 22 * k), page.width - 22 * k)
+        return Chrome(menu: CGPoint(x: x, y: y), menuScale: ms, knob: CGPoint(x: kx, y: ky), knobBelow: above)
+    }
+
     /// Redimensionnement proportionnel depuis un coin (le coin opposé reste fixe).
     private func resized(_ b: CGRect, corner i: Int, to p: CGPoint) -> CGRect {
         let anchor = corner((i + 2) % 4, of: b)
@@ -378,6 +500,12 @@ struct SelectionLayer: View {
         let y = (i == 0 || i == 1) ? anchor.y - size.height : anchor.y
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
+}
+
+/// Taille de la mini-barre de sélection (mesurée, pour la garder dans la page).
+private struct SelectionMenuSizeKey: PreferenceKey {
+    static var defaultValue = CGSize(width: 320, height: 36)
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
 }
 
 /// Bloc de texte d'une photo (texte de la diapo ou notes de l'IA) et son cadre sur la page.
@@ -406,7 +534,7 @@ struct PhotoTextSizePanel: View {
                         model.updateSelectedPhoto { $0.textSize = v }
                     }
                 }
-                if photo.showNotes, !photo.notes.isEmpty {
+                if photo.showNotes, !photo.notes.isEmpty, photo.notesInBox != true {
                     row("Notes de l'IA", icon: "sparkles", size: photo.notesFontSize, manual: photo.notesSize != nil) { v in
                         model.updateSelectedPhoto { $0.notesSize = v }
                     }

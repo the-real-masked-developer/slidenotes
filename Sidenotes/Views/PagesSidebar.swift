@@ -18,8 +18,10 @@ struct PagesSidebar: View {
     @State private var trashID: UUID?
     @State private var moveIDs: [UUID]?
     // Réorganisation : page maintenue, position du doigt, cadres des miniatures.
-    @State private var dragID: UUID?
-    @State private var dragPoint: CGPoint = .zero
+    /// Page soulevée et position du doigt : état du geste, remis à zéro tout seul si le geste s'interrompt.
+    @GestureState private var lift: (id: UUID, point: CGPoint)?
+    private var dragID: UUID? { lift?.id }
+    private var dragPoint: CGPoint { lift?.point ?? .zero }
     @State private var frames: [UUID: CGRect] = [:]
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -91,23 +93,16 @@ struct PagesSidebar: View {
     private func reorderGesture(_ id: UUID) -> some Gesture {
         LongPressGesture(minimumDuration: 0.35)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("pagesGrid")))
-            .onChanged { value in
-                switch value {
-                case .first(true):
-                    if dragID == nil {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(Motion.snappy) { dragID = id }
-                        dragPoint = frames[id].map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
-                    }
-                case .second(true, let drag?):
-                    if dragID == nil { withAnimation(Motion.snappy) { dragID = id } }
-                    dragPoint = drag.location
-                default: break
-                }
+            .updating($lift) { value, state, _ in
+                // `.first` = appui en cours (pas encore « long ») ; `.second` = appui long réussi (puis glissé).
+                guard case .second(true, let drag) = value else { return }
+                if state == nil { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                let start = frames[id].map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
+                state = (id, drag?.location ?? state?.point ?? start)
             }
-            .onEnded { _ in
-                defer { withAnimation(Motion.snappy) { dragID = nil } }
-                guard let from = dragID, let gap = dropGap(), let src = model.pageIDs.firstIndex(of: from) else { return }
+            .onEnded { value in
+                guard case .second(true, let drag?) = value, let src = model.pageIDs.firstIndex(of: id),
+                      let gap = dropGap(at: drag.location, moving: id) else { return }
                 guard gap != src && gap != src + 1 else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 withAnimation(Motion.snappy) { model.movePages(fromOffsets: IndexSet(integer: src), toOffset: gap) }
@@ -116,10 +111,15 @@ struct PagesSidebar: View {
 
     /// Miniature la plus proche du doigt, et côté (avant / après).
     private func dropTarget() -> (id: UUID, after: Bool)? {
-        guard dragID != nil, !frames.isEmpty else { return nil }
+        guard dragID != nil else { return nil }
+        return dropTarget(at: dragPoint)
+    }
+
+    private func dropTarget(at point: CGPoint) -> (id: UUID, after: Bool)? {
+        guard !frames.isEmpty else { return nil }
         let visible = frames.filter { k, _ in shown.contains { $0.id == k } }
-        guard let best = visible.min(by: { a, b in distance(dragPoint, a.value) < distance(dragPoint, b.value) }) else { return nil }
-        return (best.key, dragPoint.x > best.value.midX)
+        guard let best = visible.min(by: { a, b in distance(point, a.value) < distance(point, b.value) }) else { return nil }
+        return (best.key, point.x > best.value.midX)
     }
 
     private func distance(_ p: CGPoint, _ r: CGRect) -> CGFloat {
@@ -128,8 +128,8 @@ struct PagesSidebar: View {
     }
 
     /// Position d'insertion dans la liste complète des pages.
-    private func dropGap() -> Int? {
-        guard let t = dropTarget(), let i = model.pageIDs.firstIndex(of: t.id) else { return nil }
+    private func dropGap(at point: CGPoint, moving: UUID) -> Int? {
+        guard let t = dropTarget(at: point), let i = model.pageIDs.firstIndex(of: t.id) else { return nil }
         return t.after ? i + 1 : i
     }
 

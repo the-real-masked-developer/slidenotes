@@ -145,9 +145,9 @@ final class InkCaptureGesture: UIGestureRecognizer {
 ///   (0 % = tracé brut, 100 % = courbes très arrondies). La fenêtre se resserre aux extrémités : le début et la pointe
 ///   ne bougent pas, la partie déjà écrite s'arrondit pendant qu'on avance.
 /// - Coût constant : seuls les derniers points (fenêtre de lissage) sont recalculés à chaque image ; le reste du trait
-///   est figé dans des calques vectoriels qui ne bougent plus. Un trait très long reste aussi fluide qu'un trait court.
-/// - Aperçu vectoriel (Core Animation) en coordonnées d'écran : net, sans crénelage, jusqu'au lever du stylet.
-/// - Trait final : encre « stylo » de PencilKit, mêmes points et mêmes épaisseurs que l'aperçu (pas de saut).
+///   est figé en morceaux qui ne bougent plus. Un trait très long reste aussi fluide qu'un trait court.
+/// - Aperçu dessiné par PencilKit dans une toile de même géométrie que la page (zoom natif) : net, et **exactement**
+///   le rendu du trait final (même moteur de rendu, mêmes points, mêmes épaisseurs) : aucun changement au lever.
 /// - Pointes : bille (régulière), plume (bec biseauté : épaisse en travers, fine dans l'axe), pinceau (selon l'appui),
 ///   surligneur (pointe ronde, en mode « produit » : colore le papier et teinte l'encre sans jamais la masquer).
 /// - Formes : stylet immobile 0,5 s → ligne, cercle, rectangle, triangle, ajustables tant que le stylet est posé.
@@ -155,9 +155,10 @@ final class InkCaptureGesture: UIGestureRecognizer {
 final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     let gesture = InkCaptureGesture()
 
-    /// Toile de la page (trait final), vue de la page (coordonnées d'écran) et calque qui accueille l'aperçu.
+    /// Toile de la page (trait final), vue de la page (coordonnées d'écran) et toile d'aperçu de la page
+    /// (même géométrie que la toile de la page : l'aperçu a exactement le rendu du trait final).
     struct Target {
-        let ink: PKCanvasView; let host: UIView; let layer: CALayer; let zoom: CGFloat
+        let ink: PKCanvasView; let host: UIView; let preview: PKCanvasView; let zoom: CGFloat
         /// Surligneur en mode « produit » (comme un vrai fluo : l'encre dessous reste foncée et lisible).
         var multiply = false
     }
@@ -199,9 +200,6 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     private var rsCarry: CGFloat = 0             // distance parcourue depuis le dernier point rééchantillonné
     private var frozen: [Dot] = []               // points définitifs (ne changeront plus)
     private var drawnUpTo = 0                    // points définitifs déjà posés dans des calques figés
-    private var group: CALayer?                  // calques de l'aperçu de ce trait
-    private var tail: CAShapeLayer?              // partie vivante (fin du trait, recalculée à chaque image)
-    private var constantWidth = true
     private var step: CGFloat = 1                // pas de rééchantillonnage (page) = 1 pt d'écran
     private var radius = 0                       // demi-fenêtre du lissage (en pas)
     private var kernel: [CGFloat] = [1]
@@ -219,11 +217,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
 
     private static let forceKernel = kernelFor(sigma: 6)
     private static let nibKernel = kernelFor(sigma: 3)
-    private static func kernelFor(sigma: CGFloat) -> [CGFloat] {
-        guard sigma >= 0.35 else { return [1] }
-        let r = Int((sigma * 2.5).rounded(.up))
-        return (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
-    }
+    private static func kernelFor(sigma: CGFloat) -> [CGFloat] { InkMath.kernel(sigma: sigma) }
 
     override init() {
         super.init()
@@ -317,14 +311,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         let s0 = max(base, from - 12)
         var P = [CGPoint](repeating: .zero, count: n - s0)
         for i in s0..<n {
-            let rr = min(radius, i, n - 1 - i, i - base)
-            if rr <= 0 { P[i - s0] = at(i).p; continue }
-            var x: CGFloat = 0, y: CGFloat = 0, sum: CGFloat = 0
-            for k in -rr...rr {
-                let w = kernel[abs(k)], q = at(i + k).p
-                x += q.x * w; y += q.y * w; sum += w
-            }
-            P[i - s0] = CGPoint(x: x / sum, y: y / sum)
+            P[i - s0] = InkMath.smoothed(i, count: n, kernel: kernel, minIndex: base) { at($0).p }
         }
         @inline(__always) func pos(_ i: Int) -> CGPoint { P[min(max(i, s0), n - 1) - s0] }
 
@@ -403,81 +390,20 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         return list.map { Dot(p: $0.p, w: cfg.width, t: $0.t) }
     }
 
-    // MARK: Aperçu vectoriel
+    // MARK: Aperçu (dessiné par PencilKit : exactement le même rendu que le trait final)
 
-    private func makeLayer() -> CAShapeLayer {
-        let l = CAShapeLayer()
-        l.frame = group?.bounds ?? .zero
-        l.contentsScale = UIScreen.main.scale
-        l.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull(), "lineWidth": NSNull()]
-        guard let cfg, let tgt else { return l }
-        let color = cfg.highlighter ? cfg.color.withAlphaComponent(1).cgColor : cfg.color.cgColor
-        if constantWidth {
-            l.fillColor = nil
-            l.strokeColor = color
-            l.lineWidth = cfg.width * tgt.zoom
-            l.lineCap = .round
-            l.lineJoin = .round
-        } else {
-            l.fillColor = color
-            l.strokeColor = nil
-        }
-        return l
-    }
+    /// Morceaux figés du trait en cours (ne changent plus) : seule la fin du trait est redessinée à chaque image.
+    private var chunks: [PKStroke] = []
 
-    private func path(_ d: ArraySlice<Dot>) -> CGPath? {
-        guard let first = d.first, let z = tgt?.zoom else { return nil }
-        let path = CGMutablePath()
-        if constantWidth {
-            path.move(to: CGPoint(x: first.p.x * z, y: first.p.y * z))
-            if d.count == 1 { path.addLine(to: CGPoint(x: first.p.x * z + 0.01, y: first.p.y * z)) }
-            for q in d.dropFirst() { path.addLine(to: CGPoint(x: q.p.x * z, y: q.p.y * z)) }
-        } else {
-            if d.count == 1 {
-                let c = CGPoint(x: first.p.x * z, y: first.p.y * z), r = first.w * z / 2
-                path.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            }
-            var prev: Dot?
-            for q in d {
-                if let a = prev {
-                    Self.addCapsule(path, CGPoint(x: a.p.x * z, y: a.p.y * z), a.w * z / 2,
-                                    CGPoint(x: q.p.x * z, y: q.p.y * z), q.w * z / 2)
-                }
-                prev = q
-            }
-        }
-        return path
-    }
-
-    /// Union de « gélules » entre points voisins, toutes orientées dans le même sens (remplissage sans trou).
-    private static func addCapsule(_ path: CGMutablePath, _ a: CGPoint, _ ra: CGFloat, _ b: CGPoint, _ rb: CGFloat) {
-        let dx = b.x - a.x, dy = b.y - a.y
-        let d = hypot(dx, dy)
-        if d <= abs(ra - rb) + 0.0001 {
-            let (c, r) = ra >= rb ? (a, ra) : (b, rb)
-            path.move(to: CGPoint(x: c.x + r, y: c.y))
-            path.addArc(center: c, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
-            path.closeSubpath()
-            return
-        }
-        let phi = atan2(dy, dx)
-        let alpha = acos(min(max((ra - rb) / d, -1), 1))
-        let s = phi - alpha, e = phi + alpha
-        path.move(to: CGPoint(x: b.x + rb * cos(s), y: b.y + rb * sin(s)))
-        path.addArc(center: b, radius: rb, startAngle: s, endAngle: e, clockwise: false)
-        path.addLine(to: CGPoint(x: a.x + ra * cos(e), y: a.y + ra * sin(e)))
-        path.addArc(center: a, radius: ra, startAngle: e, endAngle: s + 2 * .pi, clockwise: false)
-        path.closeSubpath()
+    private func showPreview(_ strokes: [PKStroke]) {
+        tgt?.preview.drawing = PKDrawing(strokes: strokes)
     }
 
     /// Met à jour l'aperçu : fige ce qui ne bougera plus, redessine seulement la fin du trait.
     private func refresh(predicted: [Sample]) {
-        guard let cfg, let group, let tail else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
+        guard let cfg else { return }
         if cfg.straight, let tip = predicted.last ?? samples.last {
-            tail.path = path(straightDots(to: tip)[...])
+            showPreview(stroke(from: straightDots(to: tip)).map { [$0] } ?? [])
             return
         }
         let base = max(0, frozen.count - radius - 40)
@@ -486,33 +412,20 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         let limit = max(0, rs.count - 1 - settle)
         let newFinal = max(0, min(limit - frozen.count, live.count))
         if newFinal > 0 { frozen.append(contentsOf: live[0..<newFinal]) }
-        // Tous les 48 points figés : un calque vectoriel qui ne sera plus jamais recalculé.
-        if frozen.count - drawnUpTo >= 48 {
-            let chunk = makeLayer()
-            chunk.path = path(frozen[max(drawnUpTo - 1, 0)..<frozen.count])
-            group.insertSublayer(chunk, below: tail)
+        if cfg.highlighter {
+            // Surligneur transparent : un seul trait (des morceaux qui se chevauchent fonceraient).
+            showPreview(stroke(from: frozen + live[newFinal...]).map { [$0] } ?? [])
+            return
+        }
+        if frozen.count - drawnUpTo >= 64, let chunk = stroke(from: Array(frozen[max(drawnUpTo - 1, 0)..<frozen.count])) {
+            chunks.append(chunk)
             drawnUpTo = frozen.count
         }
         let tailDots = Array(frozen[max(drawnUpTo - 1, 0)...]) + live[newFinal...]
-        tail.path = path(tailDots[...])
+        showPreview(chunks + (stroke(from: tailDots).map { [$0] } ?? []))
     }
 
-    private func showShape(_ s: PKStroke) {
-        guard let group, let tail else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        group.sublayers?.filter { $0 !== tail }.forEach { $0.removeFromSuperlayer() }
-        let dots = s.path.map { pt in Dot(p: pt.location.applying(s.transform), w: pt.size.width * ratio, t: 0) }
-        let wasConstant = constantWidth
-        constantWidth = false                       // une forme garde l'épaisseur de chacun de ses points
-        let shapeLayer = makeLayer()
-        shapeLayer.path = path(dots[...])
-        constantWidth = wasConstant
-        tail.path = nil
-        tail.isHidden = true
-        group.addSublayer(shapeLayer)
-        CATransaction.commit()
-    }
+    private func showShape(_ s: PKStroke) { showPreview([s]) }
 
     // MARK: Trait final
 
@@ -546,25 +459,16 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         kernel = Self.kernelFor(sigma: sigma)
         radius = kernel.count - 1
         settle = radius + 20
-        constantWidth = c.nib == .highlighter || (c.nib == .ballpoint && !c.pressure)
         samples = []
+        chunks = []
         rs = []
         rsCarry = 0
         frozen = []
         drawnUpTo = 0
         created = Date()
 
-        // Calques de l'aperçu (le surligneur : opacité de groupe, les chevauchements ne foncent pas).
-        let g = CALayer()
-        g.frame = target.layer.bounds
-        g.actions = ["sublayers": NSNull(), "contents": NSNull()]
-        g.opacity = c.highlighter ? Float(c.color.cgColor.alpha) : 1
-        if c.highlighter && target.multiply { g.compositingFilter = "multiplyBlendMode" }
-        target.layer.addSublayer(g)
-        group = g
-        let tl = makeLayer()
-        g.addSublayer(tl)
-        tail = tl
+        // Surligneur : aperçu en mode « produit », comme le surligneur une fois posé.
+        target.preview.layer.compositingFilter = c.highlighter && target.multiply ? "multiplyBlendMode" : nil
 
         guard let first = sample(t) else { return false }
         t0 = first.t
@@ -635,16 +539,13 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
             final = stroke(from: allDots())
         }
         cfg = nil
-        let g = group
-        group = nil
-        tail = nil
         if let final { onFinish?(final, target.ink, isShape) }
-        // L'aperçu disparaît une fois le trait définitif affiché (même rendu : pas de saut).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            g?.removeFromSuperlayer()
-            CATransaction.commit()
+        // L'aperçu s'efface une fois le trait définitif affiché (même rendu : aucun saut). Si un nouveau trait a déjà
+        // commencé sur cette page, il a remplacé l'aperçu : on n'y touche pas.
+        let canvas = target.preview
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard let self else { return }
+            if self.cfg == nil || self.tgt?.preview !== canvas { canvas.drawing = PKDrawing() }
         }
     }
 
@@ -654,12 +555,8 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         samples = []
         rs = []
         frozen = []
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        group?.removeFromSuperlayer()
-        CATransaction.commit()
-        group = nil
-        tail = nil
+        chunks = []
+        tgt?.preview.drawing = PKDrawing()
     }
 }
 

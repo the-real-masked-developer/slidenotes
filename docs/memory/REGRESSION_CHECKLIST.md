@@ -1,0 +1,35 @@
+# Liste de non-régression (avant chaque livraison)
+
+> **La batterie de tests complète est [`docs/TESTS.md`](../TESTS.md)** (≈ 170 tests, test rapide P1, régressions RG).
+> Ce fichier garde les **règles de relecture du code** qui ont évité ou expliqué des régressions.
+
+> Mémoire commune Claude + ChatGPT. Les calculs purs sont testés automatiquement à chaque compilation
+> (`tests/QualityChecks`, étape « Tester les fonctions Swift de fiabilité ») ; les gestes et l'affichage se vérifient
+> en relisant le code concerné et, dès que possible, sur iPad. Toute régression signalée ajoute une ligne ici.
+
+## Testé automatiquement (CI)
+- Découpage de texte sans perte, destinations de sauvegarde.
+- Curseur d'épaisseur : bornes 0,1 / 60, croissant, aller-retour.
+- Lissage du moteur : un point figé ne change plus quand le trait s'allonge ; début et pointe fixes ; 0 % = brut.
+- « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais.
+- Réorganisation des couleurs : pas de mouvement sans glisser, déplacements justes, bornes.
+
+## À relire dans le code à chaque modification des gestes
+- Gestes « maintenir puis glisser » (`LongPressGesture.sequenced`) : ne JAMAIS agir sur `.first(true)` (= doigt posé,
+  simple toucher possible) ; agir seulement sur `.second(true, …)`. Préférer `@GestureState` (remis à zéro tout seul).
+- Accueil : un toucher ouvre le carnet ; maintenir = sélection multiple ; ⋯ ouvre son menu sans sélection.
+- Mise à jour de l'écran pendant un trait : ne jamais réassigner un réglage identique (outil, encre, types de toucher).
+- Une page à un type fixé par le carnet (« Écriture clavier ») : la page elle-même doit porter `paper` (`isKeyboard` ne lit que la page).
+- Tout ce qui est interactif d'une page (poignées, mini-barre) doit rester DANS la page : hors de ses limites, rien n'est touchable.
+- Un geste SwiftUI de glissé sur toute la page bloque le défilement : ne l'attacher que quand l'outil en a besoin.
+
+## Sur iPad (dès qu'une version est installée)
+1. Accueil : toucher un carnet l'ouvre ; toucher un dossier l'ouvre ; ⋯ → menu ; maintenir → sélection ; glisser → ranger.
+2. Écrire 2 minutes en continu (bille, plume, pinceau ; moteur maison puis natif) : aucun trait ne disparaît,
+   épaisseur identique avant/après le lever du stylet.
+3. Pendant qu'une photo est lue / que l'IA écrit ses notes : écrire ne fait rien disparaître.
+4. Volet des pages : toucher = aller à la page ; maintenir + glisser = déplacer.
+5. Couleurs : toucher = choisir ; maintenir + glisser = déplacer avec le trait d'insertion.
+6. Copier / couper / coller une photo, un texte, de l'encre : même page, autre page, autre carnet, autre app.
+7. Annuler (2 doigts, 2 tapes) / rétablir (3 doigts).
+8. Import PDF, export PDF, surligneur sur un mot écrit en noir.

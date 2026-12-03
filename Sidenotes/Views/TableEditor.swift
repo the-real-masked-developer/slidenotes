@@ -14,6 +14,7 @@ struct TableEditorLayer: View {
             ForEach(model.tables(pageID)) { t in
                 VStack(alignment: .leading, spacing: 4) {
                     toolbar(t)
+                        .scaleEffect(1 / max(model.viewZoom, 0.05), anchor: .bottomLeading)   // taille d'écran constante
                     TableGrid(table: t, cell: { r, c in
                         TextField("", text: binding(t.id, r, c), axis: .vertical)
                             .font(.system(size: t.fontSize, weight: (t.headerRow && r == 0) ? .semibold : .regular))

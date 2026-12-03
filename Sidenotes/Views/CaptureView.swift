@@ -268,12 +268,12 @@ struct QuadShape: Shape {
     }
 }
 
-private final class PreviewUIView: UIView {
+final class PreviewUIView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
 }
 
-private struct CameraPreview: UIViewRepresentable {
+struct CameraPreview: UIViewRepresentable {
     let camera: CameraService
     func makeUIView(context: Context) -> PreviewUIView {
         let v = PreviewUIView()

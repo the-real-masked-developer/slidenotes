@@ -3,6 +3,44 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
+- Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
+- `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.
+- Modèle : `companionPhoto` (dernière diapo), `companionNudge`, `nudgeCompanion(for:)` appelé en fin de `recognizeText` (toutes les photos) et à la réception d'une diapo (`integrateRemote`) ; au plus une bulle / 2 min ; message selon l'état (pas de notes → décrire ; texte masqué → l'afficher). `revealPhoto(_:)`.
+- Batterie : aucune animation répétée ; un clignement toutes les 3,5–7 s (une tâche qui dort). Caché quand un volet (pages, IA) est ouvert.
+
+## Retours pages — 03/12/2026 (Claude, branche `claude/retours-pages`, sur `claude/tests-auto`) ⏳
+- Défauts : notes IA off (`SideNotes.autoEnabled`), retouche off (`enhanceByDefault`), texte de diapo non affiché (`photo.showText`), texte des schémas gardé (`ocr.schemaText`) ; surcharges par carnet `ScanDocument.showSlideText` / `schemaText` (synchronisées). `recognizeText` : `ocrText` = tout, `text` = sans la partie schéma si on ne la garde pas.
+- Placement « here » par défaut (page affichée, sous le contenu sinon en haut ; jamais la couverture).
+- **Pages de taille fixe** : `measure()` = `pageMinHeight`, sauf anciennes pages « diapo » (mesure SwiftUI), objets ou encre déjà plus bas (rien de caché). `fitIntoPage(page, only:)` à l'insertion, au dépôt de sélection, après la fin d'édition du texte d'une photo. `keepSelectionInPage()` dans `transformSelection` et `startSelection` (collage).
+- `applySelectionTransform` en `sx`/`sy` : poignées au milieu des côtés (photo/image : `aspect` modifié ; zone de texte : largeur + `TextBox.boxHeight`, police inchangée ; tableau : largeur seulement). `TextBox.boxHeight` (optionnel) = hauteur minimale, jamais sous le texte ; poignée ↕ dans l'outil Texte. Nouvelles zones (outil Texte, collage) en `autoFit`.
+- Mini-barre et poignées gardées dans la page (`SelectionLayer.chrome`, `inside`) : hors de la page, l'hôte SwiftUI ne reçoit pas les touchers. Mini-barre mesurée et réduite si plus large que la page. Pivoter du côté opposé à la mini-barre.
+- Défiler avec un objet sélectionné : glisser de lasso seulement avec l'outil Lasso ; cadre de sélection et poignées en `DragGesture(minimumDistance: 0)` → `model.setObjectDrag(true)` coupe `panGestureRecognizer` (rétabli à la fin, à la désélection, et par sécurité dans `applyTool`).
+- Détection : `SlideShape.score` (forme 16:9/16:10/4:3, taille, régularité, pas le cadre de la photo ; testé en CI), 10 candidats, taille min 0,08 (photo) / 0,1 (vidéo), rectangles + segmentation notés ensemble.
+- Retouche : filtres auto sans `CIVibrance`/`CIFaceBalance`/balance des blancs, saturation 1.
+- Dézoom jusqu'à 0,22 × la largeur ajustée.
+- BUG trouvé par les tests de l'interface : un carnet créé en « Écriture clavier » avait sa 1re page `paper == nil` → `isKeyboard` faux → pas d'éditeur. Corrigé à la création + `repairKeyboardPages` à l'ouverture.
+- Tests de l'interface (run 47106076517, avec le compagnon) : 12/13 OK, dont `testKeyboardFastTypingNoRollback` (pas de retour en arrière en simulé) et `testDrawUndoRedo`. Échec restant : le débordement tapait dans `textViews.firstMatch` = zone du clavier système → identifiant `keyboard.editor`, frappe via `app.typeText`. Prudence : `syncStyle` n'écrit plus `typingAttributes` pendant une saisie marquée (suggestion/correction) ni s'il ne change pas.
+- Tests de l'interface (run 47088927697) : 8/12 OK ; échecs dus à ce bug (3 tests clavier) et au test de dessin (outil Stylo déjà choisi → menu ouvert ; couverture). Tests rendus robustes (`editor.undo`/`editor.redo`, sans couverture, trait `isSelected`). Le « rollback » à la frappe reste à confirmer par ces tests.
+
+## Mode cours — 03/12/2026 (Claude, branche `claude/mode-cours`, sur `claude/avant-livraison`) ⏳
+- Choix de l'utilisateur : iPhone sur support (scénario principal), aussi PDF du prof et iPad seul ; les deux mises en page ; notes IA dans un volet latéral par page (conversation, copier/exporter), désactivable ; sur l'iPhone aussi un mode « quand je veux » et le rognage automatique activable.
+- `LectureModeSheet`, `LectureCameraView` (CameraService `continuous` : 4 analyses/s, empreinte 24×16 de la diapo, `SlideChange.differs` testé en CI ; écran assombri après 20 s en continu, verrouillage désactivé), `LectureAIPanel` (volet à droite, `Slide.aiChat` fusionné par élément).
+- `addLectureSlide(data, autoCrop:)` : nouvelle page lignée à la fin (paysage si « side »), photo placée, OCR, texte en `TextBox` à droite (side), enregistrement immédiat pour une réception rapide sur l'iPad. `ScanDocument.lectureLayout` / `aiInPanel` synchronisés. Bandeau « Nouvelle diapo reçue · Voir » dans `integrateRemote`.
+- À vérifier sur appareils : délai iPhone → iPad (synchro iCloud, sondage 4 s quand les deux sont ouverts), anti-doublon en salle, batterie sur 2 h.
+
+## Avant livraison — 03/12/2026 (Claude, branche `claude/avant-livraison`, inclut `claude/traits-et-notes`) ⏳
+- RÉGRESSION (depuis v1.0.58) : un toucher sur un carnet ouvrait la sélection multiple. Cause : `LongPressGesture.sequenced` → `.first(true)` arrive dès que le doigt se pose ; je l'utilisais comme « appui long réussi ». Corrigé partout (accueil, volet des pages, couleurs) : seulement `.second(true, …)`, et `@GestureState` (volet, couleurs) remis à zéro tout seul. Voir [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
+- Traits qui disparaissent : en plus du gribouillage, `applyTool`/`show` réassignaient outil, encre et types de toucher à chaque mise à jour (OCR, notes IA, enregistrement) → peut interrompre un trait. Désormais écrits seulement s'ils changent (`sameTool`, `sameInk`).
+- Copier / couper / coller (`ClipPayload` JSON + fichiers, plus PNG et texte pour les autres apps). Annuler 2 doigts / rétablir 3 doigts (`gesture.tapUndo`). Notes IA par carnet (`ScanDocument.aiNotes`, synchronisé). Mini-barre, poignées, barre de tableau et poignées de texte à l'échelle 1/zoom.
+- Tests automatiques ajoutés (CI) : `WidthScale`, `InkMath` (points figés), `ScribbleShape`, `ReorderMath` (dans `QualitySupport.swift`, utilisés par l'app).
+- Proposition « Mode cours » envoyée à l'utilisateur (`PROPOSAL_MODE_COURS.md`), en attente de validation.
+
+## Traits effacés, épaisseur, notes IA en zone de texte — 03/12/2026 (Claude, branche `claude/traits-et-notes`) ⏳
+- Traits qui disparaissaient (les deux moteurs) : `Scribble.isScribble` trop permissif (5 inversions de ±12 % suffisaient : l'écriture liée passait). Nouveau critère : ≥ 8 balayages couvrant ≥ 55 % de l'étendue (hystérésis 25 %), longueur > 6× l'étendue, zone allongée ; effacement si ≥ 75 % du trait est sous le gribouillage ; toast ; réglage `ink.scribbleErase`.
+- Épaisseur aperçu ≠ trait final : l'aperçu PenEngineV3 est désormais dessiné par PencilKit dans la toile `capture` (même géométrie que `ink`), morceaux figés de 64 points + fin vivante ; surligneur en un seul trait (transparence), toile en « produit ». Calque vectoriel supprimé.
+- Notes de l'IA → `TextBox` (`ai`, `autoFit`, `sourcePhoto`) sous la photo ; `SlidePhoto.notesInBox` masque les cartes (le schéma refait reste sous la photo). `TextBox.fitted(pageHeight:)` : haut fixe, police réduite seulement si la zone dépasse le bas de la page (min 6). Sélection au toucher (mode objet), coins = largeur (police inchangée). Réponses de l'assistant ajoutées à la page : mêmes zones.
+
 ## Texte d'une photo à part — 03/12/2026 (Claude) ✅ livré en v1.0.68 (PR #27, run 47058044383)
 - `SlidePhoto.textSize` / `notesSize` (pt, optionnels, décodage tolérant ; nil = automatique). `fontSize` = texte de la diapo, `notesFontSize` = notes ; `autoSize` n'ajuste que la partie automatique. Sélection d'une photo seule non pivotée : poignées verticales à droite de chaque bloc (×2 par 150 pt), panneau `PhotoTextSizePanel` (curseurs 5…48, Automatique). `updateSelectedPhoto` met à jour aperçu et cadre.
 

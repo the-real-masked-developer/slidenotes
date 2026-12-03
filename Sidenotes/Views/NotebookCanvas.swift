@@ -93,8 +93,6 @@ final class PageCell: UIView {
     /// Surligneurs, affichés AU-DESSUS de l'écriture en mode « produit » (multiply), comme un vrai fluo :
     /// le papier prend la couleur, l'encre reste foncée et nette, juste teintée. Présente seulement s'il y a du surlignage.
     let marks = PageInkView()
-    /// Aperçu vectoriel du trait en cours (moteur maison), en coordonnées d'écran : net à tous les zooms.
-    let liveAbove = CALayer()
 
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
@@ -146,16 +144,14 @@ final class PageCell: UIView {
             addSubview(v)
         }
 
-        // Ordre d'empilement : page (0) < encre (10) < surligneurs (12, « produit ») < trait en cours (100).
+        // Ordre d'empilement : page (0) < encre (10) < trait en cours (11) < surligneurs (12, « produit »).
         host.view.layer.zPosition = 0
         ink.layer.zPosition = 10
         capture.layer.zPosition = 11
         marks.layer.zPosition = 12
         marks.isUserInteractionEnabled = false
         marks.drawingGestureRecognizer.isEnabled = false
-        liveAbove.zPosition = 100
-        liveAbove.actions = ["bounds": NSNull(), "position": NSNull(), "sublayers": NSNull()]
-        layer.addSublayer(liveAbove)
+
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -179,11 +175,6 @@ final class PageCell: UIView {
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
         if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
             pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
-        }
-        if liveAbove.frame != CGRect(origin: .zero, size: f.size) {
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            liveAbove.frame = CGRect(origin: .zero, size: f.size)
-            CATransaction.commit()
         }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
@@ -253,6 +244,17 @@ struct NotebookCanvas: UIViewRepresentable {
         tap.delegate = c
         scroll.addGestureRecognizer(tap)
         c.fingerTap = tap
+        // Deux tapes à deux doigts : annuler ; à trois doigts : rétablir (désactivable dans le menu ⋯).
+        for (fingers, action) in [(2, #selector(Coordinator.undoTap(_:))), (3, #selector(Coordinator.redoTap(_:)))] {
+            let t = UITapGestureRecognizer(target: c, action: action)
+            t.numberOfTouchesRequired = fingers
+            t.numberOfTapsRequired = 2
+            t.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            t.cancelsTouchesInView = false
+            t.delaysTouchesEnded = false
+            t.delegate = c
+            scroll.addGestureRecognizer(t)
+        }
         // Repère qu'un Apple Pencil est utilisé (masque ✋ Naviguer), sans rien intercepter.
         let pencilSeen = PencilSeenGesture { [weak c] in c?.pencilDetected() }
         pencilSeen.cancelsTouchesInView = false
@@ -262,6 +264,8 @@ struct NotebookCanvas: UIViewRepresentable {
         pencilSeen.delegate = c
         scroll.addGestureRecognizer(pencilSeen)
         scroll.onLayout = { [weak c] in c?.layout() }
+        // Doigt sur un objet sélectionné : l'objet bouge, le carnet ne défile pas (deux doigts : zoom toujours possible).
+        model.onObjectDrag = { [weak scroll] on in scroll?.panGestureRecognizer.isEnabled = !on }
         return scroll
     }
 
@@ -338,34 +342,44 @@ struct NotebookCanvas: UIViewRepresentable {
             let tool = model.pkTool
             let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
             for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
+            // N.B. : ne jamais réassigner un réglage identique pendant un trait (cela peut interrompre le geste
+            // en cours, et le trait disparaît) : chaque réglage n'est écrit que s'il change.
             // Gomme choisie (ou quittée) : surligneurs réunis avec l'écriture pour pouvoir les effacer, ou séparés.
             if marksMerged != shownMerged {
                 shownMerged = marksMerged
                 reloadInk()
             }
-            engine.gesture.isEnabled = isLive && model.selection == nil
-            engine.gesture.allowedTouchTypes = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
+            // Sécurité : sans objet tenu, le défilement est toujours actif.
+            if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
+            let engineOn = isLive && model.selection == nil
+            if engine.gesture.isEnabled != engineOn { engine.gesture.isEnabled = engineOn }
+            let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
+            if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
             let pencilScrolls = !(draw || model.tool == .lasso)
-            scroll.panGestureRecognizer.allowedTouchTypes = pencilScrolls
-                ? defaultPanTypes : [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            let panTypes = pencilScrolls ? defaultPanTypes : [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            if scroll.panGestureRecognizer.allowedTouchTypes != panTypes { scroll.panGestureRecognizer.allowedTouchTypes = panTypes }
             // Lasso, ou doigt qui écrit : on défile à deux doigts. Naviguer : un doigt.
             let twoFingers = model.tool == .lasso || (draw && model.fingerDrawing)
-            scroll.panGestureRecognizer.minimumNumberOfTouches = twoFingers ? 2 : 1
+            let minTouches = twoFingers ? 2 : 1
+            if scroll.panGestureRecognizer.minimumNumberOfTouches != minTouches {
+                scroll.panGestureRecognizer.minimumNumberOfTouches = minTouches
+            }
         }
 
         private func configure(_ cell: PageCell, tool: PKTool, policy: PKCanvasViewDrawingPolicy, draw: Bool, live: Bool) {
             let ink = cell.ink, capture = cell.capture
             // Texte de diapo en cours de modification, ou objet sélectionné (mode objet) : les touchers vont à la page.
             let free = model.captionEdit == nil && model.selection == nil
-            ink.tool = tool
-            ink.drawingPolicy = policy
+            if !Self.sameTool(ink.tool, tool) { ink.tool = tool }
+            if ink.drawingPolicy != policy { ink.drawingPolicy = policy }
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
-            ink.isUserInteractionEnabled = draw && !live && free
-            ink.drawingGestureRecognizer.isEnabled = draw && !live && free
-            // Moteur maison : l'aperçu est dessiné dans le calque vectoriel `live` de la page.
-            capture.isHidden = true
+            let native = draw && !live && free
+            if ink.isUserInteractionEnabled != native { ink.isUserInteractionEnabled = native }
+            if ink.drawingGestureRecognizer.isEnabled != native { ink.drawingGestureRecognizer.isEnabled = native }
+            // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
+            if capture.isHidden != !(draw && live) { capture.isHidden = !(draw && live) }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -390,13 +404,13 @@ struct NotebookCanvas: UIViewRepresentable {
             let cell = cells[ink.pageID]
             let merged = marksMerged
             let highlights = merged ? [] : d.strokes.filter(InkOrder.isHighlight)
-            suppress = true
-            if highlights.isEmpty {
-                ink.drawing = d
-            } else {
-                ink.drawing = PKDrawing(strokes: d.strokes.filter { !InkOrder.isHighlight($0) })
+            let shown = highlights.isEmpty ? d : PKDrawing(strokes: d.strokes.filter { !InkOrder.isHighlight($0) })
+            // Même encre déjà affichée : on n'y touche pas (un trait en cours de tracé n'est pas interrompu).
+            if !Self.sameInk(ink.drawing, shown) {
+                suppress = true
+                ink.drawing = shown
+                suppress = false
             }
-            suppress = false
             ink.marks = highlights
             ink.strokeCount = ink.drawing.strokes.count
             guard let cell else { return }
@@ -415,6 +429,30 @@ struct NotebookCanvas: UIViewRepresentable {
                 cell.marks.layer.zPosition = dark ? 9 : 12
                 cell.marks.isHidden = false
             }
+        }
+
+        /// Même outil (type, couleur, épaisseur) : inutile de le réassigner.
+        static func sameTool(_ a: PKTool, _ b: PKTool) -> Bool {
+            switch (a, b) {
+            case let (x as PKInkingTool, y as PKInkingTool):
+                return x.inkType == y.inkType && x.width == y.width && x.color == y.color
+            case let (x as PKEraserTool, y as PKEraserTool):
+                return x.eraserType == y.eraserType && x.width == y.width
+            case (is PKLassoTool, is PKLassoTool):
+                return true
+            default:
+                return false
+            }
+        }
+
+        /// Même encre (mêmes traits, mêmes emplacements) : comparaison rapide.
+        static func sameInk(_ a: PKDrawing, _ b: PKDrawing) -> Bool {
+            guard a.strokes.count == b.strokes.count else { return false }
+            for (x, y) in zip(a.strokes, b.strokes) {
+                guard x.renderBounds == y.renderBounds, x.path.count == y.path.count, x.ink.inkType == y.ink.inkType,
+                      x.ink.color == y.ink.color, x.transform == y.transform else { return false }
+            }
+            return true
         }
 
         /// Papier sombre (Nuit) : pas de mode « produit » (le surligneur y deviendrait invisible).
@@ -459,7 +497,7 @@ struct NotebookCanvas: UIViewRepresentable {
         /// Toile de la page sous le stylet, et sa toile d'aperçu.
         func engineTarget(under touch: UITouch) -> InkEngine.Target? {
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, host: cell, layer: cell.liveAbove, zoom: zoom,
+                return InkEngine.Target(ink: cell.ink, host: cell, preview: cell.capture, zoom: zoom,
                                         multiply: model.tool == .highlighter && !darkPaper(cell.ink.pageID))
             }
             return nil
@@ -471,6 +509,7 @@ struct NotebookCanvas: UIViewRepresentable {
             let current = model.inks[ink.pageID] ?? ink.drawing
             if !isShape, model.tool == .pen, let erased = Scribble.erase(with: stroke, in: current) {
                 apply(erased, to: ink)                       // gribouiller sur un trait l'efface
+                model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                 return
             }
             var strokes = [stroke]
@@ -504,6 +543,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 before.strokes.removeLast()
                 if model.tool == .pen, let erased = Scribble.erase(with: last, in: before) {
                     apply(full(erased, ink), to: ink)
+                    model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                     return
                 }
                 var replacement: [PKStroke]?
@@ -541,7 +581,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 fittedPage = widest
                 let margin: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 16
                 let fit = (w - margin) / widest
-                minZoom = fit * 0.5
+                minZoom = fit * 0.22                     // pincer pour voir plusieurs pages d'un coup
                 maxZoom = fit * 5
                 if scroll.zoomScale != 1 { scroll.zoomScale = 1 }
                 zoom = fit
@@ -703,6 +743,19 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             g === fingerTap || g is PencilSeenGesture || g is HoldObserverGesture
+                || ((g as? UITapGestureRecognizer)?.numberOfTouchesRequired ?? 1) > 1
+        }
+
+        @objc func undoTap(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, model.tapUndo else { return }
+            if model.canUndo { model.undo(); model.toast = "↶ Annulé" } else { model.toast = "Rien à annuler" }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+
+        @objc func redoTap(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, model.tapUndo else { return }
+            if model.canRedo { model.redo(); model.toast = "↷ Rétabli" } else { model.toast = "Rien à rétablir" }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
 
         @objc func fingerTap(_ g: UITapGestureRecognizer) {
@@ -806,7 +859,9 @@ struct EditorPageView: View {
                                onAdd: { model.addBox(on: pageID, at: $0) },
                                onFinish: { model.finishBox($0, on: pageID) },
                                onDelete: { model.deleteBox($0, on: pageID) },
-                               onCommit: { model.commit() })
+                               onCommit: { model.commit() },
+                               pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
+                               handleScale: 1 / max(model.viewZoom, 0.05))
                     .allowsHitTesting(model.tool == .text && !isKeyboard)
             }
             .overlay(alignment: .topLeading) {

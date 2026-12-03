@@ -1,0 +1,328 @@
+import XCTest
+
+/// Tests de l'interface sur un iPad simulé (GitHub Actions). Ils jouent les tests de `docs/TESTS.md`
+/// qui n'ont pas besoin d'Apple Pencil, de caméra, d'iCloud ni de deux appareils, et prennent des captures d'écran.
+/// Chaque test porte l'identifiant du test correspondant dans `docs/TESTS.md`.
+final class SidenotesUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.appearance = .light
+        app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        passSetup()
+    }
+
+    // MARK: Outils
+
+    /// Premier lancement : on garde la bibliothèque dans l'app (pas d'explorateur de fichiers dans les tests).
+    private func passSetup() {
+        let later = app.buttons["Plus tard : garder dans l'app"]
+        if later.waitForExistence(timeout: 6) { later.tap() }
+        XCTAssertTrue(app.buttons["Nouveau carnet"].firstMatch.waitForExistence(timeout: 15), "L'accueil s'affiche")
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func unique(_ base: String) -> String { "\(base) \(Int.random(in: 1000...9999))" }
+
+    private func notebook(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    @discardableResult
+    private func createNotebook(_ title: String, keyboard: Bool = false, cover: Bool = false) -> Bool {
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
+        field.tap()
+        field.typeText(title)
+        if !cover {
+            // Sans page de couverture : la première page (à écrire) est visible tout de suite.
+            let sw = app.switches["Page de couverture"].firstMatch
+            if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        }
+        if keyboard {
+            let tile = app.buttons["Écriture clavier"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: 5))
+            tile.tap()
+        }
+        app.buttons["Créer"].tap()
+        return app.buttons["Plus d'options"].waitForExistence(timeout: 15)
+    }
+
+    private func goHome() {
+        app.buttons["Accueil"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Nouveau carnet"].firstMatch.waitForExistence(timeout: 10), "Retour à l'accueil")
+    }
+
+    private func openMore() {
+        app.buttons["Plus d'options"].tap()
+    }
+
+    /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
+    private func allowPasteIfAsked() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow Paste", "Autoriser le collage", "Autoriser"] {
+            let b = springboard.buttons[label]
+            if b.waitForExistence(timeout: 2) { b.tap(); return }
+        }
+    }
+
+    // MARK: Accueil
+
+    /// ACC-01, ACC-02, RG-01 : un toucher ouvre le carnet (et non la sélection multiple).
+    func testTapOpensNotebook() {
+        let title = unique("Ouvrir")
+        XCTAssertTrue(createNotebook(title), "Le carnet créé s'ouvre")
+        shot("carnet-vide")
+        goHome()
+        shot("accueil")
+        notebook(title).tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 10), "RG-01 : un toucher ouvre le carnet")
+        XCTAssertFalse(app.buttons["Tout"].exists, "RG-01 : pas de sélection multiple")
+    }
+
+    /// ACC-07 : maintenir un carnet = sélection multiple, sans l'ouvrir.
+    func testLongPressSelects() {
+        let title = unique("Maintenir")
+        XCTAssertTrue(createNotebook(title))
+        goHome()
+        notebook(title).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Tout"].waitForExistence(timeout: 5), "ACC-07 : sélection multiple")
+        XCTAssertFalse(app.buttons["Plus d'options"].exists, "ACC-07 : le carnet ne s'ouvre pas")
+        shot("accueil-selection")
+    }
+
+    /// ACC-03, ACC-04, RG-02 : le menu ⋯ s'ouvre et reste ouvert ; favori.
+    func testItemMenuAndFavorite() {
+        let title = unique("Menu")
+        XCTAssertTrue(createNotebook(title))
+        goHome()
+        let cover = notebook(title)
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        let options = app.buttons.matching(NSPredicate(format: "label == 'Options'")).allElementsBoundByIndex
+            .first { $0.frame.intersects(cover.frame) }
+        XCTAssertNotNil(options, "Bouton ⋯ sur la couverture")
+        options?.tap()
+        let fav = app.buttons["Ajouter aux favoris"]
+        XCTAssertTrue(fav.waitForExistence(timeout: 5), "RG-02 : le menu reste ouvert")
+        XCTAssertFalse(app.buttons["Tout"].exists, "RG-02 : pas de sélection multiple")
+        shot("accueil-menu")
+        fav.tap()
+        XCTAssertTrue(app.staticTexts["Favoris"].waitForExistence(timeout: 5), "ACC-04 : rangée Favoris")
+    }
+
+    /// ACC-11, RG-09 : fenêtre Nouveau carnet lisible en mode sombre (capture à vérifier).
+    func testNewNotebookSheetDarkMode() {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 8))
+        app.textFields.firstMatch.tap()
+        app.textFields.firstMatch.typeText("Mode sombre")
+        shot("nouveau-carnet-sombre")
+        app.buttons["Annuler"].firstMatch.tap()
+    }
+
+    /// SYN-01 : un carnet créé est toujours là après avoir quitté l'app.
+    func testPersistenceAfterRelaunch() {
+        let title = unique("Persistance")
+        XCTAssertTrue(createNotebook(title))
+        goHome()
+        app.terminate()
+        app.launch()
+        passSetup()
+        XCTAssertTrue(notebook(title).waitForExistence(timeout: 10), "SYN-01 : le carnet est conservé")
+    }
+
+    // MARK: Pages clavier
+
+    /// CLA-01, CLA-02, RG-05 : taper du texte ; « Titre » appliqué une seule fois, toujours reconnu.
+    func testKeyboardPageTitleStyle() {
+        XCTAssertTrue(createNotebook(unique("Clavier"), keyboard: true))
+        app.buttons["Texte"].firstMatch.tap()
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
+        let found = editor.waitForExistence(timeout: 8)
+        shot("page-clavier-ouverte")
+        XCTAssertTrue(found, "Zone d'écriture clavier")
+        editor.tap()
+        editor.typeText("Introduction au cours")
+        let styles = app.buttons["keyboard.styles"]
+        XCTAssertTrue(styles.waitForExistence(timeout: 5))
+        for round in 1...3 {
+            styles.tap()
+            let title = app.buttons["style.title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "Liste des styles (\(round))")
+            title.tap()
+            XCTAssertTrue(styles.waitForExistence(timeout: 5))
+            XCTAssertEqual(styles.value as? String, "Titre", "RG-05 : le style reste « Titre » (\(round))")
+        }
+        shot("page-clavier-titre")
+        XCTAssertTrue((editor.value as? String ?? "").contains("Introduction au cours"), "CLA-01 : texte tapé intact")
+    }
+
+    /// RG-13, CLA-01, CLA-05 : frappe rapide par rafales, avec des pauses qui déclenchent l'historique (0,6 s),
+    /// l'enregistrement du texte (1 s) et l'enregistrement automatique (3 s) : aucune lettre perdue, aucun retour en arrière.
+    func testKeyboardFastTypingNoRollback() {
+        XCTAssertTrue(createNotebook(unique("Frappe"), keyboard: true))
+        app.buttons["Texte"].firstMatch.tap()
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.tap()
+        let bursts = [
+            "La cellule est l'unité de base du vivant. ",
+            "Elle contient un noyau, des mitochondries et un réticulum. ",
+            "Les protéines sont fabriquées par les ribosomes. ",
+            "Fin du premier paragraphe."
+        ]
+        var typed = ""
+        for (i, b) in bursts.enumerated() {
+            editor.typeText(b)
+            typed += b
+            Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
+        }
+        let value = (editor.value as? String) ?? ""
+        shot("page-clavier-frappe")
+        XCTAssertEqual(value.replacingOccurrences(of: "\u{200B}", with: ""), typed, "RG-13 : texte intact après les enregistrements")
+    }
+
+    /// RG-13, CLA-05 : en grosse taille, le texte déborde sur la page suivante sans rien perdre.
+    func testKeyboardOverflowKeepsEverything() {
+        XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
+        app.buttons["Texte"].firstMatch.tap()
+        let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.tap()
+        let size = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Taille du texte'")).firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.tap()
+        let big = app.buttons["64"].firstMatch
+        XCTAssertTrue(big.waitForExistence(timeout: 5))
+        big.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)).tap()   // ferme le panneau
+        editor.tap()
+        let words = (1...30).map { "mot\($0)" }
+        for chunk in stride(from: 0, to: words.count, by: 10) {
+            // Le texte passe sur la page suivante et le curseur avec lui : on tape là où est le curseur.
+            app.typeText(words[chunk..<min(chunk + 10, words.count)].joined(separator: " ") + " ")
+            Thread.sleep(forTimeInterval: 2)
+        }
+        Thread.sleep(forTimeInterval: 4)
+        shot("page-clavier-debordement")
+        let all = app.textViews.matching(identifier: "keyboard.editor").allElementsBoundByIndex
+            .map { ($0.value as? String) ?? "" }.joined(separator: " ")
+        for w in words {
+            XCTAssertTrue(all.range(of: "\\b\(w)\\b", options: .regularExpression) != nil, "RG-13 : « \(w) » toujours là")
+        }
+    }
+
+    // MARK: Écriture, annuler, coller
+
+    /// ANN-01 (partiel), STY-16 : écrire au doigt, annuler, rétablir.
+    func testDrawUndoRedo() {
+        XCTAssertTrue(createNotebook(unique("Dessin")))
+        openMore()
+        let finger = app.switches["Dessiner avec le doigt"]
+        XCTAssertTrue(finger.waitForExistence(timeout: 5))
+        if (finger.value as? String) != "1" { finger.tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()       // ferme le panneau
+        let pen = app.buttons["Stylo"].firstMatch
+        if !pen.isSelected { pen.tap() }              // déjà choisi : le toucher ouvrirait ses options
+        let undo = app.buttons["editor.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertFalse(undo.isEnabled, "ANN-01 : rien à annuler dans un carnet neuf")
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
+        let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6))
+        a.press(forDuration: 0.05, thenDragTo: b)
+        let enabled = NSPredicate(format: "isEnabled == true")
+        expectation(for: enabled, evaluatedWith: undo)
+        waitForExpectations(timeout: 8)
+        shot("carnet-trait")
+        undo.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shot("carnet-apres-annuler")
+        let redo = app.buttons["editor.redo"]
+        XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
+        XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
+        redo.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
+    }
+
+    /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
+    func testCompanionMenu() {
+        XCTAssertTrue(createNotebook(unique("Compagnon")))
+        let buddy = app.descendants(matching: .any)["Compagnon"].firstMatch
+        XCTAssertTrue(buddy.waitForExistence(timeout: 5), "COMP-01 : le compagnon est affiché")
+        shot("compagnon")
+        buddy.tap()
+        let camera = app.buttons["Photographier une diapo"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 5), "COMP-02 : ses options s'ouvrent")
+        shot("compagnon-options")
+        let hide = app.buttons["Masquer le compagnon"].firstMatch
+        XCTAssertTrue(hide.exists)
+        hide.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.descendants(matching: .any)["Compagnon"].firstMatch.exists, "COMP-06 : compagnon masqué")
+    }
+
+    /// OBJ-11 (texte) : coller un texte copié ailleurs.
+    func testPasteTextFromOtherApp() {
+        XCTAssertTrue(createNotebook(unique("Coller")))
+        UIPasteboard.general.string = "Texte collé par le test automatique"
+        openMore()
+        let paste = app.buttons["Coller (photo, texte, image, encre…)"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        allowPasteIfAsked()
+        XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
+        shot("carnet-colle")
+    }
+
+    // MARK: Mode cours et volet IA
+
+    /// COURS-07/08 (réglages), IA-05/IA-08 (volet) : réglages du mode cours, puis volet IA.
+    func testLectureModeAndAIPanel() {
+        XCTAssertTrue(createNotebook(unique("Cours")))
+        openMore()
+        let lecture = app.buttons["Mode cours…"]
+        XCTAssertTrue(lecture.waitForExistence(timeout: 5))
+        lecture.tap()
+        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8) || app.staticTexts["Mode cours"].exists)
+        app.buttons["Photo à gauche"].firstMatch.tap()
+        app.buttons["Dans le volet"].firstMatch.tap()
+        shot("mode-cours-reglages")
+        app.buttons["OK"].firstMatch.tap()
+        let panelButton = app.buttons["Volet IA"].firstMatch
+        XCTAssertTrue(panelButton.waitForExistence(timeout: 8), "Bouton ✨ Volet IA dans la barre")
+        panelButton.tap()
+        XCTAssertTrue(app.staticTexts["IA · page 1"].waitForExistence(timeout: 5), "IA-08 : volet de la page 1")
+        shot("volet-ia")
+        app.buttons["Fermer le volet IA"].tap()
+        XCTAssertFalse(app.staticTexts["IA · page 1"].waitForExistence(timeout: 2), "Le volet se ferme")
+    }
+
+    // MARK: Volet des pages, réglages (captures)
+
+    /// CAR-05 : volet des pages ; captures des réglages.
+    func testPagesPanelAndSettingsScreens() {
+        XCTAssertTrue(createNotebook(unique("Volet")))
+        app.buttons["Pages"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Pages"].waitForExistence(timeout: 5), "CAR-05 : volet des pages")
+        shot("volet-pages")
+        app.buttons["Fermer le volet des pages"].tap()
+        goHome()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Réglages'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Données"].waitForExistence(timeout: 8))
+        app.buttons["Données"].tap()
+        shot("reglages-donnees")
+    }
+}
