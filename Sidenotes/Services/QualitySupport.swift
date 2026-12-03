@@ -88,8 +88,8 @@ enum InkMath {
 enum ScribbleShape {
     static func isZigzag(_ pts: [CGPoint]) -> Bool {
         guard pts.count >= 16 else { return false }
-        let xs: [CGFloat] = pts.map(\.x)
-        let ys: [CGFloat] = pts.map(\.y)
+        let xs: [CGFloat] = pts.map { $0.x }
+        let ys: [CGFloat] = pts.map { $0.y }
         let w: CGFloat = (xs.max() ?? 0) - (xs.min() ?? 0)
         let h: CGFloat = (ys.max() ?? 0) - (ys.min() ?? 0)
         let along = w >= h
