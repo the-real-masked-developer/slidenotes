@@ -178,7 +178,7 @@ private struct PickerFolderLevel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if doc.favorite == true { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+            if doc.favorite == true { Image(systemName: "heart.fill").foregroundStyle(Color(hex: "#E0457B")) }
         }
     }
 }
@@ -243,6 +243,8 @@ private struct EditorScreen: View {
     @State private var showAddPanel = false
     @State private var showMorePanel = false
     @State private var showQuickColors = false
+    /// Couleur maintenue dans la barre flottante : rangée (tag), position de départ, déplacement horizontal.
+    @State private var colorDrag: (tag: Int, from: Int, dx: CGFloat)?
     @State private var closingTab: UUID?
     @State private var showTablePicker = false
     @State private var undoTaps = 0
@@ -838,17 +840,28 @@ private struct EditorScreen: View {
     }
 
     /// 8 couleurs favorites, défilables : toucher = choisir ; toucher à nouveau = modifier la couleur.
+    /// Maintenir puis glisser : réorganiser ; un trait vertical montre où la couleur sera déposée.
     private func colorPresets(_ colors: Binding<[String]>, selected: Binding<Int>, tag: Int) -> some View {
         let slot: CGFloat = compact ? 27 : 31
+        let count = colors.wrappedValue.count
+        let drag = colorDrag?.tag == tag ? colorDrag : nil
+        // Espace d'insertion visé (0…count) pendant le glissé.
+        let gap: Int? = drag.map { d in
+            min(max(Int(((CGFloat(d.from) + 0.5) * slot + d.dx) / slot + 0.5), 0), count)
+        }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(colors.wrappedValue.indices, id: \.self) { i in
+                    let lifted = drag?.from == i
                     Circle()
                         .fill(Color(hex: colors.wrappedValue[i]))
                         .frame(width: slot - 9, height: slot - 9)
                         .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
                         .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-3))
-                        .scaleEffect(selected.wrappedValue == i ? 1.06 : 1)
+                        .scaleEffect(lifted ? 1.25 : (selected.wrappedValue == i ? 1.06 : 1))
+                        .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 4, y: 2)
+                        .offset(x: lifted ? (drag?.dx ?? 0) : 0)
+                        .zIndex(lifted ? 1 : 0)
                         .animation(Motion.bouncy, value: selected.wrappedValue)
                         .frame(width: slot, height: 34)
                         .contentShape(Rectangle())
@@ -856,19 +869,47 @@ private struct EditorScreen: View {
                             // 2e toucher : la fenêtre des couleurs (modifier cette couleur, palettes…).
                             if selected.wrappedValue == i { showQuickColors = true } else { selected.wrappedValue = i }
                         }
-                        // Appui long puis glisser : réorganiser les couleurs.
-                        .draggable("\(i)")
-                        .dropDestination(for: String.self) { items, _ in
-                            guard let s = items.first, let from = Int(s), from != i else { return false }
-                            withAnimation(Motion.snappy) { model.moveQuickColor(from: from, to: i, highlighter: tag >= 10) }
-                            return true
-                        }
+                        .gesture(
+                            LongPressGesture(minimumDuration: 0.35)
+                                .sequenced(before: DragGesture(minimumDistance: 0))
+                                .onChanged { value in
+                                    switch value {
+                                    case .first(true):
+                                        if colorDrag == nil {
+                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                            withAnimation(Motion.snappy) { colorDrag = (tag, i, 0) }
+                                        }
+                                    case .second(true, let d?):
+                                        colorDrag = (tag, i, d.translation.width)
+                                    default: break
+                                    }
+                                }
+                                .onEnded { _ in
+                                    if let g = gap, let d = colorDrag, g != d.from, g != d.from + 1 {
+                                        let to = g > d.from ? g - 1 : g
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        withAnimation(Motion.snappy) { model.moveQuickColor(from: d.from, to: to, highlighter: tag >= 10) }
+                                    }
+                                    withAnimation(Motion.snappy) { colorDrag = nil }
+                                }
+                        )
                         .accessibilityLabel("Couleur \(i + 1)")
-                        .accessibilityHint("Touche à nouveau pour la modifier")
+                        .accessibilityHint("Touche à nouveau pour la modifier. Maintiens puis glisse pour la déplacer.")
+                }
+            }
+            .overlay(alignment: .leading) {
+                if let g = gap, let d = drag, g != d.from, g != d.from + 1 {
+                    Capsule().fill(Theme.ink)
+                        .frame(width: 3, height: 26)
+                        .offset(x: CGFloat(g) * slot - 1.5)
+                        .transition(.opacity)
+                        .animation(Motion.snappy, value: g)
+                        .allowsHitTesting(false)
                 }
             }
         }
-        .frame(maxWidth: slot * CGFloat(min(colors.wrappedValue.count, 8)))
+        .scrollDisabled(drag != nil)
+        .frame(maxWidth: slot * CGFloat(min(count, 8)))
         .layoutPriority(-1)
     }
 

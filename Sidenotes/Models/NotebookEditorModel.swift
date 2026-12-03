@@ -152,7 +152,7 @@ final class NotebookEditorModel {
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
-    var penEngineOn = true { didSet { savePrefs() } }
+    var penEngineOn = false { didSet { savePrefs() } }
     /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
     var penStraight = false { didSet { savePrefs() } }
     /// Réglages (Réglages › Pages › Écriture au stylet).
@@ -166,7 +166,7 @@ final class NotebookEditorModel {
         case .pen:
             guard penStyle != .brush else { return false }
             // Mine plus fine que ce que permet le tracé natif : le moteur maison prend le relais.
-            let tooThin = penWidths[penWidthIndex] < penStyle.inkType.validWidthRange.lowerBound
+            let tooThin = nativeWidth(penWidths[penWidthIndex], penStyle.inkType) < penStyle.inkType.validWidthRange.lowerBound
             return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || tooThin
         case .highlighter: return true
         default: return false
@@ -400,11 +400,15 @@ final class NotebookEditorModel {
         commit()
     }
 
+    /// Largeur à donner à PencilKit pour que le trait natif ait l'épaisseur choisie (la même qu'avec le moteur maison
+    /// et que les pastilles d'épaisseur) : PencilKit dessine chaque encre un peu plus large ou plus fine que demandé.
+    func nativeWidth(_ w: CGFloat, _ type: PKInk.InkType) -> CGFloat { w / InkCalibration.ratio(type) }
+
     var pkTool: PKTool {
         switch tool {
         case .pen:
             let type = penStyle.inkType
-            let w = min(max(penWidths[penWidthIndex], type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
+            let w = min(max(nativeWidth(penWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
             return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
         case .highlighter:
             let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.55)
@@ -1862,7 +1866,9 @@ final class NotebookEditorModel {
         if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
         if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
-        penEngineOn = d.object(forKey: "tool.penEngine") as? Bool ?? true
+        // v1.0.57 : le tracé natif redevient le réglage par défaut (une fois) ; PenEngineV1 reste au choix.
+        penEngineOn = d.bool(forKey: "tool.engineReset57") ? (d.object(forKey: "tool.penEngine") as? Bool ?? false) : false
+        d.set(true, forKey: "tool.engineReset57")
         penStraight = d.bool(forKey: "tool.penStraight")
         if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
         highlighterStraight = d.bool(forKey: "tool.hlStraight")

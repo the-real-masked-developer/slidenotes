@@ -12,9 +12,10 @@ struct LibraryView: View {
     @State private var path: [LibraryRoute] = []
     @Namespace private var zoom
     private var storage: StorageManager { StorageManager.shared }
+    @State private var keepSetup = false
 
     var body: some View {
-        let showSetup = storage.isFirstLaunch || storage.needsReconnect
+        let showSetup = storage.isFirstLaunch || storage.needsReconnect || keepSetup
         NavigationStack(path: $path) {
             FolderContentView(folderID: nil, path: $path, zoom: zoom)
                 .navigationDestination(for: LibraryRoute.self) { route in
@@ -29,8 +30,9 @@ struct LibraryView: View {
         // de fichiers depuis une feuille qui se ferme ensuite faisait planter l'app.
         .overlay {
             if showSetup {
-                StorageSetupView().environment(store)
+                StorageSetupView { keepSetup = false }.environment(store)
                     .background(AppBackground())
+                    .onAppear { keepSetup = true }
                     .transition(.opacity)
             }
         }
@@ -52,9 +54,6 @@ struct FolderContentView: View {
     @State private var moving: MoveItem?
     @State private var coverEditing: CoverEditTarget?
     @State private var showSettings = false
-    @State private var dataFolderPurpose: DataFolderPurpose?
-    @State private var pendingDataFolderPurpose: DataFolderPurpose?
-    @State private var pickedDataFolder: URL?
     @State private var dataFolderError: String?
     @State private var showImporter = false
     @State private var newNotebookIn: LibraryFolder?
@@ -63,11 +62,16 @@ struct FolderContentView: View {
     @State private var selecting = false
     @State private var selectedDocs: Set<UUID> = []
     @State private var selectedFolders: Set<UUID> = []
-    @State private var suppressTap = false
+    @State private var suppressTapUntil = Date.distantPast   // le toucher qui suit un appui long est ignoré
     @State private var confirmDeleteSelection = false
     @State private var movingSelection = false
     @State private var showPDFImporter = false
     @State private var pdfToImport: PDFImportItem?
+    // Glisser-déposer : carnet ou dossier maintenu, position du doigt, cadres des dossiers (cibles).
+    @State private var dragItem: MoveItem?
+    @State private var dragPoint: CGPoint = .zero
+    @State private var dropFrames: [UUID: CGRect] = [:]
+    private static let parentDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
 
     struct MoveItem: Identifiable {
         enum Kind { case document, folder }
@@ -101,11 +105,13 @@ struct FolderContentView: View {
                 emptyState
             } else {
                 ScrollView {
+                    VStack(spacing: 0) {
                     if folderID == nil { favoritesRow }
+                    if folderID != nil && dragItem != nil { parentDropZone }
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
                             Button {
-                                if suppressTap { suppressTap = false; return }
+                                if Date() < suppressTapUntil { return }
                                 if selecting { toggle(folder: f.id) } else { path.append(.folder(f.id)) }
                             } label: {
                                 FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
@@ -115,17 +121,27 @@ struct FolderContentView: View {
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { folderMenu(f) } label: { itemMenuLabel } }
                             }
-                            // Appui long : sélection multiple (supprimer, déplacer).
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                suppressTap = true
-                                beginSelection(folder: f.id)
+                            .overlay {
+                                if isDropTarget(f.id) {
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(Theme.ink, lineWidth: 3).padding(-4)
+                                        .background(Theme.lavender.opacity(0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous).inset(by: -4))
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .scaleEffect(isDropTarget(f.id) ? 1.06 : 1)
+                            .opacity(dragItem?.id == f.id ? 0.35 : 1)
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: DropFramesKey.self, value: [f.id: g.frame(in: .named("home"))])
                             })
+                            // Appui long : sélection multiple ; puis glisser sur un dossier pour l'y ranger.
+                            .simultaneousGesture(liftGesture(MoveItem(id: f.id, kind: .folder)))
                             .staggeredAppear(n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
                         ForEach(Array(docs.enumerated()), id: \.element.id) { n, doc in
                             Button {
-                                if suppressTap { suppressTap = false; return }
+                                if Date() < suppressTapUntil { return }
                                 if selecting { toggle(doc: doc.id) } else { path.append(.notebook(doc.id)) }
                             } label: {
                                 NotebookCover(doc: doc).zoomSource(doc.id, in: zoom)
@@ -135,10 +151,8 @@ struct FolderContentView: View {
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
                             }
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                suppressTap = true
-                                beginSelection(doc: doc.id)
-                            })
+                            .opacity(dragItem?.id == doc.id ? 0.35 : 1)
+                            .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
                             .staggeredAppear(subfolders.count + n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
@@ -152,7 +166,12 @@ struct FolderContentView: View {
                     .padding(.bottom, 110)
                     .animation(Motion.snappy, value: docs.map(\.id))
                     .animation(Motion.snappy, value: subfolders.map(\.id))
+                    }
+                    .coordinateSpace(name: "home")
+                    .onPreferenceChange(DropFramesKey.self) { dropFrames = $0 }
+                    .overlay(alignment: .topLeading) { dragPreview }
                 }
+                .scrollDisabled(dragItem != nil)
                 .refreshable { store.load() }
             }
 
@@ -242,38 +261,11 @@ struct FolderContentView: View {
         }
         .animation(Motion.snappy, value: selecting)
         .sheet(isPresented: $showFlashcardsHub) { FlashcardsHub().environment(store) }
-        .sheet(isPresented: $showSettings, onDismiss: {
-            if let purpose = pendingDataFolderPurpose {
-                Task { @MainActor in dataFolderPurpose = purpose }
-            }
-        }) {
+        .sheet(isPresented: $showSettings) {
             SettingsView(chooseDataFolder: { purpose in
-                pendingDataFolderPurpose = purpose
-                showSettings = false
+                dataFolderError = nil
+                DataFolderAction.choose(purpose, store: store) { message, _ in dataFolderError = message }
             }, storageError: $dataFolderError).environment(store)
-        }
-        .sheet(item: $dataFolderPurpose, onDismiss: {
-            let purpose = pendingDataFolderPurpose
-            pendingDataFolderPurpose = nil
-            let url = pickedDataFolder
-            pickedDataFolder = nil
-            if let url {
-                defer { url.stopAccessingSecurityScopedResource() }
-                do {
-                    if purpose == .library { try store.moveLibrary(to: url) }
-                    else if purpose == .backup { try BackupManager.shared.setExternalFolder(url) }
-                    dataFolderError = nil
-                } catch { dataFolderError = error.localizedDescription }
-            }
-            Task { @MainActor in showSettings = true }
-        }) { _ in
-            DataFolderPicker { url in
-                if let url, pickedDataFolder == nil {
-                    if url.startAccessingSecurityScopedResource() { pickedDataFolder = url }
-                    else { dataFolderError = "Le dossier choisi n'est pas accessible." }
-                }
-                dataFolderPurpose = nil
-            }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.sidenotes]) { result in
             do {
@@ -301,6 +293,101 @@ struct FolderContentView: View {
             Button("Supprimer le dossier", role: .destructive) { if let id = deleteFolderID { store.deleteFolder(id) } }
         } message: {
             Text("Son contenu n'est pas supprimé : il remonte d'un niveau.")
+        }
+    }
+
+    // MARK: Glisser-déposer
+
+    /// Maintenir : sélection (comme avant). Puis glisser : le carnet ou dossier suit le doigt ;
+    /// relâcher sur un dossier l'y range (avec toute la sélection s'il en fait partie).
+    private func liftGesture(_ item: MoveItem) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.4)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("home")))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    // Sécurité : jamais bloqué si le geste est interrompu sans fin.
+                    suppressTapUntil = Date().addingTimeInterval(2)
+                    if item.kind == .folder { beginSelection(folder: item.id) } else { beginSelection(doc: item.id) }
+                case .second(true, let d?):
+                    if dragItem == nil, hypot(d.translation.width, d.translation.height) > 8 {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(Motion.snappy) { dragItem = item }
+                    }
+                    dragPoint = d.location
+                default: break
+                }
+            }
+            .onEnded { _ in
+                suppressTapUntil = Date().addingTimeInterval(0.4)
+                guard let item = dragItem else { return }
+                let target = currentDropTarget
+                withAnimation(Motion.snappy) { dragItem = nil }
+                guard let target else { return }
+                let dest: UUID? = target == Self.parentDrop ? folder?.parentID : target
+                var docsToMove = selectedDocs, foldersToMove = selectedFolders
+                if item.kind == .document { docsToMove.insert(item.id) } else { foldersToMove.insert(item.id) }
+                foldersToMove.remove(target)
+                withAnimation(Motion.snappy) {
+                    for id in docsToMove { store.moveDocument(id, to: dest) }
+                    for id in foldersToMove { store.moveFolder(id, to: dest) }
+                }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                endSelection()
+            }
+    }
+
+    /// Dossier (ou zone « dossier parent ») sous le doigt.
+    private var currentDropTarget: UUID? {
+        guard let item = dragItem else { return nil }
+        return dropFrames.first { id, r in
+            r.contains(dragPoint) && id != item.id && !(selectedFolders.contains(id) && id != Self.parentDrop)
+        }?.key
+    }
+
+    private func isDropTarget(_ id: UUID) -> Bool { dragItem != nil && currentDropTarget == id }
+
+    private var parentDropZone: some View {
+        let on = isDropTarget(Self.parentDrop)
+        return Label("Dépose ici pour sortir de « \(folder?.name ?? "ce dossier") »", systemImage: "arrow.up.doc")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(Theme.lavender.opacity(on ? 0.7 : 0.3), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Theme.ink, style: StrokeStyle(lineWidth: on ? 3 : 1.5, dash: on ? [] : [6, 4])))
+            .scaleEffect(on ? 1.02 : 1)
+            .padding(.horizontal, 20).padding(.top, 8)
+            .background(GeometryReader { g in
+                Color.clear.preference(key: DropFramesKey.self, value: [Self.parentDrop: g.frame(in: .named("home"))])
+            })
+            .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    @ViewBuilder
+    private var dragPreview: some View {
+        if let item = dragItem {
+            let count = max(selectedDocs.count + selectedFolders.count, 1)
+            Group {
+                if item.kind == .folder, let f = store.folder(id: item.id) {
+                    FolderIcon(folder: f).frame(width: 84, height: 70)
+                } else if let doc = store.document(item.id) {
+                    RoundedRectangle(cornerRadius: 8).fill(Color(hex: doc.coverHex ?? Swatches.covers[0]))
+                        .frame(width: 66, height: 88)
+                        .overlay(Text(doc.title).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                            .lineLimit(3).multilineTextAlignment(.center).padding(6))
+                }
+            }
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+            .overlay(alignment: .topTrailing) {
+                if count > 1 {
+                    Text("\(count)").font(.caption.bold()).foregroundStyle(.white)
+                        .padding(6).background(Theme.ink, in: Circle()).offset(x: 8, y: -8)
+                }
+            }
+            .position(dragPoint)
+            .allowsHitTesting(false)
         }
     }
 
@@ -345,6 +432,7 @@ struct FolderContentView: View {
     }
 
     private func endSelection() {
+        suppressTapUntil = .distantPast
         withAnimation(Motion.snappy) { selecting = false; selectedDocs = []; selectedFolders = [] }
     }
 
@@ -378,7 +466,7 @@ struct FolderContentView: View {
     @ViewBuilder
     private func folderMenu(_ f: LibraryFolder) -> some View {
         Button(f.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
-               systemImage: f.favorite == true ? "star.slash" : "star") {
+               systemImage: f.favorite == true ? "heart.slash" : "heart") {
             store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
         }
         Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
@@ -397,9 +485,9 @@ struct FolderContentView: View {
         let favFolders = store.favoriteFolders
         if !favDocs.isEmpty || !favFolders.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Favoris", systemImage: "star.fill")
+                Label("Favoris", systemImage: "heart.fill")
                     .font(.headline).foregroundStyle(.primary)
-                    .symbolRenderingMode(.multicolor)
+                    .symbolRenderingMode(.monochrome)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 16) {
                         ForEach(favFolders) { f in
@@ -409,7 +497,7 @@ struct FolderContentView: View {
                             }
                             .buttonStyle(PressStyle())
                             .contextMenu {
-                                Button("Retirer des favoris", systemImage: "star.slash") { store.setFolderFavorite(false, for: f.id) }
+                                Button("Retirer des favoris", systemImage: "heart.slash") { store.setFolderFavorite(false, for: f.id) }
                             }
                         }
                         ForEach(favDocs) { doc in
@@ -433,7 +521,7 @@ struct FolderContentView: View {
     @ViewBuilder
     private func menu(for doc: ScanDocument) -> some View {
         Button(doc.favorite == true ? "Retirer des favoris" : "Ajouter aux favoris",
-               systemImage: doc.favorite == true ? "star.slash" : "star") {
+               systemImage: doc.favorite == true ? "heart.slash" : "heart") {
             store.setFavorite(!(doc.favorite ?? false), for: doc.id)
         }
         Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
@@ -499,8 +587,7 @@ private struct FolderTile: View {
                 .aspectRatio(3 / 4, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
                     if folder.favorite == true {
-                        Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.yellow)
-                            .padding(5).background(.black.opacity(0.25), in: Circle()).padding(4)
+                        FavoriteBadge().padding(4)
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {
@@ -577,8 +664,7 @@ struct NotebookCover: View {
             .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
             .overlay(alignment: .topLeading) {
                 if doc.favorite == true {
-                    Image(systemName: "star.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.yellow)
-                        .padding(5).background(.black.opacity(0.25), in: Circle()).padding(6)
+                    FavoriteBadge().padding(6)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -664,10 +750,10 @@ struct NewNotebookSheet: View {
                 }
             }
         }
-        .tint(Theme.ink)
         .presentationDetents([.large])
         .presentationCornerRadius(28)
         .modifier(PageSizedSheet())
+        .lavenderPanel()       // fenêtre claire : texte foncé lisible même en mode sombre
     }
 
     /// Aperçu en direct : couverture + première page, dans l'orientation choisie.
@@ -679,9 +765,8 @@ struct NewNotebookSheet: View {
         return HStack(spacing: 18) {
             Spacer(minLength: 0)
             if cover {
-                CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now,
-                                               font: coverFont, style: coverStyle.rawValue), tone: tone)
-                    .scaleEffect(140 / PageMetrics.width).frame(width: 140, height: 140 * PageMetrics.minHeight / PageMetrics.width)
+                CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now,
+                                            font: coverFont, style: coverStyle.rawValue), tone: tone, width: 140)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
                     .transition(.scale.combined(with: .opacity))
@@ -894,66 +979,85 @@ struct TrashView: View {
 // MARK: - Emplacement de la bibliothèque (premier lancement / reconnexion)
 
 struct StorageSetupView: View {
+    var onFinish: () -> Void = {}
     @Environment(LibraryStore.self) private var store
-    @State private var picking = false
-    @State private var error: String?
+    @State private var message: String?
+    @State private var ok = true
+    @State private var reconnecting = StorageManager.shared.needsReconnect
     private var storage: StorageManager { StorageManager.shared }
+    private var backup: BackupManager { BackupManager.shared }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Image(systemName: storage.needsReconnect ? "arrow.triangle.2.circlepath.icloud" : "icloud.and.arrow.down")
-                        .font(.system(size: 46)).foregroundStyle(.indigo)
-                    Text(storage.needsReconnect ? "Retrouve ta bibliothèque" : "Où ranger tes carnets ?")
-                        .font(.title.bold())
-                    Text(storage.needsReconnect
-                         ? "Ta bibliothèque est dans un dossier hors de l'app (souvent après une réinstallation). Choisis-le à nouveau : tout revient tel quel, réglages compris."
-                         : "Choisis iCloud Drive : tes carnets sont synchronisés entre ton iPhone et ton iPad, et ne sont jamais perdus, même si l'app est supprimée et réinstallée.")
-                        .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Image(systemName: reconnecting ? "arrow.triangle.2.circlepath.icloud" : "folder.badge.gearshape")
+                    .font(.system(size: 46)).foregroundStyle(Theme.ink)
+                Text(reconnecting ? "Retrouve ta bibliothèque" : "Où ranger tes carnets ?")
+                    .font(.title.bold()).foregroundStyle(Theme.ink)
+                Text(reconnecting
+                     ? "Ta bibliothèque est dans un dossier hors de l'app (souvent après une réinstallation). Choisis-le à nouveau : tout revient tel quel, réglages compris."
+                     : "Choisis un dossier hors de l'app (iCloud Drive pour la synchro iPhone ↔ iPad, ou « Sur mon iPad ») : tes carnets ne sont jamais perdus, même si l'app est supprimée.")
+                    .foregroundStyle(Theme.ink.opacity(0.75))
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Touche « Choisir un dossier »", systemImage: "1.circle")
-                        Label("Va dans **iCloud Drive** (ou « Sur mon iPhone »)", systemImage: "2.circle")
-                        Label(LocalizedStringKey(storage.needsReconnect
-                                                 ? "Sélectionne le dossier **Sidenotes Library** (ou celui qui le contient)"
-                                                 : "Touche **Ouvrir** : un dossier « Sidenotes Library » y sera créé"),
-                              systemImage: "3.circle")
-                    }
-                    .font(.subheadline)
-                    .padding(16)
-                    .glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                    Button { picking = true } label: {
-                        Label("Choisir un dossier", systemImage: "folder").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button(storage.needsReconnect ? "Continuer sans (bibliothèque vide pour l'instant)" : "Sur cet appareil seulement") {
-                        if storage.needsReconnect { storage.dismissReconnect(); store.load() }
-                        else {
-                            do { try store.moveLibraryToDevice() }
-                            catch { self.error = error.localizedDescription }
-                        }
-                    }
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity)
-
-                    if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Touche « Choisir… »", systemImage: "1.circle")
+                    Label("Va dans **iCloud Drive** ou **Sur mon iPad**", systemImage: "2.circle")
+                    Label("**Entre dans le dossier** voulu (touche-le), puis touche **Ouvrir** en haut à droite", systemImage: "3.circle")
                 }
-                .padding(24)
-            }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
-                switch result {
-                case .success(let url):
-                    // On laisse l'explorateur se fermer complètement avant de basculer la bibliothèque.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        do { try store.moveLibrary(to: url) } catch { self.error = error.localizedDescription }
-                    }
-                case .failure(let e):
-                    error = e.localizedDescription
+                .font(.subheadline).foregroundStyle(Theme.ink)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                row(title: "Bibliothèque", icon: "books.vertical.fill",
+                    value: storage.isExternal ? storage.locationDescription : "Dans l'app (pas encore choisie)") {
+                    choose(.library)
                 }
+                row(title: "Sauvegardes", icon: "externaldrive.fill.badge.timemachine",
+                    value: backup.usesExternalFolder ? backup.folderDescription : "Dans l'app (facultatif)") {
+                    choose(.backup)
+                }
+
+                if let message {
+                    Text(message).font(.footnote).foregroundStyle(ok ? Color.green : Color.red)
+                }
+
+                Button {
+                    if reconnecting && !storage.isExternal { storage.dismissReconnect(); store.load() }
+                    else if !storage.isExternal { storage.markConfigured() }
+                    onFinish()
+                } label: {
+                    Text(storage.isExternal ? "Terminer" : (reconnecting ? "Continuer sans (bibliothèque vide pour l'instant)" : "Plus tard : garder dans l'app"))
+                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.ink)
             }
+            .padding(24)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .environment(\.colorScheme, .light)
+    }
+
+    private func row(title: String, icon: String, value: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.title2).foregroundStyle(Theme.ink).frame(width: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                Text(value).font(.footnote).foregroundStyle(Theme.ink.opacity(0.7)).lineLimit(2)
+            }
+            Spacer()
+            Button("Choisir…", action: action).buttonStyle(.bordered).tint(Theme.ink)
+        }
+        .padding(14)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func choose(_ purpose: DataFolderPurpose) {
+        message = nil
+        DataFolderAction.choose(purpose, store: store) { text, success in
+            message = text; ok = success
         }
     }
 }
@@ -1079,5 +1183,26 @@ struct FlashcardsHub: View {
                 }
             }
         }
+    }
+}
+
+private struct DropFramesKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// Pastille « favori » : petit cœur rose sur fond blanc dépoli, discret et moderne.
+struct FavoriteBadge: View {
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(LinearGradient(colors: [Color(hex: "#FF6F91"), Color(hex: "#E0457B")], startPoint: .top, endPoint: .bottom))
+            .frame(width: 24, height: 24)
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+            .accessibilityLabel("Favori")
     }
 }

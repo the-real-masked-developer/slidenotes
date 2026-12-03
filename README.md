@@ -91,14 +91,18 @@ Le catalogue utilise la même icône Lavande que l'application. Les [Releases](h
 
 ## 🚀 Premier lancement
 
-L'app te demande **où ranger tes carnets** :
+L'app te demande **où ranger tes carnets** et, si tu veux, **tes sauvegardes** :
 
-- **iCloud Drive (recommandé)**. Touche *Choisir un dossier*, va dans **iCloud Drive** et touche **Ouvrir**. Un dossier « Sidenotes Library » est créé.
-  - ✅ Synchronisé entre iPhone et iPad.
-  - ✅ Conservé même si l'app est supprimée.
-- **Sur cet appareil seulement** : plus simple, mais tout disparaît si l'app est supprimée.
+| Ligne | Ce que tu fais |
+|---|---|
+| **Bibliothèque** | Touche **Choisir…**, va dans **iCloud Drive** (synchro iPhone ↔ iPad) ou **Sur mon iPad**, **entre dans le dossier** voulu, puis touche **Ouvrir** en haut à droite. Tes carnets sont rangés **directement dans ce dossier**. |
+| **Sauvegardes** (facultatif) | Même chose avec un autre dossier : chaque carnet y est copié automatiquement. |
 
-Sur ton **deuxième appareil**, choisis **le même dossier** « Sidenotes Library » : tu retrouves tout.
+Le chemin choisi s'affiche sous chaque ligne (par exemple *Sidenotes › Bibliothèque*). Touche **Terminer**.
+
+**Exemple** : dans *Fichiers › Sur mon iPad*, crée un dossier « Sidenotes » avec deux sous-dossiers, « Bibliothèque » et « Sauvegardes ». Choisis le premier pour la bibliothèque, le second pour les sauvegardes. Tout se change plus tard dans *Réglages › Données*.
+
+Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (dans iCloud Drive) : tu retrouves tout.
 
 ---
 
@@ -132,7 +136,8 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « Sidenotes Librar
 ## 🧰 Toutes les fonctions
 
 ### Bibliothèque (accueil)
-- **⭐ Favoris** : appui long sur un carnet ou un dossier › *Ajouter aux favoris*. Ils s'affichent **en haut de l'accueil**, avec une petite étoile.
+- **❤️ Favoris** : bouton ⋯ d'un carnet ou d'un dossier › *Ajouter aux favoris*. Ils s'affichent **en haut de l'accueil**, avec un petit cœur rose.
+- **Ranger par glisser-déposer** : **maintiens** un carnet ou un dossier, puis **glisse-le sur un dossier** (il s'entoure) et relâche. Si plusieurs éléments sont sélectionnés, ils partent tous. Dans un dossier, une zone « Dépose ici pour sortir » apparaît en haut pendant le glissé.
 - **En haut à droite, en un toucher** : 📁＋ **nouveau dossier**, ⬇︎📄 **importer un PDF**, 🃏 **flashcards** (choisis un carnet et révise sans l'ouvrir), puis ＋ (nouveau carnet, importer un .sidenotes) et ⚙️ Réglages.
 - **Dossiers et sous-dossiers** avec couleur et **icône au centre** : symboles d'études et de sciences, et tout un groupe **médecine vétérinaire** (patte, chien, chat, cheval, vache, chèvre, lapin, oiseau, poisson, tortue, bactérie, virus, cœur, cerveau, poumons, stéthoscope, tube à essai, fiole, seringue, pilules, perfusion, thermomètre, ECG, blouse, fiche de soin, sonde d'écho, radiographie…), tous en monochrome. Ou n'importe quel emoji.
 - **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
@@ -164,7 +169,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** « Sidenotes Librar
 - **On ne quitte le carnet que par 🏠** : pincer ou glisser depuis le bord ne ramène plus à l'accueil par erreur.
 - **Ajouter une page** (📄＋) : le premier bouton, **Comme cette page**, ajoute une page du même type **juste après celle que tu regardes**. Sinon, choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu** ; le type de la page actuelle est déjà entouré. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
 - **Volet des pages** (icône ▤ en haut à gauche) : les pages **par deux**, en miniature.
-  - Touche une page pour y aller ; **maintiens-la puis glisse-la** pour la déplacer.
+  - Touche une page pour y aller ; **maintiens-la puis glisse-la** pour la déplacer : un **trait vertical** montre où elle sera déposée.
   - **Marque-pages** : touche le ruban 🔖 d'une page. Le bouton 🔖 en haut du volet n'affiche que les pages marquées.
   - **Sous chaque page**, son numéro avec une petite flèche ⌄ : ajouter une page avant / après, copier (puis *coller après*, même dans un autre carnet), dupliquer, pivoter, **déplacer vers un autre carnet**, exporter (PDF ou PNG), **ouvrir une copie dans un nouvel onglet**, **effacer la page** et **mettre à la corbeille** (en rouge, avec confirmation).
   - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
@@ -194,8 +199,8 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 
 | Réglage | Effet |
 |---|---|
-| **Stabilisation : désactivée** | Tracé **natif** de l'iPad, sans aucun filtre. |
-| **Stabilisation : activée** (par défaut) | Le **moteur d'écriture maison** de l'app trace le trait. Le curseur (grisé quand c'est éteint) règle le lissage de 0 à 100 %. |
+| **Moteur : Natif** (par défaut) | Tracé **natif** de l'iPad, sans aucun filtre. |
+| **Moteur : PenEngineV1** | Le **moteur d'écriture maison** de l'app trace le trait. Le curseur de stabilisation (grisé en Natif) règle le lissage de 0 à 100 %. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
 Le moteur maison :
@@ -208,7 +213,9 @@ Le moteur maison :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV1**. Avec PenEngineV1, le trait s'affiche **pendant** que tu écris.
+**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / PenEngineV1**. **Natif** (par défaut) : le tracé de l'iPad, le plus fiable. **PenEngineV1** (le moteur maison) : lissage en direct ; le trait s'affiche **net pendant** que tu écris, à tous les zooms. Couper la pression ou l'inclinaison fait passer par PenEngineV1.
+
+**Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
 **Gribouiller pour effacer** : gribouille en zigzag par-dessus un mot ou un trait, et il disparaît (le gribouillage aussi).
 
@@ -250,7 +257,7 @@ Le rond **＋** à côté des couleurs du stylo (ou un 2e toucher sur une couleu
 | Changer la couleur choisie | *Modifier la couleur choisie* : sélecteur complet, avec **pipette** pour prendre une couleur à l'écran. |
 | Ajouter une couleur | Le **cercle en pointillés ＋**, à la fin des couleurs. |
 | Supprimer ou réorganiser | **Modifier** : ⊖ retire une couleur ; **maintiens une couleur et glisse-la** pour la déplacer. |
-| Réorganiser dans la barre flottante | **Appui long** sur une couleur, puis glisse-la à sa nouvelle place. |
+| Réorganiser dans la barre flottante | **Appui long** sur une couleur, puis glisse-la : un **trait vertical** montre où elle sera déposée. |
 | Changer toutes les couleurs d'un coup | Touche une **palette** : elle remplace toutes tes couleurs rapides. |
 | Supprimer ou dupliquer une palette | **Glisse la palette vers la gauche** : *Supprimer* (palettes perso seulement) ou *Dupliquer*. |
 | Créer ta palette | *Enregistrer ces couleurs comme palette*. |
@@ -534,6 +541,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (2) | **Corrections après tes essais** : texte lisible dans la fenêtre *Nouveau carnet* (même en mode sombre) ; **aperçus de couverture et couleurs** qui réagissent enfin au toucher ; **explorateur de dossiers** qui ne plante plus sur iPad (premier lancement et Réglages) ; premier lancement avec **Bibliothèque et Sauvegardes** côte à côte et le chemin choisi affiché ; le choix attend la fin d'une sauvegarde au lieu d'échouer. **Écriture** : trait **net pendant l'écriture** (plus de crénelage), épaisseurs identiques entre moteurs et stylos, **Natif** par défaut. **Glisser pour ranger** : couleurs de la barre flottante et pages du volet avec un trait qui montre où déposer ; carnets et dossiers de l'accueil à glisser sur un dossier. **Favoris** : petit cœur rose. |
 | 03/12/2026 | **Tout s'appelle Sidenotes** : identifiant de l'app, fichiers `.sidenotes`, dossiers. ⚠️ Supprime l'ancienne app avant d'installer celle-ci (c'est une nouvelle app pour iOS). **Choix des dossiers corrigé** : la bibliothèque est rangée exactement dans le dossier choisi. **Nouveau carnet** : grande fenêtre avec aperçus. **Accueil** : ⋯ en haut à droite, couverture personnalisable en vignettes. **＋ des onglets** : dossiers, sous-dossiers, recherche, import de PDF. **Mode Objet** séparé du lasso : déplacer, redimensionner, **pivoter** images, photos, textes et tableaux. **Tableaux** : taille au glissé, en-tête et couleurs, bordures, sur toutes les pages. **Moteur** : sélecteur Natif / PenEngineV1, trait visible pendant l'écriture, formes ajustables sans lever le stylet, mine jusqu'à 0,1 pt, 5 épaisseurs + curseur, pression et inclinaison dans les options du stylo. Nouvelles **couleurs 2026**. **Annuler / Rétablir** réparés (aussi au clavier) et grisés quand inutiles. **Page clavier** : plus de retour en arrière en tapant vite ; sauts de page, de section, tables des matières. **Photo** ajustée à la page. **Ajouter une page** : « Comme cette page », juste après. Barres flottantes grises, onglet actif mis en valeur. **Croix d'onglet et enregistrement façon GoodNotes** (enregistré à la fermeture et 3 s après chaque modification). |
 | 02/12/2026 | L'app s'appelle maintenant **Sidenotes**. **Moteur d'écriture maison** : interrupteur de stabilisation (curseur grisé quand c'est éteint), aperçu et trait final identiques, stylo bille et plume, lignes droites, pression et inclinaison désactivables, mine jusqu'à 0,2 pt, épaisseurs affichées à leur vraie taille. **Formes au maintien** réparées (aussi en tracé natif), **gribouiller pour effacer**. **Surligneur** à pointe ronde. **Accueil** : appui long = sélection multiple (supprimer, déplacer), confirmations au centre de l'écran, options par le bouton ⋯ de chaque carnet. **Tableaux** façon Word. **Volet des pages** : pages par deux, marque-pages et filtre, options sous chaque page (ajouter avant/après, copier/coller, déplacer vers un autre carnet, exporter, ouvrir une copie, effacer, corbeille). **Onglets** : barre unie, croix pour fermer avec confirmation. **Page clavier** : thèmes d'écriture (et les tiens), curseurs d'interligne et de marges avec repères, icônes B/I/U qui montrent l'état du texte sélectionné ; corrigé : le texte qui semblait s'effacer. **Couvertures** : six styles. **Photo** : la diapo touchée à l'écran est suivie, mode *Sélection* pour une diapo en partie cachée, plus de lasso imposé après la photo. Icônes : lasso en pointillés, texte « ABC ». Corrigés : plantage de l'outil Texte, image sur la page de garde. **Batterie** : synchro adaptative (toutes les 15 s quand tu es seul sur le carnet, 4 s si un autre appareil l'a ouvert, 30 s en mode Économie d'énergie), présence écrite toutes les 45 s, détection de la caméra ralentie en mode Économie d'énergie. |
 | 02/12/2026 | **Détection des diapos plus stable** : suivi de la même diapo, tolérance aux petits tremblements et aux images ratées, contour lissé, détection de secours, capture automatique après environ 1 seconde d'immobilité (et jamais quand le téléphone bouge). |
