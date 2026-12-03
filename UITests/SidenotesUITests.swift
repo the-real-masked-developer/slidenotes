@@ -38,16 +38,18 @@ final class SidenotesUITests: XCTestCase {
     }
 
     @discardableResult
-    private func createNotebook(_ title: String, keyboard: Bool = false) -> Bool {
+    private func createNotebook(_ title: String, keyboard: Bool = false, cover: Bool = false) -> Bool {
         app.buttons["Nouveau carnet"].firstMatch.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
         field.tap()
         field.typeText(title)
+        if !cover {
+            // Sans page de couverture : la première page (à écrire) est visible tout de suite.
+            let sw = app.switches["Page de couverture"].firstMatch
+            if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        }
         if keyboard {
-            // Sans page de couverture : la page clavier est la première, visible tout de suite.
-            let cover = app.switches["Page de couverture"].firstMatch
-            if cover.waitForExistence(timeout: 3), (cover.value as? String) == "1" { cover.tap() }
             let tile = app.buttons["Écriture clavier"].firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: 5))
             tile.tap()
@@ -230,8 +232,11 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(finger.waitForExistence(timeout: 5))
         if (finger.value as? String) != "1" { finger.tap() }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()       // ferme le panneau
-        app.buttons["Stylo"].firstMatch.tap()
-        let undo = app.buttons["Annuler"].firstMatch
+        let pen = app.buttons["Stylo"].firstMatch
+        if !pen.isSelected { pen.tap() }              // déjà choisi : le toucher ouvrirait ses options
+        let undo = app.buttons["editor.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertFalse(undo.isEnabled, "ANN-01 : rien à annuler dans un carnet neuf")
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
         let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6))
         a.press(forDuration: 0.05, thenDragTo: b)
@@ -242,7 +247,7 @@ final class SidenotesUITests: XCTestCase {
         undo.tap()
         Thread.sleep(forTimeInterval: 1)
         shot("carnet-apres-annuler")
-        let redo = app.buttons["Rétablir"].firstMatch
+        let redo = app.buttons["editor.redo"]
         XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
         XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
         redo.tap()

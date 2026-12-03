@@ -78,6 +78,7 @@ private struct EditableTextBox: View {
     let onDelete: () -> Void
     @State private var moveStart: CGPoint?
     @State private var widthStart: CGFloat?
+    @State private var heightStart: CGFloat?
 
     var body: some View {
         let lay = box.fitted(pageHeight: pageHeight)
@@ -96,6 +97,7 @@ private struct EditableTextBox: View {
         }
             .font(.system(size: lay.fontSize))
             .foregroundStyle(Color(hex: box.colorHex))
+            .frame(minHeight: max((box.boxHeight ?? 0) - 12, 0), alignment: .top)   // hauteur choisie à la main
             .padding(6)
             .background { if ai { AIBoxBackground() } }
             .background(isSelected ? Color.indigo.opacity(0.06) : .clear)
@@ -132,6 +134,28 @@ private struct EditableTextBox: View {
                                 box.width = min(max(s + v.translation.width, 60), PageMetrics.width - 40)
                             }
                             .onEnded { _ in widthStart = nil; onCommit() })
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    // Hauteur de la zone : plus haute (place pour écrire) ; jamais plus petite que son texte.
+                    handle("arrow.up.and.down")
+                        .offset(y: 16 * handleScale)
+                        .gesture(DragGesture(coordinateSpace: .named("page"))
+                            .onChanged { v in
+                                let s = heightStart ?? lay.frame.height
+                                heightStart = s
+                                var text = box
+                                text.boxHeight = nil
+                                let natural = text.fitted(pageHeight: pageHeight).frame.height
+                                let h = min(max(s + v.translation.height, 30), pageHeight - PageMetrics.margin)
+                                let before = box.fitted(pageHeight: pageHeight).frame.height
+                                box.boxHeight = h > natural + 1 ? h : nil
+                                if box.autoFit != true && box.ai != true {   // zone placée par son centre : le haut ne bouge pas
+                                    box.center.y += (box.fitted(pageHeight: pageHeight).frame.height - before) / 2
+                                }
+                            }
+                            .onEnded { _ in heightStart = nil; onCommit() })
                 }
             }
             .rotationEffect(.radians(box.rotation ?? 0))
@@ -184,6 +208,7 @@ struct TextBoxStaticView: View {
             .foregroundStyle(Color(hex: box.colorHex))
             .frame(width: box.width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: max((box.boxHeight ?? 0) - 12, 0), alignment: .top)
             .padding(6)
             .background { if box.ai == true { AIBoxBackground() } }
             .rotationEffect(.radians(box.rotation ?? 0))

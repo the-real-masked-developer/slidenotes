@@ -491,6 +491,9 @@ struct TextBox: Codable, Identifiable, Equatable {
     var ai: Bool?
     /// Photo dont cette zone contient les notes de l'IA (pour la remplacer si on les régénère).
     var sourcePhoto: UUID?
+    /// Hauteur choisie à la main (poignées du haut / du bas), marges comprises. nil = la hauteur du texte.
+    /// Jamais plus petite que le texte : rien n'est caché.
+    var boxHeight: CGFloat?
 }
 
 extension TextBox {
@@ -525,7 +528,7 @@ extension TextBox {
             size = (size * 4).rounded(.down) / 4
             h = height(fontSize: size)
         }
-        return (size, CGRect(x: center.x - width / 2 - 6, y: top, width: width + 12, height: h))
+        return (size, CGRect(x: center.x - width / 2 - 6, y: top, width: width + 12, height: max(h, boxHeight ?? 0)))
     }
 }
 
@@ -593,7 +596,7 @@ struct PageBlock: Codable, Identifiable, Equatable {
 
 enum PageMetrics {
     static let width: CGFloat = 595      // largeur A4 en points
-    static let minHeight: CGFloat = 842  // hauteur A4 ; la page s'allonge si le contenu dépasse
+    static let minHeight: CGFloat = 842  // hauteur A4 : taille fixe, les objets s'adaptent à la page
     static let margin: CGFloat = 40
 }
 
@@ -631,6 +634,8 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var aiNotes: Bool?             // notes de l'IA automatiques après une photo (nil = réglage général)
     var lectureLayout: String?     // mode cours : « stack » (photo au-dessus) ou « side » (photo à gauche, texte à droite)
     var aiInPanel: Bool?           // notes de l'IA dans le volet à côté de la page (et non sur la page)
+    var showSlideText: Bool?       // texte lu affiché sous la photo (nil = réglage général)
+    var schemaText: Bool?          // garder le texte des schémas (nil = réglage général)
 }
 
 /// Message du volet IA d'une page : question de l'étudiant ou réponse de l'IA.

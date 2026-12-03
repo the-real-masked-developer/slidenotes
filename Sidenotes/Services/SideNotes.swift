@@ -5,7 +5,7 @@ enum SideNotes {
     static let enabledKey = "autoSideNotes"            // notes automatiques après chaque photo (défaut : oui)
     static let kindsKey = "autoSideNotesKinds"         // types de notes choisis
 
-    static var autoEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    static var autoEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false }   // désactivé par défaut
 
     /// Quand un schéma est détecté : le refaire, l'expliquer en détail, ou les deux (défaut).
     enum DiagramMode: String, CaseIterable, Identifiable {

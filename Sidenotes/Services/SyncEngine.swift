@@ -36,6 +36,8 @@ struct StoredNotebook: Codable, Equatable {
     var aiNotes: Bool?
     var lectureLayout: String?
     var aiInPanel: Bool?
+    var showSlideText: Bool?
+    var schemaText: Bool?
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
@@ -46,12 +48,14 @@ struct StoredNotebook: Codable, Equatable {
         aiNotes = d.aiNotes
         lectureLayout = d.lectureLayout
         aiInPanel = d.aiInPanel
+        showSlideText = d.showSlideText
+        schemaText = d.schemaText
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText
     }
 
     init(from decoder: Decoder) throws {
@@ -78,6 +82,8 @@ struct StoredNotebook: Codable, Equatable {
         aiNotes = try c.decodeIfPresent(Bool.self, forKey: .aiNotes)
         lectureLayout = try c.decodeIfPresent(String.self, forKey: .lectureLayout)
         aiInPanel = try c.decodeIfPresent(Bool.self, forKey: .aiInPanel)
+        showSlideText = try c.decodeIfPresent(Bool.self, forKey: .showSlideText)
+        schemaText = try c.decodeIfPresent(Bool.self, forKey: .schemaText)
     }
 
     func apply(to d: inout ScanDocument) {
@@ -88,6 +94,8 @@ struct StoredNotebook: Codable, Equatable {
         d.aiNotes = aiNotes
         d.lectureLayout = lectureLayout
         d.aiInPanel = aiInPanel
+        d.showSlideText = showSlideText
+        d.schemaText = schemaText
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -165,6 +173,8 @@ enum Merge {
         pick(\StoredNotebook.aiNotes, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.lectureLayout, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.aiInPanel, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.showSlideText, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
         r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)
         r.updatedAt = max(ours.updatedAt, theirs.updatedAt)

@@ -159,4 +159,25 @@ require(!SlideChange.differs(slideA, dimmed), "même diapo malgré une lumière 
 require(SlideChange.differs(slideA, slideB), "nouvelle diapo reconnue")
 require(SlideChange.differs(slideA, []), "pas d'empreinte précédente : capture")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change")
+// Détection des diapos : forme de diapo, taille, cadre de la photo.
+func rectCorners(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [CGPoint] {
+    [CGPoint(x: x, y: y), CGPoint(x: x + w, y: y), CGPoint(x: x + w, y: y + h), CGPoint(x: x, y: y + h)]
+}
+let photo = CGSize(width: 4000, height: 3000)
+let slide169: Double = SlideShape.score(corners: rectCorners(800, 700, 2400, 1350), image: photo, confidence: 0.8)
+let square: Double = SlideShape.score(corners: rectCorners(1000, 500, 1800, 1800), image: photo, confidence: 0.8)
+let tiny: Double = SlideShape.score(corners: rectCorners(100, 100, 320, 180), image: photo, confidence: 0.8)
+let frame: Double = SlideShape.score(corners: rectCorners(5, 5, 3990, 2990), image: photo, confidence: 0.8)
+let halfSlide: Double = SlideShape.score(corners: rectCorners(600, 600, 2800, 1575), image: photo, confidence: 0.8)
+let sideView: [CGPoint] = [CGPoint(x: 900, y: 800), CGPoint(x: 3000, y: 650), CGPoint(x: 3000, y: 2050), CGPoint(x: 900, y: 1900)]
+let side: Double = SlideShape.score(corners: sideView, image: photo, confidence: 0.8)
+let sliver: [CGPoint] = [CGPoint(x: 900, y: 1400), CGPoint(x: 3000, y: 200), CGPoint(x: 3000, y: 2800), CGPoint(x: 900, y: 1500)]
+let skewed: Double = SlideShape.score(corners: sliver, image: photo, confidence: 0.8)
+require(slide169 > square, "diapo 16:9 préférée à un carré de taille voisine")
+require(slide169 > tiny, "grande diapo préférée à un petit rectangle")
+require(halfSlide > frame, "l'écran est préféré au cadre de la photo")
+require(side > 0.5 * slide169, "diapo vue de côté toujours bien notée")
+require(skewed < side, "forme très déformée moins bien notée")
+require(SlideShape.score(corners: [], image: photo, confidence: 1) == 0, "pas de coins : note nulle")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape")

@@ -24,9 +24,9 @@
   (avec du texte), plus un **PDF scanné** (photo de document en PDF).
 
 ### Test rapide (tous les P1)
-ACC-01, ACC-02, ACC-03, DEM-03, CAR-01, CAR-05, STY-01, STY-02, STY-03, STY-04, STY-05, STY-12, STY-14, SUR-01,
-OBJ-01, OBJ-08, CLA-01, CLA-02, CLA-05, PHO-01, PHO-04, ANN-01, ANN-03, SYN-01, SYN-02, SYN-05, PDF-01, COURS-01,
-COURS-05, RG-01 à RG-08.
+ACC-01, ACC-02, ACC-03, DEM-03, CAR-01, CAR-05, CAR-15, STY-01, STY-02, STY-03, STY-04, STY-05, STY-12, STY-14, SUR-01,
+OBJ-01, OBJ-08, OBJ-12, OBJ-13, OBJ-14, TXT-05, CLA-01, CLA-02, CLA-05, PHO-01, PHO-04, PHO-09, PHO-10, ANN-01, ANN-03,
+SYN-01, SYN-02, SYN-05, PDF-01, COURS-01, COURS-05, RG-01 à RG-08, RG-13 à RG-16.
 
 ---
 
@@ -44,6 +44,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
 | AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
 
 ---
@@ -62,7 +63,9 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testItemMenuAndFavorite | ACC-03, ACC-04, RG-02 |
 | testNewNotebookSheetDarkMode | ACC-11, RG-09 (capture en mode sombre) |
 | testPersistenceAfterRelaunch | SYN-01 (sans forcer l'arrêt) |
-| testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05 |
+| testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05, RG-14 |
+| testKeyboardFastTypingNoRollback | CLA-01, RG-13 |
+| testKeyboardOverflowKeepsEverything | CLA-05, RG-13 |
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
@@ -122,6 +125,8 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | CAR-11 | P2 | 📄＋ › « Comme cette page ». | Une page du même type est ajoutée **juste après** la page affichée. |
 | CAR-12 | P3 | ⋯ › Défilement horizontal, puis vertical. | Les pages se placent côte à côte, puis à la suite. |
 | CAR-13 | P3 | Pincer ou glisser depuis le bord. | On ne quitte pas le carnet par erreur (seulement par 🏠). |
+| CAR-14 | P2 | Pincer fort pour dézoomer. | On voit plusieurs pages à la fois (jusqu'à ≈ 1/5 de la largeur) ; zoomer à nouveau revient net. |
+| CAR-15 | P1 | Coller une grande image (ou un très long texte), agrandir une photo jusqu'au bas de la page. | **La page ne s'allonge jamais** : l'objet est réduit ou remonté dans la page ; un long texte réduit sa police ; rien n'est coupé. |
 
 ## 5. Écriture au stylet (STY)
 
@@ -182,6 +187,10 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | OBJ-09 | P2 | Couper (✂️) de l'encre au lasso, coller dans **un autre carnet** (autre onglet). | L'encre disparaît de l'origine, apparaît dans l'autre carnet. |
 | OBJ-10 | P2 | Copier une zone de texte, coller dans Notes (app Apple). | Notes reçoit le texte (et l'image). |
 | OBJ-11 | P3 | Copier une image dans Photos ou Safari, ⋯ › Coller dans un carnet. | L'image est collée, sélectionnée. |
+| OBJ-12 | P1 | Sélectionner une photo ; tirer le **milieu du côté droit**, puis le **milieu du bas**. | La photo s'élargit seulement, puis s'allonge seulement (image étirée). Les coins gardent les proportions. |
+| OBJ-13 | P1 | Objet sélectionné : glisser un doigt **à côté** de l'objet ; puis glisser un doigt **posé sur** l'objet. | À côté : les pages défilent, l'objet reste sélectionné. Sur l'objet : l'objet se déplace, la page ne défile pas. |
+| OBJ-14 | P1 | Sélectionner un objet collé au bord (haut, bas, gauche, droite) de la page, puis toucher la mini-barre, un coin, la poignée de rotation. | Mini-barre et poignées sont dans la page et réagissent toutes au toucher. |
+| OBJ-15 | P2 | Glisser un objet en dehors de la page (en bas, sur le côté). | Il revient dans la page (ou passe sur la page voisine s'il est lâché dessus). |
 
 ## 9. Zones de texte (TXT)
 
@@ -191,6 +200,8 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | TXT-02 | P2 | Poignées ✥ (déplacer), ↔ (élargir), × (supprimer) ; couleur et taille en bas. | Fonctionnent ; poignées à taille constante quel que soit le zoom. |
 | TXT-03 | P2 | Zone de notes de l'IA (fond lavande) : la toucher, la déplacer, tirer un coin. | Elle se déplace et s'élargit ; **la taille de police ne change pas** avec la largeur. |
 | TXT-04 | P2 | Descendre une zone de l'IA tout en bas de la page. | Sa police se réduit pour tenir dans la page (minimum 6 pt) ; remontée, elle reprend sa taille. |
+| TXT-05 | P1 | Zone de texte sélectionnée (au doigt ou au lasso) : tirer le milieu du côté droit, puis le milieu du bas ; outil Texte : poignée ↕. | Plus large : le texte se réorganise. Plus haute : place vide sous le texte. **La taille du texte ne change pas** ; jamais plus petite que son texte. |
+| TXT-06 | P2 | Outil Texte : taper un long texte dans une zone en bas de la page. | La police s'ajuste pour que tout reste dans la page. |
 
 ## 10. Tableaux (TAB)
 
@@ -226,6 +237,12 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | PHO-06 | P2 | Redimensionner la photo après avoir choisi une taille de texte. | La taille de texte choisie ne change pas. |
 | PHO-07 | P2 | 🖼 Galerie : ajouter une image, la toucher › Lire le texte. | Elle devient une diapo (texte lu) à la même place. |
 | PHO-08 | P3 | Réglages › Pages › Texte sous les photos : 8 puis 16 pt. | Le texte des photos suit. |
+| PHO-09 | P1 | Réglages par défaut (app neuve) : photographier une diapo depuis la page 3 d'un carnet. | La photo arrive **sur la page 3** (sous le contenu, sinon en haut) ; **pas de texte sous la photo**, **pas de notes de l'IA**. |
+| PHO-10 | P1 | Photographier une diapo très colorée (retouche désactivée, par défaut). | Couleurs identiques à la photo prise ; seule la perspective est redressée. Retouche activée : lumière/contraste seulement, couleurs inchangées. |
+| PHO-11 | P2 | Réglages › Photos de diapo : « Afficher le texte… » activé ; puis ⋯ › Carnet : désactivé pour ce carnet. | Activé : texte sous les nouvelles photos. Le choix du carnet l'emporte sur le réglage général. |
+| PHO-12 | P2 | Diapo avec schéma + texte ; « Garder le texte des schémas » activé puis désactivé (Réglages ou ⋯ › Carnet). | Activé : étiquettes du schéma dans le texte affiché. Désactivé : seulement le texte de la diapo ; tout reste enregistré (recherche, IA). |
+| PHO-13 | P2 | Viser une diapo de loin (fond d'amphi), de côté, puis avec un cadre (tableau, fenêtre) autour. | La diapo est trouvée et suivie, plutôt que le cadre ou un objet carré. |
+| PHO-14 | P3 | Réglages › Placement : « Une par page », puis « Sous le contenu, sinon nouvelle page ». | Chaque choix place la photo comme décrit. Sur la couverture, la photo va sur une autre page. |
 
 ## 13. IA : notes, assistant, volet (IA)
 
@@ -325,13 +342,17 @@ Nécessite une clé IA (Réglages › IA).
 | RG-03 | P1 | v1.0.68+ | Écrire « elle », « mmmm », mots liés vite. | Aucun mot effacé (faux gribouillage). |
 | RG-04 | P1 | v1.0.68+ | Écrire pendant la lecture d'une photo / l'arrivée de notes IA. | Aucun trait interrompu. |
 | RG-05 | P1 | v1.0.64 | Styles › Titre répété sur une ligne. | La taille ne double pas. |
-| RG-06 | P1 | v1.0.64 | Photo d'une diapo très chargée. | La page ne s'allonge pas démesurément. |
+| RG-06 | P1 | v1.0.64 | Photo d'une diapo très chargée. | La page ne s'allonge pas (taille fixe) ; le texte rétrécit, la photo se réduit au besoin. |
 | RG-07 | P1 | v1.0.58 | Premier lancement / Réglages › choisir un dossier (iPad paysage). | Pas de plantage. |
 | RG-08 | P1 | v1.0.58 | Écrire en zoomant (moteur maison). | Pas de crénelage pendant l'écriture. |
 | RG-09 | P2 | v1.0.58 | Fenêtre Nouveau carnet en mode sombre. | Texte lisible (foncé sur clair). |
 | RG-10 | P2 | v1.0.58 | Vignettes de couverture (Nouveau carnet, Personnaliser). | Elles réagissent au toucher. |
 | RG-11 | P2 | v1.0.66 | Import d'un PDF d'iCloud pas téléchargé. | Import réussi ou message clair (jamais « rien ne se passe »). |
 | RG-12 | P2 | v1.0.53 | Photo prise sur une page. | La page ne grandit pas énormément (photo ajustée à la page). |
+| RG-13 | P1 | v1.0.70+ | Page clavier : taper par rafales avec des pauses (1 à 4 s), puis jusqu'à déborder en grande taille. | Aucun retour en arrière, aucune lettre effacée ; la suite passe sur la page suivante. |
+| RG-14 | P1 | v1.0.70+ | Nouveau carnet, type « Écriture clavier », sans couverture ; outil Abc ; toucher la page. | La zone d'écriture au clavier s'ouvre sur la **première** page (avant : rien ne se passait). |
+| RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
+| RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
 
 ---
 
@@ -347,5 +368,6 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
 | 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |
 | 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |

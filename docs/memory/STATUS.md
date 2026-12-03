@@ -3,6 +3,19 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Retours pages — 03/12/2026 (Claude, branche `claude/retours-pages`, sur `claude/tests-auto`) ⏳
+- Défauts : notes IA off (`SideNotes.autoEnabled`), retouche off (`enhanceByDefault`), texte de diapo non affiché (`photo.showText`), texte des schémas gardé (`ocr.schemaText`) ; surcharges par carnet `ScanDocument.showSlideText` / `schemaText` (synchronisées). `recognizeText` : `ocrText` = tout, `text` = sans la partie schéma si on ne la garde pas.
+- Placement « here » par défaut (page affichée, sous le contenu sinon en haut ; jamais la couverture).
+- **Pages de taille fixe** : `measure()` = `pageMinHeight`, sauf anciennes pages « diapo » (mesure SwiftUI), objets ou encre déjà plus bas (rien de caché). `fitIntoPage(page, only:)` à l'insertion, au dépôt de sélection, après la fin d'édition du texte d'une photo. `keepSelectionInPage()` dans `transformSelection` et `startSelection` (collage).
+- `applySelectionTransform` en `sx`/`sy` : poignées au milieu des côtés (photo/image : `aspect` modifié ; zone de texte : largeur + `TextBox.boxHeight`, police inchangée ; tableau : largeur seulement). `TextBox.boxHeight` (optionnel) = hauteur minimale, jamais sous le texte ; poignée ↕ dans l'outil Texte. Nouvelles zones (outil Texte, collage) en `autoFit`.
+- Mini-barre et poignées gardées dans la page (`SelectionLayer.chrome`, `inside`) : hors de la page, l'hôte SwiftUI ne reçoit pas les touchers. Mini-barre mesurée et réduite si plus large que la page. Pivoter du côté opposé à la mini-barre.
+- Défiler avec un objet sélectionné : glisser de lasso seulement avec l'outil Lasso ; cadre de sélection et poignées en `DragGesture(minimumDistance: 0)` → `model.setObjectDrag(true)` coupe `panGestureRecognizer` (rétabli à la fin, à la désélection, et par sécurité dans `applyTool`).
+- Détection : `SlideShape.score` (forme 16:9/16:10/4:3, taille, régularité, pas le cadre de la photo ; testé en CI), 10 candidats, taille min 0,08 (photo) / 0,1 (vidéo), rectangles + segmentation notés ensemble.
+- Retouche : filtres auto sans `CIVibrance`/`CIFaceBalance`/balance des blancs, saturation 1.
+- Dézoom jusqu'à 0,22 × la largeur ajustée.
+- BUG trouvé par les tests de l'interface : un carnet créé en « Écriture clavier » avait sa 1re page `paper == nil` → `isKeyboard` faux → pas d'éditeur. Corrigé à la création + `repairKeyboardPages` à l'ouverture.
+- Tests de l'interface (run 47088927697) : 8/12 OK ; échecs dus à ce bug (3 tests clavier) et au test de dessin (outil Stylo déjà choisi → menu ouvert ; couverture). Tests rendus robustes (`editor.undo`/`editor.redo`, sans couverture, trait `isSelected`). Le « rollback » à la frappe reste à confirmer par ces tests.
+
 ## Mode cours — 03/12/2026 (Claude, branche `claude/mode-cours`, sur `claude/avant-livraison`) ⏳
 - Choix de l'utilisateur : iPhone sur support (scénario principal), aussi PDF du prof et iPad seul ; les deux mises en page ; notes IA dans un volet latéral par page (conversation, copier/exporter), désactivable ; sur l'iPhone aussi un mode « quand je veux » et le rognage automatique activable.
 - `LectureModeSheet`, `LectureCameraView` (CameraService `continuous` : 4 analyses/s, empreinte 24×16 de la diapo, `SlideChange.differs` testé en CI ; écran assombri après 20 s en continu, verrouillage désactivé), `LectureAIPanel` (volet à droite, `Slide.aiChat` fusionné par élément).

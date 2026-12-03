@@ -31,9 +31,9 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 | Tu veux… | Tu fais… |
 |---|---|
-| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît sur ta page, rognée, avec son texte et des **notes en marge** de l'IA. |
+| Photographier une diapo | Bouton **📷** en haut du carnet. Elle apparaît **sur la page que tu regardes**, rognée, avec ses vraies couleurs. Texte lu et notes de l'IA : à activer si tu veux (*Réglages › Photos de diapo*, ou *⋯ › Carnet*). |
 | Écrire | Choisis **Stylo** et écris (Apple Pencil sur iPad, doigt sur iPhone). |
-| Déplacer ou agrandir quelque chose | **Lasso** : entoure, puis glisse ou tire un coin. L'épaisseur des traits ne change pas. |
+| Déplacer ou agrandir quelque chose | **Lasso** (ou touche l'objet du doigt) : glisse-le, tire un **coin** (proportions gardées) ou le **milieu d'un côté** (plus large ou plus haut seulement). L'épaisseur des traits ne change pas. |
 | Corriger le texte lu sur une diapo | **Touche le texte** sous la photo : le curseur se place à cet endroit, directement sur la page (clavier à l'écran s'il n'y a pas de clavier physique). **OK** pour terminer. |
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
@@ -186,7 +186,8 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 
 ### Le carnet
 - **Ouverture animée** : le carnet s'agrandit depuis sa couverture (iOS 18 et plus).
-- Les pages **défilent à la suite**, **vers le bas** ou **sur le côté** (au choix : *⋯ › Défilement des pages*, mémorisé par carnet). Pince pour zoomer, avec une encre toujours nette.
+- Les pages **défilent à la suite**, **vers le bas** ou **sur le côté** (au choix : *⋯ › Défilement des pages*, mémorisé par carnet). Pince pour zoomer, avec une encre toujours nette ; **pince fort pour dézoomer** et voir plusieurs pages d'un coup.
+- **Pages de taille fixe** : une page garde toujours son format (A4). Une image, une photo ou un texte trop grand collé ou agrandi **s'adapte à la page** (réduit, ou remonté dedans) au lieu de l'allonger. Rien n'est coupé ni supprimé : un long texte rétrécit sa police pour tenir.
 - **Onglets** : ouvre **plusieurs carnets** et passe de l'un à l'autre d'un toucher (bouton **＋** à côté des onglets, ou *⋯ › Ouvrir un autre carnet*). Le **＋** permet de **parcourir les dossiers et sous-dossiers**, de chercher dans toute la bibliothèque (les carnets venus d'un PDF ont une petite icône) ou d'**importer un PDF** depuis Fichiers, ouvert directement dans un nouvel onglet. L'onglet actif a la couleur de la barre des outils ; le reste de la ligne (accueil, onglets, recherche, export, options) est d'un lavande plus foncé. Sur iPhone, les onglets apparaissent dès que deux carnets sont ouverts.
 - **Tirer pour ajouter une page** : arrivé à la dernière page, continue de tirer. Une icône se remplit ; **relâche quand elle est pleine** et une nouvelle page du type du carnet est créée.
 - **Type de page retenu** : la première page est **lignée** par défaut. Si tu changes le type d'une page (ou ajoutes une page d'un autre type), **toutes les nouvelles pages du carnet** prennent ce type.
@@ -210,7 +211,13 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
 - **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **3 secondes après ta dernière modification** (rien à faire, et la batterie est épargnée).
 - **Tableaux** (icône ▦ dans la barre des outils) : **glisse le doigt sur la grille** pour choisir la taille, active ou non la **ligne d'en-tête** et choisis sa couleur. Touche un tableau (au doigt) pour le sélectionner : sa barre propose **en-tête**, **couleur de l'en-tête**, **couleur des bordures**, + ligne, + colonne, **Écrire**, pivoter, dupliquer, supprimer. Tire un coin pour le redimensionner. On peut en mettre sur **n'importe quelle page, couverture comprise**.
-- **Mode Objet** (séparé du lasso) : touche une image, une photo, une zone de texte ou un tableau. Il est sélectionné, quel que soit l'outil : glisse pour déplacer, tire un coin pour **redimensionner**, poignée ronde pour **pivoter** (crans de 15°). Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
+- **Mode Objet** (séparé du lasso) : touche une image, une photo, une zone de texte ou un tableau. Il est sélectionné, quel que soit l'outil :
+  - **doigt posé sur l'objet** : c'est l'objet qui se déplace (la page ne défile pas) ; **doigt ailleurs** : les pages défilent normalement, l'objet reste sélectionné ;
+  - **coins** : agrandir / réduire en gardant les proportions ;
+  - **milieu des côtés** : seulement plus large, ou seulement plus haut (une photo s'étire ; une zone de texte s'élargit ou s'allonge, son texte se réorganise **sans changer de taille**) ;
+  - poignée ronde pour **pivoter** (crans de 15°), du côté opposé à la mini-barre.
+  - La mini-barre et les poignées restent **toujours dans la page**, donc toujours touchables, même pour un objet collé au bord.
+  - Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
 - **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
   - **Raccourcis tactiles** : **2 tapes rapides à deux doigts** = annuler, **à trois doigts** = rétablir. Désactivable dans *⋯ › Carnet*.
 - **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place.
@@ -227,8 +234,8 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
 | 🖍 **Surligneur** | Trait **fluo** qui colore sans jamais masquer (mode « produit ») | 10 couleurs fluo, 5 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
-| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Les coins redimensionnent sans changer l'épaisseur des traits.** Mini-barre : couleur, dupliquer, supprimer. |
-| 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit. Couleur et taille en bas. |
+| ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Coins : agrandir ; milieu des côtés : étirer**, sans changer l'épaisseur des traits. Mini-barre : couleur, dupliquer, supprimer. |
+| 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit, ↕ allonge (place pour écrire). Couleur et taille en bas. Arrivée en bas de la page, la police s'ajuste pour que tout tienne. |
 | △ **Formes** | Lignes, cercles, rectangles, triangles parfaits | Trace la forme, puis **garde le stylet immobile une demi-seconde**. |
 | ┄ **Pointillés** | Trait en tirets | Dans les options du stylo. |
 
@@ -342,7 +349,7 @@ La photo est **ajustée à la page** : elle ne l'agrandit plus démesurément.
 
 **Le texte sous la photo** (texte lu et notes de l'IA) s'adapte tout seul :
 - sa taille suit celle de la photo (une petite photo a un petit texte) ;
-- s'il est long, il **rétrécit** pour que la photo et son texte tiennent sur **une page** (jusqu'à 6 pt minimum ; zoome pour lire). **Aucun texte n'est coupé** : un texte vraiment très long allonge la page ;
+- s'il est long, il **rétrécit** pour que la photo et son texte tiennent sur **une page** (jusqu'à 6 pt minimum ; zoome pour lire). **Aucun texte n'est coupé** : avec un texte vraiment très long, c'est la photo qui se réduit pour tenir dans la page ;
 - la taille de base se règle dans *Réglages › Pages › Texte sous les photos* (11 pt par défaut, pour une photo pleine largeur).
 
 **Régler la taille du texte d'une photo, indépendamment de la photo** : touche la photo pour la sélectionner, puis :
@@ -374,22 +381,36 @@ La mini-barre :
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
 
+**Couleurs d'origine** : la photo garde exactement ses couleurs ; seule la perspective est redressée. La retouche (lumière et contraste, jamais les couleurs) est **désactivée par défaut** : *Réglages › Appareil photo › Retoucher la photo*, ou bouton **Netteté** au rognage.
+
+**Détection de la diapo** : l'app note chaque rectangle trouvé dans la photo (forme de diapo 16:9 ou 4:3, même vue de côté ; taille ; pas le cadre de la photo) et garde le meilleur. Un écran lointain (fond d'amphi) est mieux trouvé.
+
 ### Lecture du texte de la diapo 🔤
+**Par défaut, le texte n'est pas affiché sous la photo** (il est quand même lu, pour la recherche, les flashcards et l'IA). Pour l'afficher : *Réglages › Photos de diapo › Afficher le texte de la diapo sous la photo*, ou pour un seul carnet *⋯ › Carnet › Texte de la diapo sous la photo*. Touche **📝** dans la mini-barre d'une photo pour l'afficher sur cette photo seulement.
+
+**Texte des schémas** (diapo avec un schéma et du texte) : *Garder le texte des schémas* (activé par défaut) garde les étiquettes du schéma dans le texte affiché ; désactivé, seul le texte de la diapo est affiché. Dans les deux cas, tout reste enregistré.
+
 L'app retape le texte de la diapo **sans rien perdre** et dans le bon ordre :
 - le **titre** d'abord, puis le texte **colonne par colonne**, même quand un schéma occupe la moitié de la diapo ;
 - les phrases coupées par la largeur de la diapo sont **recollées** (« proto- / oncogenes » donne « proto-oncogenes ») ;
 - les **étiquettes et légendes du schéma** sont gardées dans une section grise **« Texte du schéma »**, et le numéro de diapo à la fin (« Diapo 12 »).
 
 ### Placement automatique des diapos 📐
-Par défaut, **une diapo par page, à la suite** :
-- chaque photo va **à la fin du carnet**, quelle que soit la page affichée, sur **sa propre page** ;
-- toujours **au même endroit** : en haut, pleine largeur, son texte et ses notes en marge dessous, puis le reste de la page **libre pour écrire** ;
-- si la dernière page est encore vierge, elle est utilisée.
+Par défaut, **sur la page que tu regardes** :
+- la photo se pose sous ce qu'il y a déjà sur la page, s'il reste de la place ;
+- sinon, en haut de la page (par-dessus) : glisse-la où tu veux ;
+- elle s'adapte à la page (jamais plus grande qu'elle).
 
-Tu préfères tout enchaîner sur la page affichée ? Va dans **Réglages › Photos de diapo › Placement**.
+Autres choix dans **Réglages › Photos de diapo › Placement** :
+
+| Choix | Ce qui se passe |
+|---|---|
+| **Sur la page affichée** (défaut) | Comme ci-dessus. |
+| **Sous le contenu, sinon nouvelle page** | Sous ce qu'il y a déjà ; une nouvelle page est ajoutée s'il n'y a plus de place. |
+| **Une par page, à la suite** | Chaque photo va à la fin du carnet, sur sa propre page, en haut, pleine largeur. |
 
 ### Notes en marge automatiques ✨
-Après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge**, dans une **zone de texte** à part (fond lavande léger, liseré à gauche) :
+**Désactivées par défaut** : active-les dans *Réglages › Notes de l'IA*, ou pour un seul carnet dans *⋯ › Carnet*. Une fois activées, après chaque photo de diapo, l'IA ajoute toute seule sous la photo des **notes en marge**, dans une **zone de texte** à part (fond lavande léger, liseré à gauche) :
 
 | Note | Ce qu'elle contient |
 |---|---|
@@ -559,6 +580,18 @@ Touche **✋ Naviguer**, en premier dans la barre d'outils : un doigt fait alors
 </details>
 
 <details>
+<summary><b>Une page ancienne est plus longue que les autres</b></summary>
+
+Les pages ont maintenant une taille fixe. Une page qui s'était allongée avant (photo ou encre posées plus bas) **garde sa longueur** pour ne rien cacher. Remonte ce qui dépasse (touche-le et glisse-le) : la page reprend sa taille normale.
+</details>
+
+<details>
+<summary><b>Mon carnet « Écriture clavier » ne me laisse pas taper sur la première page</b></summary>
+
+Corrigé : à l'ouverture, ses pages vierges redeviennent de vraies pages clavier. Choisis l'outil **Abc** (⌨️) et touche la page.
+</details>
+
+<details>
 <summary><b>La diapo est mal recadrée</b></summary>
 
 Touche la photo, puis ✂️ : déplace les coins (la loupe aide), ou touche **Auto** pour revenir à la détection, ou **Tout** pour garder la photo entière.
@@ -620,6 +653,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (12) | **Pages de taille fixe** : ce qui est collé ou agrandi s'adapte à la page au lieu de l'allonger. **Étirer** une photo ou une zone de texte (poignées au milieu des côtés) ; zones de texte plus hautes, texte réorganisé sans changer de taille. **Défiler avec un objet sélectionné** (doigt sur l'objet = il se déplace). Mini-barre et poignées toujours touchables, même au bord de la page. La photo arrive **sur la page affichée**, avec ses **vraies couleurs** (retouche désactivée par défaut, et sans toucher aux couleurs). Par défaut : **pas de notes de l'IA ni de texte sous la photo** (réglable partout, aussi par carnet), choix pour le **texte des schémas**. **Meilleure détection des diapos**. **Dézoom plus large** pour voir plusieurs pages. Corrigé : un carnet « Écriture clavier » n'ouvrait pas la zone d'écriture sur sa première page. |
 | 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |
 | 03/12/2026 (10) | **Corrigé : un toucher sur un carnet ouvrait la sélection multiple** (et pouvait bloquer le glisser des pages et des couleurs) ; corrigé aussi : un trait pouvait être interrompu quand l'écran se mettait à jour pendant l'écriture. **Copier / couper / coller** tout le contenu (photos, images, textes, tableaux, encre), entre pages, carnets et autres apps. **Annuler à 2 doigts, rétablir à 3 doigts** (2 tapes). **Notes de l'IA activables par carnet**. **Icônes des objets à taille constante** quel que soit le zoom. Tests de non-régression automatiques à chaque compilation. |
 | 03/12/2026 (9) | **Corrigé : des traits disparaissaient en écrivant**. L'écriture liée ou rapide était parfois prise pour un « gribouillage pour effacer » ; la détection exige maintenant de vrais allers-retours serrés, un message s'affiche (Annuler remet tout) et la fonction est désactivable. **Épaisseur identique pendant et après l'écriture** : l'aperçu du moteur maison est dessiné par le même moteur de rendu que le trait final. **Notes de l'IA dans une zone de texte** déplaçable et redimensionnable, police ajustée seulement pour tenir dans la page. |

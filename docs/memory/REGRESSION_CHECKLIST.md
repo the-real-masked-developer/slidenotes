@@ -19,6 +19,9 @@
   simple toucher possible) ; agir seulement sur `.second(true, …)`. Préférer `@GestureState` (remis à zéro tout seul).
 - Accueil : un toucher ouvre le carnet ; maintenir = sélection multiple ; ⋯ ouvre son menu sans sélection.
 - Mise à jour de l'écran pendant un trait : ne jamais réassigner un réglage identique (outil, encre, types de toucher).
+- Une page à un type fixé par le carnet (« Écriture clavier ») : la page elle-même doit porter `paper` (`isKeyboard` ne lit que la page).
+- Tout ce qui est interactif d'une page (poignées, mini-barre) doit rester DANS la page : hors de ses limites, rien n'est touchable.
+- Un geste SwiftUI de glissé sur toute la page bloque le défilement : ne l'attacher que quand l'outil en a besoin.
 
 ## Sur iPad (dès qu'une version est installée)
 1. Accueil : toucher un carnet l'ouvre ; toucher un dossier l'ouvre ; ⋯ → menu ; maintenir → sélection ; glisser → ranger.

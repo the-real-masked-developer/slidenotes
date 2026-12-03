@@ -41,18 +41,20 @@ enum ImageProcessor {
         return UIImage(cgImage: result)
     }
 
-    /// Correction auto (tons, contraste) + légère netteté : idéal pour les projections délavées.
+    /// Retouche (désactivée par défaut) : lumière et contraste seulement, puis légère netteté.
+    /// Les couleurs de la photo ne changent pas : pas de vivacité, pas de balance des blancs, saturation intacte.
     static func enhanced(_ image: CIImage) -> CIImage {
         let extent = image.extent
         var out = image
-        for filter in out.autoAdjustmentFilters(options: [.redEye: false]) {
+        let colorFilters: Set<String> = ["CIVibrance", "CIFaceBalance", "CITemperatureAndTint", "CIWhitePointAdjust"]
+        for filter in out.autoAdjustmentFilters(options: [.redEye: false]) where !colorFilters.contains(filter.name) {
             filter.setValue(out, forKey: kCIInputImageKey)
             out = filter.outputImage ?? out
         }
         let controls = CIFilter.colorControls()
         controls.inputImage = out
-        controls.contrast = 1.06
-        controls.saturation = 1.05
+        controls.contrast = 1.04
+        controls.saturation = 1
         out = controls.outputImage ?? out
         let sharpen = CIFilter.sharpenLuminance()
         sharpen.inputImage = out

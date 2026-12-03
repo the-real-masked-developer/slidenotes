@@ -151,3 +151,55 @@ enum SlideChange {
         return changed * 100 >= a.count * 6 || meanShift > 40
     }
 }
+
+/// Détection des diapos à la caméra : note d'un quadrilatère candidat (coins en pixels : haut-gauche, haut-droite,
+/// bas-droite, bas-gauche). Favorise une forme de diapo (16:9, 16:10, 4:3, même vue un peu de côté), assez grande,
+/// régulière, et pas collée aux bords de la photo (souvent le cadre de la photo elle-même).
+enum SlideShape {
+    static let ratios: [Double] = [16.0 / 9.0, 16.0 / 10.0, 4.0 / 3.0]
+
+    static func score(corners c: [CGPoint], image: CGSize, confidence: Double) -> Double {
+        guard c.count == 4, image.width > 0, image.height > 0 else { return 0 }
+        let top: Double = dist(c[0], c[1])
+        let bottom: Double = dist(c[3], c[2])
+        let left: Double = dist(c[0], c[3])
+        let right: Double = dist(c[1], c[2])
+        let w: Double = (top + bottom) / 2
+        let h: Double = (left + right) / 2
+        guard w > 1, h > 1 else { return 0 }
+        // Aire (formule du lacet), en part de la photo.
+        var twice: Double = 0
+        for i in 0..<4 {
+            let p: CGPoint = c[i]
+            let q: CGPoint = c[(i + 1) % 4]
+            twice += Double(p.x) * Double(q.y) - Double(q.x) * Double(p.y)
+        }
+        let total: Double = Double(image.width) * Double(image.height)
+        let area: Double = abs(twice) / 2 / total
+        guard area > 0.005 else { return 0 }
+        // Forme : écart au format de diapo le plus proche (échelle logarithmique).
+        let r: Double = w / h
+        var gap: Double = 10
+        for t in ratios { gap = min(gap, abs(log(r / t))) }
+        let shape: Double = 0.55 + 0.45 * exp(-(gap * gap) / 0.08)
+        // Côtés opposés très différents : sans doute pas une diapo (reflet, table, fenêtre en biais).
+        let skewW: Double = max(top, bottom) / max(min(top, bottom), 1)
+        let skewH: Double = max(left, right) / max(min(left, right), 1)
+        let regular: Double = (skewW + skewH - 2) > 1.2 ? 0.6 : 1
+        // Collé à trois bords ou plus : le cadre de la photo, pas l'écran.
+        let mx: Double = Double(image.width) * 0.012
+        let my: Double = Double(image.height) * 0.012
+        var onEdge = 0
+        for p in c {
+            let x = Double(p.x), y = Double(p.y)
+            if x < mx || x > Double(image.width) - mx || y < my || y > Double(image.height) - my { onEdge += 1 }
+        }
+        let edge: Double = onEdge >= 3 ? 0.6 : 1
+        return confidence * area.squareRoot() * shape * regular * edge
+    }
+
+    private static func dist(_ a: CGPoint, _ b: CGPoint) -> Double {
+        let dx = Double(b.x - a.x), dy = Double(b.y - a.y)
+        return (dx * dx + dy * dy).squareRoot()
+    }
+}

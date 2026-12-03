@@ -256,6 +256,7 @@ final class NotebookEditorModel {
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
         if tool == .hand && !showHandTool { tool = .pen }
+        store.repairKeyboardPages(docID)
         reload(keepInk: false)
     }
 
@@ -302,16 +303,105 @@ final class NotebookEditorModel {
         images = images.filter { !$0.key.hasPrefix(id.uuidString) }
     }
 
+    /// Hauteur d'une page : FIXE (format de la page). Ce sont les objets qui s'adaptent à la page
+    /// (`fitIntoPage`, `keepSelectionInPage`). Pour ne jamais rien cacher, une page reste plus longue seulement si
+    /// elle l'était déjà : ancienne page « diapo » (texte en colonne), objet ou encre posés plus bas par une ancienne version.
     private func measure(_ id: UUID) -> CGFloat {
-        let c = content(for: id)
-        let host = UIHostingController(rootView: PageContentView(content: c))
-        let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
-        releaseImages(for: id)
-        // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
-        let pageH = slide(id)?.pageMinHeight ?? PageMetrics.minHeight
-        let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0, pageHeight: pageH).maxY }.max() ?? 0
-        let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
-        return max(c.minHeight, ceil(size.height), ceil(elements))
+        guard let s = slide(id) else { return PageMetrics.minHeight }
+        let pageH = s.pageMinHeight
+        var h = pageH
+        let legacy = s.hasPhoto || !s.blocks.isEmpty || (!s.isPDF && !s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if legacy {
+            let c = content(for: id)
+            let host = UIHostingController(rootView: PageContentView(content: c))
+            let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
+            releaseImages(for: id)
+            h = max(h, ceil(size.height))
+        }
+        var bottom: CGFloat = 0
+        for p in pagePhotos[id] ?? [] { bottom = max(bottom, p.frame.rotatedBounds(p.rotation).maxY) }
+        for i in pageImages[id] ?? [] { bottom = max(bottom, i.frame.rotatedBounds(i.rotation).maxY) }
+        for t in tables(id) { bottom = max(bottom, t.frame.rotatedBounds(t.rotation).maxY) }
+        for b in textBoxes[id] ?? [] { bottom = max(bottom, Self.frame(of: b, pageHeight: pageH).rotatedBounds(b.rotation).maxY) }
+        if bottom > h + 1 { h = ceil(bottom + PageMetrics.margin) }
+        if let ink = inks[id], !ink.strokes.isEmpty {
+            let inkBottom = ink.bounds.maxY
+            if inkBottom > h + 1 { h = ceil(inkBottom + 8) }
+        }
+        return h
+    }
+
+    /// Page de taille fixe : les objets indiqués (tous si `only` est nil) sont gardés dans la page.
+    /// Un objet qui dépasse revient dans la page ; plus grand que la page, il est réduit. Rien n'est supprimé.
+    @discardableResult
+    func fitIntoPage(_ page: UUID, only: Set<UUID>? = nil) -> Bool {
+        guard let s = slide(page) else { return false }
+        // Hauteur de la page (une page déjà plus longue, d'une ancienne version, garde sa longueur).
+        let W = s.pageWidth, H = max(s.pageMinHeight, displaySize(of: page).height), m = PageMetrics.margin / 2
+        var changed = false
+        func wanted(_ id: UUID) -> Bool { only?.contains(id) ?? true }
+        func shift(_ f: CGRect) -> CGPoint {
+            var d = CGPoint.zero
+            if f.maxX > W - m { d.x = (W - m) - f.maxX }
+            if f.minX + d.x < m { d.x = m - f.minX }
+            if f.maxY > H - m { d.y = (H - m) - f.maxY }
+            if f.minY + d.y < m { d.y = m - f.minY }
+            return d
+        }
+        if var list = pagePhotos[page] {
+            for i in list.indices where wanted(list[i].id) {
+                var p = list[i]
+                for _ in 0..<4 {                    // le texte sous la photo dépend de sa largeur : quelques passes
+                    let f = p.frame.rotatedBounds(p.rotation)
+                    let k = min(1, (W - 2 * m) / max(f.width, 1), (H - 2 * m) / max(f.height, 1))
+                    guard k < 0.995, p.width > 60 else { break }
+                    p.width = max(60, (p.width * k).rounded(.down))
+                }
+                let d = shift(p.frame.rotatedBounds(p.rotation))
+                p.origin = CGPoint(x: p.origin.x + d.x, y: p.origin.y + d.y)
+                if p != list[i] { list[i] = p; changed = true }
+            }
+            pagePhotos[page] = list
+        }
+        if var list = pageImages[page] {
+            for i in list.indices where wanted(list[i].id) {
+                var img = list[i]
+                let f0 = img.frame.rotatedBounds(img.rotation)
+                let k = min(1, (W - 2 * m) / max(f0.width, 1), (H - 2 * m) / max(f0.height, 1))
+                if k < 0.995 { img.width = max(20, img.width * k) }
+                let d = shift(img.frame.rotatedBounds(img.rotation))
+                img.center = CGPoint(x: img.center.x + d.x, y: img.center.y + d.y)
+                if img != list[i] { list[i] = img; changed = true }
+            }
+            pageImages[page] = list
+        }
+        if var list = textBoxes[page] {
+            for i in list.indices where wanted(list[i].id) {
+                var b = list[i]
+                b.width = min(b.width, W - 2 * m - 12)
+                if let bh = b.boxHeight { b.boxHeight = min(bh, H - 2 * m) }
+                let f = Self.frame(of: b, pageHeight: H).rotatedBounds(b.rotation)
+                var d = shift(f)
+                if f.height > H - 2 * m { d.y = m - f.minY }      // plus haute que la page : en haut (la police s'ajuste)
+                b.center = CGPoint(x: b.center.x + d.x, y: b.center.y + d.y)
+                if b != list[i] { list[i] = b; changed = true }
+            }
+            textBoxes[page] = list
+        }
+        let tbs = tables(page)
+        if tbs.contains(where: { wanted($0.id) }) {
+            let fitted = tbs.map { t -> PageTable in
+                guard wanted(t.id) else { return t }
+                var c = t
+                let k = min(1, (W - 2 * m) / max(t.width, 1))
+                if k < 0.995 { c.columnWidths = t.columnWidths.map { max(24, $0 * k) } }
+                let d = shift(c.frame.rotatedBounds(c.rotation))
+                c.origin = CGPoint(x: c.origin.x + d.x, y: c.origin.y + d.y)
+                return c
+            }
+            if fitted != tbs { setTables(fitted, on: page); changed = true }
+        }
+        return changed
     }
 
     // MARK: Mise en page & synchronisation
@@ -365,6 +455,22 @@ final class NotebookEditorModel {
             origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
             totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
         }
+    }
+
+    /// Taille affichée d'une page (largeur, hauteur).
+    func displaySize(of id: UUID) -> CGSize {
+        let w = slide(id)?.pageWidth ?? PageMetrics.width
+        if let i = pageIDs.firstIndex(of: id), heights.indices.contains(i) { return CGSize(width: w, height: heights[i]) }
+        return CGSize(width: w, height: slide(id)?.pageMinHeight ?? PageMetrics.minHeight)
+    }
+
+    /// Doigt posé sur un objet sélectionné (le déplacer, le redimensionner) : le carnet ne défile pas pendant ce temps.
+    @ObservationIgnored private(set) var objectDragging = false
+    @ObservationIgnored var onObjectDrag: ((Bool) -> Void)?
+    func setObjectDrag(_ on: Bool) {
+        guard objectDragging != on else { return }
+        objectDragging = on
+        onObjectDrag?(on)
     }
 
     func pageFrame(_ i: Int) -> CGRect? {
@@ -461,7 +567,8 @@ final class NotebookEditorModel {
 
     func addBox(on page: UUID, at point: CGPoint) {
         let color = penColors[penColorIndex]
-        let box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        var box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
         textBoxes[page, default: []].append(box)
         selectedBoxID = box.id
         focusBoxID = box.id
@@ -523,10 +630,11 @@ final class NotebookEditorModel {
         let onPhoto = (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) })
         let onImage = (pageImages[page] ?? []).contains(where: { $0.frame.contains(p) })
         let onTable = tables(page).contains(where: { $0.frame.contains(p) })
-        // Zone de texte de l'IA : touchée, elle se sélectionne aussi (déplacer, redimensionner, pivoter).
+        // Zone de texte (de l'IA, texte d'une diapo, ou écrite au clavier) : touchée, elle se sélectionne aussi
+        // (déplacer, élargir, allonger, pivoter).
         let pageH = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
-        let onAIBox = (textBoxes[page] ?? []).contains { $0.ai == true && Self.frame(of: $0, pageHeight: pageH).contains(p) }
-        guard onPhoto || onImage || onTable || onAIBox else { return }
+        let onBox = (textBoxes[page] ?? []).contains { Self.frame(of: $0, pageHeight: pageH).contains(p) }
+        guard onPhoto || onImage || onTable || onBox else { return }
         selectElement(at: p, on: page)            // mode objet : l'outil ne change pas
     }
 
@@ -556,8 +664,9 @@ final class NotebookEditorModel {
     }
 
     func endCaptionEdit() {
-        guard captionEdit != nil else { return }
+        guard let edit = captionEdit else { return }
         captionEdit = nil
+        fitIntoPage(edit.page, only: [edit.photo])   // texte allongé : la photo reste dans la page
         commit()
         relayout()
     }
@@ -603,6 +712,7 @@ final class NotebookEditorModel {
         table.headerRow = header
         table.headerHex = headerHex
         setTables(tables(page) + [table], on: page)
+        fitIntoPage(page, only: [table.id])      // page pleine : remonté dans la page
         flushTables()
         tool = .text
         focusTableCell = CellRef(table: table.id, row: 0, column: 0)
@@ -1214,6 +1324,18 @@ final class NotebookEditorModel {
     }
     var tapUndo: Bool = NotebookEditorModel.tapUndoEnabled { didSet { Self.tapUndoEnabled = tapUndo } }
 
+    /// Texte lu affiché sous la photo : choix du carnet, sinon le réglage général (non par défaut).
+    var showSlideText: Bool {
+        get { document?.showSlideText ?? SettingsKeys.showSlideTextByDefault }
+        set { store.setShowSlideText(newValue, for: docID) }
+    }
+
+    /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (oui par défaut).
+    var keepSchemaText: Bool {
+        get { document?.schemaText ?? SettingsKeys.schemaTextByDefault }
+        set { store.setSchemaText(newValue, for: docID) }
+    }
+
     /// Notes de l'IA automatiques après chaque photo : choix du carnet, sinon le réglage général.
     var autoAINotes: Bool {
         get { document?.aiNotes ?? SideNotes.autoEnabled }
@@ -1305,6 +1427,7 @@ final class NotebookEditorModel {
         let width = min(320, PageMetrics.width - 80)
         let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2, y: 300), width: width, aspect: aspect)
         pageImages[page, default: []].append(img)
+        fitIntoPage(page, only: [id])            // image très haute : réduite à la page
         commit()
         // Image ajoutée : l'outil ne change pas (rien à voir avec l'ajout d'une diapo). Touche-la du doigt pour ses options.
         toast = "Image ajoutée · touche-la pour la déplacer"
@@ -1453,6 +1576,7 @@ final class NotebookEditorModel {
         var s = sel
         s.bounds = Self.bounds(of: s)
         selection = s
+        keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
         inkVersion += 1
         renderPreview()
         UISelectionFeedbackGenerator().selectionChanged()
@@ -1463,7 +1587,7 @@ final class NotebookEditorModel {
         let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
         let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { max(1, Int(ceil(CGFloat($0.count) / charsPerLine))) }.reduce(0, +)
-        let h = CGFloat(max(lines, 1)) * box.fontSize * 1.3 + 12
+        let h = max(CGFloat(max(lines, 1)) * box.fontSize * 1.3 + 12, box.boxHeight ?? 0)
         return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
     }
 
@@ -1497,18 +1621,52 @@ final class NotebookEditorModel {
 
     /// Applique le nouveau cadre (déplacement + mise à l'échelle uniforme). L'épaisseur des traits est conservée.
     func transformSelection(to rect: CGRect) {
-        guard var sel = selection, sel.bounds.width > 0 else { return }
-        let s = rect.width / sel.bounds.width
+        guard selection != nil else { return }
+        applySelectionTransform(to: rect)
+        relocateSelectionIfNeeded()
+        keepSelectionInPage()
+        inkVersion += 1
+        renderPreview()
+        scheduleSave()
+        if let s = selection, let pi = pageIDs.firstIndex(of: s.pageID), s.bounds.maxY > heights[pi] { relayout() }
+    }
+
+    /// Page de taille fixe : la sélection (déplacée, agrandie, collée) reste dans sa page ;
+    /// plus grande que la page, elle est réduite. Une page déjà plus longue (ancienne version) garde sa longueur.
+    private func keepSelectionInPage() {
+        guard let sel = selection, let s = slide(sel.pageID) else { return }
+        let b = sel.bounds
+        guard b.width > 0, b.height > 0 else { return }
+        let W = s.pageWidth
+        let H = max(s.pageMinHeight, displaySize(of: sel.pageID).height)
+        let inset: CGFloat = 2
+        let k = min(1, (W - 2 * inset) / b.width, (H - 2 * inset) / b.height)
+        var r = b
+        if k < 0.999 {
+            r = CGRect(x: b.midX - b.width * k / 2, y: b.midY - b.height * k / 2, width: b.width * k, height: b.height * k)
+        }
+        r.origin.x = min(max(r.minX, inset), W - inset - r.width)
+        r.origin.y = min(max(r.minY, inset), H - inset - r.height)
+        guard k < 0.999 || abs(r.minX - b.minX) > 0.5 || abs(r.minY - b.minY) > 0.5 else { return }
+        applySelectionTransform(to: r)
+    }
+
+    /// Applique un nouveau cadre à la sélection. Coins : proportionnel. Côtés : largeur OU hauteur seulement
+    /// (photo / image étirée, zone de texte plus large ou plus haute : le texte se réorganise, sa taille ne change pas).
+    private func applySelectionTransform(to rect: CGRect) {
+        guard var sel = selection, sel.bounds.width > 0, sel.bounds.height > 0 else { return }
+        let sx = rect.width / sel.bounds.width, sy = rect.height / sel.bounds.height
+        let moveOnly = abs(sx - 1) < 0.001 && abs(sy - 1) < 0.001
         let o = sel.bounds.origin, n = rect.origin
-        func map(_ p: CGPoint) -> CGPoint { CGPoint(x: n.x + (p.x - o.x) * s, y: n.y + (p.y - o.y) * s) }
+        func map(_ p: CGPoint) -> CGPoint { CGPoint(x: n.x + (p.x - o.x) * sx, y: n.y + (p.y - o.y) * sy) }
 
         sel.strokes = sel.strokes.map { stroke in
-            if abs(s - 1) < 0.001 || stroke.mask != nil {
+            if moveOnly || stroke.mask != nil {
                 // Simple déplacement (ou trait gommé partiellement) : on garde le tracé tel quel.
                 var c = stroke
                 c.transform = stroke.transform
                     .concatenating(CGAffineTransform(translationX: -o.x, y: -o.y))
-                    .concatenating(CGAffineTransform(scaleX: s, y: s))
+                    .concatenating(CGAffineTransform(scaleX: sx, y: sy))
                     .concatenating(CGAffineTransform(translationX: n.x, y: n.y))
                 return c
             }
@@ -1521,37 +1679,55 @@ final class NotebookEditorModel {
                             transform: .identity, mask: nil)
         }
         sel.boxes = sel.boxes.map { b in
+            guard !moveOnly else { var c = b; c.center = map(b.center); return c }
+            // La police garde sa taille : la zone change de largeur / hauteur et le texte se réorganise.
+            let f = Self.frame(of: b)
+            let topLeft = map(CGPoint(x: f.minX, y: f.minY))
             var c = b
-            c.center = map(b.center)
-            c.width = max(40, b.width * s)
-            // La police garde sa taille : la zone change de largeur et le texte se réorganise.
+            c.width = max(40, f.width * sx - 12)
+            let h = f.height * sy
+            if abs(sy - 1) > 0.001 { c.boxHeight = h > Self.textHeight(of: c) + 1 ? h : nil }
+            Self.place(&c, top: topLeft.y, midX: topLeft.x + (c.width + 12) / 2)
             return c
         }
         sel.photos = sel.photos.map { p in
             var c = p
             c.origin = map(p.origin)
-            c.width = max(60, p.width * s)
+            c.width = max(60, p.width * sx)
+            if abs(sx - sy) > 0.001 { c.aspect = c.width / max(p.imageHeight * sy, 1) }   // photo étirée
             return c
         }
         sel.images = sel.images.map { i in
             var c = i
             c.center = map(i.center)
-            c.width = max(20, i.width * s)
+            c.width = max(20, i.width * sx)
+            if abs(sx - sy) > 0.001 { c.aspect = c.width / max(i.height * sy, 1) }        // image étirée
             return c
         }
         sel.tables = sel.tables.map { t in
             var c = t
             c.origin = map(t.origin)
-            c.columnWidths = t.columnWidths.map { max(24, $0 * s) }   // la police garde sa taille
+            if abs(sx - 1) > 0.001 { c.columnWidths = t.columnWidths.map { max(24, $0 * sx) } }   // la police garde sa taille
             return c
         }
-        sel.bounds = rect
+        sel.bounds = moveOnly ? rect : Self.bounds(of: sel)
         selection = sel
-        relocateSelectionIfNeeded()
-        inkVersion += 1
-        renderPreview()
-        scheduleSave()
-        if let s = selection, let pi = pageIDs.firstIndex(of: s.pageID), s.bounds.maxY + PageMetrics.margin > heights[pi] { relayout() }
+    }
+
+    /// Hauteur du texte seul d'une zone (sans la hauteur choisie à la main).
+    static func textHeight(of box: TextBox) -> CGFloat {
+        var b = box
+        b.boxHeight = nil
+        return frame(of: b).height
+    }
+
+    /// Place une zone de texte par son bord haut et son milieu horizontal.
+    static func place(_ box: inout TextBox, top: CGFloat, midX: CGFloat) {
+        if box.autoFit == true || box.ai == true {
+            box.center = CGPoint(x: midX, y: top + box.height(fontSize: box.fontSize) / 2)
+        } else {
+            box.center = CGPoint(x: midX, y: top + frame(of: box).height / 2)
+        }
     }
 
     /// Sélection glissée sur une autre page (au-dessus ou en dessous) : elle appartient désormais à cette page,
@@ -1690,7 +1866,11 @@ final class NotebookEditorModel {
             commit()
             toast = "Image collée"
         } else if let text = pb.string, !text.isEmpty {
-            let box = TextBox(text: text, center: center, width: min(360, pageSize.width - 2 * PageMetrics.margin), fontSize: 13)
+            // Long texte : toute la largeur ; la police s'ajuste pour que tout tienne dans la page (rien n'est coupé).
+            let full = pageSize.width - 2 * PageMetrics.margin
+            var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
+            box.autoFit = true
+            Self.place(&box, top: PageMetrics.margin, midX: pageSize.width / 2)
             startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
             commit()
             toast = "Texte collé"
@@ -1754,12 +1934,16 @@ final class NotebookEditorModel {
     func finalizeSelection(commitHistory: Bool = true) {
         guard let sel = selection else { return }
         selection = nil
+        setObjectDrag(false)
         if let pi = pageIDs.firstIndex(of: sel.pageID) {
             inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             pagePhotos[sel.pageID, default: []] += sel.photos
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
+            // Page de taille fixe : ce qui a été agrandi (texte d'une photo compris) reste dans la page.
+            let ids = sel.boxes.map { $0.id } + sel.photos.map { $0.id } + sel.images.map { $0.id } + sel.tables.map { $0.id }
+            if !ids.isEmpty { fitIntoPage(sel.pageID, only: Set(ids)) }
         }
         drawingRevision += 1
         inkVersion += 1
@@ -1795,6 +1979,7 @@ final class NotebookEditorModel {
             photo.text = " "                                    // réserve une ligne en attendant la lecture
             let page = place(&photo, preferring: current)
             photo.text = ""
+            photo.showText = showSlideText                      // texte lu affiché ou non (réglage)
             pagePhotos[page, default: []].append(photo)
             pendingOCR.insert(id)
             commit()
@@ -1864,14 +2049,15 @@ final class NotebookEditorModel {
             }
             var photo = SlidePhoto(id: id, origin: CGPoint(x: m, y: m), width: width, aspect: aspect,
                                    quad: quad, detectedQuad: quad, enhance: enhance)
-            if layout == .side { photo.showText = false }      // le texte va dans la colonne de droite
+            // Texte lu : affiché seulement si on l'a demandé (sous la photo, ou à droite en mise en page « side »).
+            photo.showText = layout == .side ? false : showSlideText
             pagePhotos[page, default: []].append(photo)
             pendingOCR.insert(id)
             commit()
             relayout()
             saveNow()                                         // enregistrée tout de suite : l'iPad la reçoit au plus vite
             await recognizeText(of: id, image: cropped)
-            if layout == .side { placeSlideTextBox(for: id, on: page) }
+            if layout == .side && showSlideText { placeSlideTextBox(for: id, on: page) }
             saveNow()                                         // puis son texte
         }
     }
@@ -1889,6 +2075,7 @@ final class NotebookEditorModel {
         box.sourcePhoto = id
         box.center = CGPoint(x: x0 + w / 2, y: m + box.height(fontSize: box.fontSize) / 2)
         textBoxes[page, default: []].append(box)
+        fitIntoPage(page, only: [box.id])
         commit()
         relayout()
     }
@@ -1986,7 +2173,12 @@ final class NotebookEditorModel {
         guard let cg = image.cgImage else { pendingOCR.remove(id); return }
         let text = await TextRecognizer.recognize(cg)
         pendingOCR.remove(id)
-        updatePhoto(id) { $0.text = text; $0.ocrText = text }
+        // Le texte complet reste toujours enregistré (`ocrText` : recherche, IA, flashcards) ; le texte affiché peut
+        // laisser de côté les étiquettes des schémas si on l'a choisi.
+        let keep = keepSchemaText
+        let shown = keep ? text : text.components(separatedBy: TextRecognizer.diagramMarker)[0]
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        updatePhoto(id) { $0.text = shown; $0.ocrText = text }
         relayout()
         // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
         if autoAINotes, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
@@ -2007,6 +2199,7 @@ final class NotebookEditorModel {
         var photo = SlidePhoto(id: id, origin: CGPoint(x: img.frame.minX, y: img.frame.minY), width: img.width,
                                aspect: img.aspect, quad: .full, detectedQuad: .full, enhance: false)
         photo.text = ""
+        photo.showText = showSlideText
         selection = nil
         try? FileManager.default.removeItem(at: url)
         pagePhotos[sel.pageID, default: []].append(photo)
@@ -2017,15 +2210,34 @@ final class NotebookEditorModel {
         Task { await recognizeText(of: id, image: ui) }
     }
 
-    /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.
-    /// Mise en page des diapos : « une par page » (défaut) ou « à la suite sur la page affichée ».
+    /// Mise en page des diapos : « sur la page affichée » (défaut), « sous le contenu, sinon nouvelle page » ou « une par page ».
     static let layoutKey = "slideLayout"
-    static var onePerPage: Bool { UserDefaults.standard.string(forKey: layoutKey) != "flow" }
+    /// « here » (défaut) : sur la page affichée ; « flow » : sous le contenu, sinon nouvelle page ; « perPage » : une par page.
+    static var placement: String { UserDefaults.standard.string(forKey: layoutKey) ?? "here" }
+    static var onePerPage: Bool { placement == "perPage" }
 
+    /// Trouve où poser la photo selon le réglage (page affichée, sous le contenu, ou une par page).
     private func place(_ photo: inout SlidePhoto, preferring page: UUID) -> UUID {
         let m = PageMetrics.margin
         photo.origin = CGPoint(x: m, y: m)
         if Self.onePerPage { return placeOnOwnPage(&photo) }
+        if Self.placement == "here", let slide = slide(page), !slide.isCover {
+            // Sur la page affichée, toujours : sous le contenu s'il reste de la place, sinon en haut (par-dessus,
+            // à replacer). La photo s'adapte à la page.
+            let pageH = slide.pageMinHeight, pageW = slide.pageWidth
+            photo.width = min(photo.width, pageW - 2 * m)
+            if photo.frame.height > pageH - 2 * m {
+                photo.width = max(120, photo.width * (pageH - 2 * m) / photo.frame.height)
+            }
+            var bottom: CGFloat = 0
+            bottom = max(bottom, (pagePhotos[page] ?? []).map(\.frame.maxY).max() ?? 0)
+            bottom = max(bottom, (pageImages[page] ?? []).map(\.frame.maxY).max() ?? 0)
+            bottom = max(bottom, (textBoxes[page] ?? []).map { Self.frame(of: $0, pageHeight: pageH).maxY }.max() ?? 0)
+            if let ink = inks[page], !ink.strokes.isEmpty { bottom = max(bottom, ink.bounds.maxY) }
+            let y = bottom > 0 ? bottom + 24 : m
+            photo.origin.y = y + photo.frame.height <= pageH - m ? y : m
+            return page
+        }
         guard let slide = slide(page), !slide.isCover else { return newPageFor(&photo, after: page) }
         let legacyContent = slide.hasPhoto || !slide.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if legacyContent { return newPageFor(&photo, after: page) }
@@ -2193,6 +2405,7 @@ final class NotebookEditorModel {
         let r = p.frame.rotatedBounds(p.rotation)
         box.center = CGPoint(x: r.midX, y: r.maxY + 12 + box.height(fontSize: box.fontSize) / 2)
         textBoxes[page, default: []].append(box)
+        fitIntoPage(page, only: [box.id])        // photo en bas de page : la zone remonte dans la page
     }
 
     func togglePhotoNotes(_ id: UUID) {
@@ -2227,6 +2440,7 @@ final class NotebookEditorModel {
         guard let photo = self.photo(photoID),
               let page = pagePhotos.first(where: { $0.value.contains { $0.id == photoID } })?.key ?? selection?.pageID else { return }
         var y = photo.frame.maxY + 16
+        var added: Set<UUID> = []
         for block in review.blocks {
             if block.kind == .image, let img = review.blockImages[block.id] {
                 let id = UUID()
@@ -2235,6 +2449,7 @@ final class NotebookEditorModel {
                 let aspect = img.size.width / max(img.size.height, 1)
                 pageImages[page, default: []].append(PageImage(id: id, center: CGPoint(x: photo.origin.x + w / 2, y: y + w / aspect / 2),
                                                                width: w, aspect: aspect))
+                added.insert(id)
                 y += w / aspect + 16
             } else {
                 var box = TextBox(text: "**✦ \(block.title)**\n\(block.text)", center: .zero, width: photo.width - 12,
@@ -2244,10 +2459,11 @@ final class NotebookEditorModel {
                 let h = Self.frame(of: box).height
                 box.center = CGPoint(x: photo.origin.x + photo.width / 2, y: y + h / 2)
                 textBoxes[page, default: []].append(box)
+                added.insert(box.id)
                 y += h + 12
             }
         }
-        if !review.blocks.isEmpty { commit(); relayout() }
+        if !review.blocks.isEmpty { fitIntoPage(page, only: added); commit(); relayout() }
     }
 
     // MARK: Préférences d'outils

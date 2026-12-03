@@ -227,6 +227,10 @@ struct MorePanel: View {
                     toggleRow("Dessiner avec le doigt", icon: "hand.draw", isOn: $model.fingerDrawing)
                     toggleRow("Notes de l'IA après chaque photo", icon: "sparkles", isOn: Binding(
                         get: { model.autoAINotes }, set: { model.autoAINotes = $0 }))
+                    toggleRow("Texte de la diapo sous la photo", icon: "text.below.photo", isOn: Binding(
+                        get: { model.showSlideText }, set: { model.showSlideText = $0 }))
+                    toggleRow("Garder le texte des schémas", icon: "point.3.connected.trianglepath.dotted", isOn: Binding(
+                        get: { model.keepSchemaText }, set: { model.keepSchemaText = $0 }))
                     toggleRow("Annuler : 2 doigts, 2 tapes · Rétablir : 3 doigts", icon: "hand.tap", isOn: $model.tapUndo)
                 }
 

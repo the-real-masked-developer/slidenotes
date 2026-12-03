@@ -264,6 +264,8 @@ struct NotebookCanvas: UIViewRepresentable {
         pencilSeen.delegate = c
         scroll.addGestureRecognizer(pencilSeen)
         scroll.onLayout = { [weak c] in c?.layout() }
+        // Doigt sur un objet sélectionné : l'objet bouge, le carnet ne défile pas (deux doigts : zoom toujours possible).
+        model.onObjectDrag = { [weak scroll] on in scroll?.panGestureRecognizer.isEnabled = !on }
         return scroll
     }
 
@@ -347,6 +349,8 @@ struct NotebookCanvas: UIViewRepresentable {
                 shownMerged = marksMerged
                 reloadInk()
             }
+            // Sécurité : sans objet tenu, le défilement est toujours actif.
+            if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
             let engineOn = isLive && model.selection == nil
             if engine.gesture.isEnabled != engineOn { engine.gesture.isEnabled = engineOn }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
@@ -577,7 +581,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 fittedPage = widest
                 let margin: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 16
                 let fit = (w - margin) / widest
-                minZoom = fit * 0.5
+                minZoom = fit * 0.22                     // pincer pour voir plusieurs pages d'un coup
                 maxZoom = fit * 5
                 if scroll.zoomScale != 1 { scroll.zoomScale = 1 }
                 zoom = fit

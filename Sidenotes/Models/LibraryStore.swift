@@ -230,7 +230,8 @@ final class LibraryStore {
                                deletedAt: meta.deletedAt, decks: meta.decks, horizontal: meta.horizontal,
                                landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont,
                                coverStyle: meta.coverStyle, aiNotes: meta.aiNotes,
-                               lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel)
+                               lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel,
+                               showSlideText: meta.showSlideText, schemaText: meta.schemaText)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -532,12 +533,29 @@ final class LibraryStore {
             doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
                                     text: "", ocrText: "", createdAt: .now, version: 0, isCover: true))
         }
+        // Page « Écriture clavier » marquée comme telle (sinon la zone d'écriture au clavier ne s'ouvrait pas).
         doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
                                 text: "", ocrText: "", createdAt: .now, version: 0,
+                                paper: paper == .keyboard ? paper.rawValue : nil,
                                 landscape: landscape ? true : nil))
         documents.append(doc)
         persist(documents.count - 1)
         return doc
+    }
+
+    /// Carnets « Écriture clavier » créés avant le correctif : leurs pages vierges sans papier propre
+    /// (affichées comme pages clavier) deviennent de vraies pages clavier. Rien n'est effacé.
+    func repairKeyboardPages(_ docID: UUID) {
+        guard let i = index(docID), documents[i].defaultPaper == PaperStyle.keyboard.rawValue else { return }
+        var changed = false
+        for k in documents[i].slides.indices {
+            let s = documents[i].slides[k]
+            guard s.paper == nil, !s.isCover, !s.isPDF, !s.hasPhoto, s.photos.isEmpty, s.images.isEmpty,
+                  s.textBoxes.isEmpty, s.blocks.isEmpty, (s.tables ?? []).isEmpty else { continue }
+            documents[i].slides[k].paper = PaperStyle.keyboard.rawValue
+            changed = true
+        }
+        if changed { persist(i) }
     }
 
     func rename(_ id: UUID, to title: String) {
@@ -982,6 +1000,20 @@ final class LibraryStore {
     func setLectureLayout(_ layout: String, for docID: UUID) {
         guard let i = index(docID) else { return }
         documents[i].lectureLayout = layout
+        persist(i)
+    }
+
+    /// Texte lu affiché sous la photo, pour ce carnet.
+    func setShowSlideText(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].showSlideText = on
+        persist(i)
+    }
+
+    /// Garder le texte des schémas, pour ce carnet.
+    func setSchemaText(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].schemaText = on
         persist(i)
     }
 

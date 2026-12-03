@@ -750,6 +750,7 @@ private struct EditorScreen: View {
                             .bounce(on: model.tool == t)
                     }
                     .accessibilityLabel(t.label)
+                    .accessibilityAddTraits(model.tool == t ? .isSelected : [])
                     .tip(t.label, t.tip, icon: t.icon)
                 }
             }
@@ -765,13 +766,13 @@ private struct EditorScreen: View {
                 Image(systemName: "arrow.uturn.backward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: undoTaps)
             }
-            .accessibilityLabel("Annuler").buttonStyle(PressStyle()).disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.3)
+            .accessibilityLabel("Annuler").accessibilityIdentifier("editor.undo").buttonStyle(PressStyle()).disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.3)
             .tip("Annuler", "Défait la dernière action.", icon: "arrow.uturn.backward")
             Button { redoTaps += 1; withAnimation(Motion.snappy) { model.redo() } } label: {
                 Image(systemName: "arrow.uturn.forward").font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34).bounce(on: redoTaps)
             }
-            .accessibilityLabel("Rétablir").buttonStyle(PressStyle()).disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.3)
+            .accessibilityLabel("Rétablir").accessibilityIdentifier("editor.redo").buttonStyle(PressStyle()).disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.3)
             .tip("Rétablir", "Refait l'action annulée.", icon: "arrow.uturn.forward")
             Divider().frame(height: 24).padding(.horizontal, 4)
             toolProperties
@@ -843,7 +844,7 @@ private struct EditorScreen: View {
                          icon: shape.icon)
                 }
             }
-            if !compact { hint("Les coins redimensionnent sans changer l'épaisseur") }
+            if !compact { hint("Coins : agrandir · côtés : étirer · l'épaisseur ne change pas") }
         case .text:
             if model.currentIsKeyboard {
                 RichTextToolbar(model: model)          // barre d'outils clavier
