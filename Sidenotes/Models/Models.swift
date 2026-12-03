@@ -627,6 +627,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var favorite: Bool?            // carnet favori (accueil)
     var coverFont: String?         // police du titre de la couverture
     var coverStyle: String?        // style de la page de garde (CoverStyle)
+    var aiNotes: Bool?             // notes de l'IA automatiques après une photo (nil = réglage général)
 }
 
 /// Dossier de la bibliothèque, avec icône personnalisable (symbole ou emoji) au centre.

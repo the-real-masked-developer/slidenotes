@@ -3,6 +3,13 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Avant livraison — 03/12/2026 (Claude, branche `claude/avant-livraison`, inclut `claude/traits-et-notes`) ⏳
+- RÉGRESSION (depuis v1.0.58) : un toucher sur un carnet ouvrait la sélection multiple. Cause : `LongPressGesture.sequenced` → `.first(true)` arrive dès que le doigt se pose ; je l'utilisais comme « appui long réussi ». Corrigé partout (accueil, volet des pages, couleurs) : seulement `.second(true, …)`, et `@GestureState` (volet, couleurs) remis à zéro tout seul. Voir [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
+- Traits qui disparaissent : en plus du gribouillage, `applyTool`/`show` réassignaient outil, encre et types de toucher à chaque mise à jour (OCR, notes IA, enregistrement) → peut interrompre un trait. Désormais écrits seulement s'ils changent (`sameTool`, `sameInk`).
+- Copier / couper / coller (`ClipPayload` JSON + fichiers, plus PNG et texte pour les autres apps). Annuler 2 doigts / rétablir 3 doigts (`gesture.tapUndo`). Notes IA par carnet (`ScanDocument.aiNotes`, synchronisé). Mini-barre, poignées, barre de tableau et poignées de texte à l'échelle 1/zoom.
+- Tests automatiques ajoutés (CI) : `WidthScale`, `InkMath` (points figés), `ScribbleShape`, `ReorderMath` (dans `QualitySupport.swift`, utilisés par l'app).
+- Proposition « Mode cours » envoyée à l'utilisateur (`PROPOSAL_MODE_COURS.md`), en attente de validation.
+
 ## Traits effacés, épaisseur, notes IA en zone de texte — 03/12/2026 (Claude, branche `claude/traits-et-notes`) ⏳
 - Traits qui disparaissaient (les deux moteurs) : `Scribble.isScribble` trop permissif (5 inversions de ±12 % suffisaient : l'écriture liée passait). Nouveau critère : ≥ 8 balayages couvrant ≥ 55 % de l'étendue (hystérésis 25 %), longueur > 6× l'étendue, zone allongée ; effacement si ≥ 75 % du trait est sous le gribouillage ; toast ; réglage `ink.scribbleErase`.
 - Épaisseur aperçu ≠ trait final : l'aperçu PenEngineV3 est désormais dessiné par PencilKit dans la toile `capture` (même géométrie que `ink`), morceaux figés de 64 points + fin vivante ; surligneur en un seul trait (transparence), toile en « produit ». Calque vectoriel supprimé.

@@ -1,5 +1,6 @@
 import SwiftUI
 import PencilKit
+import UniformTypeIdentifiers
 import Observation
 
 enum EditorTool: String, CaseIterable {
@@ -1201,6 +1202,19 @@ final class NotebookEditorModel {
         reload()
     }
 
+    /// Deux tapes à deux doigts = annuler, à trois doigts = rétablir (activé par défaut).
+    static var tapUndoEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "gesture.tapUndo") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "gesture.tapUndo") }
+    }
+    var tapUndo: Bool = NotebookEditorModel.tapUndoEnabled { didSet { Self.tapUndoEnabled = tapUndo } }
+
+    /// Notes de l'IA automatiques après chaque photo : choix du carnet, sinon le réglage général.
+    var autoAINotes: Bool {
+        get { document?.aiNotes ?? SideNotes.autoEnabled }
+        set { store.setAINotes(newValue, for: docID); toast = newValue ? "Notes de l'IA activées pour ce carnet" : "Notes de l'IA coupées pour ce carnet" }
+    }
+
     var horizontalScroll: Bool {
         get { document?.horizontal ?? false }
         set {
@@ -1604,6 +1618,126 @@ final class NotebookEditorModel {
         transformSelection(to: sel.bounds.offsetBy(dx: 24, dy: 24))
     }
 
+    // MARK: Copier / couper / coller
+
+    /// Contenu copié : tout ce qu'il faut pour le recoller ailleurs (autre page, autre carnet), fichiers compris.
+    struct ClipPayload: Codable {
+        var version = 1
+        var bounds: CGRect
+        var drawing: Data?
+        var boxes: [TextBox] = []
+        var images: [PageImage] = []
+        var photos: [SlidePhoto] = []
+        var tables: [PageTable] = []
+        var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
+    }
+    static let clipType = "com.monnom.sidenotes.clip"
+
+    /// Copie la sélection : pour Sidenotes (tout le contenu), et pour les autres apps (image + texte).
+    func copySelection() {
+        guard let sel = selection else { return }
+        var clip = ClipPayload(bounds: sel.bounds)
+        if !sel.strokes.isEmpty { clip.drawing = PKDrawing(strokes: sel.strokes).dataRepresentation() }
+        clip.boxes = sel.boxes
+        clip.images = sel.images
+        clip.photos = sel.photos
+        clip.tables = sel.tables
+        let p = store.paths
+        for img in sel.images { clip.files["\(img.id.uuidString)-img"] = try? Data(contentsOf: store.pageImageURL(docID, img.id)) }
+        for ph in sel.photos {
+            clip.files["\(ph.id.uuidString)-photo"] = try? Data(contentsOf: p.photoCropped(docID, ph.id))
+            clip.files["\(ph.id.uuidString)-photo-original"] = try? Data(contentsOf: p.photoOriginal(docID, ph.id))
+        }
+        var item: [String: Any] = [:]
+        if let data = try? JSONEncoder().encode(clip) { item[Self.clipType] = data }
+        if let png = sel.preview?.pngData() { item[UTType.png.identifier] = png }
+        let texts = sel.boxes.map(\.plainText) + sel.photos.map(\.displayedText)
+            + sel.tables.map { $0.cells.map { $0.joined(separator: "\t") }.joined(separator: "\n") }
+        let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if !text.isEmpty { item[UTType.utf8PlainText.identifier] = text }
+        UIPasteboard.general.setItems([item], options: [:])
+        toast = "Copié"
+    }
+
+    func cutSelection() {
+        guard selection != nil else { return }
+        copySelection()
+        deleteSelection()
+        toast = "Coupé"
+    }
+
+    /// Colle sur la page affichée : contenu de Sidenotes (sélectionné, prêt à déplacer), image ou texte d'une autre app.
+    func paste() {
+        guard let page = currentPageID, let slide = slide(page) else { toast = "Ouvre une page pour coller"; return }
+        let pb = UIPasteboard.general
+        let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
+        let center = CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
+        finalizeSelection()
+        if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+            pasteClip(clip, on: page, pageSize: pageSize)
+        } else if let image = pb.image {
+            let id = UUID()
+            store.writePageImage(image, id: id, in: docID)
+            let aspect = image.size.width / max(image.size.height, 1)
+            let w = min(pageSize.width - 2 * PageMetrics.margin, 360)
+            let img = PageImage(id: id, center: center, width: w, aspect: aspect)
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
+            commit()
+            toast = "Image collée"
+        } else if let text = pb.string, !text.isEmpty {
+            let box = TextBox(text: text, center: center, width: min(360, pageSize.width - 2 * PageMetrics.margin), fontSize: 13)
+            startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
+            commit()
+            toast = "Texte collé"
+        } else {
+            toast = "Rien à coller"
+        }
+    }
+
+    private func pasteClip(_ clip: ClipPayload, on page: UUID, pageSize: CGSize) {
+        // Même page et encore visible à sa place : décalé (comme « Dupliquer ») ; sinon au centre de la page.
+        let inPage = CGRect(origin: .zero, size: pageSize).contains(clip.bounds)
+        let target = inPage ? clip.bounds.offsetBy(dx: 24, dy: 24)
+                            : CGRect(x: (pageSize.width - clip.bounds.width) / 2, y: (pageSize.height - clip.bounds.height) / 2,
+                                     width: clip.bounds.width, height: clip.bounds.height)
+        let dx = target.minX - clip.bounds.minX, dy = target.minY - clip.bounds.minY
+        let shift = CGAffineTransform(translationX: dx, y: dy)
+        let p = store.paths
+        try? FileManager.default.createDirectory(at: p.folder(docID), withIntermediateDirectories: true)
+        var strokes: [PKStroke] = []
+        if let data = clip.drawing, let d = try? PKDrawing(data: data) {
+            strokes = d.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+        }
+        let boxes = clip.boxes.map { b -> TextBox in
+            var c = b; c.id = UUID(); c.sourcePhoto = nil
+            c.center = CGPoint(x: b.center.x + dx, y: b.center.y + dy); return c
+        }
+        let images = clip.images.compactMap { img -> PageImage? in
+            guard let data = clip.files["\(img.id.uuidString)-img"] else { return nil }
+            var c = img; c.id = UUID()
+            try? data.write(to: store.pageImageURL(docID, c.id), options: .atomic)
+            c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
+        }
+        let photos = clip.photos.compactMap { ph -> SlidePhoto? in
+            guard let cropped = clip.files["\(ph.id.uuidString)-photo"] else { return nil }
+            var c = ph; c.id = UUID()
+            try? cropped.write(to: p.photoCropped(docID, c.id), options: .atomic)
+            if let original = clip.files["\(ph.id.uuidString)-photo-original"] {
+                try? original.write(to: p.photoOriginal(docID, c.id), options: .atomic)
+            }
+            c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
+        }
+        let tables = clip.tables.map { t -> PageTable in
+            var c = t; c.id = UUID(); c.origin = CGPoint(x: t.origin.x + dx, y: t.origin.y + dy); return c
+        }
+        guard !strokes.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tables.isEmpty else {
+            toast = "Rien à coller"; return
+        }
+        startSelection(Selection(pageID: page, strokes: strokes, boxes: boxes, images: images, photos: photos, tables: tables, bounds: .zero))
+        commit()
+        toast = "Collé · glisse pour placer"
+    }
+
     func deleteSelection() {
         guard selection != nil else { return }
         selection = nil
@@ -1674,7 +1808,7 @@ final class NotebookEditorModel {
         updatePhoto(id) { $0.text = text; $0.ocrText = text }
         relayout()
         // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
-        if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
+        if autoAINotes, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
             generateNotes(for: id)
         }
     }

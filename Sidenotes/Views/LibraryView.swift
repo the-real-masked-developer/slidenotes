@@ -70,6 +70,7 @@ struct FolderContentView: View {
     @State private var pdfToImport: PDFImportItem?
     // Glisser-déposer : carnet ou dossier maintenu, position du doigt, cadres des dossiers (cibles).
     @State private var dragItem: MoveItem?
+    @State private var liftedID: UUID?           // élément soulevé par l'appui long en cours
     @State private var dragPoint: CGPoint = .zero
     @State private var dropFrames: [UUID: CGRect] = [:]
     private static let parentDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
@@ -309,21 +310,25 @@ struct FolderContentView: View {
         LongPressGesture(minimumDuration: 0.4)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("home")))
             .onChanged { value in
-                switch value {
-                case .first(true):
-                    // Sécurité : jamais bloqué si le geste est interrompu sans fin.
+                // `.first(true)` = le doigt vient de se poser (simple toucher possible) : on ne fait RIEN.
+                // `.second` = l'appui long a réussi : sélection, puis glisser.
+                guard case .second(true, let d) = value else { return }
+                if liftedID != item.id {
+                    liftedID = item.id
+                    // Le toucher qui termine l'appui long n'ouvre pas le carnet (sécurité : 2 s au plus).
                     suppressTapUntil = Date().addingTimeInterval(2)
                     if item.kind == .folder { beginSelection(folder: item.id) } else { beginSelection(doc: item.id) }
-                case .second(true, let d?):
+                }
+                if let d {
                     if dragItem == nil, hypot(d.translation.width, d.translation.height) > 8 {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         withAnimation(Motion.snappy) { dragItem = item }
                     }
                     dragPoint = d.location
-                default: break
                 }
             }
             .onEnded { _ in
+                liftedID = nil
                 suppressTapUntil = Date().addingTimeInterval(0.4)
                 guard let item = dragItem else { return }
                 let target = currentDropTarget
@@ -438,6 +443,7 @@ struct FolderContentView: View {
 
     private func endSelection() {
         suppressTapUntil = .distantPast
+        liftedID = nil
         withAnimation(Motion.snappy) { selecting = false; selectedDocs = []; selectedFolders = [] }
     }
 

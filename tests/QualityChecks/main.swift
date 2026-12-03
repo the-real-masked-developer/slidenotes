@@ -37,4 +37,86 @@ let alias = root.appendingPathComponent("Alias", isDirectory: true)
 try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
 try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
 require(BackupDestination.resolve(alias, library: library).resolvingSymlinksInPath().path == backup.resolvingSymlinksInPath().path, "library alias")
-print("PASS: lossless text chunks, Unicode, limits, line boundaries and backup destinations")
+
+// MARK: Non-régression : épaisseurs (curseur logarithmique)
+let widthRange: ClosedRange<CGFloat> = 0.1...60
+require(WidthScale.position(of: 0.1, in: widthRange) == 0, "épaisseur minimale au début du curseur")
+require(WidthScale.position(of: 60, in: widthRange) == 1, "épaisseur maximale au bout du curseur")
+var lastPosition: CGFloat = -1
+for v in [0.1, 0.3, 0.5, 0.8, 1.2, 2, 3.5, 10, 30, 60] as [CGFloat] {
+    let t = WidthScale.position(of: v, in: widthRange)
+    require(t > lastPosition, "curseur d'épaisseur croissant (\(v))")
+    lastPosition = t
+    let back = WidthScale.value(at: t, in: widthRange)
+    require(abs(back - v) / v < 0.06, "aller-retour du curseur d'épaisseur (\(v) → \(back))")
+}
+
+// MARK: Non-régression : lissage du moteur d'écriture (le trait déjà écrit ne bouge plus)
+var seed: UInt64 = 42
+func nextRandom() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat(seed >> 33) / CGFloat(1 << 31) }
+var walk: [CGPoint] = [CGPoint(x: 100, y: 100)]
+for _ in 0..<599 { let p = walk.last!; walk.append(CGPoint(x: p.x + nextRandom() * 2 - 0.6, y: p.y + nextRandom() * 2 - 1)) }
+for sigma in [0, 2, 4.5, 10] as [CGFloat] {
+    let kernel = InkMath.kernel(sigma: sigma)
+    let radius = kernel.count - 1
+    let short = 400, long = 600
+    for i in 0..<(short - 1 - radius) {
+        let a = InkMath.smoothed(i, count: short, kernel: kernel) { walk[$0] }
+        let b = InkMath.smoothed(i, count: long, kernel: kernel) { walk[$0] }
+        require(a == b, "point figé inchangé quand le trait s'allonge (σ \(sigma), \(i))")
+        if i >= radius + 40 {
+            let c = InkMath.smoothed(i, count: long, kernel: kernel, minIndex: i - radius) { walk[$0] }
+            require(c == b, "calcul partiel identique au calcul complet (σ \(sigma), \(i))")
+        }
+    }
+    require(InkMath.smoothed(0, count: short, kernel: kernel) { walk[$0] } == walk[0], "début du trait fixe (σ \(sigma))")
+    require(InkMath.smoothed(short - 1, count: short, kernel: kernel) { walk[$0] } == walk[short - 1], "pointe du trait sous le stylet (σ \(sigma))")
+}
+require(InkMath.kernel(sigma: 0) == [1], "lissage 0 % = tracé brut")
+
+// MARK: Non-régression : « gribouiller pour effacer » ne se déclenche pas en écrivant
+func zigzag(passes: Int, width: CGFloat = 100, drift: CGFloat = 20, n: Int = 400) -> [CGPoint] {
+    (0..<n).map { i -> CGPoint in
+        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(passes)
+        let k = Int(t), f = t - CGFloat(k)
+        return CGPoint(x: k % 2 == 0 ? width * f : width * (1 - f), y: drift * CGFloat(i) / CGFloat(n - 1))
+    }
+}
+func cursive(length: CGFloat = 150, n: Int = 500) -> [CGPoint] {
+    (0..<n).map { i -> CGPoint in
+        let t = CGFloat(i) / CGFloat(n - 1) * length
+        return CGPoint(x: t + 4 * sin(t * 0.8), y: 8 * sin(t / 3) + 3 * cos(t * 0.8))
+    }
+}
+func arches(_ count: Int, n: Int = 300) -> [CGPoint] {          // « mmm »
+    (0..<n).map { i -> CGPoint in
+        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(count) * .pi
+        return CGPoint(x: t * 6, y: -abs(sin(t)) * 15)
+    }
+}
+func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
+    (0..<n).map { i -> CGPoint in
+        let t = CGFloat(i) / CGFloat(n - 1) * CGFloat(count) * 2 * .pi
+        return CGPoint(x: t * 1.6 + 4 * sin(t), y: -30 * abs(sin(t / 2)))
+    }
+}
+require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
+require(ScribbleShape.isZigzag(zigzag(passes: 10).map { CGPoint(x: $0.y, y: $0.x) }), "vrai gribouillage vertical reconnu")
+require(ScribbleShape.isZigzag(zigzag(passes: 8)), "4 allers-retours suffisent")
+require(!ScribbleShape.isZigzag(zigzag(passes: 4)), "2 allers-retours ne suffisent pas")
+require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour un gribouillage")
+require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
+require(!ScribbleShape.isZigzag(arches(3)) && !ScribbleShape.isZigzag(arches(6)), "« mmm » jamais pris pour un gribouillage")
+require(!ScribbleShape.isZigzag(loops(3)) && !ScribbleShape.isZigzag(loops(6)), "« lll » jamais pris pour un gribouillage")
+require(!ScribbleShape.isZigzag((0..<200).map { i in
+    CGPoint(x: 50 + 40 * cos(2 * .pi * CGFloat(i) / 200), y: 50 + 40 * sin(2 * .pi * CGFloat(i) / 200)) }), "cercle")
+require(!ScribbleShape.isZigzag((0..<100).map { CGPoint(x: CGFloat($0), y: CGFloat($0) / 2) }), "trait droit")
+
+// MARK: Non-régression : réorganiser les couleurs en glissant
+require(ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 3 || ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8) == 2, "sans glisser : même place")
+require(ReorderMath.destination(from: 2, gap: ReorderMath.gap(from: 2, dx: 0, slot: 30, count: 8)) == nil, "sans glisser : rien ne bouge")
+require(ReorderMath.destination(from: 0, gap: ReorderMath.gap(from: 0, dx: 90, slot: 30, count: 8)) == 3, "glisser de 3 cases vers la droite")
+require(ReorderMath.destination(from: 5, gap: ReorderMath.gap(from: 5, dx: -180, slot: 30, count: 8)) == 0, "glisser jusqu'au début")
+require(ReorderMath.destination(from: 6, gap: ReorderMath.gap(from: 6, dx: 900, slot: 30, count: 8)) == 7, "glisser au-delà de la fin")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering")

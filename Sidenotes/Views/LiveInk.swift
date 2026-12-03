@@ -217,11 +217,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
 
     private static let forceKernel = kernelFor(sigma: 6)
     private static let nibKernel = kernelFor(sigma: 3)
-    private static func kernelFor(sigma: CGFloat) -> [CGFloat] {
-        guard sigma >= 0.35 else { return [1] }
-        let r = Int((sigma * 2.5).rounded(.up))
-        return (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
-    }
+    private static func kernelFor(sigma: CGFloat) -> [CGFloat] { InkMath.kernel(sigma: sigma) }
 
     override init() {
         super.init()
@@ -315,14 +311,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         let s0 = max(base, from - 12)
         var P = [CGPoint](repeating: .zero, count: n - s0)
         for i in s0..<n {
-            let rr = min(radius, i, n - 1 - i, i - base)
-            if rr <= 0 { P[i - s0] = at(i).p; continue }
-            var x: CGFloat = 0, y: CGFloat = 0, sum: CGFloat = 0
-            for k in -rr...rr {
-                let w = kernel[abs(k)], q = at(i + k).p
-                x += q.x * w; y += q.y * w; sum += w
-            }
-            P[i - s0] = CGPoint(x: x / sum, y: y / sum)
+            P[i - s0] = InkMath.smoothed(i, count: n, kernel: kernel, minIndex: base) { at($0).p }
         }
         @inline(__always) func pos(_ i: Int) -> CGPoint { P[min(max(i, s0), n - 1) - s0] }
 

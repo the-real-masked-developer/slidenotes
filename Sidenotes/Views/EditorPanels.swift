@@ -175,7 +175,7 @@ struct AddPagePanel: View {
 
 // MARK: - Plus d'options
 
-enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNative, search, rename, deletePage, newTab }
+enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNative, search, rename, deletePage, newTab, paste }
 
 struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
@@ -197,6 +197,7 @@ struct MorePanel: View {
                         PanelRow(icon: land ? "rectangle.portrait" : "rectangle",
                                  title: land ? "Passer en portrait" : "Passer en paysage") { model.setLandscape(!land, pages: [id]) }
                     }
+                    PanelRow(icon: "doc.on.clipboard", title: "Coller (photo, texte, image, encre…)") { action(.paste) }
                     PanelRow(icon: "plus.square.on.square", title: "Dupliquer la page") {
                         if let id = model.currentPageID { model.duplicatePage(id) }
                     }
@@ -223,6 +224,9 @@ struct MorePanel: View {
                     .padding(12)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     toggleRow("Dessiner avec le doigt", icon: "hand.draw", isOn: $model.fingerDrawing)
+                    toggleRow("Notes de l'IA après chaque photo", icon: "sparkles", isOn: Binding(
+                        get: { model.autoAINotes }, set: { model.autoAINotes = $0 }))
+                    toggleRow("Annuler : 2 doigts, 2 tapes · Rétablir : 3 doigts", icon: "hand.tap", isOn: $model.tapUndo)
                 }
 
                 PanelSection(title: "Exporter") {

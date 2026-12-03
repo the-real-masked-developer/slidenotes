@@ -229,7 +229,7 @@ final class LibraryStore {
                                folderID: meta.folderID, defaultPaper: meta.defaultPaper, defaultTone: meta.defaultTone,
                                deletedAt: meta.deletedAt, decks: meta.decks, horizontal: meta.horizontal,
                                landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont,
-                               coverStyle: meta.coverStyle)
+                               coverStyle: meta.coverStyle, aiNotes: meta.aiNotes)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -974,6 +974,13 @@ final class LibraryStore {
             documents[i].slides[j].landscape = on
         }
         documents[i].landscape = on
+        persist(i)
+    }
+
+    /// Notes de l'IA automatiques après une photo, pour ce carnet seulement.
+    func setAINotes(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].aiNotes = on
         persist(i)
     }
 

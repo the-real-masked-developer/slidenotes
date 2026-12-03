@@ -30,3 +30,89 @@ enum BackupDestination {
             ? selected.appendingPathComponent("Sauvegardes", isDirectory: true) : selected
     }
 }
+
+
+// MARK: - Calculs purs testés à chaque compilation (tests/QualityChecks)
+
+/// Échelle logarithmique des épaisseurs : autant de précision entre 0,1 et 1 qu'entre 10 et 100.
+enum WidthScale {
+    static func position(of v: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
+        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
+        return min(max(log(max(v, lo) / lo) / log(hi / lo), 0), 1)
+    }
+    static func value(at t: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
+        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
+        let v = lo * pow(hi / lo, min(max(t, 0), 1))
+        return v < 1 ? (v * 20).rounded() / 20 : (v < 10 ? (v * 10).rounded() / 10 : v.rounded())
+    }
+}
+
+/// Lissage du moteur d'écriture : moyenne gaussienne centrée, fenêtre resserrée aux extrémités.
+enum InkMath {
+    static func kernel(sigma: CGFloat) -> [CGFloat] {
+        guard sigma >= 0.35 else { return [1] }
+        let r = Int((sigma * 2.5).rounded(.up))
+        return (0...r).map { k in exp(-CGFloat(k * k) / (2 * sigma * sigma)) }
+    }
+
+    /// Point i lissé parmi n points (`point(j)` donne le point j, pour j ≥ minIndex).
+    /// Début et pointe ne bougent pas ; un point à plus de `kernel.count - 1` pas de la fin ne change plus
+    /// quand le trait s'allonge (c'est ce qui permet de figer le trait déjà écrit).
+    static func smoothed(_ i: Int, count n: Int, kernel: [CGFloat], minIndex: Int = 0,
+                         point: (Int) -> CGPoint) -> CGPoint {
+        let radius = kernel.count - 1
+        let rr = min(radius, i, n - 1 - i, i - minIndex)
+        if rr <= 0 { return point(i) }
+        var x: CGFloat = 0, y: CGFloat = 0, sum: CGFloat = 0
+        for k in -rr...rr {
+            let w = kernel[abs(k)], q = point(i + k)
+            x += q.x * w; y += q.y * w; sum += w
+        }
+        return CGPoint(x: x / sum, y: y / sum)
+    }
+}
+
+/// « Gribouiller pour effacer » : un vrai va-et-vient serré (≥ 4 allers-retours qui balaient presque toute la zone).
+/// L'écriture, même liée ou rapide, avance : elle n'en fait jamais autant sur toute sa largeur.
+enum ScribbleShape {
+    static func isZigzag(_ pts: [CGPoint]) -> Bool {
+        guard pts.count >= 16 else { return false }
+        let xs = pts.map(\.x), ys = pts.map(\.y)
+        let w = (xs.max() ?? 0) - (xs.min() ?? 0), h = (ys.max() ?? 0) - (ys.min() ?? 0)
+        let along = w >= h
+        let span = max(w, h), cross = min(w, h)
+        guard span > 6 else { return false }
+        let values = along ? xs : ys
+        var sweeps: [CGFloat] = []
+        var start = values[0], extreme = values[0]
+        var direction: CGFloat = 0
+        for v in values.dropFirst() {
+            if direction == 0 {
+                if abs(v - start) > span * 0.25 { direction = v > start ? 1 : -1; extreme = v }
+            } else if (v - extreme) * direction > 0 {
+                extreme = v
+            } else if abs(v - extreme) > span * 0.25 {
+                sweeps.append(abs(extreme - start))
+                start = extreme; extreme = v; direction = -direction
+            }
+        }
+        if direction != 0 { sweeps.append(abs(extreme - start)) }
+        let full = sweeps.filter { $0 >= span * 0.55 }.count
+        var length: CGFloat = 0
+        for (a, c) in zip(pts, pts.dropFirst()) { length += hypot(c.x - a.x, c.y - a.y) }
+        return full >= 8 && length > span * 6 && cross <= span * 0.9
+    }
+}
+
+/// Réorganisation des couleurs par glisser : espace d'insertion visé, puis position finale.
+enum ReorderMath {
+    /// Espace d'insertion (0…count) pour un élément parti de `from` et glissé de `dx` (cases de largeur `slot`).
+    static func gap(from: Int, dx: CGFloat, slot: CGFloat, count: Int) -> Int {
+        min(max(Int(((CGFloat(from) + 0.5) * slot + dx) / slot + 0.5), 0), count)
+    }
+    /// Indice final après « retirer puis insérer », ou nil si l'élément ne bouge pas.
+    static func destination(from: Int, gap: Int) -> Int? {
+        guard gap != from, gap != from + 1 else { return nil }
+        return gap > from ? gap - 1 : gap
+    }
+}

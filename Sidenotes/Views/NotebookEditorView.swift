@@ -261,7 +261,8 @@ private struct EditorScreen: View {
     @State private var showMorePanel = false
     @State private var showQuickColors = false
     /// Couleur maintenue dans la barre flottante : rangée (tag), position de départ, déplacement horizontal.
-    @State private var colorDrag: (tag: Int, from: Int, dx: CGFloat)?
+    /// (État du geste : remis à zéro tout seul si le geste s'interrompt.)
+    @GestureState private var colorDrag: (tag: Int, from: Int, dx: CGFloat)?
     @State private var closingTab: UUID?
     @State private var showTablePicker = false
     @State private var undoTaps = 0
@@ -624,6 +625,7 @@ private struct EditorScreen: View {
                           case .rename: newTitle = title; renaming = true
                           case .deletePage: confirmDeletePage = true
                           case .newTab: model.saveNow(); tabs.add()
+                          case .paste: model.paste()
                           }
                           }
                       })
@@ -863,9 +865,7 @@ private struct EditorScreen: View {
         let count = colors.wrappedValue.count
         let drag = colorDrag?.tag == tag ? colorDrag : nil
         // Espace d'insertion visé (0…count) pendant le glissé.
-        let gap: Int? = drag.map { d in
-            min(max(Int(((CGFloat(d.from) + 0.5) * slot + d.dx) / slot + 0.5), 0), count)
-        }
+        let gap: Int? = drag.map { d in Self.colorGap(from: d.from, dx: d.dx, slot: slot, count: count) }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(colors.wrappedValue.indices, id: \.self) { i in
@@ -889,25 +889,19 @@ private struct EditorScreen: View {
                         .gesture(
                             LongPressGesture(minimumDuration: 0.35)
                                 .sequenced(before: DragGesture(minimumDistance: 0))
-                                .onChanged { value in
-                                    switch value {
-                                    case .first(true):
-                                        if colorDrag == nil {
-                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                            withAnimation(Motion.snappy) { colorDrag = (tag, i, 0) }
-                                        }
-                                    case .second(true, let d?):
-                                        colorDrag = (tag, i, d.translation.width)
-                                    default: break
-                                    }
+                                .updating($colorDrag) { value, state, _ in
+                                    // `.first` = appui en cours ; `.second` = appui long réussi (puis glissé).
+                                    guard case .second(true, let d) = value else { return }
+                                    if state == nil { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                                    state = (tag, i, d?.translation.width ?? 0)
                                 }
-                                .onEnded { _ in
-                                    if let g = gap, let d = colorDrag, g != d.from, g != d.from + 1 {
-                                        let to = g > d.from ? g - 1 : g
+                                .onEnded { value in
+                                    guard case .second(true, let d?) = value else { return }
+                                    let g = Self.colorGap(from: i, dx: d.translation.width, slot: slot, count: count)
+                                    if let to = ReorderMath.destination(from: i, gap: g) {
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        withAnimation(Motion.snappy) { model.moveQuickColor(from: d.from, to: to, highlighter: tag >= 10) }
+                                        withAnimation(Motion.snappy) { model.moveQuickColor(from: i, to: to, highlighter: tag >= 10) }
                                     }
-                                    withAnimation(Motion.snappy) { colorDrag = nil }
                                 }
                         )
                         .accessibilityLabel("Couleur \(i + 1)")
@@ -928,6 +922,11 @@ private struct EditorScreen: View {
         .scrollDisabled(drag != nil)
         .frame(maxWidth: slot * CGFloat(min(count, 8)))
         .layoutPriority(-1)
+    }
+
+    /// Espace d'insertion visé (0…count) quand une couleur partie de `from` a glissé de `dx`.
+    static func colorGap(from: Int, dx: CGFloat, slot: CGFloat, count: Int) -> Int {
+        ReorderMath.gap(from: from, dx: dx, slot: slot, count: count)
     }
 
     /// Diamètre de la pastille = épaisseur réelle du trait à l'écran (au zoom actuel).

@@ -13,6 +13,8 @@ struct TextBoxesLayer: View {
     let onCommit: () -> Void
     /// Hauteur de la page : les zones « ajustées » réduisent leur police pour ne pas dépasser le bas.
     var pageHeight: CGFloat = PageMetrics.minHeight
+    /// Poignées à taille d'écran constante (inverse du zoom de la page).
+    var handleScale: CGFloat = 1
     @FocusState private var focused: UUID?
 
     var body: some View {
@@ -33,6 +35,7 @@ struct TextBoxesLayer: View {
             ForEach(boxes) { box in
                 EditableTextBox(box: binding(for: box.id, fallback: box),
                                 pageHeight: pageHeight,
+                                handleScale: handleScale,
                                 isSelected: interactive && selectedID == box.id,
                                 focused: $focused,
                                 onSelect: { selectedID = box.id },
@@ -67,6 +70,7 @@ struct TextBoxesLayer: View {
 private struct EditableTextBox: View {
     @Binding var box: TextBox
     let pageHeight: CGFloat
+    let handleScale: CGFloat
     let isSelected: Bool
     var focused: FocusState<UUID?>.Binding
     let onSelect: () -> Void
@@ -102,7 +106,7 @@ private struct EditableTextBox: View {
             .overlay(alignment: .topLeading) {
                 if isSelected {
                     handle("arrow.up.and.down.and.arrow.left.and.right")
-                        .offset(x: -16, y: -16)
+                        .offset(x: -16 * handleScale, y: -16 * handleScale)
                         .gesture(DragGesture(coordinateSpace: .named("page"))
                             .onChanged { v in
                                 let s = moveStart ?? box.center
@@ -114,13 +118,13 @@ private struct EditableTextBox: View {
             }
             .overlay(alignment: .topTrailing) {
                 if isSelected {
-                    handle("xmark", tint: .red).offset(x: 16, y: -16).onTapGesture { onDelete() }
+                    handle("xmark", tint: .red).offset(x: 16 * handleScale, y: -16 * handleScale).onTapGesture { onDelete() }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if isSelected {
                     handle("arrow.left.and.right")
-                        .offset(x: 16, y: 16)
+                        .offset(x: 16 * handleScale, y: 16 * handleScale)
                         .gesture(DragGesture(coordinateSpace: .named("page"))
                             .onChanged { v in
                                 let s = widthStart ?? box.width
@@ -144,6 +148,7 @@ private struct EditableTextBox: View {
             .background(tint, in: Circle())
             .frame(width: 40, height: 40)
             .contentShape(Circle())
+            .scaleEffect(handleScale)
     }
 }
 

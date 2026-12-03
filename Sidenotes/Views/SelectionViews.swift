@@ -86,6 +86,8 @@ struct SelectionLayer: View {
 
             if let sel = model.selection, sel.pageID == pageID {
                 let rect = live ?? sel.bounds
+                // Poignées et mini-barre : même taille à l'écran quel que soit le zoom de la page.
+                let k = 1 / max(model.viewZoom, 0.05)
                 if let img = sel.preview {
                     Image(uiImage: img).resizable()
                         .frame(width: rect.width, height: rect.height)
@@ -103,7 +105,7 @@ struct SelectionLayer: View {
                         .onChanged { v in live = sel.bounds.offsetBy(dx: v.translation.width, dy: v.translation.height) }
                         .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
                 // Poignée de rotation : tourne tout ce qui est sélectionné autour du centre.
-                let knob = CGPoint(x: rect.midX, y: max(rect.minY - 30, 16))
+                let knob = CGPoint(x: rect.midX, y: max(rect.minY - 30 * k, 16 * k))
                 Path { p in p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: knob) }
                     .stroke(Theme.ink, lineWidth: 1.5)
                     .allowsHitTesting(false)
@@ -113,6 +115,7 @@ struct SelectionLayer: View {
                     .background(Circle().fill(.white).overlay(Circle().stroke(Theme.ink, lineWidth: 2)))
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
+                    .scaleEffect(k)
                     .position(knob)
                     .gesture(DragGesture(coordinateSpace: .named("selpage"))
                         .onChanged { v in
@@ -133,6 +136,7 @@ struct SelectionLayer: View {
                         .frame(width: 18, height: 18)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
+                        .scaleEffect(k)
                         .position(corner(i, of: rect))
                         .gesture(DragGesture(coordinateSpace: .named("selpage"))
                             .onChanged { v in live = resized(sel.bounds, corner: i, to: v.location) }
@@ -141,12 +145,13 @@ struct SelectionLayer: View {
                 // Photo seule : poignées pour agrandir / réduire son texte et ses notes, indépendamment de la photo.
                 if live == nil, angle == 0, sel.photos.count == 1, sel.strokes.isEmpty, sel.boxes.isEmpty,
                    sel.images.isEmpty, sel.tables.isEmpty, (sel.photos[0].rotation ?? 0) == 0 {
-                    textSizeHandles(sel.photos[0])
+                    textSizeHandles(sel.photos[0], k: k)
                 }
                 // Mini-barre au-dessus ; s'il n'y a pas la place (photo en haut de page), juste à l'intérieur,
                 // centrée, loin des poignées des coins.
                 menu
-                    .position(x: rect.midX, y: rect.minY >= 64 ? rect.minY - 34 : rect.minY + 34)
+                    .scaleEffect(k)
+                    .position(x: rect.midX, y: rect.minY >= 64 * k ? rect.minY - 34 * k : rect.minY + 34 * k)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
@@ -255,6 +260,10 @@ struct SelectionLayer: View {
                     ColorPaletteView(hex: Binding(get: { colorHex }, set: { colorHex = $0; model.recolorSelection($0) }))
                         .presentationCompactAdaptation(.popover)
                 }
+            Button { model.copySelection() } label: { Image(systemName: "doc.on.doc").frame(width: 38, height: 34) }
+                .accessibilityLabel("Copier")
+            Button { model.cutSelection() } label: { Image(systemName: "scissors").frame(width: 38, height: 34) }
+                .accessibilityLabel("Couper")
             Button { model.duplicateSelection() } label: { Image(systemName: "plus.square.on.square").frame(width: 38, height: 34) }
             Button(role: .destructive) { model.deleteSelection() } label: { Image(systemName: "trash").frame(width: 38, height: 34) }
             Button { model.dismissSelection() } label: { Image(systemName: "checkmark").frame(width: 38, height: 34) }
@@ -288,7 +297,7 @@ struct SelectionLayer: View {
     }
 
     @ViewBuilder
-    private func textSizeHandles(_ photo: SlidePhoto) -> some View {
+    private func textSizeHandles(_ photo: SlidePhoto, k: CGFloat) -> some View {
         ForEach(Self.blocks(of: photo)) { block in
             let r = block.rect
             let dragging = sizeDrag?.part == block.part
@@ -305,7 +314,8 @@ struct SelectionLayer: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(Theme.ink, in: Capsule())
-                    .position(x: r.midX, y: max(r.minY - 16, 10))
+                    .scaleEffect(k)
+                    .position(x: r.midX, y: max(r.minY - 16 * k, 10 * k))
                     .allowsHitTesting(false)
             }
             // Poignée à droite du bloc : glisser vers le bas = plus grand, vers le haut = plus petit.
@@ -320,7 +330,8 @@ struct SelectionLayer: View {
             .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
             .frame(width: 44, height: 56)
             .contentShape(Rectangle())
-            .position(x: r.maxX + 22, y: r.midY)
+            .scaleEffect(k)
+            .position(x: r.maxX + 22 * k, y: r.midY)
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("selpage"))
                 .onChanged { v in
                     if sizeDrag?.part != block.part {
@@ -328,8 +339,8 @@ struct SelectionLayer: View {
                         UISelectionFeedbackGenerator().selectionChanged()
                     }
                     guard let start = sizeDrag?.start else { return }
-                    // 150 pt de glissé = taille doublée (ou divisée par deux) ; pas d'un demi-point.
-                    let target = start * pow(2, v.translation.height / 150)
+                    // 150 pt de glissé à l'écran = taille doublée (ou divisée par deux) ; pas d'un demi-point.
+                    let target = start * pow(2, v.translation.height / (150 * k))
                     let range = SlidePhoto.manualSizeRange
                     let new = (min(max(target, range.lowerBound), range.upperBound) * 2).rounded() / 2
                     model.updateSelectedPhoto { p in

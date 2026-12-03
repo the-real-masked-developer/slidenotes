@@ -127,19 +127,6 @@ final class PaletteStore {
 }
 
 /// Curseur d'épaisseur en biseau (fin → épais), avec aperçu du trait en direct.
-/// Échelle logarithmique des épaisseurs : autant de précision entre 0,1 et 1 qu'entre 10 et 100.
-enum WidthScale {
-    static func position(of v: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
-        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
-        return min(max(log(max(v, lo) / lo) / log(hi / lo), 0), 1)
-    }
-    static func value(at t: CGFloat, in r: ClosedRange<CGFloat>) -> CGFloat {
-        let lo = max(r.lowerBound, 0.01), hi = max(r.upperBound, lo * 1.01)
-        let v = lo * pow(hi / lo, min(max(t, 0), 1))
-        return v < 1 ? (v * 20).rounded() / 20 : (v < 10 ? (v * 10).rounded() / 10 : v.rounded())
-    }
-}
-
 struct WidthSlider: View {
     @Binding var value: CGFloat
     let range: ClosedRange<CGFloat>
