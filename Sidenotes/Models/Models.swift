@@ -129,6 +129,10 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var showNotes = true
     var diagram: DiagramSpec?           // schéma refait à neuf (structure + texte exact de la diapo)
     var rotation: Double?               // radians (pivoter)
+    /// Taille choisie à la main pour le texte de la diapo / les notes de l'IA (pt), indépendante de la photo.
+    /// nil = automatique (suit la photo et s'ajuste pour tenir sur la page).
+    var textSize: CGFloat?
+    var notesSize: CGFloat?
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
@@ -143,16 +147,24 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     /// Taille la plus petite permise quand le texte est long (reste lisible, surtout en zoomant).
     static let minCaptionSize: CGFloat = 6
 
-    /// Taille du texte sous la photo (texte lu et notes de l'IA) :
+    /// Taille du texte de la diapo sous la photo : choisie à la main, sinon automatique.
+    var fontSize: CGFloat { textSize ?? autoSize }
+    /// Taille des notes de l'IA : choisie à la main, sinon automatique.
+    var notesFontSize: CGFloat { notesSize ?? autoSize }
+    static let manualSizeRange: ClosedRange<CGFloat> = 5...48
+
+    /// Taille automatique (texte lu et notes de l'IA) :
     /// - proportionnelle à la largeur de la photo (une petite photo a un petit texte) ;
     /// - réduite automatiquement si le texte est long, pour que la photo et son texte tiennent sur une page.
     /// Aucun texte n'est jamais coupé : au pire, la taille minimale est gardée et la page s'allonge.
-    var fontSize: CGFloat {
+    /// Une partie réglée à la main garde sa taille ; seule la partie automatique s'ajuste.
+    var autoSize: CGFloat {
         let base = max(Self.captionSize * scale, Self.minCaptionSize)
+        if textSize != nil && notesSize != nil { return base }
         var nh = Hasher()
         if showNotes { for n in notes { nh.combine(n.kind.rawValue); nh.combine(n.text); nh.combine(n.details); nh.combine(n.showsDetailOnPage) } }
         let key = FitKey(text: displayedText, showText: showText, notes: nh.finalize(), width: width,
-                         imageHeight: imageHeight, diagram: diagramHeight, base: base)
+                         imageHeight: imageHeight, diagram: diagramHeight, base: base, textSize: textSize, notesSize: notesSize)
         if let cached = SlidePhoto.cached(key) { return cached }
         // Place disponible sous l'image : une page (marges comprises), à l'échelle de la photo ; au moins 60 % de l'image.
         let budget = max((PageMetrics.minHeight - 2 * PageMetrics.margin) * scale - imageHeight - diagramHeight,
@@ -177,6 +189,8 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         let imageHeight: CGFloat
         let diagram: CGFloat
         let base: CGFloat
+        let textSize: CGFloat?
+        let notesSize: CGFloat?
     }
     // Mesures mémorisées (le calcul de mise en page est appelé souvent) ; verrou : l'export peut mesurer en parallèle.
     private static var fitCache: [FitKey: CGFloat] = [:]
@@ -191,9 +205,9 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         fitCache[key] = size
     }
 
-    /// Hauteur du texte et des notes pour une taille donnée.
+    /// Hauteur du texte et des notes pour une taille automatique donnée (les tailles choisies à la main restent).
     private func extraHeight(fontSize size: CGFloat) -> CGFloat {
-        textHeight(fontSize: size) + notesHeight(fontSize: size)
+        textHeight(fontSize: textSize ?? size) + notesHeight(fontSize: notesSize ?? size)
     }
     var spacing: CGFloat { 8 * scale }
 
@@ -231,7 +245,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     }
 
     /// Hauteur des notes en marge (cartes colorées sous la photo).
-    var notesHeight: CGFloat { notesHeight(fontSize: fontSize) }
+    var notesHeight: CGFloat { notesHeight(fontSize: notesFontSize) }
 
     private func notesHeight(fontSize size: CGFloat) -> CGFloat {
         guard showNotes, !notes.isEmpty else { return 0 }
@@ -342,6 +356,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
+        case textSize, notesSize
     }
 
     init(from decoder: Decoder) throws {
@@ -361,6 +376,8 @@ extension SlidePhoto {
         showNotes = try c.decodeIfPresent(Bool.self, forKey: .showNotes) ?? true
         diagram = try c.decodeIfPresent(DiagramSpec.self, forKey: .diagram)
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation)
+        textSize = try c.decodeIfPresent(CGFloat.self, forKey: .textSize)
+        notesSize = try c.decodeIfPresent(CGFloat.self, forKey: .notesSize)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -374,6 +391,8 @@ extension SlidePhoto {
         try c.encode(showNotes, forKey: .showNotes)
         try c.encodeIfPresent(diagram, forKey: .diagram)
         try c.encodeIfPresent(rotation, forKey: .rotation)
+        try c.encodeIfPresent(textSize, forKey: .textSize)
+        try c.encodeIfPresent(notesSize, forKey: .notesSize)
     }
 }
 
