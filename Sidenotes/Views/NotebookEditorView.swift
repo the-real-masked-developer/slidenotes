@@ -275,6 +275,8 @@ private struct EditorScreen: View {
     @State private var closingTab: UUID?
     @State private var showTablePicker = false
     @State private var undoTaps = 0
+    /// Barre flottante (propriétés de l'outil) : toucher l'outil actif de la barre du haut l'affiche ou la masque.
+    @AppStorage("editor.floatingBar") private var showBar = true
     @State private var redoTaps = 0
     @Namespace private var toolNS
 
@@ -296,13 +298,19 @@ private struct EditorScreen: View {
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
                 header
-                floatingBar
+                    .zIndex(1)                       // la barre flottante glisse depuis dessous la barre des outils
+                if showBar {
+                    floatingBar
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .zIndex(0)
+                }
             }
             .background(GeometryReader { g in
                 Color.clear.preference(key: ChromeHeightKey.self, value: g.frame(in: .global).maxY)
             })
         }
-        .onPreferenceChange(ChromeHeightKey.self) { chromeHeight = $0 }
+        // Barre flottante masquée : la place reste réservée (les pages ne sautent pas).
+        .onPreferenceChange(ChromeHeightKey.self) { h in if showBar || h > chromeHeight { chromeHeight = h } }
         .onPreferenceChange(HeaderHeightKey.self) { headerHeight = $0 }
         .overlay(alignment: .top) {
             if let t = model.toast {
@@ -750,11 +758,15 @@ private struct EditorScreen: View {
                 ForEach(EditorTool.allCases.filter { ($0 != .hand || model.showHandTool) && $0 != .highlighter }, id: \.self) { t in
                     let active = model.tool == t || (t == .pen && model.tool == .highlighter)
                     Button {
-                        // 2e toucher sur le stylo : ses options (type, stabilisation…).
-                        if model.tool == t && t == .pen {
-                            showToolOptions = true
-                        } else {
-                            withAnimation(Motion.snappy) { model.tool = t }
+                        // Outil déjà choisi : afficher / masquer la barre flottante (couleurs, épaisseurs, type de stylo…).
+                        // Autre outil : le choisir, sa barre s'affiche.
+                        withAnimation(Motion.snappy) {
+                            if active {
+                                showBar.toggle()
+                            } else {
+                                model.tool = t
+                                showBar = true
+                            }
                         }
                     } label: {
                         Image(systemName: t == .pen ? model.penStyle.icon
@@ -815,7 +827,7 @@ private struct EditorScreen: View {
         case .hand:
             hint("Un doigt pour défiler, deux pour zoomer")
         case .pen:
-            toolOptionsButton(icon: model.penStyle.icon, color: Color(hex: model.penColors[model.penColorIndex]),
+            toolOptionsButton(kind: .of(model.penStyle), hex: model.penColors[model.penColorIndex],
                               label: model.penStyle.label)
             highlighterSwitch
             eraserSwitch
@@ -874,20 +886,16 @@ private struct EditorScreen: View {
     }
 
     /// Icône de l'outil, à gauche des couleurs : ouvre ses options (type d'écriture, stabilisation…).
-    private func toolOptionsButton(icon: String, color: Color, label: String) -> some View {
+    private func toolOptionsButton(kind: ToolIconKind, hex: String, label: String) -> some View {
         Button { showToolOptions = true } label: {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 34, height: 34)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            toolIconTile(kind, hex: hex, on: true)
                 .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(.secondary)
-                        .padding(3)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(Theme.ink)
+                        .padding(2)
                 }
         }
         .accessibilityLabel("Options : \(label)")
-        .tip(label, "Touche pour changer le type d'écriture et la stabilisation du trait.", icon: icon)
+        .tip(label, "Touche pour changer le type d'écriture et la stabilisation du trait.", icon: model.penStyle.icon)
         .popover(isPresented: $showToolOptions) {
             ToolOptionsView(model: model)
                 .presentationCompactAdaptation(.popover)
@@ -895,13 +903,19 @@ private struct EditorScreen: View {
         }
     }
 
+    /// Icône d'outil dessinée (stylo bille, plume, pinceau, surligneur) : toutes à la même taille.
+    private func toolIconTile(_ kind: ToolIconKind, hex: String, on: Bool) -> some View {
+        ToolIcon(kind: kind, hex: hex)
+            .frame(width: 26, height: 26)
+            .frame(width: 34, height: 34)
+            .background(on ? Theme.lavender.opacity(0.6) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Theme.ink : .clear, lineWidth: 1.5))
+    }
+
     /// Stylo (quand on surligne ou gomme) : un toucher pour revenir au stylo.
     private var penReturnButton: some View {
         Button { withAnimation(Motion.snappy) { model.tool = .pen } } label: {
-            Image(systemName: model.penStyle.icon).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color(hex: model.penColors[model.penColorIndex]))
-                .frame(width: 34, height: 34)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            toolIconTile(.of(model.penStyle), hex: model.penColors[model.penColorIndex], on: false)
         }
         .accessibilityLabel("Revenir au stylo")
     }
@@ -911,12 +925,7 @@ private struct EditorScreen: View {
     @ViewBuilder
     private var highlighterSwitch: some View {
         let on = model.tool == .highlighter
-        let color = Color(hex: model.highlighterColors[model.highlighterColorIndex])
-        let icon = HighlighterIcon(color: color)
-            .frame(width: 27, height: 27)
-            .frame(width: 34, height: 34)
-            .background(on ? Theme.lavender.opacity(0.6) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Theme.ink : .clear, lineWidth: 1.5))
+        let icon = toolIconTile(.highlighter, hex: model.highlighterColors[model.highlighterColorIndex], on: on)
         if on {
             Button { showToolOptions = true } label: {
                 icon.overlay(alignment: .bottomTrailing) {
@@ -1417,7 +1426,7 @@ private struct ToolOptionsView: View {
                     ForEach(PenStyle.allCases) { style in
                         Button { withAnimation(Motion.snappy) { model.penStyle = style } } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: style.icon).font(.system(size: 18)).frame(width: 28)
+                                ToolIcon(kind: .of(style), hex: model.penColors[model.penColorIndex]).frame(width: 30, height: 30)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(style.label).font(.subheadline.weight(.semibold))
                                     Text(style.detail).font(.caption).foregroundStyle(.secondary)

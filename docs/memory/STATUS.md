@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Icônes d'outils et barre flottante masquable — 03/12/2026 (Claude, branche `claude/icones-barre`) ⏳
+- Demande : 4 icônes d'après les modèles fournis (surligneur, bille, plume, pinceau), à la couleur de l'outil, même taille, dans la barre flottante ; toucher l'outil actif de la barre du haut affiche / masque la barre flottante avec une animation (pareil pour les autres outils).
+- `Views/ToolIcons.swift` : formes relevées automatiquement sur les images (classes de couleur, nettoyage, contour + trous, simplification), stockées en coordonnées 0…1, dessinées en courbes (milieux des côtés) ; rôles contour / couleur / pâle (couleur mêlée de blanc) / clair / gris / trait. `HighlighterIcon.swift` supprimé.
+- `showBar` (`@AppStorage("editor.floatingBar")`) : outil actif touché = bascule ; autre outil = choisi + barre affichée ; transition `.move(edge: .top)` sous la barre des outils ; `chromeHeight` ne diminue pas quand la barre est masquée (pas de saut des pages). Options du stylo : icône du stylo dans la barre flottante.
+
 ## Retours v1.0.82 — 03/12/2026 (Claude, branche `claude/retours-1-0-82`, sur `claude/surligneur`) ⏳
 - Compagnon : plus de capsule de fond (ombres légères) ; position libre retenue (`companion.posX/posY`, fractions de la zone) ; défaut à gauche, au milieu du vide entre l'écran et la page (`viewZoom` × largeur de page) s'il fait ≥ 38 pt ; interrupteur en haut de Réglages › App et dans ⋯ › Carnet.
 - Couverture pixellisée : la page SwiftUI est agrandie par transformation (image). La couverture est maintenant rendue en PDF vectoriel (`CoverPDF`, `ImageRenderer` → `CGContext` PDF, mémorisé par clé) et affichée par `PDFTileView` sous un hôte transparent (`PageContent.coverDrawnBelow`), mise à jour dans `PageCell.place` quand la clé change. Les autres textes de page restent agrandis par transformation (à améliorer si besoin).
@@ -12,7 +17,7 @@
 
 ## Surligneur dans la barre flottante — 03/12/2026 (Claude, branche `claude/surligneur`) ⏳
 - Demande : icône comme le modèle fourni (feutre biseauté penché, contour noir, bague grise, trait dessous), à la couleur du surligneur choisi ; surligneur dans la barre flottante.
-- `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).
+- (remplacé ensuite par `ToolIcons.swift`) `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).
 - Barre du haut sans surligneur ; le stylo y reste allumé pendant qu'on surligne. Barre flottante : stylo / surligneur / gomme dans les modes stylo, surligneur et gomme (`penReturnButton`, `highlighterSwitch` : 1er toucher = surligner, 2e = options).
 
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
