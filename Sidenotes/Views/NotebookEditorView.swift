@@ -734,10 +734,13 @@ private struct EditorScreen: View {
                 }
             }
             HStack(spacing: 2) {
-                ForEach(EditorTool.allCases.filter { $0 != .hand || model.showHandTool }, id: \.self) { t in
+                // Le surligneur est dans la barre flottante (entre le stylo et la gomme) : ici, le stylo reste
+                // allumé pendant qu'on surligne.
+                ForEach(EditorTool.allCases.filter { ($0 != .hand || model.showHandTool) && $0 != .highlighter }, id: \.self) { t in
+                    let active = model.tool == t || (t == .pen && model.tool == .highlighter)
                     Button {
-                        // 2e toucher sur le stylo ou le surligneur : ses options (type, stabilisation…).
-                        if model.tool == t && (t == .pen || t == .highlighter) {
+                        // 2e toucher sur le stylo : ses options (type, stabilisation…).
+                        if model.tool == t && t == .pen {
                             showToolOptions = true
                         } else {
                             withAnimation(Motion.snappy) { model.tool = t }
@@ -746,20 +749,20 @@ private struct EditorScreen: View {
                         Image(systemName: t == .pen ? model.penStyle.icon
                               : t == .lasso ? model.lassoShape.icon
                               : (t == .text && model.currentIsKeyboard ? "keyboard" : t.icon))
-                            .font(.system(size: 18, weight: model.tool == t ? .bold : .medium))
-                            .foregroundStyle(model.tool == t ? Theme.panel : Theme.ink)
+                            .font(.system(size: 18, weight: active ? .bold : .medium))
+                            .foregroundStyle(active ? Theme.panel : Theme.ink)
                             .frame(width: compact ? 38 : 46, height: 36)
                             .background {
                                 // La pastille de l'outil actif glisse d'un outil à l'autre.
-                                if model.tool == t {
+                                if active {
                                     RoundedRectangle(cornerRadius: 10).fill(Theme.ink)
                                         .matchedGeometryEffect(id: "tool", in: toolNS)
                                 }
                             }
-                            .bounce(on: model.tool == t)
+                            .bounce(on: active)
                     }
                     .accessibilityLabel(t.label)
-                    .accessibilityAddTraits(model.tool == t ? .isSelected : [])
+                    .accessibilityAddTraits(active ? .isSelected : [])
                     .tip(t.label, t.tip, icon: t.icon)
                 }
             }
@@ -803,14 +806,15 @@ private struct EditorScreen: View {
         case .pen:
             toolOptionsButton(icon: model.penStyle.icon, color: Color(hex: model.penColors[model.penColorIndex]),
                               label: model.penStyle.label)
+            highlighterSwitch
             eraserSwitch
             colorPresets($model.penColors, selected: $model.penColorIndex, tag: 0)
             addColorButton(highlighter: false)
             widthPresets($model.penWidths, selected: $model.penWidthIndex, color: Color(hex: model.penColors[model.penColorIndex]),
                          range: model.penWidthRange, dot: 1.2, tag: 0)
         case .highlighter:
-            toolOptionsButton(icon: "highlighter", color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
-                              label: "Surligneur")
+            penReturnButton
+            highlighterSwitch
             eraserSwitch
             colorPresets($model.highlighterColors, selected: $model.highlighterColorIndex, tag: 10)
             addColorButton(highlighter: true)
@@ -818,13 +822,8 @@ private struct EditorScreen: View {
                          color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                          range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
         case .eraser:
-            Button { withAnimation(Motion.snappy) { model.switchToPrevious() } } label: {
-                Image(systemName: model.penStyle.icon).font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color(hex: model.penColors[model.penColorIndex]))
-                    .frame(width: 34, height: 34)
-                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-            }
-            .accessibilityLabel("Revenir au stylo")
+            penReturnButton
+            highlighterSwitch
             eraserSwitch
             Picker("Gomme", selection: $model.eraserPartial) {
                 Text("Partielle").tag(true)
@@ -882,6 +881,51 @@ private struct EditorScreen: View {
             ToolOptionsView(model: model)
                 .presentationCompactAdaptation(.popover)
                 .lavenderPanel()
+        }
+    }
+
+    /// Stylo (quand on surligne ou gomme) : un toucher pour revenir au stylo.
+    private var penReturnButton: some View {
+        Button { withAnimation(Motion.snappy) { model.tool = .pen } } label: {
+            Image(systemName: model.penStyle.icon).font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(hex: model.penColors[model.penColorIndex]))
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        }
+        .accessibilityLabel("Revenir au stylo")
+    }
+
+    /// Surligneur, entre le stylo et la gomme : son icône a la couleur du surligneur choisi.
+    /// Un toucher pour surligner ; touché à nouveau : ses options (stabilisation, lignes droites…).
+    @ViewBuilder
+    private var highlighterSwitch: some View {
+        let on = model.tool == .highlighter
+        let color = Color(hex: model.highlighterColors[model.highlighterColorIndex])
+        let icon = HighlighterIcon(color: color)
+            .frame(width: 27, height: 27)
+            .frame(width: 34, height: 34)
+            .background(on ? Theme.lavender.opacity(0.6) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Theme.ink : .clear, lineWidth: 1.5))
+        if on {
+            Button { showToolOptions = true } label: {
+                icon.overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(Theme.ink)
+                        .padding(3)
+                }
+            }
+            .accessibilityLabel("Options : Surligneur")
+            .accessibilityIdentifier("editor.highlighter")
+            .tip("Surligneur", "Touche encore pour ses options : stabilisation, lignes droites.", icon: "highlighter")
+            .popover(isPresented: $showToolOptions) {
+                ToolOptionsView(model: model)
+                    .presentationCompactAdaptation(.popover)
+                    .lavenderPanel()
+            }
+        } else {
+            Button { withAnimation(Motion.snappy) { model.tool = .highlighter } } label: { icon }
+                .accessibilityLabel("Surligneur")
+                .accessibilityIdentifier("editor.highlighter")
+                .tip("Surligneur", "Surligner en transparence ; l'icône a la couleur choisie.", icon: "highlighter")
         }
     }
 

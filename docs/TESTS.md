@@ -69,6 +69,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
+| testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
@@ -164,6 +165,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
 | SUR-07 | P3 | Couleurs : 10 fluo ; palette « Surligneurs doux » disponible. | Couleurs vives par défaut ; les pastels sont dans la palette. |
+| SUR-08 | P1 | Barre flottante (stylo actif) : toucher le feutre entre le stylo et la gomme ; changer de couleur ; le retoucher ; toucher le stylo. | On surligne ; l'icône prend la couleur choisie ; 2e toucher = options (stabilisation, lignes droites) ; retour au stylo. Plus de surligneur dans la barre du haut, le stylo y reste allumé. |
 
 ## 7. Couleurs et palettes (COU)
 
@@ -382,6 +384,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | SUR-08 (surligneur dans la barre flottante, icône à sa couleur) ; test de l'interface testHighlighterInFloatingBar. |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |

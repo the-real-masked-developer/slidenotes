@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Surligneur dans la barre flottante — 03/12/2026 (Claude, branche `claude/surligneur`) ⏳
+- Demande : icône comme le modèle fourni (feutre biseauté penché, contour noir, bague grise, trait dessous), à la couleur du surligneur choisi ; surligneur dans la barre flottante.
+- `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).
+- Barre du haut sans surligneur ; le stylo y reste allumé pendant qu'on surligne. Barre flottante : stylo / surligneur / gomme dans les modes stylo, surligneur et gomme (`penReturnButton`, `highlighterSwitch` : 1er toucher = surligner, 2e = options).
+
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
 - Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
 - `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.

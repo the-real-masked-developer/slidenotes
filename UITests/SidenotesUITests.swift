@@ -257,6 +257,23 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
     }
 
+    /// SUR-08 : le surligneur est dans la barre flottante (plus dans la barre du haut) ; aller-retour avec le stylo.
+    func testHighlighterInFloatingBar() {
+        XCTAssertTrue(createNotebook(unique("Surligneur")))
+        let hl = app.buttons["editor.highlighter"]
+        XCTAssertTrue(hl.waitForExistence(timeout: 5), "SUR-08 : surligneur dans la barre flottante")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Surligneur'")).count, 1,
+                       "SUR-08 : un seul bouton Surligneur (plus dans la barre du haut)")
+        hl.tap()
+        let back = app.buttons["Revenir au stylo"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "SUR-08 : surligneur actif, retour au stylo proposé")
+        XCTAssertEqual(app.buttons["editor.highlighter"].label, "Options : Surligneur")
+        shot("surligneur-barre-flottante")
+        back.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Surligneur'")).firstMatch.waitForExistence(timeout: 3),
+                      "SUR-08 : retour au stylo")
+    }
+
     /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
     func testCompanionMenu() {
         XCTAssertTrue(createNotebook(unique("Compagnon")))
