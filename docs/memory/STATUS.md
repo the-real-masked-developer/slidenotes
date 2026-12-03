@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Texte sous les photos — 03/12/2026 (Claude, même branche) ⏳
+- Cause : `SlidePhoto.fontSize` lisait `keyboard.size`, gonflée par l'ancien bug des styles (doublement). Nouveau réglage `photo.captionSize` (11 pt, 8…16) × `scale` de la photo ; ajustement automatique (hauteur ≈ taille², 3 itérations) pour que texte + notes tiennent dans une page à l'échelle de la photo, minimum 6 pt, jamais de texte coupé. Cache de mesures verrouillé. `keyboard.size` > 36 remise à 14.
+
 ## PenEngineV3 et surligneur — 03/12/2026 (Claude, même branche `claude/clavier-moteur`) ⏳
 - Coût par image constant : rééchantillonnage incrémental (`rs`, `rsCarry`), points figés (`frozen`) dès qu'ils sont à plus de `settle = radius + 20` pas de la pointe (fenêtres de lissage, pression ±15, plume ±11 couvertes : valeurs identiques d'une image à l'autre), calques vectoriels figés par tranches de 48 points + un calque « queue ». Groupe à opacité de groupe pour le surligneur.
 - Plume : bec biseauté (azimut si inclinaison active, sinon −45°), attaque douce plume/pinceau. Calibration d'encre faite au démarrage.

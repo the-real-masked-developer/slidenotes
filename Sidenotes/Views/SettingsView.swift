@@ -54,6 +54,7 @@ struct SettingsView: View {
                 }
                 if tab == .pages { PenInputSection() }
                 if tab == .pages { KeyboardWritingSection() }
+                if tab == .pages { PhotoTextSection() }
                 if tab == .app {
                 UpdateSection()
                 AppearanceSection()
@@ -600,6 +601,24 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
         case .app: return "Mises à jour, icône et thème de l'app."
+        }
+    }
+}
+
+/// Taille du texte sous les photos (texte lu, notes de l'IA).
+private struct PhotoTextSection: View {
+    @AppStorage(SlidePhoto.captionSizeKey) private var size = 11.0
+
+    var body: some View {
+        Section {
+            Stepper("Taille : \(Int(size)) pt", value: $size, in: 8...16)
+            Text("La cellule est l'unité de base du vivant.")
+                .font(.system(size: size))
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Texte sous les photos")
+        } footer: {
+            Text("Taille pour une photo pleine largeur. Le texte suit la taille de la photo, et se réduit tout seul s'il est long pour que la photo et son texte tiennent sur une page (jamais en dessous de 6 pt, aucun texte n'est coupé).")
         }
     }
 }

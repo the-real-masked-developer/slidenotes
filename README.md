@@ -302,6 +302,11 @@ Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou suppri
 ### La photo de diapo
 La photo est **ajustée à la page** : elle ne l'agrandit plus démesurément.
 
+**Le texte sous la photo** (texte lu et notes de l'IA) s'adapte tout seul :
+- sa taille suit celle de la photo (une petite photo a un petit texte) ;
+- s'il est long, il **rétrécit** pour que la photo et son texte tiennent sur **une page** (jusqu'à 6 pt minimum ; zoome pour lire). **Aucun texte n'est coupé** : un texte vraiment très long allonge la page ;
+- la taille de base se règle dans *Réglages › Pages › Texte sous les photos* (11 pt par défaut, pour une photo pleine largeur).
+
 Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
 
 **Corriger le texte lu** : touche simplement le **texte sous la photo** (au doigt, quel que soit l'outil), et tu écris **directement sur la page**, le curseur là où tu as touché. Pas de fenêtre intermédiaire.
@@ -560,6 +565,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (6) | Corrigé : **texte sous les photos beaucoup trop gros** qui allongeait la page démesurément. Il suivait la taille des pages clavier, qu'une erreur (corrigée) pouvait faire doubler. Maintenant il a son propre réglage, suit la taille de la photo et rétrécit tout seul s'il est long, pour tenir sur une page sans jamais couper de texte. |
 | 03/12/2026 (5) | **Moteur d'écriture PenEngineV3** : toujours fluide même sur un très long trait (seule la fin du trait est recalculée), pointe sans aucun retard, courbes lissées, trait net, plume au bec biseauté, attaque douce du pinceau et de la plume, aucun temps d'arrêt au premier trait, rien ne tourne quand tu n'écris pas. **Surligneur** : **10 couleurs fluo** (les pastels restent dans *Surligneurs doux*), mode **« produit »** comme un vrai fluo : il colore le papier et teinte l'écriture sans jamais la masquer, à l'écran comme à l'export. |
 | 03/12/2026 (4) | **Pages clavier** : curseur de taille du texte dans la barre et tailles prêtes ; corrigé : choisir *Titre* (ou un autre style) agrandissait la ligne à chaque fois et revenait sur *Normal*. **Moteur maison PenEngineV3, par défaut** : aucune latence, vrai lissage qui arrondit les courbes (0 % = brut, 100 % = très arrondi), trait net pendant l'écriture, les trois stylos (bille, plume, pinceau) passent par lui. **Épaisseurs** : échelle commune à tous les stylos (1,2 pt = standard), de 0,1 à 60 pt. |
 | 03/12/2026 (3) | Corrigé : toucher le bouton **⋯** d'un carnet ou d'un dossier n'active plus la sélection multiple et ne referme plus son menu. |
