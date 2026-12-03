@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Icônes d'outils et barre flottante masquable — 03/12/2026 (Claude, branche `claude/icones-barre`) ⏳
+- Demande : 4 icônes d'après les modèles fournis (surligneur, bille, plume, pinceau), à la couleur de l'outil, même taille, dans la barre flottante ; toucher l'outil actif de la barre du haut affiche / masque la barre flottante avec une animation (pareil pour les autres outils).
+- `Views/ToolIcons.swift` : formes relevées automatiquement sur les images (classes de couleur, nettoyage, contour + trous, simplification), stockées en coordonnées 0…1, dessinées en courbes (milieux des côtés) ; rôles contour / couleur / pâle (couleur mêlée de blanc) / clair / gris / trait. `HighlighterIcon.swift` supprimé.
+- `showBar` (`@AppStorage("editor.floatingBar")`) : outil actif touché = bascule ; autre outil = choisi + barre affichée ; transition `.move(edge: .top)` sous la barre des outils ; `chromeHeight` ne diminue pas quand la barre est masquée (pas de saut des pages). Options du stylo : icône du stylo dans la barre flottante.
+
 ## Livraison groupée — 03/12/2026 (ChatGPT, PR #34) ⏳
 - Build commun 47167576810 vert (tentative 2). UI 47167577273 : 12/15, échecs testDrawUndoRedo (historique déjà actif avant le trait), testKeyboardFastTypingNoRollback (focus absent sur l'éditeur attendu), testKeyboardOverflowKeepsEverything (mot20 non retrouvé). Même échec de débordement sur main. Correctif sur la branche groupée : bloquer l'encre quand les options sont affichées ; conserver le texte complet dès sa saisie, différer la redistribution de 220 ms après une pause et hors composition, consommer le focus une seule fois, maintenir l'éditeur actif et la destination montés, ne pas réinitialiser l'historique lors d'une pagination. Test de débordement compare désormais la chaîne complète sans espace artificiel entre pages. Enregistrement groupé des textes redistribués dans un seul persist ; pas de sauvegarde intermédiaire de la redistribution. Hypothèses de cause identifiées en lecture du code, nouvelle CI et validation physique nécessaires. Aucun test retiré.
 - Autorisation explicite : « on livre tout alors gogogo ». Intégration de #32 Sideloadly, #33 Goodnotes bêta et #34 GPen T, sur main incluant #35. Les trois compilations isolées ont réussi (47114455473, 47120444218, 47165338028). UI #32 annulée, #33 échec ancien test clavier (correction déjà présente dans main), #34 en cours au début de l'intégration. Nouveau build et tests UI communs obligatoires avant fusion. Validation physique des fonctions intégrées toujours à faire. Ne pas publier de versions intermédiaires.
@@ -39,7 +44,7 @@
 
 ## Surligneur dans la barre flottante — 03/12/2026 (Claude, branche `claude/surligneur`) ⏳
 - Demande : icône comme le modèle fourni (feutre biseauté penché, contour noir, bague grise, trait dessous), à la couleur du surligneur choisi ; surligneur dans la barre flottante.
-- `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).
+- (remplacé ensuite par `ToolIcons.swift`) `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).
 - Barre du haut sans surligneur ; le stylo y reste allumé pendant qu'on surligne. Barre flottante : stylo / surligneur / gomme dans les modes stylo, surligneur et gomme (`penReturnButton`, `highlighterSwitch` : 1er toucher = surligner, 2e = options).
 
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳

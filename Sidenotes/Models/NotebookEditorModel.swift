@@ -30,7 +30,7 @@ enum EditorTool: String, CaseIterable {
     var tip: String {
         switch self {
         case .hand: return "Faire défiler et zoomer au doigt, sans rien écrire."
-        case .pen: return "Écrire et dessiner. Touche à nouveau pour choisir bille, plume ou pinceau et la stabilisation."
+        case .pen: return "Écrire et dessiner. Touche à nouveau pour afficher ou masquer la barre du stylo (type, couleurs, épaisseurs)."
         case .highlighter: return "Surligner en transparence, avec stabilisation et « lignes droites »."
         case .eraser: return "Effacer une partie du trait (partielle) ou le trait entier."
         case .lasso: return "Entourer pour sélectionner, déplacer et redimensionner (libre ou rectangle)."

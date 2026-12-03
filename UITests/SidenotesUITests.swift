@@ -293,6 +293,28 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Plus d'options"].exists, "PAG-05 : pas de plantage après le changement")
     }
 
+    /// BAR-01, BAR-02 : toucher l'outil actif masque puis réaffiche la barre flottante ; un autre outil l'affiche.
+    func testFloatingBarToggle() {
+        XCTAssertTrue(createNotebook(unique("Barre")))
+        let undo = app.buttons["editor.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "BAR-01 : barre flottante visible à l'ouverture")
+        let pen = app.buttons["Stylo"].firstMatch
+        XCTAssertTrue(pen.isSelected, "Le stylo est l'outil actif")
+        pen.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: undo)
+        waitForExpectations(timeout: 5)
+        shot("barre-flottante-masquee")
+        pen.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "BAR-01 : réaffichée au 2e toucher")
+        pen.tap()
+        expectation(for: gone, evaluatedWith: undo)
+        waitForExpectations(timeout: 5)
+        app.buttons["Gomme"].firstMatch.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "BAR-02 : un autre outil réaffiche sa barre")
+        shot("barre-flottante-gomme")
+    }
+
     /// SUR-08 : le surligneur est dans la barre flottante (plus dans la barre du haut) ; aller-retour avec le stylo.
     func testHighlighterInFloatingBar() {
         XCTAssertTrue(createNotebook(unique("Surligneur")))

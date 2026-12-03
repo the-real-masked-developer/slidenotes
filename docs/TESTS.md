@@ -71,6 +71,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
+| testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
@@ -171,7 +172,7 @@ Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options 
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
 | SUR-07 | P3 | Couleurs : 10 fluo ; palette « Surligneurs doux » disponible. | Couleurs vives par défaut ; les pastels sont dans la palette. |
-| SUR-08 | P1 | Barre flottante (stylo actif) : toucher le feutre entre le stylo et la gomme ; changer de couleur ; le retoucher ; toucher le stylo. | On surligne ; l'icône prend la couleur choisie ; 2e toucher = options (stabilisation, lignes droites) ; retour au stylo. Plus de surligneur dans la barre du haut, le stylo y reste allumé. |
+| SUR-08 | P1 | Barre flottante (stylo actif) : toucher le feutre entre le stylo et la gomme ; changer de couleur ; le retoucher ; toucher le stylo. | On surligne ; l'icône prend la couleur choisie, à la même taille que celle du stylo ; 2e toucher = options (stabilisation, lignes droites) ; retour au stylo. Plus de surligneur dans la barre du haut, le stylo y reste allumé. |
 
 ## 7. Couleurs et palettes (COU)
 
@@ -399,6 +400,15 @@ Nécessite une clé IA (Réglages › IA).
 | GAL-06 | P2 | Réglages › Photo › Galerie : état affiché ; bouton d'accès ; « Galerie dans Sidenotes » off. | Off : 🖼 ouvre le sélecteur d'iOS. Accès refusé : bouton vers les Réglages de l'iPad. |
 | GAL-07 | P3 | Photo iCloud (pas sur l'appareil). | Téléchargée puis ajoutée, sans blocage. |
 
+## 24. Barre flottante et icônes (BAR)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| BAR-01 | P1 | Stylo actif : toucher ✒️ dans la barre du haut, puis encore. | La barre flottante remonte et disparaît (animation), puis redescend. Les pages ne bougent pas. |
+| BAR-02 | P2 | Barre masquée : choisir la gomme, le lasso, le texte. | La barre de l'outil choisi s'affiche ; toucher à nouveau l'outil la masque. |
+| BAR-03 | P1 | Changer de type (bille, plume, pinceau) et de couleur ; passer au surligneur et changer sa couleur. | L'icône dessinée correspond au type ; ses parties colorées prennent la couleur choisie (pointe / virole en plus pâle) ; les 4 icônes ont la même taille. |
+| BAR-04 | P2 | Toucher l'icône du stylo dans la barre flottante. | Les options du stylo s'ouvrent (type d'écriture avec les mêmes icônes, stabilisation). |
+
 ---
 
 ## Journal des campagnes
@@ -415,6 +425,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Section 24 « Barre flottante et icônes » (BAR-01 à BAR-04), SUR-08 revu ; test testFloatingBarToggle. |
 | 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
 | 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
 | 03/12/2026 | GPen T : tests purs de stabilisation, mines, formes et intersections ; STY/SUR/OBJ adaptés aux trois moteurs. |

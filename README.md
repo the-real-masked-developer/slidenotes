@@ -203,7 +203,10 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 | **Onglets** | 🏠 Accueil, puis les **onglets** façon navigateur (nom du carnet ; petite flèche ⌄ pour le renommer ; ✕ pour fermer ; ＋ pour un nouvel onglet) | | 🔍 Rechercher (iPad), 📄＋ **Ajouter une page**, ⤴ **Exporter en PDF**, ⋯ **Options** |
 | **Outils** | ▤ Volet des pages | ✋ ✒️ 🧽 ➰ T | 🖼 **Galerie photo**, 📷 **Photographier une diapo** |
 
-- Juste dessous, une **barre flottante** : **Annuler / Rétablir**, le type de stylo, la **gomme** (juste à côté du stylo : un toucher pour effacer, un autre pour revenir), les couleurs, le bouton **＋ couleurs** et les épaisseurs.
+- Juste dessous, une **barre flottante** : **Annuler / Rétablir**, le **stylo** (bille, plume ou pinceau, selon ton choix), le **surligneur**, la **gomme**, les couleurs, le bouton **＋ couleurs** et les épaisseurs.
+  - Les icônes du stylo et du surligneur sont dessinées (feutre, stylo bille, plume, pinceau), toutes à la même taille, et **prennent la couleur choisie**.
+  - **Afficher / masquer la barre** : touche l'outil déjà choisi dans la barre du haut (par exemple ✒️ quand tu écris) ; elle glisse vers le haut et disparaît. Touche-le encore : elle redescend. Choisir un autre outil l'affiche toujours. Tes pages ne bougent pas.
+  - Les options du stylo (type, stabilisation…) : touche l'icône du stylo **dans la barre flottante**.
 - **Fenêtres maison** : les fenêtres du carnet (ajout de page, options, couleurs, outils) sont unies, lavande claire, sans flou.
 - **On ne quitte le carnet que par 🏠** : pincer ou glisser depuis le bord ne ramène plus à l'accueil par erreur.
 - **Ajouter une page** (📄＋) : le premier bouton, **Comme cette page**, ajoute une page du même type **juste après celle que tu regardes**. Sinon, choisis la **couleur du papier** (blanc, granuleux, crème), puis le **type** (vierge, ligné, quadrillé, pointillé, écriture clavier), chacun avec un **mini aperçu** ; le type de la page actuelle est déjà entouré. On peut aussi importer une **Image** ou un **PDF** (ajouté après la page affichée).
@@ -235,7 +238,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 |---|---|---|
 | ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Visible **seulement** si « Dessiner avec le doigt » est activé et qu'aucun Apple Pencil n'a été utilisé (sinon le doigt fait déjà défiler). |
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
-| 🖍 **Surligneur** | Trait **fluo** rond, cumulatif, sous l'encre manuscrite | Dans la **barre flottante**, entre le stylo et la gomme : un feutre penché dont l'icône prend **la couleur du surligneur choisi**. Un toucher pour surligner, encore un pour ses options (**stabilisation**, **« Lignes droites »**). Le stylo de la barre du haut reste allumé ; touche-le (ou le stylo de la barre flottante) pour revenir à l'écriture. 10 couleurs fluo, 5 épaisseurs. |
+| 🖍 **Surligneur** | Trait **fluo** rond, cumulatif, sous l'encre manuscrite | Dans la **barre flottante**, entre le stylo et la gomme : un feutre dont l'icône prend **la couleur du surligneur choisi**. Un toucher pour surligner, encore un pour ses options (**stabilisation**, **« Lignes droites »**). Touche le stylo de la barre flottante pour revenir à l'écriture. 10 couleurs fluo, 5 épaisseurs. |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
 | ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Coins : agrandir ; milieu des côtés : étirer**, sans changer l'épaisseur des traits. Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit, ↕ allonge (place pour écrire). Couleur et taille en bas. Arrivée en bas de la page, la police s'ajuste pour que tout tienne. |
@@ -678,6 +681,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (20) | **Nouvelles icônes** pour le stylo bille, la plume, le pinceau et le surligneur (d'après tes modèles), toutes à la même taille et **à la couleur choisie**, dans la barre flottante. **Barre flottante masquable** : touche l'outil actif de la barre du haut pour la faire remonter ou redescendre, avec une animation. |
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
 | 03/12/2026 (18) | **Goodnotes (bêta)** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. Aperçu PDF avant partage, ancienne option nouvelles pages supprimée. À vérifier sur appareil. |
 | 03/12/2026 (17) | **Mises à jour avec Sideloadly** : détection des nouvelles releases, sauvegarde externe et partage du lien IPA vers le PC ; renouvellement automatique de signature géré par Sideloadly. À vérifier sur appareil. |
