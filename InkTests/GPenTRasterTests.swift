@@ -32,8 +32,39 @@ final class GPenTRasterTests: XCTestCase {
         }
     }
 
+    /// Le préfixe stabilisé d'un trait à pression variable doit survivre
+    /// à l'ajout de la pointe puis au cycle de stockage. Test du raster,
+    /// pas une simulation de la pression physique d'un Apple Pencil.
     @MainActor
-    private func opticalWidth(_ drawing: PKDrawing) throws -> CGFloat {
+    func testVariableWidthStablePrefix() throws {
+        for nib in [GPenTMath.Nib.fountain, .brush] {
+            let created = Date()
+            var pressure: CGFloat = 0.45
+            let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...44).map { i in
+                let target = 0.5 + 0.25 * sin(CGFloat(i) * 0.25)
+                pressure = GPenTMath.temporalBlend(previous: pressure, target: target,
+                                                  elapsed: 1.0 / 120, timeConstant: 0.025)
+                let width = GPenTMath.width(nib, nominal: 4, pressure: pressure,
+                                            direction: 0, azimuth: nil, altitude: nil,
+                                            pressureEnabled: true, tiltEnabled: false)
+                return (CGPoint(x: 12 + i * 2, y: 30), Double(i) / 120, width)
+            }
+            let live = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black,
+                                    samples: Array(samples.prefix(39)), created: created)])
+            let full = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black,
+                                    samples: samples, created: created)])
+            let saved = try PKDrawing(data: full.dataRepresentation())
+            for x in [CGFloat(28), 44, 60] {
+                let a = try opticalWidth(live, centerX: x)
+                let b = try opticalWidth(saved, centerX: x)
+                XCTAssertGreaterThan(a, 0.15)
+                XCTAssertLessThanOrEqual(abs(a - b), max(0.125, a * 0.05), "Préfixe stabilisé à x=\(x)")
+            }
+        }
+    }
+
+    @MainActor
+    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60) throws -> CGFloat {
         let scale: CGFloat = 4
         let image = drawing.image(from: CGRect(x: 0, y: 0, width: 120, height: 60), scale: scale)
         let cg = try XCTUnwrap(image.cgImage)
@@ -47,7 +78,8 @@ final class GPenTRasterTests: XCTestCase {
             context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
             let bytes = raw.bindMemory(to: UInt8.self)
             var coverage: CGFloat = 0
-            for x in (w / 2 - 4)...(w / 2 + 4) {
+            let center = min(max(Int(centerX * scale), 4), w - 5)
+            for x in (center - 4)...(center + 4) {
                 for y in 0..<h { coverage += CGFloat(bytes[(y * w + x) * 4 + 3]) / 255 }
             }
             return coverage / (9 * scale)

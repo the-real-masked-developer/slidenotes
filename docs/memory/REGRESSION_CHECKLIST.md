@@ -38,3 +38,5 @@
 - La fermeture d'un panneau d'options ne doit produire ni trait ni pas d'historique (RG-18).
 
 - RG-20 (#36) : contrôler les largeurs optiques sur toute la plage GPen T, comparer le raster avant et après sérialisation ; sur iPad, filmer le trait pendant le contact et après levée (hors derniers points), tester les cinq mines, zoom, ponctuation, longs traits, gomme/lasso/exports. Pas de changement d'épaisseur rétroactif.
+
+- RG-21 (#36) : vérifier que les deux derniers points seuls restent provisoires, angle et pointe préservés, pression indépendante du taux d'échantillonnage, préfixe raster à pression variable stable après ajout de la fin et stockage ; lissage/latence à vérifier sur Apple Pencil.

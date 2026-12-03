@@ -271,6 +271,38 @@ enum GPenTMath {
         return CGPoint(x: b.x + dx * w, y: b.y + dy * w)
     }
 
+    /// Fenêtre à cinq points : élargit le lissage sur les portions régulières,
+    /// sans dépasser le déplacement maximal du filtre local ni traverser un angle.
+    /// Les points voisins sont toujours les mesures brutes, jamais les sorties filtrées.
+    static func smoothCenter(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint,
+                             outerLeft: CGPoint?, outerRight: CGPoint?,
+                             amount: CGFloat, zoom: CGFloat) -> CGPoint {
+        let local = center(a, b, c, amount: amount, zoom: zoom)
+        guard amount > 0, let left = outerLeft, let right = outerRight else { return local }
+        func cosine(_ x: CGPoint, _ y: CGPoint, _ z: CGPoint) -> CGFloat {
+            let ux = y.x - x.x, uy = y.y - x.y
+            let vx = z.x - y.x, vy = z.y - y.y
+            let d = hypot(ux, uy) * hypot(vx, vy)
+            return d > 0.000001 ? min(1, max(-1, (ux * vx + uy * vy) / d)) : -1
+        }
+        let continuity = min(cosine(left, a, b), min(cosine(a, b, c), cosine(b, c, right)))
+        let mix = 0.40 * min(max((continuity - 0.5) / 0.5, 0), 1)
+        guard mix > 0 else { return local }
+        let wide = center(left, b, right, amount: amount, zoom: zoom)
+        // Combinaison convexe de deux positions bornées : déplacement total également borné.
+        return CGPoint(x: local.x + (wide.x - local.x) * mix,
+                       y: local.y + (wide.y - local.y) * mix)
+    }
+
+    /// Filtre temporel : même réponse à un appui constant à 60, 120 ou 240 Hz.
+    /// La durée est en secondes ; les timestamps identiques ne comptent pas deux fois.
+    static func temporalBlend(previous: CGFloat, target: CGFloat,
+                              elapsed: TimeInterval, timeConstant: TimeInterval) -> CGFloat {
+        guard elapsed > 0 else { return previous }
+        let alpha = CGFloat(1 - exp(-elapsed / max(timeConstant, 0.001)))
+        return previous + (target - previous) * alpha
+    }
+
     /// Taille optique en points de page. Le marqueur conserve sa plage indépendante.
     static let minimumPenWidth: CGFloat = 0.6
 

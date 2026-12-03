@@ -210,6 +210,29 @@ let gpCorner = CGPoint(x: 10, y: 0)
 require(GPenTMath.center(.zero, gpCorner, CGPoint(x: 10, y: 10), amount: 1, zoom: 2).x >= 9.5, "GPen T protège les angles")
 let gpFar = GPenTMath.center(.zero, CGPoint(x: 10, y: 5), CGPoint(x: 20, y: 0), amount: 1, zoom: 4)
 require(GPenTMath.distance(gpFar, CGPoint(x: 10, y: 5)) * 4 <= 1.8001, "déplacement écran borné")
+// Fenêtre large : meilleure correction d'une dérive lente, angle et zéro préservés.
+let wideA = CGPoint(x: 0, y: 0), wideB = CGPoint(x: 1, y: 0.5)
+let wideC = CGPoint(x: 2, y: 0.8), wideD = CGPoint(x: 3, y: 0.5), wideE = CGPoint(x: 4, y: 0)
+let narrow = GPenTMath.center(wideB, wideC, wideD, amount: 0.8, zoom: 1)
+let wide = GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0.8, zoom: 1)
+require(wide.y < narrow.y && wide.y >= 0, "lissage élargi sur courbe régulière")
+require(GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0, zoom: 1) == wideC, "fenêtre large à 0 %")
+let cornerWide = GPenTMath.smoothCenter(.zero, gpCorner, CGPoint(x: 10, y: 10), outerLeft: CGPoint(x: -10, y: 0), outerRight: CGPoint(x: 10, y: 20), amount: 1, zoom: 2)
+require(cornerWide == gpCorner, "fenêtre large conserve angle marqué")
+for zoom in [CGFloat(0.5), 1, 2, 4] {
+    let point = GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0.8, zoom: zoom)
+    require(GPenTMath.distance(point, wideC) * zoom <= 1.8 * 0.8 + 0.0001, "fenêtre large : déplacement borné")
+}
+func pressureAfter(_ rate: Int) -> CGFloat {
+    var pressure: CGFloat = 0.1
+    for _ in 0..<(rate / 10) {
+        pressure = GPenTMath.temporalBlend(previous: pressure, target: 0.9, elapsed: 1 / Double(rate), timeConstant: 0.025)
+    }
+    return pressure
+}
+require(abs(pressureAfter(60) - pressureAfter(240)) < 0.00001, "pression indépendante de la fréquence")
+require(GPenTMath.temporalBlend(previous: 0.4, target: 1, elapsed: 0, timeConstant: 0.025) == 0.4, "timestamp dupliqué")
+require(pressureAfter(120) > 0.8 && pressureAfter(120) < 0.9, "transition de pression sans dépassement")
 func gpWidth(_ nib: GPenTMath.Nib, _ f: CGFloat, _ dir: CGFloat = 0) -> CGFloat {
     GPenTMath.width(nib, nominal: 2, pressure: f, direction: dir, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: true)
 }

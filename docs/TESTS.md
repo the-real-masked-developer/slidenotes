@@ -403,6 +403,8 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-20 | P1 | GPen T #36 | Cinq mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
 
+| RG-21 | P1 | GPen T, lissage | Écrire courbes lentes, lettres anguleuses, accents et traits rapides à différents niveaux de stabilisation ; varier l'appui et relever. | Courbes stables, angles préservés, pas de saut de pression ni modification du préfixe ; tests purs 60/240 Hz et raster de préfixe. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -429,3 +431,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |
 
 | 03/12/2026 | RG-20 : tests purs des bornes, pression terminale et monotonie ; test raster PencilKit sur simulateur (avant/après sérialisation). |
+
+| 03/12/2026 | RG-21 : fenêtre adaptative, pression temporelle et raster du préfixe variable. |

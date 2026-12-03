@@ -115,24 +115,73 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         return Dot(point: point, time: sample.time, width: w)
     }
 
-    /// Une mesure réelle de recul suffit : aucun point ancien n'est recalculé.
+    /// Les deux derniers points des stylos restent provisoires ; les points
+    /// précédents ne sont plus recalculés. Le marqueur conserve sa fenêtre historique.
     private func settleAvailable() {
         guard let c = config, let target else { return }
-        while settledIndex + 1 < real.count {
+        let lookahead = c.nib == .marker ? 1 : 2
+        while settledIndex + lookahead < real.count {
             let i = settledIndex, s = real[i]
-            let a = real[max(i - 1, 0)].point, b = real[i + 1].point
-            let p = i == 0 ? s.point : GPenTMath.center(a, s.point, b, amount: c.smoothing, zoom: target.zoom)
-            pressureEstimate = i == 0 ? s.pressure : pressureEstimate * 0.45 + s.pressure * 0.55
-            settled.append(makeDot(s, at: p, a: a, b: b, pressure: pressureEstimate))
+            if c.nib == .marker {
+                let a = real[max(i - 1, 0)].point, b = real[i + 1].point
+                let p = i == 0 ? s.point : GPenTMath.center(a, s.point, b, amount: c.smoothing, zoom: target.zoom)
+                pressureEstimate = i == 0 ? s.pressure : pressureEstimate * 0.45 + s.pressure * 0.55
+                settled.append(makeDot(s, at: p, a: a, b: b, pressure: pressureEstimate))
+            } else {
+                var pressure = pressureEstimate
+                let dot = penDot(at: i, pressure: &pressure, previousWidth: settled.last?.width)
+                pressureEstimate = pressure
+                settled.append(dot)
+            }
             settledIndex += 1
         }
     }
 
+    /// Même calcul pour les points figés et provisoires, avec une fenêtre qui
+    /// se réduit naturellement à l'extrémité. La pointe réelle reste brute.
+    private func penDot(at i: Int, pressure: inout CGFloat, previousWidth: CGFloat?) -> Dot {
+        let s = real[i]
+        guard let c = config, let target else {
+            return Dot(point: s.point, time: s.time, width: 1)
+        }
+        let a = real[max(i - 1, 0)].point
+        let b = real[min(i + 1, real.count - 1)].point
+        let dt = i > 0 ? max(0, s.time - real[i - 1].time) : 0
+        pressure = i == 0 ? s.pressure : GPenTMath.temporalBlend(
+            previous: pressure, target: s.pressure, elapsed: dt,
+            timeConstant: 0.012 + 0.018 * Double(c.smoothing))
+        let p: CGPoint
+        if i == 0 || i == real.count - 1 {
+            p = s.point
+        } else {
+            p = GPenTMath.smoothCenter(a, s.point, b,
+                                      outerLeft: i >= 2 ? real[i - 2].point : nil,
+                                      outerRight: i + 2 < real.count ? real[i + 2].point : nil,
+                                      amount: c.smoothing, zoom: target.zoom)
+        }
+        let dot = makeDot(s, at: p, a: a, b: b, pressure: pressure)
+        guard c.nib != .ball, let previousWidth else { return dot }
+        // L'orientation de plume ne doit pas provoquer de variation brutale
+        // au changement de direction ; la bille reste strictement constante.
+        let width = GPenTMath.temporalBlend(previous: previousWidth, target: dot.width,
+                                            elapsed: dt, timeConstant: 0.010)
+        return Dot(point: dot.point, time: dot.time, width: width)
+    }
+
     private func tail(_ predicted: [Sample]) -> [Dot] {
-        guard let last = real.last else { return [] }
+        guard let c = config, let last = real.last else { return [] }
         var result: [Dot] = []
-        var previous = real.count > 1 ? real[real.count - 2].point : last.point
         var f = pressureEstimate
+        if c.nib != .marker {
+            var width = settled.last?.width
+            for i in settledIndex..<real.count {
+                let dot = penDot(at: i, pressure: &f, previousWidth: width)
+                result.append(dot)
+                width = dot.width
+            }
+            return result
+        }
+        var previous = real.count > 1 ? real[real.count - 2].point : last.point
         for s in [last] + predicted {
             f = f * 0.45 + s.pressure * 0.55
             result.append(makeDot(s, at: s.point, a: previous, b: s.point, pressure: f))
@@ -277,8 +326,15 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             show([])
             return
         }
+        let before = real.count
         for co in event.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { append(s) } }
         if let s = sample(t) { append(s) }
+        if config?.nib != .marker {
+            // Les stylos n'utilisent pas les prédictions ; éviter également de
+            // reconstruire un PKDrawing quand UIKit répète les mêmes mesures.
+            if real.count != before { show([]) }
+            return
+        }
         let last = real.last?.time ?? 0
         // Une courte prévision seulement ; ne jamais la sauvegarder ni la stabiliser.
         let prediction = (event.predictedTouches(for: t) ?? []).compactMap { sample($0) }
