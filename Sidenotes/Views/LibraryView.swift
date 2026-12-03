@@ -704,6 +704,7 @@ struct NewNotebookSheet: View {
     @State private var tone: PaperTone = .defaultTone
     @State private var coverFont: String = "system-serif"
     @State private var coverStyle: CoverStyle = .classic
+    @State private var coverLabel: String?
     @State private var landscape = false
     @State private var horizontal = false
 
@@ -727,7 +728,9 @@ struct NewNotebookSheet: View {
                         .tint(Theme.lavenderDeep)
                         CoverColorPicker(hex: $coverHex)
                         if cover {
-                            CoverStylePicker(style: $coverStyle, title: title, hex: coverHex, font: coverFont)
+                            CoverStylePicker(style: $coverStyle, title: title, hex: coverHex, font: coverFont, label: coverLabel)
+                            CoverLabelPicker(label: $coverLabel, title: title, hex: coverHex, font: coverFont,
+                                             style: coverStyle, tone: tone)
                             CoverFontPicker(font: $coverFont)
                         }
                         Text("La couleur sert aussi pour la tuile du carnet dans la bibliothèque.")
@@ -754,7 +757,10 @@ struct NewNotebookSheet: View {
                         let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
                                                        paper: paper, tone: tone, folderID: folderID,
                                                        coverFont: coverFont, landscape: landscape, horizontal: horizontal)
-                        if cover { store.setCoverStyle(coverStyle.rawValue, for: doc.id) }
+                        if cover {
+                            store.setCoverStyle(coverStyle.rawValue, for: doc.id)
+                            store.setCoverLabel(coverLabel, for: doc.id)
+                        }
                         onCreate(doc.id)
                     }
                     .bold()
@@ -777,7 +783,11 @@ struct NewNotebookSheet: View {
             Spacer(minLength: 0)
             if cover {
                 CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: coverHex, date: .now,
-                                            font: coverFont, style: coverStyle.rawValue), tone: tone, width: 140)
+                                            font: coverFont, style: coverStyle.rawValue, label: coverLabel),
+                           tone: tone, width: 140)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("newNotebook.coverPreview")
+                    .accessibilityValue(coverLabel ?? "auto")
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
                     .transition(.scale.combined(with: .opacity))

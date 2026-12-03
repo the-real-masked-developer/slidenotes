@@ -36,6 +36,7 @@ struct PageContent {
     var richText: NSAttributedString? = nil          // page « écriture clavier »
     var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
     var pdfDrawnBelow = false                         // à l'écran : la page PDF est dessinée par la page (tuiles), pas ici
+    var coverDrawnBelow = false                       // à l'écran : la couverture est dessinée en vectoriel sous le contenu
     var hiddenCaption: UUID? = nil                   // texte de diapo masqué (modifié sur place)
     var tables: [PageTable] = []                     // tableaux de la page
     var editingTables = false                        // tableaux en cours d'édition (affichés par l'éditeur)
@@ -53,6 +54,7 @@ struct CoverInfo {
     var date: Date
     var font: String? = nil
     var style: String? = nil
+    var label: String? = nil       // étiquette du titre (CoverLabel) ; nil = celle du style
 }
 
 /// État d'édition d'une page : photo/rognage, texte, notes manuscrites, zones de texte, IA.

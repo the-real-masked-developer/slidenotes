@@ -263,6 +263,16 @@ final class NotebookEditorModel {
     var document: ScanDocument? { store.document(docID) }
     func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
     /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
+    /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
+    func coverDocument(_ id: UUID) -> CGPDFDocument? {
+        guard let doc = document, let s = slide(id), s.isCover else { return nil }
+        var info = CoverInfo(title: doc.title, colorHex: doc.coverHex ?? "#5856D6", date: doc.createdAt)
+        info.font = doc.coverFont
+        info.style = doc.coverStyle
+        info.label = doc.coverLabel
+        return CoverPDF.document(for: info, tone: PaperSpec.of(s, in: doc).tone)
+    }
+
     func pdfDocument(_ id: UUID) -> CGPDFDocument? {
         guard let doc = document, let s = slide(id), s.isPDF else { return nil }
         return PDFPageCache.document(store.paths.pdfPage(doc.id, s.id))
@@ -1419,14 +1429,14 @@ final class NotebookEditorModel {
     // MARK: Images libres
 
     /// Insère une image sur la page courante et la sélectionne (pour la placer / redimensionner).
-    func insertImage(_ image: UIImage) {
+    func insertImage(_ image: UIImage, offset: CGFloat = 0) {
         guard let page = currentPageID else { return }      // n'importe quelle page, couverture comprise
         finalizeSelection()
         let id = UUID()
         store.writePageImage(image, id: id, in: docID)
         let aspect = image.size.width / max(image.size.height, 1)
         let width = min(320, PageMetrics.width - 80)
-        let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2, y: 300), width: width, aspect: aspect)
+        let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2 + offset, y: 300 + offset), width: width, aspect: aspect)
         pageImages[page, default: []].append(img)
         fitIntoPage(page, only: [id])            // image très haute : réduite à la page
         commit()

@@ -200,6 +200,11 @@ private struct PickerFolderLevel: View {
     }
 }
 
+private struct GallerySheet: Identifiable {
+    let id = UUID()
+    let asSlides: Bool
+}
+
 private struct EditSession: Identifiable {
     let model: ReviewModel
     let isNew: Bool
@@ -240,6 +245,7 @@ private struct EditorScreen: View {
     @State private var showPDFImporter = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoAsImage = false          // photo : image libre (true) ou diapo à reconnaître (false)
+    @State private var gallery: GallerySheet?        // galerie dans Sidenotes (accès à la galerie donné)
     @State private var showFlashcards = false
     @State private var showPhotoCamera = false
     @State private var showAIPanel = false
@@ -443,6 +449,11 @@ private struct EditorScreen: View {
             }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .sheet(item: $gallery) { g in
+            GalleryPickerView(asSlides: g.asSlides,
+                              onPick: { datas, slides in insertPicked(datas, asSlides: slides) },
+                              onSystemPicker: { photoAsImage = !g.asSlides; showPhotoPicker = true })
+        }
         .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { model.insertPDF(from: url) }
         }
@@ -629,7 +640,7 @@ private struct EditorScreen: View {
             AddPagePanel(model: model,
                          onImage: {
                              showAddPanel = false
-                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { photoAsImage = true; showPhotoPicker = true }
+                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { openGallery(asSlides: false) }
                          },
                          onPDF: {
                              showAddPanel = false
@@ -716,7 +727,7 @@ private struct EditorScreen: View {
                 }
                 barButton("photo.on.rectangle", label: "Galerie photo",
                           tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
-                    model.saveNow(); photoAsImage = true; showPhotoPicker = true
+                    model.saveNow(); openGallery(asSlides: false)
                 }
                 Button { model.saveNow(); showPhotoCamera = true } label: {
                     Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
@@ -1174,6 +1185,29 @@ private struct EditorScreen: View {
         Task {
             let m = await ReviewModel.fromSlide(slide, store: store, docID: model.docID)
             editing = EditSession(model: m, isNew: false, showAI: showAI)
+        }
+    }
+
+    /// 🖼 : la galerie dans Sidenotes si l'accès est donné (ou pas encore demandé : on le propose),
+    /// sinon le sélecteur d'iOS.
+    private func openGallery(asSlides: Bool) {
+        let preferSystem = UserDefaults.standard.bool(forKey: GalleryAccess.systemPickerKey)
+        if preferSystem || GalleryAccess.state == .denied {
+            photoAsImage = !asSlides
+            showPhotoPicker = true
+        } else {
+            gallery = GallerySheet(asSlides: asSlides)
+        }
+    }
+
+    /// Photos choisies dans la galerie : diapos (rognage + texte), ou images posées en cascade.
+    private func insertPicked(_ datas: [Data], asSlides: Bool) {
+        for (i, data) in datas.enumerated() {
+            if asSlides {
+                model.insertCapturedPhoto(data)
+            } else if let img = UIImage(data: data) {
+                model.insertImage(img, offset: CGFloat(i) * 24)
+            }
         }
     }
 

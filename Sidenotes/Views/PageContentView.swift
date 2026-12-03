@@ -7,7 +7,14 @@ struct PageContentView: View {
     var body: some View {
         if let cover = content.cover {
             // Couverture : on peut aussi y poser images, diapos et tableaux.
-            CoverPageView(cover: cover, tone: content.tone)
+            // À l'écran, elle est dessinée en vectoriel sous le contenu (titre net à tous les zooms).
+            Group {
+                if content.coverDrawnBelow {
+                    Color.clear.frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+                } else {
+                    CoverPageView(cover: cover, tone: content.tone)
+                }
+            }
                 .overlay(alignment: .topLeading) { if !content.editingTables { TablesLayer(tables: content.tables) } }
                 .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
                 .overlay(alignment: .topLeading) {
@@ -471,6 +478,23 @@ enum CoverStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// Étiquette du titre de la couverture (choisie à part du style ; « Auto » = celle du style).
+enum CoverLabel: String, CaseIterable, Identifiable {
+    case card, capsule, tag, ribbon, outline
+    case noLabel = "none"                 // pas d'étiquette : le titre seul
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .card: return "Carte"
+        case .capsule: return "Pastille"
+        case .tag: return "Étiquette"
+        case .ribbon: return "Ruban"
+        case .outline: return "Cadre"
+        case .noLabel: return "Aucune"
+        }
+    }
+}
+
 /// Page de couverture : couleur du carnet, titre, date, dans le style choisi.
 struct CoverPageView: View {
     let cover: CoverInfo
@@ -481,10 +505,126 @@ struct CoverPageView: View {
         cover.font == nil ? .system(size: size, weight: .bold, design: .serif) : NoteFonts.font(cover.font, size: size, bold: true)
     }
     private var date: String { cover.date.formatted(.dateTime.month(.wide).year()) }
+    /// Étiquette choisie (nil : « Auto », la couverture du style telle qu'elle a toujours été).
+    private var chosenLabel: CoverLabel? {
+        guard let raw = cover.label, CoverLayout.labels.contains(raw) else { return nil }
+        return CoverLabel(rawValue: raw)
+    }
 
     var body: some View {
+        if let label = chosenLabel {
+            ZStack {
+                styleBackground
+                labeledTitle(label)
+            }
+            .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+            .clipped()
+            .environment(\.colorScheme, .light)
+        } else {
+            autoCover
+        }
+    }
+
+    // MARK: Étiquette choisie
+
+    /// Fond du style seul (sans le titre).
+    @ViewBuilder
+    private var styleBackground: some View {
         let color = Color(hex: cover.colorHex)
-        ZStack {
+        switch style {
+        case .classic:
+            LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack(spacing: 0) { Rectangle().fill(.black.opacity(0.16)).frame(width: 26); Spacer() }
+        case .minimal:
+            color
+        case .band:
+            Color(hex: tone.hex)
+            VStack(spacing: 0) {
+                color.frame(height: PageMetrics.minHeight * 0.38)
+                Spacer()
+                Rectangle().fill(color).frame(height: 10)
+            }
+        case .framed:
+            Color(hex: tone.hex)
+            RoundedRectangle(cornerRadius: 6).stroke(color, lineWidth: 3).padding(36)
+            RoundedRectangle(cornerRadius: 4).stroke(color.opacity(0.6), lineWidth: 1).padding(46)
+        case .gradient:
+            LinearGradient(colors: [color, color.opacity(0.55), Color(hex: tone.hex)],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            Circle().fill(.white.opacity(0.12)).frame(width: 420).offset(x: 220, y: -300)
+            Circle().fill(.white.opacity(0.10)).frame(width: 260).offset(x: -230, y: 260)
+        case .notebook:
+            color
+            HStack(spacing: 0) { Spacer(); Rectangle().fill(.black.opacity(0.55)).frame(width: 14); Spacer().frame(width: 70) }
+        }
+    }
+
+    /// Titre et date dans l'étiquette choisie, à l'endroit habituel du style.
+    private func labeledTitle(_ label: CoverLabel) -> some View {
+        let color = Color(hex: cover.colorHex)
+        let light = CoverLayout.lightText(style: style.rawValue, label: label.rawValue, darkPaper: tone == .night)
+        let ink: Color = light ? .white : .black.opacity(0.82)
+        let paper = Color(hex: tone.hex)
+        let text = VStack(spacing: 12) {
+            Text(cover.title).font(titleFont(label == .capsule ? 26 : 30)).multilineTextAlignment(.center)
+            if label != .capsule { Rectangle().frame(width: 60, height: 2).opacity(0.4) }
+            Text(date).font(.system(size: 13, weight: .medium)).opacity(0.75)
+        }
+        .foregroundStyle(ink)
+        return Group {
+            switch label {
+            case .card:
+                text.padding(.horizontal, 34).padding(.vertical, 30)
+                    .background(paper, in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 70)
+            case .capsule:
+                text.padding(.horizontal, 46).padding(.vertical, 22)
+                    .background(paper, in: Capsule())
+                    .padding(.horizontal, 56)
+            case .tag:
+                text.padding(.leading, 64).padding(.trailing, 34).padding(.vertical, 28)
+                    .background(CoverTagShape().fill(paper))
+                    .overlay(alignment: .leading) {
+                        Circle().fill(color).frame(width: 14, height: 14)
+                            .overlay(Circle().stroke(.black.opacity(0.25), lineWidth: 1))
+                            .padding(.leading, 24)
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                    .padding(.horizontal, 60)
+            case .ribbon:
+                text.padding(.vertical, 28).padding(.horizontal, 40)
+                    .frame(maxWidth: .infinity)
+                    .background(paper)
+                    .overlay(alignment: .top) { Rectangle().fill(color.opacity(0.5)).frame(height: 3) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(color.opacity(0.5)).frame(height: 3) }
+            case .outline:
+                text.padding(.horizontal, 34).padding(.vertical, 30)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(ink.opacity(0.85), lineWidth: 2))
+                    .padding(.horizontal, 70)
+            case .noLabel:
+                text.padding(.horizontal, 60)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: anchor)
+        .padding(.vertical, anchorPadding)
+        .offset(style == .notebook ? CGSize(width: -20, height: -140) : .zero)
+    }
+
+    /// Où le titre se pose selon le style : au centre, en bas (Minimal), dans le bandeau (Bandeau).
+    private var anchor: Alignment { style == .minimal ? .bottom : (style == .band ? .top : .center) }
+    private var anchorPadding: CGFloat {
+        switch style {
+        case .minimal: return 70
+        case .band: return PageMetrics.minHeight * 0.19 - 70     // à peu près au milieu du bandeau
+        default: return 0
+        }
+    }
+
+    // MARK: « Auto » : la couverture du style, inchangée
+
+    private var autoCover: some View {
+        let color = Color(hex: cover.colorHex)
+        return ZStack {
             switch style {
             case .classic:
                 LinearGradient(colors: [color, color.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -570,6 +710,24 @@ struct CoverPageView: View {
         .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
         .clipped()
         .environment(\.colorScheme, .light)
+    }
+}
+
+/// Étiquette à bagage : coins gauches coupés en biais.
+struct CoverTagShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let c = min(26, r.height / 3)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + c, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - 8, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + 8), control: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - 8))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - 8, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + c, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - c))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+        p.closeSubpath()
+        return p
     }
 }
 

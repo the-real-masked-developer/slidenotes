@@ -31,6 +31,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         NSCameraUsageDescription: "Sidenotes utilise l'appareil photo pour photographier les diapositives projetées."
+        NSPhotoLibraryUsageDescription: "Sidenotes affiche ta galerie pour ajouter plusieurs photos de diapos ou images d'un coup à tes carnets. Seules les photos que tu ajoutes sont lues."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: true

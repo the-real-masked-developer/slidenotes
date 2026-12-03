@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Retours v1.0.82 — 03/12/2026 (Claude, branche `claude/retours-1-0-82`, sur `claude/surligneur`) ⏳
+- Compagnon : plus de capsule de fond (ombres légères) ; position libre retenue (`companion.posX/posY`, fractions de la zone) ; défaut à gauche, au milieu du vide entre l'écran et la page (`viewZoom` × largeur de page) s'il fait ≥ 38 pt ; interrupteur en haut de Réglages › App et dans ⋯ › Carnet.
+- Couverture pixellisée : la page SwiftUI est agrandie par transformation (image). La couverture est maintenant rendue en PDF vectoriel (`CoverPDF`, `ImageRenderer` → `CGContext` PDF, mémorisé par clé) et affichée par `PDFTileView` sous un hôte transparent (`PageContent.coverDrawnBelow`), mise à jour dans `PageCell.place` quand la clé change. Les autres textes de page restent agrandis par transformation (à améliorer si besoin).
+- Étiquette du titre : `ScanDocument.coverLabel` (optionnel, synchronisé, fusion `pick`), `CoverLabel` (card, capsule, tag, ribbon, outline, none), nil = « Auto » = rendu d'avant inchangé. Règles pures `CoverLayout` (QualitySupport, testées : AUTO-10). Choix avec aperçu : Nouveau carnet, Personnaliser, ⋯ › Carnet. Test d'interface `testCoverLabelChoice`.
+- Galerie : `NSPhotoLibraryUsageDescription` ; `GalleryAccess` (état, demande, Réglages, accès limité) ; `GalleryPickerView` (grille PHAsset, vignettes à la demande, sélection numérotée ≤ 30, Aujourd'hui, diapos/images, observateur de changements) ; 🖼 l'ouvre sauf si accès refusé ou choix « sélecteur d'iOS » (`gallery.systemPicker`) ; Réglages › Photo › Galerie.
+
 ## Surligneur dans la barre flottante — 03/12/2026 (Claude, branche `claude/surligneur`) ⏳
 - Demande : icône comme le modèle fourni (feutre biseauté penché, contour noir, bague grise, trait dessous), à la couleur du surligneur choisi ; surligneur dans la barre flottante.
 - `Views/HighlighterIcon.swift` : `HighlighterPart` (corps, bague, pointe, trait, coordonnées du modèle 1254², recadrées), contour = chaque partie tracée en noir épais puis remplie. Rendu vérifié en image (jaune, rose, bleu).

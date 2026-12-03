@@ -180,4 +180,23 @@ require(side > 0.5 * slide169, "diapo vue de côté toujours bien notée")
 require(skewed < side, "forme très déformée moins bien notée")
 require(SlideShape.score(corners: [], image: photo, confidence: 1) == 0, "pas de coins : note nulle")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape")
+// Couverture : étiquette choisie, « Auto », anciens fichiers, couleur du texte.
+require(CoverLayout.label(style: "classic", chosen: nil) == "card", "Auto : carte pour le style Classique (comme avant)")
+require(CoverLayout.label(style: "minimal", chosen: nil) == "none", "Auto : pas d'étiquette pour le style Minimal (comme avant)")
+require(CoverLayout.label(style: nil, chosen: nil) == "card", "ancien carnet sans style : carte")
+require(CoverLayout.label(style: "band", chosen: "tag") == "tag", "étiquette choisie respectée")
+require(CoverLayout.label(style: "classic", chosen: "none") == "none", "« Aucune » respectée")
+require(CoverLayout.label(style: "gradient", chosen: "inconnue") == "none", "valeur inconnue : celle du style")
+for st in CoverLayout.styles {
+    for lb in CoverLayout.labels {
+        require(CoverLayout.label(style: st, chosen: lb) == lb, "toute combinaison style × étiquette est possible")
+        let filled: Bool = lb != "none" && lb != "outline"
+        if filled { require(!CoverLayout.titleOnColor(style: st, label: lb), "étiquette pleine : texte sur le papier") }
+    }
+}
+require(CoverLayout.titleOnColor(style: "classic", label: "none"), "sans étiquette sur couleur : texte blanc")
+require(!CoverLayout.titleOnColor(style: "framed", label: "none"), "style Encadré (fond papier) : texte foncé")
+require(CoverLayout.lightText(style: "framed", label: "card", darkPaper: true), "papier Nuit : texte clair, jamais noir sur noir")
+require(!CoverLayout.lightText(style: "classic", label: "card", darkPaper: false), "carte sur papier blanc : texte foncé")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels")

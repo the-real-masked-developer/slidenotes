@@ -257,6 +257,38 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
     }
 
+    /// PAG-04, PAG-05, RG-17 : étiquette du titre de la couverture choisie avec aperçu, puis changée depuis le carnet.
+    func testCoverLabelChoice() {
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(unique("Couverture"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) != "1" { sw.tap() }
+        let preview = app.descendants(matching: .any)["newNotebook.coverPreview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "Aperçu de la couverture")
+        XCTAssertEqual(preview.value as? String, "auto", "Étiquette « Auto » par défaut")
+        for raw in ["tag", "none", "capsule", "ribbon"] {
+            let tile = app.buttons["coverLabel.\(raw)"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: 5), "PAG-04 : étiquette \(raw) proposée")
+            tile.tap()
+            XCTAssertEqual(preview.value as? String, raw, "PAG-04 : l'aperçu suit l'étiquette choisie")
+        }
+        shot("nouveau-carnet-etiquette")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "RG-17 : le carnet s'ouvre sur sa couverture")
+        Thread.sleep(forTimeInterval: 1)
+        shot("couverture-ruban")
+        openMore()
+        let none = app.buttons["Étiquette : Aucune"].firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "PAG-05 : étiquettes dans ⋯ › Carnet")
+        none.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shot("couverture-sans-etiquette")
+        XCTAssertTrue(app.buttons["Plus d'options"].exists, "PAG-05 : pas de plantage après le changement")
+    }
+
     /// SUR-08 : le surligneur est dans la barre flottante (plus dans la barre du haut) ; aller-retour avec le stylo.
     func testHighlighterInFloatingBar() {
         XCTAssertTrue(createNotebook(unique("Surligneur")))

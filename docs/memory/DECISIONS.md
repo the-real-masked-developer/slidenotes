@@ -102,3 +102,9 @@
 - **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
 - **Batterie** : pas d'animation en boucle.
 
+## 2026-12-03 — Couverture, galerie, compagnon (Claude, demandes utilisateur)
+- **Couverture en vectoriel** (comme les pages PDF) plutôt que changer l'échelle de rendu de toute la page : sûr, net à tous les zooms, sans coût mémoire.
+- **Étiquette « Auto » = rendu d'avant** : aucune couverture existante ne change sans le vouloir.
+- **Galerie** : accès complet demandé seulement quand l'utilisateur le choisit (écran explicatif, ou Réglages) ; le sélecteur d'iOS reste disponible.
+- **Compagnon** : sans fond ; position libre retenue ; par défaut à gauche dans le vide.
+
