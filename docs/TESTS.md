@@ -48,6 +48,26 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 
 ---
 
+### Tests de l'interface sur iPad simulé (automatiques)
+
+Fichier `UITests/SidenotesUITests.swift`, workflow « Tests de l'interface (iPad simulé) » (à chaque envoi de code ; ne bloque
+pas la fabrication de l'IPA). Un robot utilise l'app sur un iPad simulé, comme toi, et garde des **captures d'écran**
+(artefact « tests-interface »). Impossible en simulé : Apple Pencil (pression, inclinaison), caméra, iCloud entre deux
+appareils, batterie, installation Sideloadly : ces tests restent à faire sur tes appareils.
+
+| Test automatique | Tests couverts |
+|---|---|
+| testTapOpensNotebook | ACC-01, ACC-02, RG-01 |
+| testLongPressSelects | ACC-07 |
+| testItemMenuAndFavorite | ACC-03, ACC-04, RG-02 |
+| testNewNotebookSheetDarkMode | ACC-11, RG-09 (capture en mode sombre) |
+| testPersistenceAfterRelaunch | SYN-01 (sans forcer l'arrêt) |
+| testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05 |
+| testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
+| testPasteTextFromOtherApp | OBJ-11 (texte) |
+| testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
+| testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
+
 ## 1. Installation et mise à jour (INS)
 
 | ID | P | Étapes | Résultat attendu |
@@ -327,4 +347,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |
 | 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |

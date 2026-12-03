@@ -201,6 +201,8 @@ struct RichTextToolbar: View {
                     .background(Theme.lavender, in: RoundedRectangle(cornerRadius: 9))
                 }
                 .help("Styles")
+                .accessibilityIdentifier("keyboard.styles")          // tests automatiques
+                .accessibilityValue(ParagraphKind.detect(s).label)
                 .popover(isPresented: $showStyles) {
                     ParagraphStylePanel(model: model) { showStyles = false }
                         .presentationCompactAdaptation(.popover)
@@ -509,6 +511,7 @@ struct ParagraphStylePanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
+                    .accessibilityIdentifier("style.\(k.rawValue)")
                     .contextMenu {
                         Button("Redéfinir avec le texte du curseur", systemImage: "arrow.triangle.2.circlepath") {
                             themes.redefine(k, as: model.typingStyle)
