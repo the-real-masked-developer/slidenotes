@@ -50,3 +50,5 @@
 - RG-26 : options non modales, tap doigt ferme sans encre, Pencil GPen T ferme et écrit dans même geste ; objet sur même/autre page puis Pencil, photo clavier, tableau cellule active et maintien hors édition, menu long press et URL sûre, animation voisinage pages. Vérifier clavier, sélection, lasso/gomme, annuler, persistance et exports.
 
 - RG-27 : ordres entre types, 4 actions, sélectionner/désélectionner sans changer ordre, annuler/rétablir, copie et synchronisation, export PDF/PNG et Goodnotes avec fond fidèle ; éditeurs actifs et encre gardent leurs couches dédiées.
+
+- RG-28 : marge de page clavier vide/pleine, deux pages distinctes, styles préservés, pas de perte de texte lors de redistribution, annuler/rétablir, réouverture et export.

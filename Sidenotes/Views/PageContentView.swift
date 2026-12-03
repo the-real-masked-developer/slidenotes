@@ -60,8 +60,9 @@ struct PageContentView: View {
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
         .overlay(alignment: .topLeading) {
             if let rich = content.richText, rich.length > 0 {
-                RichTextStaticView(text: rich, width: content.width - 2 * PageMetrics.margin)
-                    .padding(PageMetrics.margin)
+                RichTextStaticView(text: rich, width: max(1, content.width - 2 * (PageMetrics.margin + content.keyboardMargin)))
+                    .padding(.horizontal, PageMetrics.margin + content.keyboardMargin)
+                    .padding(.vertical, PageMetrics.margin)
                     .allowsHitTesting(false)
             }
         }

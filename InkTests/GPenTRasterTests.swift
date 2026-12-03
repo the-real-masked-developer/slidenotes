@@ -158,3 +158,15 @@ final class GPenTRasterTests: XCTestCase {
         }
     }
 }
+
+final class KeyboardPageMarginTests: XCTestCase {
+    func testMarginChangesWidthNotHeightAndClampsInvalidValues() {
+        let normal = RichText.textSize(pageWidth: 595, pageHeight: 842)
+        let inset = RichText.textSize(pageWidth: 595, pageHeight: 842, pageMargin: 40)
+        XCTAssertEqual(inset.width, normal.width - 80)
+        XCTAssertEqual(inset.height, normal.height)
+        XCTAssertEqual(RichText.pageMargin(.infinity), 0)
+        XCTAssertEqual(RichText.pageMargin(160), 120)
+        XCTAssertEqual(RichText.pageMargin(-10), 0)
+    }
+}

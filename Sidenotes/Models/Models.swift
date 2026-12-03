@@ -88,6 +88,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var photos: [SlidePhoto] = []  // photos de diapo posées sur la page (rognées, avec leur texte)
     // Champs optionnels (lecture tolérante : absents des anciens fichiers).
     var landscape: Bool?           // page en paysage
+    var keyboardMargin: CGFloat?   // marge horizontale supplémentaire propre à la page
     var richText: Data?            // page « écriture clavier » : texte mis en forme (JSON)
     var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
     var bookmarked: Bool?          // page marquée (marque-page)

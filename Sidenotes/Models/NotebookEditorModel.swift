@@ -272,6 +272,7 @@ final class NotebookEditorModel {
         var images: [UUID: [PageImage]]
         var photos: [UUID: [SlidePhoto]]
         var tables: [UUID: [PageTable]] = [:]
+        var margins: [UUID: CGFloat] = [:]
     }
     @ObservationIgnored private var undoStack: [Snapshot] = []
     @ObservationIgnored private var redoStack: [Snapshot] = []
@@ -327,6 +328,7 @@ final class NotebookEditorModel {
             return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
         }
         var live = slide
+        live.keyboardMargin = explicitPageMargin(id)
         live.images = pageImages[id] ?? slide.images          // positions en cours d'édition
         live.photos = pagePhotos[id] ?? slide.photos
         let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
@@ -940,6 +942,42 @@ final class NotebookEditorModel {
     var textEditing: Bool { activeRichPage != nil }
     /// Retrait affiché momentanément en transparence pendant le réglage des marges.
     var marginGuide: CGFloat?
+    var marginPageID: UUID? { activeRichPage ?? currentPageID }
+    private var marginDrafts: [UUID: CGFloat?] = [:]
+
+    private func explicitPageMargin(_ id: UUID) -> CGFloat? {
+        if let pending = marginDrafts[id] { return pending }
+        return slide(id)?.keyboardMargin
+    }
+
+    func pageMargin(_ id: UUID) -> CGFloat { RichText.pageMargin(explicitPageMargin(id)) }
+    var selectedPageMargin: CGFloat { marginPageID.map { pageMargin($0) } ?? 0 }
+
+    private var snapshotMargins: [UUID: CGFloat] {
+        Dictionary(uniqueKeysWithValues: pageIDs.compactMap { id in
+            explicitPageMargin(id).map { (id, $0) }
+        })
+    }
+
+    func setPageMargin(_ value: CGFloat) {
+        guard let id = marginPageID, slide(id)?.isKeyboard == true else { return }
+        guard activeTextView?.markedTextRange == nil else { return }
+        flushPendingRichEdit?()
+        let margin = RichText.pageMargin(value)
+        marginGuide = margin
+        guard explicitPageMargin(id) != margin else { return }
+        marginDrafts.updateValue(margin, forKey: id)
+        let tv = activeRichPage == id ? activeTextView : nil
+        let sel = tv?.selectedRange ?? NSRange(location: 0, length: 0)
+        let kept = richTextChanged(id, tv?.attributedText ?? richText(id), cursor: sel.location, followCursor: false)
+        if let tv {
+            tv.attributedText = kept
+            let start = min(sel.location, kept.length)
+            tv.selectedRange = NSRange(location: start, length: min(sel.length, kept.length - start))
+            tv.typingAttributes = typingStyle.attributes
+        }
+        scheduleRichSave()
+    }
     /// Échelle d'affichage des pages (les pastilles d'épaisseur montrent la vraie taille du trait).
     var viewZoom: CGFloat = 1
 
@@ -954,7 +992,7 @@ final class NotebookEditorModel {
 
     private func richSize(_ id: UUID) -> CGSize {
         let s = slide(id)
-        return RichText.textSize(pageWidth: s?.pageWidth ?? PageMetrics.width, pageHeight: s?.pageMinHeight ?? PageMetrics.minHeight)
+        return RichText.textSize(pageWidth: s?.pageWidth ?? PageMetrics.width, pageHeight: s?.pageMinHeight ?? PageMetrics.minHeight, pageMargin: pageMargin(id))
     }
 
     private func storeRich(_ id: UUID, _ text: NSAttributedString) {
@@ -1059,8 +1097,9 @@ final class NotebookEditorModel {
         for id in richDirty {
             if let t = richCache[id], pageIDs.contains(id) { changes[id] = RichText.encode(t) }
         }
-        store.setRichTexts(changes, in: docID)
+        store.setRichTexts(changes, margins: marginDrafts, in: docID)
         richDirty = []
+        marginDrafts = [:]
     }
 
     /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
@@ -1205,7 +1244,7 @@ final class NotebookEditorModel {
         redoStack.removeAll()
         for id in pageIDs where slide(id)?.isKeyboard == true { _ = richText(id) }
         current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }))
+                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
         historyVersion += 1
     }
 
@@ -1216,7 +1255,7 @@ final class NotebookEditorModel {
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
         current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }))
+                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
         historyVersion += 1
         scheduleSave()
     }
@@ -1227,6 +1266,7 @@ final class NotebookEditorModel {
                   (current.images[id] ?? []) == (pageImages[id] ?? []),
                   (current.photos[id] ?? []) == (pagePhotos[id] ?? []),
                   (current.tables[id] ?? []) == tables(id),
+                  current.margins[id] == explicitPageMargin(id),
                   Self.inkPrint(current.inks[id] ?? PKDrawing()) == Self.inkPrint(inks[id] ?? PKDrawing()),
                   (current.rich[id] ?? NSAttributedString()).isEqual(to: richCache[id] ?? NSAttributedString()) else { return false }
         }
@@ -1253,6 +1293,7 @@ final class NotebookEditorModel {
         inks = s.inks
         // Texte clavier : on remet les pages qui ont changé, et on les réenregistre.
         for id in pageIDs where slide(id)?.isKeyboard == true {
+            if explicitPageMargin(id) != s.margins[id] { marginDrafts.updateValue(s.margins[id], forKey: id) }
             let t = s.rich[id] ?? NSAttributedString()
             if !(richCache[id]?.isEqual(to: t) ?? false) { storeRich(id, t) }
         }

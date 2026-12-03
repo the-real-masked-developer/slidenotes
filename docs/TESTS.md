@@ -468,3 +468,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | #40 | RG-26 : panneau non modal, reprise objet, presse-papiers/lien, tableau et photo clavier, animation volet. |
 
 | #40 | RG-27 : rangs d'objets optionnels, quatre actions, historique et rendu partagé. |
+
+### RG-28 — Marges de page clavier
+- [ ] Régler la marge sur une page vide puis écrire, quitter et rouvrir ; la marge doit rester identique. Vérifier deux pages avec des valeurs différentes, paragraphes de citation/listes, débordement sans perte de texte, annuler/rétablir, export PDF/PNG et fusion de synchronisation.
+- Automatique : `KeyboardPageMarginTests` (largeur, hauteur, bornes et valeurs non finies).

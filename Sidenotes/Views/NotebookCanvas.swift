@@ -978,12 +978,13 @@ struct EditorPageView: View {
 
     var body: some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
-                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
+                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
+                                     pageMargin: model.pageMargin(pageID))
         PageContentView(content: pageContent,
                         textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []))
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
-                if typing, let indent = model.marginGuide {
+                if typing, model.marginPageID == pageID, let indent = model.marginGuide {
                     GeometryReader { g in
                         let m = PageMetrics.margin
                         let left = m + indent, right = g.size.width - m - indent
@@ -1007,7 +1008,8 @@ struct EditorPageView: View {
                 if typing {
                     RichTextEditor(model: model, pageID: pageID)
                         .frame(width: size.width, height: size.height)
-                        .padding(PageMetrics.margin)
+                        .padding(.horizontal, PageMetrics.margin + model.pageMargin(pageID))
+                        .padding(.vertical, PageMetrics.margin)
                 }
             }
             .overlay(alignment: .topLeading) {

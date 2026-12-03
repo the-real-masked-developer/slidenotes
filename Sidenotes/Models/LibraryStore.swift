@@ -80,6 +80,7 @@ struct LibraryPaths: Sendable {
         c.width = slide.pageWidth
         c.minHeight = slide.pageMinHeight
         c.richText = slide.isKeyboard ? RichText.decode(slide.richText) : nil
+        c.keyboardMargin = RichText.pageMargin(slide.keyboardMargin)
         c.cover?.font = doc.coverFont
         c.cover?.style = doc.coverStyle
         c.cover?.label = doc.coverLabel
@@ -1112,14 +1113,19 @@ final class LibraryStore {
     }
 
     /// Enregistrer toutes les pages touchées par une redistribution dans le même document.
-    func setRichTexts(_ changes: [UUID: Data], in docID: UUID) {
-        guard !changes.isEmpty, let i = index(docID) else { return }
+    func setRichTexts(_ changes: [UUID: Data], margins: [UUID: CGFloat?] = [:], in docID: UUID) {
+        guard !changes.isEmpty || !margins.isEmpty, let i = index(docID) else { return }
         var changed = false
         for j in documents[i].slides.indices {
-            guard let data = changes[documents[i].slides[j].id],
-                  documents[i].slides[j].richText != data else { continue }
-            documents[i].slides[j].richText = data
-            changed = true
+            let id = documents[i].slides[j].id
+            if let data = changes[id], documents[i].slides[j].richText != data {
+                documents[i].slides[j].richText = data
+                changed = true
+            }
+            if let margin = margins[id], documents[i].slides[j].keyboardMargin != margin {
+                documents[i].slides[j].keyboardMargin = margin
+                changed = true
+            }
         }
         if changed { persist(i) }
     }

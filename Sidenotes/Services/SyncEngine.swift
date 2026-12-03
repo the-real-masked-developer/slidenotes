@@ -147,6 +147,7 @@ enum Merge {
         pick(\Slide.exportedAt, base: base, ours: ours, into: &r)
         pick(\Slide.landscape, base: base, ours: ours, into: &r)
         pick(\Slide.richText, base: base, ours: ours, into: &r)
+        pick(\Slide.keyboardMargin, base: base, ours: ours, into: &r)
         pick(\Slide.pdfAspect, base: base, ours: ours, into: &r)
         pick(\Slide.bookmarked, base: base, ours: ours, into: &r)
         r.tables = list(base: base.tables ?? [], ours: ours.tables ?? [], theirs: theirs.tables ?? [])
