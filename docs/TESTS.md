@@ -146,7 +146,7 @@ Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options 
 | STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
 | STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
 | STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
-| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,1–12 pt bille, 0,1–18 pt plume, 0,1–32 pt pinceau ; autres moteurs : plage précédente. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,6–12 pt bille/plume, 0,6–16 pt pinceau (plages proposées) ; autres moteurs : plage précédente. |
 | STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
 | STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
 | STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
@@ -401,6 +401,8 @@ Nécessite une clé IA (Réglages › IA).
 
 ---
 
+| RG-20 | P1 | GPen T #36 | Cinq mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -425,3 +427,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |
 | 03/12/2026 | Tests de l'interface automatiques sur iPad simulé (10 scénarios, captures d'écran). |
 | 03/12/2026 | Création : 21 sections, ≈ 170 tests, test rapide P1, tests automatiques AUTO-01 à AUTO-08, régressions RG-01 à RG-12. |
+
+| 03/12/2026 | RG-20 : tests purs des bornes, pression terminale et monotonie ; test raster PencilKit sur simulateur (avant/après sérialisation). |

@@ -271,6 +271,22 @@ enum GPenTMath {
         return CGPoint(x: b.x + dx * w, y: b.y + dy * w)
     }
 
+    /// Taille optique en points de page. Le marqueur conserve sa plage indépendante.
+    static let minimumPenWidth: CGFloat = 0.6
+
+    static func nominalRange(_ nib: Nib) -> ClosedRange<CGFloat> {
+        switch nib {
+        case .ball: return minimumPenWidth...12
+        case .fountain: return minimumPenWidth...12
+        case .brush: return minimumPenWidth...16
+        case .marker: return 1...80
+        }
+    }
+
+    static func contactPressure(_ reported: CGFloat, previous: CGFloat, lifting: Bool) -> CGFloat {
+        min(max(lifting ? previous : reported, 0), 1)
+    }
+
     /// Épaisseur optique relative à la mine sélectionnée ; sans dépendance au zoom.
     static func width(_ nib: Nib, nominal: CGFloat, pressure: CGFloat,
                       direction: CGFloat, azimuth: CGFloat?, altitude: CGFloat?,
@@ -279,18 +295,20 @@ enum GPenTMath {
         let factor: CGFloat
         switch nib {
         case .ball:
-            factor = 0.94 + 0.12 * f
+            factor = 1
         case .fountain:
             let axis = tiltEnabled ? (azimuth.map { $0 + .pi / 2 } ?? -.pi / 4) : -.pi / 4
             let broad = abs(sin(direction - axis))
-            factor = (0.25 + 1.13 * broad) * (0.85 + 0.30 * f)
+            factor = (0.30 + 0.70 * broad) * (0.85 + 0.30 * f)
         case .brush:
             let tilt: CGFloat = tiltEnabled ? (altitude.map { 1 + 0.30 * max(0, cos($0)) } ?? 1) : 1
-            factor = (0.19 + 1.62 * pow(f, 0.72)) * tilt
+            factor = (0.38 + 0.62 * pow(f / 0.5, 0.8)) * tilt
         case .marker:
             factor = 1
         }
-        return max(0.035, nominal * factor)
+        let range = nominalRange(nib)
+        let base = min(max(nominal, range.lowerBound), range.upperBound)
+        return min(max(range.lowerBound, base * factor), range.upperBound)
     }
 
     static func bounds(_ points: [CGPoint]) -> CGRect {

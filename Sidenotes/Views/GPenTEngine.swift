@@ -3,8 +3,8 @@ import UIKit.UIGestureRecognizerSubclass
 import PencilKit
 import QuartzCore
 
-/// GPen T : capture et aperçu indépendants. PencilKit n'est utilisé qu'à la
-/// validation du trait, pour préserver le format de stockage et les outils existants.
+/// GPen T : capture et géométrie indépendantes. Les stylos utilisent le même
+/// rendu PencilKit en direct et à la validation ; le marqueur garde ses passes vectorielles.
 @MainActor
 final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     let gesture = GPenTGesture()
@@ -24,6 +24,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     struct Destination {
         let ink: PKCanvasView
         let overlay: UIView
+        let preview: PKCanvasView
         let zoom: CGFloat
     }
 
@@ -52,7 +53,6 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var firstTime: TimeInterval = 0
     private var creationDate = Date()
     private var settledIndex = 0
-    private var chunkStart = 0
     private var chunkLayers: [CAShapeLayer] = []
     private var activeLayer: CAShapeLayer?
     private var markerTracker: MarkerPassTracker?
@@ -154,48 +154,23 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         return l
     }
 
-    /// Union de disques et de raccords tangents dans un même path rempli : pas de
-    /// surimpression aux points d'échantillonnage, bords arrondis, largeur variable.
-    private func addDisk(_ dot: Dot, to path: CGMutablePath, zoom: CGFloat) {
-        let r = max(0.01, dot.width * zoom / 2)
-        let p = CGPoint(x: dot.point.x * zoom, y: dot.point.y * zoom)
-        path.move(to: CGPoint(x: p.x + r, y: p.y))
-        path.addArc(center: p, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
-        path.closeSubpath()
-    }
-
-    private func addLink(_ a: Dot, _ b: Dot, to path: CGMutablePath, zoom: CGFloat) {
-        let x = a.point.x * zoom, y = a.point.y * zoom
-        let u = b.point.x * zoom, v = b.point.y * zoom
-        let dx = u - x, dy = v - y, d = hypot(dx, dy)
-        if d > 0.0001 {
-            let ax = -dy / d * a.width * zoom / 2, ay = dx / d * a.width * zoom / 2
-            let bx = -dy / d * b.width * zoom / 2, by = dx / d * b.width * zoom / 2
-            path.move(to: CGPoint(x: x - ax, y: y - ay))
-            path.addLine(to: CGPoint(x: u - bx, y: v - by))
-            path.addLine(to: CGPoint(x: u + bx, y: v + by))
-            path.addLine(to: CGPoint(x: x + ax, y: y + ay))
-            path.closeSubpath()
-        }
-        addDisk(b, to: path, zoom: zoom)
-    }
-
-    private func outline(_ dots: [Dot]) -> CGPath {
-        let p = CGMutablePath()
-        guard let first = dots.first, let z = target?.zoom else { return p }
-        addDisk(first, to: p, zoom: z)
-        for (a, b) in zip(dots, dots.dropFirst()) { addLink(a, b, to: p, zoom: z) }
-        return p
-    }
-
     private func clearChunks() {
         for layer in chunkLayers { layer.removeFromSuperlayer() }
         chunkLayers.removeAll(keepingCapacity: true)
-        chunkStart = 0
     }
 
     private func show(_ predicted: [Sample]) {
-        guard let c = config, let target, let activeLayer else { return }
+        guard let c = config, let target else { return }
+        if c.nib != .marker {
+            // Un seul trait continu, mêmes points, tailles, encre et zoom que la toile finale.
+            // Les prédictions restent réservées au marqueur : aucun trait fantôme à la levée.
+            let dots = penDots()
+            if let current = stroke(dots) {
+                target.preview.drawing = PKDrawing(strokes: [current])
+            }
+            return
+        }
+        guard let activeLayer else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -203,14 +178,14 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             clearChunks()
             if c.nib == .marker {
                 activeLayer.path = GPenMarkerRenderer.roundPath(shape.map { CGPoint(x: $0.x * target.zoom, y: $0.y * target.zoom) }, width: c.width * target.zoom)
-            } else { activeLayer.path = outline(shapeDots(shape)) }
+            }
             return
         }
         if c.straight, let first = real.first, let last = predicted.last ?? real.last {
             clearChunks()
             if c.nib == .marker {
                 activeLayer.path = GPenMarkerRenderer.roundPath([first.point, last.point].map { CGPoint(x: $0.x * target.zoom, y: $0.y * target.zoom) }, width: c.width * target.zoom)
-            } else { activeLayer.path = outline(shapeDots([first.point, last.point])) }
+            }
             return
         }
         let live = tail(predicted)
@@ -241,14 +216,14 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             }
             return
         }
-        // Les anciens morceaux opaques restent immobiles. Seule la fin est retracée.
-        if settled.count - chunkStart >= 64 {
-            let chunk = makeLayer()
-            chunk.path = outline(Array(settled[chunkStart..<settled.count]))
-            chunkLayers.append(chunk)
-            chunkStart = settled.count - 1
+    }
+
+    private func penDots() -> [Dot] {
+        if let adjustedShape { return shapeDots(adjustedShape) }
+        if config?.straight == true, let a = real.first, let b = real.last {
+            return shapeDots([a.point, b.point])
         }
-        activeLayer.path = outline(Array(settled.dropFirst(chunkStart)) + live)
+        return settled + tail([])
     }
 
     private func shapeDots(_ pts: [CGPoint]) -> [Dot] {
@@ -269,8 +244,12 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementTime = CACurrentMediaTime()
         movementPoint = first.point
         pressureEstimate = first.pressure
-        activeLayer = makeLayer()
-        if c.nib == .marker { markerTracker = MarkerPassTracker(width: c.width) }
+        if c.nib == .marker {
+            activeLayer = makeLayer()
+            markerTracker = MarkerPassTracker(width: c.width)
+        } else {
+            dest.preview.drawing = PKDrawing()
+        }
         append(first)
         show([])
         if c.shapes && !c.straight {
@@ -323,14 +302,22 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         guard let c = config, let first = dots.first else { return nil }
         var list = dots
         if list.count == 1 { list.append(Dot(point: CGPoint(x: first.point.x + 0.01, y: first.point.y), time: first.time + 0.001, width: first.width)) }
-        let ratio = InkCalibration.ratio(c.inkType)
-        let points = list.map { d in
-            PKStrokePoint(location: d.point, timeOffset: max(0, d.time - firstTime),
-                          size: CGSize(width: d.width / ratio, height: d.width / ratio),
+        return Self.makeStroke(type: c.inkType, color: c.color,
+                               samples: list.map { ($0.point, max(0, $0.time - firstTime), $0.width) },
+                               created: creationDate)
+    }
+
+    /// Fabrique commune à l'aperçu, au trait final et au test raster sur simulateur.
+    static func makeStroke(type: PKInk.InkType, color: UIColor,
+                           samples: [(CGPoint, TimeInterval, CGFloat)], created: Date) -> PKStroke {
+        let ratio = InkCalibration.ratio(type)
+        let points = samples.map { point, time, width in
+            PKStrokePoint(location: point, timeOffset: time,
+                          size: CGSize(width: width / ratio, height: width / ratio),
                           opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
         }
-        return PKStroke(ink: PKInk(c.inkType, color: c.color),
-                        path: PKStrokePath(controlPoints: points, creationDate: creationDate), transform: .identity, mask: nil)
+        return PKStroke(ink: PKInk(type, color: color),
+                        path: PKStrokePath(controlPoints: points, creationDate: created), transform: .identity, mask: nil)
     }
 
     private func end(_ t: UITouch, _ event: UIEvent) {
@@ -338,17 +325,24 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         holdTimer?.invalidate()
         holdTimer = nil
         if snapped == nil {
-            for co in event.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { append(s) } }
-            if let s = sample(t) { append(s) }
+            for co in event.coalescedTouches(for: t) ?? [] where co.phase == .moved || co.phase == .began {
+                if let s = sample(co) { append(s) }
+            }
+            // UIKit peut fournir une pression nulle à la levée : ce n'est pas un nouvel appui.
+            // Conserver le dernier échantillon de contact, sauf si la position a réellement avancé.
+            if let s = sample(t), let last = real.last,
+               GPenTMath.distance(s.point, last.point) > 0.01 {
+                append(Sample(point: s.point, time: s.time,
+                              pressure: GPenTMath.contactPressure(s.pressure, previous: last.pressure, lifting: true),
+                              azimuth: last.azimuth, altitude: last.altitude))
+            }
         }
-        let dots: [Dot]
-        if let adjustedShape { dots = shapeDots(adjustedShape) }
-        else if c.straight, let a = real.first, let b = real.last { dots = shapeDots([a.point, b.point]) }
-        else { dots = settled + tail([]) }
+        let dots = penDots()
         let shape = snapped != nil
-        show([])
-        let layers = chunkLayers + (activeLayer.map { [$0] } ?? [])
         let final = stroke(dots)
+        if c.nib == .marker { show([]) }
+        else if let final { dest.preview.drawing = PKDrawing(strokes: [final]) }
+        let layers = chunkLayers + (activeLayer.map { [$0] } ?? [])
         // Le rendu final est confié à la page une seule fois.
         config = nil
         chunkLayers = []
@@ -357,7 +351,10 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         real.removeAll(keepingCapacity: true)
         settled.removeAll(keepingCapacity: true)
         if let final { onFinish?(final, dest.ink, shape) }
-        DispatchQueue.main.async {
+        let preview = dest.preview
+        let wasMarker = c.nib == .marker
+        DispatchQueue.main.async { [weak self] in
+            if !wasMarker, self?.target?.preview !== preview { preview.drawing = PKDrawing() }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             layers.forEach { $0.removeFromSuperlayer() }
@@ -368,6 +365,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private func cancel() {
         holdTimer?.invalidate()
         holdTimer = nil
+        target?.preview.drawing = PKDrawing()
         clearChunks()
         activeLayer?.removeFromSuperlayer()
         activeLayer = nil

@@ -216,6 +216,24 @@ func gpWidth(_ nib: GPenTMath.Nib, _ f: CGFloat, _ dir: CGFloat = 0) -> CGFloat 
 require(gpWidth(.brush, 0.9) > gpWidth(.brush, 0.1) * 2, "pinceau expressif")
 require(gpWidth(.marker, 0) == gpWidth(.marker, 1), "surligneur constant")
 require(gpWidth(.fountain, 0.5, .pi / 4) > gpWidth(.fountain, 0.5, -.pi / 4) * 3, "plume directionnelle")
+require(gpWidth(.ball, 0) == 2 && gpWidth(.ball, 1) == 2, "bille sans pression")
+require(GPenTMath.contactPressure(0, previous: 0.7, lifting: true) == 0.7, "levée sans nouvelle pression")
+require(GPenTMath.contactPressure(0.2, previous: 0.7, lifting: false) == 0.2, "pression pendant le contact")
+for nib in [GPenTMath.Nib.ball, .fountain, .brush] {
+    let range = GPenTMath.nominalRange(nib)
+    for pressure in stride(from: CGFloat(0), through: 1, by: 0.05) {
+        for direction in stride(from: CGFloat(0), through: .pi, by: 0.2) {
+            var previous: CGFloat = 0
+            for i in 0...100 {
+                let nominal = range.lowerBound + (range.upperBound - range.lowerBound) * CGFloat(i) / 100
+                let width = GPenTMath.width(nib, nominal: nominal, pressure: pressure, direction: direction, azimuth: nil, altitude: 0.6, pressureEnabled: true, tiltEnabled: true)
+                require(width.isFinite && range.contains(width) && width + 0.000001 >= previous, "GPen T : épaisseur visible, bornée et monotone")
+                previous = width
+            }
+        }
+    }
+}
+require(gpWidth(.brush, 0.5) == 2, "pinceau calibré à pression moyenne")
 require(GPenTMath.snap((0...20).map { CGPoint(x: $0 * 2, y: 3) }, zoom: 1)?.points.count == 2, "maintien ligne")
 let gpCircle = (0...64).map { i -> CGPoint in
     let a = CGFloat(i) * 2 * .pi / 64

@@ -174,15 +174,15 @@ final class NotebookEditorModel {
     // Les cinq mines GPen T sont indépendantes pour chaque type de plume.
     static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
         switch style {
-        case .ballpoint: return 0.1...12
-        case .fountain: return 0.1...18
-        case .brush: return 0.1...32
+        case .ballpoint: return GPenTMath.nominalRange(.ball)
+        case .fountain: return GPenTMath.nominalRange(.fountain)
+        case .brush: return GPenTMath.nominalRange(.brush)
         }
     }
     static func gpenDefaults(_ style: PenStyle) -> [CGFloat] {
         switch style {
-        case .ballpoint: return [0.35, 0.65, 1.2, 2.2, 4]
-        case .fountain: return [0.5, 0.9, 1.5, 3, 5]
+        case .ballpoint: return [0.6, 0.8, 1.2, 2.2, 4]
+        case .fountain: return [0.6, 0.9, 1.5, 3, 5]
         case .brush: return [0.6, 1.2, 2.5, 5, 9]
         }
     }

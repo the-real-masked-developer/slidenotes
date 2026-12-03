@@ -36,3 +36,5 @@
 
 - Ne pas redistribuer le texte pendant une composition clavier ni rappeler une ancienne demande de focus. Conserver le texte complet avant redistribution ; ne pas effacer l'historique lors d'une page ajoutée automatiquement. Un test de débordement doit comparer la chaîne exacte dans l'ordre des pages, sans séparateur ajouté (RG-19).
 - La fermeture d'un panneau d'options ne doit produire ni trait ni pas d'historique (RG-18).
+
+- RG-20 (#36) : contrôler les largeurs optiques sur toute la plage GPen T, comparer le raster avant et après sérialisation ; sur iPad, filmer le trait pendant le contact et après levée (hors derniers points), tester les cinq mines, zoom, ponctuation, longs traits, gomme/lasso/exports. Pas de changement d'épaisseur rétroactif.
