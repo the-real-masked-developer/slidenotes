@@ -1500,8 +1500,8 @@ final class NotebookEditorModel {
             if InkHitGeometry.touches(points, radii: radii, polygon: polygon) { picked.append(stroke) }
             else { keep.append(stroke) }
         }
-        func hit(_ frame: CGRect, _ rotation: CGFloat?) -> Bool {
-            InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: rotation ?? 0), polygon)
+        func hit(_ frame: CGRect, _ rotation: Double?) -> Bool {
+            InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: CGFloat(rotation ?? 0)), polygon)
         }
         let boxes = (textBoxes[page] ?? []).filter { hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
         let images = (pageImages[page] ?? []).filter { hit($0.frame, $0.rotation) }
