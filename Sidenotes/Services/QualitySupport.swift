@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Découpe sans perte de caractères, avec préférence pour une frontière de ligne.
 enum TextChunks {
