@@ -33,3 +33,6 @@
 6. Copier / couper / coller une photo, un texte, de l'encre : même page, autre page, autre carnet, autre app.
 7. Annuler (2 doigts, 2 tapes) / rétablir (3 doigts).
 8. Import PDF, export PDF, surligneur sur un mot écrit en noir.
+
+- Ne pas redistribuer le texte pendant une composition clavier ni rappeler une ancienne demande de focus. Conserver le texte complet avant redistribution ; ne pas effacer l'historique lors d'une page ajoutée automatiquement. Un test de débordement doit comparer la chaîne exacte dans l'ordre des pages, sans séparateur ajouté (RG-19).
+- La fermeture d'un panneau d'options ne doit produire ni trait ni pas d'historique (RG-18).

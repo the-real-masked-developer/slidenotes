@@ -117,7 +117,7 @@ final class BackupManager {
 
 
     /// Snapshot indépendant : ne fait pas tourner les deux sauvegardes courantes.
-    /// Une erreur bloque l'ouverture de SideStore.
+    /// Une erreur bloque la préparation du lien de mise à jour dans l’app.
     func backupBeforeUpdate() async throws {
         guard !updateSnapshotRunning, !isRunning, let store, store.openNotebookID == nil else {
             throw NSError(domain: "Sidenotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])

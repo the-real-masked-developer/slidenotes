@@ -174,7 +174,13 @@ enum RichText {
             }
         }
         guard var end = cut, end < a.length else { return (a, NSAttributedString()) }
-        end = max(end, 1)
+        // TextKit peut ne faire tenir aucune ligne : avancer d'un caractère composé entier,
+        // jamais d'une seule unité UTF-16 (emoji, accents combinés).
+        if end == 0 { end = ns.rangeOfComposedCharacterSequence(at: 0).length }
+        else if end < a.length {
+            let cluster = ns.rangeOfComposedCharacterSequence(at: end)
+            if cluster.location < end { end = cluster.location > 0 ? cluster.location : NSMaxRange(cluster) }
+        }
         return (a.attributedSubstring(from: NSRange(location: 0, length: end)),
                 a.attributedSubstring(from: NSRange(location: end, length: a.length - end)))
     }

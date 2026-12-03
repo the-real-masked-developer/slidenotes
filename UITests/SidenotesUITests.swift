@@ -185,7 +185,7 @@ final class SidenotesUITests: XCTestCase {
         ]
         var typed = ""
         for (i, b) in bursts.enumerated() {
-            editor.typeText(b)
+            app.typeText(b)
             typed += b
             Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
         }
@@ -222,10 +222,10 @@ final class SidenotesUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         shot("page-clavier-debordement")
         let all = app.textViews.matching(identifier: "keyboard.editor").allElementsBoundByIndex
-            .map { ($0.value as? String) ?? "" }.joined(separator: " ")
-        for w in words {
-            XCTAssertTrue(all.range(of: "\\b\(w)\\b", options: .regularExpression) != nil, "RG-13 : « \(w) » toujours là")
-        }
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .map { ($0.value as? String) ?? "" }.joined()
+            .replacingOccurrences(of: "\u{200B}", with: "")
+        XCTAssertEqual(all, words.joined(separator: " ") + " ", "RG-13 : texte intégral, ordre et espaces conservés")
     }
 
     // MARK: Écriture, annuler, coller

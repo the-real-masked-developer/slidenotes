@@ -10,13 +10,14 @@ extension UTType {
 }
 
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case native, pdf, png
+    case native, pdf, png, goodnotes
     var id: String { rawValue }
     var label: String {
         switch self {
         case .native: return "Cahier Sidenotes (modifiable)"
         case .pdf: return "PDF"
         case .png: return "Images PNG"
+        case .goodnotes: return "Goodnotes (bêta)"
         }
     }
     var icon: String {
@@ -24,6 +25,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .native: return "square.and.pencil"
         case .pdf: return "doc.richtext"
         case .png: return "photo.on.rectangle"
+        case .goodnotes: return "book.closed"
         }
     }
 }
@@ -1106,10 +1108,20 @@ final class LibraryStore {
     }
 
     func setRichText(_ data: Data, page slideID: UUID, in docID: UUID) {
-        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }),
-              documents[i].slides[j].richText != data else { return }
-        documents[i].slides[j].richText = data
-        persist(i)
+        setRichTexts([slideID: data], in: docID)
+    }
+
+    /// Enregistrer toutes les pages touchées par une redistribution dans le même document.
+    func setRichTexts(_ changes: [UUID: Data], in docID: UUID) {
+        guard !changes.isEmpty, let i = index(docID) else { return }
+        var changed = false
+        for j in documents[i].slides.indices {
+            guard let data = changes[documents[i].slides[j].id],
+                  documents[i].slides[j].richText != data else { continue }
+            documents[i].slides[j].richText = data
+            changed = true
+        }
+        if changed { persist(i) }
     }
 
     func deleteSlides(_ ids: [UUID], in docID: UUID) {
@@ -1155,41 +1167,22 @@ final class LibraryStore {
         title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
     }
 
-    func newPagesCount(_ docID: UUID) -> Int {
-        document(docID)?.slides.filter { $0.exportedAt == nil }.count ?? 0
-    }
-
-    /// Marque les pages comme envoyées (après un partage réussi).
-    func markExported(_ slideIDs: [UUID], in docID: UUID) {
-        guard let i = index(docID) else { return }
-        for j in documents[i].slides.indices where slideIDs.contains(documents[i].slides[j].id) {
-            documents[i].slides[j].exportedAt = .now
-        }
-        persist(i)
-    }
-
-    /// Renvoie le(s) fichier(s) à partager et les pages incluses.
-    func export(_ docID: UUID, as format: ExportFormat, onlyNew: Bool = false,
-                pages: [UUID]? = nil) async throws -> (urls: [URL], slideIDs: [UUID]) {
+    /// Export intégral ou sélection explicite, sans suivi d'envoi.
+    func export(_ docID: UUID, as format: ExportFormat, pages: [UUID]? = nil) async throws -> [URL] {
         guard var doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
-        if let pages {                                   // pages choisies dans le volet des pages
-            doc.slides = doc.slides.filter { pages.contains($0.id) }
-            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        if let pages {
+            let selected = Set(pages)
+            doc.slides = doc.slides.filter { selected.contains($0.id) }
         }
-        if onlyNew {
-            doc.slides = doc.slides.filter { $0.exportedAt == nil }
-            guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
-        }
-        let ids = doc.slides.map(\.id)
-        let urls = try await exportFiles(doc, as: format, suffix: onlyNew ? " (nouvelles pages)" : "")
-        return (urls, ids)
+        guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        return try await exportFiles(doc, as: format)
     }
 
-    private func exportFiles(_ doc: ScanDocument, as format: ExportFormat, suffix: String) async throws -> [URL] {
+    private func exportFiles(_ doc: ScanDocument, as format: ExportFormat) async throws -> [URL] {
         let fm = FileManager.default
         let dir = exportsURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = safeName(doc.title) + safeName(suffix)
+        let name = safeName(doc.title)
 
         switch format {
         case .native:
@@ -1203,6 +1196,13 @@ final class LibraryStore {
             try PageExporter.pdf(title: doc.title, pages: pages, to: url)
             return [url]
 
+        case .goodnotes:
+            guard !failedDocuments.contains(doc.id) else { throw CocoaError(.fileWriteUnknown) }
+            let url = dir.appendingPathComponent("\(name).goodnotes")
+            let pages = try await renderGoodnotesPages(doc)
+            try await GoodnotesExporter.export(title: doc.title, pages: pages, to: url)
+            return [url]
+
         case .png:
             let pages = await renderPages(doc)
             var urls: [URL] = []
@@ -1214,6 +1214,32 @@ final class LibraryStore {
             }
             return urls
         }
+    }
+
+    /// Unlike preview rendering, a native export must not silently skip missing
+    /// media or unreadable drawings. All source files stay untouched.
+    private func renderGoodnotesPages(_ doc: ScanDocument) async throws -> [ExportPage] {
+        let p = paths
+        return try await Task.detached(priority: .userInitiated) {
+            try doc.slides.map { slide in
+                let url = p.drawing(doc.id, slide.id)
+                let drawing: PKDrawing
+                do {
+                    drawing = try PKDrawing(data: Data(contentsOf: url))
+                } catch let error as NSError where error.domain == NSCocoaErrorDomain
+                    && (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) {
+                    drawing = PKDrawing() // A page never written on has no drawing file.
+                }
+                let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
+                guard (!slide.hasPhoto || content.cropped != nil),
+                      (!slide.isPDF || content.pdfPage != nil),
+                      slide.images.allSatisfy({ content.imageFiles[$0.id] != nil }),
+                      slide.photos.allSatisfy({ content.photoFiles[$0.id] != nil }),
+                      slide.blocks.filter({ $0.kind == .image }).allSatisfy({ content.blockImages[$0.id] != nil })
+                else { throw GoodnotesArchive.Failure.invalidObject }
+                return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
+            }
+        }.value
     }
 
     private func renderPages(_ doc: ScanDocument) async -> [ExportPage] {

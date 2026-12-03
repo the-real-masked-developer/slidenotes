@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, feature/sidestore-distribution, 'chatgpt/**', 'claude/**']
+    branches: [main, 'chatgpt/**', 'claude/**']
     paths: ['Sidenotes/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
   workflow_dispatch:
 
@@ -80,13 +80,12 @@ jobs:
           export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
-      - name: Conserver l'IPA et le catalogue
+      - name: Conserver l'IPA et les métadonnées
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Sidenotes-ipa
           path: |
             Sidenotes.ipa
-            source.json
             update.json
             SHA256SUMS
             AppIcon.png
@@ -117,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --strict -c SHA256SUMS
-          for file in Sidenotes.ipa source.json update.json AppIcon.png; do
+          for file in Sidenotes.ipa update.json AppIcon.png; do
             test -s "$file"
           done
 
@@ -152,5 +151,5 @@ jobs:
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sidenotes $VERSION" --generate-notes
           fi
-          gh release upload "$TAG" Sidenotes.ipa source.json update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" Sidenotes.ipa update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
