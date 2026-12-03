@@ -210,12 +210,67 @@ let gpCorner = CGPoint(x: 10, y: 0)
 require(GPenTMath.center(.zero, gpCorner, CGPoint(x: 10, y: 10), amount: 1, zoom: 2).x >= 9.5, "GPen T protège les angles")
 let gpFar = GPenTMath.center(.zero, CGPoint(x: 10, y: 5), CGPoint(x: 20, y: 0), amount: 1, zoom: 4)
 require(GPenTMath.distance(gpFar, CGPoint(x: 10, y: 5)) * 4 <= 1.8001, "déplacement écran borné")
+// Fenêtre large : meilleure correction d'une dérive lente, angle et zéro préservés.
+let wideA = CGPoint(x: 0, y: 0), wideB = CGPoint(x: 1, y: 0.5)
+let wideC = CGPoint(x: 2, y: 0.8), wideD = CGPoint(x: 3, y: 0.5), wideE = CGPoint(x: 4, y: 0)
+let narrow = GPenTMath.center(wideB, wideC, wideD, amount: 0.8, zoom: 1)
+let wide = GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0.8, zoom: 1)
+require(wide.y < narrow.y && wide.y >= 0, "lissage élargi sur courbe régulière")
+require(GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0, zoom: 1) == wideC, "fenêtre large à 0 %")
+let cornerWide = GPenTMath.smoothCenter(.zero, gpCorner, CGPoint(x: 10, y: 10), outerLeft: CGPoint(x: -10, y: 0), outerRight: CGPoint(x: 10, y: 20), amount: 1, zoom: 2)
+require(cornerWide == gpCorner, "fenêtre large conserve angle marqué")
+for zoom in [CGFloat(0.5), 1, 2, 4] {
+    let point = GPenTMath.smoothCenter(wideB, wideC, wideD, outerLeft: wideA, outerRight: wideE, amount: 0.8, zoom: zoom)
+    require(GPenTMath.distance(point, wideC) * zoom <= 1.8 * 0.8 + 0.0001, "fenêtre large : déplacement borné")
+}
+func pressureAfter(_ rate: Int) -> CGFloat {
+    var pressure: CGFloat = 0.1
+    for _ in 0..<(rate / 10) {
+        pressure = GPenTMath.temporalBlend(previous: pressure, target: 0.9, elapsed: 1 / Double(rate), timeConstant: 0.025)
+    }
+    return pressure
+}
+require(abs(pressureAfter(60) - pressureAfter(240)) < 0.00001, "pression indépendante de la fréquence")
+require(GPenTMath.temporalBlend(previous: 0.4, target: 1, elapsed: 0, timeConstant: 0.025) == 0.4, "timestamp dupliqué")
+require(pressureAfter(120) > 0.8 && pressureAfter(120) < 0.9, "transition de pression sans dépassement")
 func gpWidth(_ nib: GPenTMath.Nib, _ f: CGFloat, _ dir: CGFloat = 0) -> CGFloat {
     GPenTMath.width(nib, nominal: 2, pressure: f, direction: dir, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: true)
 }
 require(gpWidth(.brush, 0.9) > gpWidth(.brush, 0.1) * 2, "pinceau expressif")
 require(gpWidth(.marker, 0) == gpWidth(.marker, 1), "surligneur constant")
 require(gpWidth(.fountain, 0.5, .pi / 4) > gpWidth(.fountain, 0.5, -.pi / 4) * 3, "plume directionnelle")
+require(gpWidth(.ball, 0) == 2 && gpWidth(.ball, 1) == 2, "bille sans pression")
+require(GPenTMath.contactPressure(0, previous: 0.7, lifting: true) == 0.7, "levée sans nouvelle pression")
+require(GPenTMath.contactPressure(0.2, previous: 0.7, lifting: false) == 0.2, "pression pendant le contact")
+for nib in [GPenTMath.Nib.ball, .fountain, .brush] {
+    let range = GPenTMath.nominalRange(nib)
+    for pressure in stride(from: CGFloat(0), through: 1, by: 0.05) {
+        for direction in stride(from: CGFloat(0), through: .pi, by: 0.2) {
+            var previous: CGFloat = 0
+            for i in 0...100 {
+                let nominal = range.lowerBound + (range.upperBound - range.lowerBound) * CGFloat(i) / 100
+                let width = GPenTMath.width(nib, nominal: nominal, pressure: pressure, direction: direction, azimuth: nil, altitude: 0.6, pressureEnabled: true, tiltEnabled: true)
+                require(width.isFinite && range.contains(width) && width + 0.000001 >= previous, "GPen T : épaisseur visible, bornée et monotone")
+                previous = width
+            }
+        }
+    }
+}
+require(gpWidth(.brush, 0.5) == 2, "pinceau calibré à pression moyenne")
+let calibration = GPenTMath.WidthCalibration(samples: [(size: 0.1, optical: 0),
+    (size: 0.5, optical: 0.3), (size: 1, optical: 0.6),
+    (size: 1.5, optical: 0.6), (size: 2, optical: 1.4),
+    (size: 3, optical: 1.2), (size: 4, optical: 3)])
+require(calibration.isUsable, "calibration optique utilisable")
+require(abs((calibration.size(for: 1) ?? 0) - 1.5) < 0.00001, "inverse interpolé")
+require(calibration.size(for: 0.1) == 0.5 && calibration.size(for: 10) == 4, "inverse borné")
+var previousCalibrationSize: CGFloat = 0
+for i in 1...400 {
+    let size = calibration.size(for: CGFloat(i) / 100) ?? 0
+    require(size >= previousCalibrationSize && size.isFinite, "inverse monotone malgré plateaux")
+    previousCalibrationSize = size
+}
+require(!GPenTMath.WidthCalibration(samples: [(size: 1, optical: 0)]).isUsable, "calibration vide : fallback")
 require(GPenTMath.snap((0...20).map { CGPoint(x: $0 * 2, y: 3) }, zoom: 1)?.points.count == 2, "maintien ligne")
 let gpCircle = (0...64).map { i -> CGPoint in
     let a = CGFloat(i) * 2 * .pi / 64

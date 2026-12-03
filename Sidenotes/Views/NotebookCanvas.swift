@@ -388,6 +388,9 @@ struct NotebookCanvas: UIViewRepresentable {
             let legacyOn = engineOn && !gpOn
             if engine.gesture.isEnabled != legacyOn { engine.gesture.isEnabled = legacyOn }
             if gpen.gesture.isEnabled != gpOn { gpen.gesture.isEnabled = gpOn }
+            if gpOn, model.tool == .pen, let type = model.engineInk?.type {
+                gpen.prepareCalibration(type: type)
+            }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
             if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }
@@ -418,9 +421,10 @@ struct NotebookCanvas: UIViewRepresentable {
             let previewZ: CGFloat = model.tool == .highlighter ? 9.5 : 11
             if capture.layer.zPosition != previewZ { capture.layer.zPosition = previewZ }
             if cell.gpenOverlay.layer.zPosition != previewZ { cell.gpenOverlay.layer.zPosition = previewZ }
-            let legacyPreview = draw && live && !model.usesGPenT
-            if capture.isHidden == legacyPreview { capture.isHidden = !legacyPreview }
-            if cell.gpenOverlay.isHidden == model.usesGPenT { cell.gpenOverlay.isHidden = !model.usesGPenT }
+            let pencilPreview = draw && live && (!model.usesGPenT || model.tool == .pen)
+            if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
+            let vectorPreview = draw && live && model.usesGPenT && model.tool == .highlighter
+            if cell.gpenOverlay.isHidden == vectorPreview { cell.gpenOverlay.isHidden = !vectorPreview }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -571,7 +575,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
             guard scroll?.isZooming != true else { return nil }
             for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return .init(ink: cell.ink, overlay: cell.gpenOverlay, zoom: max(zoom, 0.01))
+                return .init(ink: cell.ink, overlay: cell.gpenOverlay, preview: cell.capture, zoom: max(zoom, 0.01))
             }
             return nil
         }

@@ -132,6 +132,7 @@ struct WidthSlider: View {
     let range: ClosedRange<CGFloat>
     let color: Color
     var previewScale: CGFloat = 1
+    var precisePreview = false
     private let trackWidth: CGFloat = 240
     private let curve: CGFloat = 1.6           // plus de précision sur les traits fins
 
@@ -144,10 +145,12 @@ struct WidthSlider: View {
                 p.move(to: CGPoint(x: 14, y: 26))
                 p.addCurve(to: CGPoint(x: 226, y: 26), control1: CGPoint(x: 80, y: -4), control2: CGPoint(x: 160, y: 56))
             }
-            .stroke(color, style: StrokeStyle(lineWidth: min(max(value * previewScale, 1), 34), lineCap: .round))
+            .stroke(color, style: StrokeStyle(lineWidth: min(max(value * previewScale, precisePreview ? 0 : 1), 34), lineCap: .round))
             .frame(width: trackWidth, height: 52)
 
-            Text(String(format: value < 10 ? "%.1f pt" : "%.0f pt", value)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            Text(String(format: value < 10 ? "%.1f pt" : "%.0f pt", value)
+                 + (precisePreview ? (value * previewScale > 34 ? " · aperçu réduit" : " · nominal") : ""))
+                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
 
             GeometryReader { g in
                 let w = g.size.width, h = g.size.height

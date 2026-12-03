@@ -1067,23 +1067,27 @@ private struct EditorScreen: View {
     }
 
     /// Diamètre de la pastille = épaisseur réelle du trait à l'écran (au zoom actuel).
-    private func realDot(_ w: CGFloat) -> CGFloat { min(max(w * model.viewZoom, 1.5), 28) }
+    private func realDot(_ w: CGFloat, exact: Bool = false) -> CGFloat {
+        min(max(w * model.viewZoom, exact ? 0 : 1.5), 28)
+    }
 
     /// 3 épaisseurs favorites : toucher = choisir ; toucher à nouveau = curseur pour l'ajuster (mémorisé).
     /// Sur iPhone, une seule pastille (l'épaisseur active) ouvre les trois choix + le curseur.
     @ViewBuilder
     private func widthPresets(_ widths: Binding<[CGFloat]>, selected: Binding<Int>, color: Color,
                               range: ClosedRange<CGFloat>, dot: CGFloat, tag: Int) -> some View {
+        let exact = tag == 0 && model.usesGPenT
         if compact {
             let w = widths.wrappedValue[selected.wrappedValue]
             Circle().fill(color)
-                .frame(width: realDot(w), height: realDot(w))
+                .frame(width: realDot(w, exact: exact), height: realDot(w, exact: exact))
                 .frame(width: 32, height: 32)
                 .background(Color.primary.opacity(0.08), in: Circle())
                 .contentShape(Circle())
                 .onTapGesture { editingWidth = tag + 9 }
                 .popover(isPresented: Binding(get: { editingWidth == tag + 9 }, set: { if !$0 { editingWidth = nil } })) {
-                    WidthPresetsPicker(widths: widths, selected: selected, color: color, range: range, dot: dot)
+                    WidthPresetsPicker(widths: widths, selected: selected, color: color, range: range, dot: dot,
+                                       precisePreview: exact, previewScale: exact ? model.viewZoom : 1)
                         .presentationCompactAdaptation(.popover)
                         .lavenderPanel()
                 }
@@ -1094,7 +1098,7 @@ private struct EditorScreen: View {
                     let w = widths.wrappedValue[i]
                     Circle()
                         .fill(color)
-                        .frame(width: realDot(w), height: realDot(w))
+                        .frame(width: realDot(w, exact: exact), height: realDot(w, exact: exact))
                         .frame(width: 30, height: 32)
                         .background(selected.wrappedValue == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
                         .contentShape(Circle())
@@ -1103,7 +1107,8 @@ private struct EditorScreen: View {
                             if selected.wrappedValue == i { editingWidth = tag + i } else { selected.wrappedValue = i }
                         }
                         .popover(isPresented: Binding(get: { editingWidth == tag + i }, set: { if !$0 { editingWidth = nil } })) {
-                            WidthSlider(value: widths[i], range: range, color: color)
+                            WidthSlider(value: widths[i], range: range, color: color,
+                                        previewScale: exact ? model.viewZoom : 1, precisePreview: exact)
                                 .presentationCompactAdaptation(.popover)
                                 .lavenderPanel()
                         }
@@ -1513,6 +1518,8 @@ private struct WidthPresetsPicker: View {
     let color: Color
     let range: ClosedRange<CGFloat>
     let dot: CGFloat
+    var precisePreview = false
+    var previewScale: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 10) {
@@ -1520,7 +1527,8 @@ private struct WidthPresetsPicker: View {
                 ForEach(widths.indices, id: \.self) { i in
                     let w = widths[i]
                     Circle().fill(color)
-                        .frame(width: min(4 + w * dot, 22), height: min(4 + w * dot, 22))
+                        .frame(width: precisePreview ? min(w * previewScale, 28) : min(4 + w * dot, 22),
+                               height: precisePreview ? min(w * previewScale, 28) : min(4 + w * dot, 22))
                         .frame(width: 40, height: 40)
                         .background(selected == i ? Color.primary.opacity(0.12) : .clear, in: Circle())
                         .contentShape(Circle())
@@ -1529,7 +1537,8 @@ private struct WidthPresetsPicker: View {
                 }
             }
             .padding(.top, 12)
-            WidthSlider(value: $widths[selected], range: range, color: color)
+            WidthSlider(value: $widths[selected], range: range, color: color,
+                        previewScale: previewScale, precisePreview: precisePreview)
         }
     }
 }
