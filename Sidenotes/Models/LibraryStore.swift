@@ -80,6 +80,7 @@ struct LibraryPaths: Sendable {
         c.richText = slide.isKeyboard ? RichText.decode(slide.richText) : nil
         c.cover?.font = doc.coverFont
         c.cover?.style = doc.coverStyle
+        c.cover?.label = doc.coverLabel
         if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
         c.tables = slide.tables ?? []
         return c
@@ -231,7 +232,8 @@ final class LibraryStore {
                                landscape: meta.landscape, favorite: meta.favorite, coverFont: meta.coverFont,
                                coverStyle: meta.coverStyle, aiNotes: meta.aiNotes,
                                lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel,
-                               showSlideText: meta.showSlideText, schemaText: meta.schemaText)
+                               showSlideText: meta.showSlideText, schemaText: meta.schemaText,
+                               coverLabel: meta.coverLabel)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -1068,6 +1070,13 @@ final class LibraryStore {
     func setCoverStyle(_ style: String, for docID: UUID) {
         guard let i = index(docID) else { return }
         documents[i].coverStyle = style
+        persist(i)
+    }
+
+    /// Étiquette du titre de la couverture (nil : celle du style).
+    func setCoverLabel(_ label: String?, for docID: UUID) {
+        guard let i = index(docID), documents[i].coverLabel != label else { return }
+        documents[i].coverLabel = label
         persist(i)
     }
 

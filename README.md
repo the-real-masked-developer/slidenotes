@@ -173,8 +173,9 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 - **Dossiers et sous-dossiers** avec couleur et **icône au centre** : symboles d'études et de sciences, et tout un groupe **médecine vétérinaire** (patte, chien, chat, cheval, vache, chèvre, lapin, oiseau, poisson, tortue, bactérie, virus, cœur, cerveau, poumons, stéthoscope, tube à essai, fiole, seringue, pilules, perfusion, thermomètre, ECG, blouse, fiche de soin, sonde d'écho, radiographie…), tous en monochrome. Ou n'importe quel emoji.
 - **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
 - **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
-- **Nouveau carnet** : une grande fenêtre avec **aperçu en direct** de la couverture et de la première page. Tout se choisit en **vignettes** : couleur, style et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), couleur du papier, **orientation** (portrait/paysage) et **sens de défilement**.
-- **Bouton ⋯ en haut à droite** de chaque carnet ou dossier : favori, renommer, **Personnaliser la couverture…** (couleur, style et police en vignettes, avec aperçu), déplacer, supprimer. L'étoile des favoris est en haut à gauche.
+- **Nouveau carnet** : une grande fenêtre avec **aperçu en direct** de la couverture et de la première page. Tout se choisit en **vignettes** : couleur, style, **étiquette du titre** et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), couleur du papier, **orientation** (portrait/paysage) et **sens de défilement**.
+- **Étiquette du titre de la couverture** : *Auto* (celle du style, comme avant), **Carte**, **Pastille**, **Étiquette** (à bagage), **Ruban**, **Cadre** ou **Aucune** (titre seul). Chaque vignette montre la couverture telle qu'elle sera ; se change aussi plus tard (*Personnaliser la couverture…* ou, dans le carnet, *⋯ › Carnet*). Le titre de la couverture reste **net à tous les zooms**.
+- **Bouton ⋯ en haut à droite** de chaque carnet ou dossier : favori, renommer, **Personnaliser la couverture…** (couleur, style, étiquette et police en vignettes, avec aperçu), déplacer, supprimer. L'étoile des favoris est en haut à gauche.
 - **Appui long** sur un carnet ou un dossier : sélection multiple (supprimer, déplacer).
 - **📄 Importer un PDF** (bouton ⬇︎📄 en haut) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*.
   - **Chaque page du PDF devient une page du carnet**, sur laquelle tu écris au stylet, **nette à tous les zooms** (texte et schémas du PDF dessinés à la finesse de l'écran).
@@ -199,7 +200,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 | Ligne | À gauche | Au centre | À droite |
 |---|---|---|---|
 | **Onglets** | 🏠 Accueil, puis les **onglets** façon navigateur (nom du carnet ; petite flèche ⌄ pour le renommer ; ✕ pour fermer ; ＋ pour un nouvel onglet) | | 🔍 Rechercher (iPad), 📄＋ **Ajouter une page**, ⤴ **Exporter en PDF**, ⋯ **Options** |
-| **Outils** | ▤ Volet des pages | ✋ ✒️ 🖍 🧽 ➰ T | 🖼 **Galerie photo**, 📷 **Photographier une diapo** |
+| **Outils** | ▤ Volet des pages | ✋ ✒️ 🧽 ➰ T | 🖼 **Galerie photo**, 📷 **Photographier une diapo** |
 
 - Juste dessous, une **barre flottante** : **Annuler / Rétablir**, le type de stylo, la **gomme** (juste à côté du stylo : un toucher pour effacer, un autre pour revenir), les couleurs, le bouton **＋ couleurs** et les épaisseurs.
 - **Fenêtres maison** : les fenêtres du carnet (ajout de page, options, couleurs, outils) sont unies, lavande claire, sans flou.
@@ -233,7 +234,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
 |---|---|---|
 | ✋ **Naviguer** | Défiler (un doigt) et zoomer (deux doigts) **sans écrire** | Visible **seulement** si « Dessiner avec le doigt » est activé et qu'aucun Apple Pencil n'a été utilisé (sinon le doigt fait déjà défiler). |
 | ✒️ **Stylo** | **Stylo bille** (par défaut), **stylo plume** ou **stylo pinceau** | Pour changer de type, touche l'**icône du stylo à gauche des couleurs** (ou touche à nouveau l'outil ✒️). **8 couleurs** favorites, défilables. **Touche une couleur déjà choisie** pour la changer. **Touche une épaisseur déjà choisie** pour ajuster son curseur (mémorisé). Sur iPhone, une seule pastille d'épaisseur ouvre les trois choix. |
-| 🖍 **Surligneur** | Trait **fluo** qui colore sans jamais masquer (mode « produit ») | 10 couleurs fluo, 5 épaisseurs. Dans ses options : **stabilisation** et interrupteur **« Lignes droites »** (le trait devient une ligne parfaitement droite entre ton point de départ et d'arrivée). |
+| 🖍 **Surligneur** | Trait **fluo** qui colore sans jamais masquer (mode « produit ») | Dans la **barre flottante**, entre le stylo et la gomme : un feutre penché dont l'icône prend **la couleur du surligneur choisi**. Un toucher pour surligner, encore un pour ses options (**stabilisation**, **« Lignes droites »**). Le stylo de la barre du haut reste allumé ; touche-le (ou le stylo de la barre flottante) pour revenir à l'écriture. 10 couleurs fluo, 5 épaisseurs. |
 | 🧽 **Gomme** | **Partielle** (par défaut) ou *trait entier* | **Double-tap sur l'Apple Pencil** pour passer à la gomme et revenir. |
 | ➰ **Lasso** | Sélectionner, déplacer, **redimensionner** | Deux icônes : **contour libre** ou **rectangle** en pointillés. Le choix est mémorisé et l'icône de l'outil change avec. Ou touche une image, un texte ou une photo. **Coins : agrandir ; milieu des côtés : étirer**, sans changer l'épaisseur des traits. Mini-barre : couleur, dupliquer, supprimer. |
 | 🔤 **Texte** (ABC) | Zones de texte au clavier | Touche la page pour en poser une : ✥ déplace, ↔ élargit, ↕ allonge (place pour écrire). Couleur et taille en bas. Arrivée en bas de la page, la police s'ajuste pour que tout tienne. |
@@ -337,7 +338,12 @@ Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou suppri
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
 
 ### Ajouter du contenu (boutons 🖼 et **+**)
-- **🖼 Galerie photo** (barre des outils) : ajoute une **image simple**, sans lecture du texte. Touche-la ensuite : sa mini-barre propose **Lire le texte**, et elle devient une diapo (texte lu, notes en marge), à la même place.
+- **🖼 Galerie photo** (barre des outils) : ta galerie **dans Sidenotes**, si tu lui en donnes l'accès :
+  1. la première fois, touche **Donner l'accès à toute la galerie** (iOS te le demande ; choisis *Autoriser l'accès complet*) ;
+  2. coche **plusieurs photos** (elles sont numérotées dans l'ordre), ou **Aujourd'hui** pour ne voir que celles du jour (les diapos prises en cours avec l'appareil photo de l'iPhone) ;
+  3. choisis **Diapos (texte lu)** ou **Images**, puis **Ajouter**.
+  - Sans accès (ou si tu préfères), c'est le sélecteur d'iOS : une photo à la fois. Réglable dans *Réglages › Photo › Galerie*. Pour changer l'accès plus tard : *Réglages de l'iPad › Sidenotes › Photos*. Sidenotes ne lit que les photos que tu ajoutes.
+  - Une image simple se touche ensuite : sa mini-barre propose **Lire le texte**, et elle devient une diapo (texte lu, notes en marge), à la même place.
 - **Papier Nuit** : une page presque noire, pour écrire en couleurs claires. Les aperçus de papier montrent vraiment les lignes, les carreaux ou les points.
 - **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre. L'import se fait en arrière-plan (progression en haut de l'écran) : tu peux continuer à écrire.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
@@ -444,15 +450,15 @@ Autres choix dans **Réglages › Photos de diapo › Placement** :
 > **Quota Gemini gratuit** : choisis un modèle **Flash-Lite** (≈ 500 requêtes/jour) plutôt que **Flash** (≈ 20/jour, vite épuisé avec une note par photo). Les quotas sont fixés par Google et peuvent changer. En mode « Compte ChatGPT », les notes ne sont pas automatiques (ça ferait sortir de l'app à chaque photo) : génère-les depuis la photo.
 
 ### Le compagnon 📎
-Un **petit trombone avec des yeux**, posé sur le bord droit de l'écran dans tes carnets.
+Un **petit trombone avec des yeux** (sans fond), dans tes carnets : par défaut **à gauche, dans le vide à côté de la page** (contre le bord gauche s'il n'y a pas de place).
 
 | Tu veux… | Tu fais… |
 |---|---|
-| Le déplacer | **Glisse-le** du doigt : il se range sur le bord le plus proche (gauche ou droite), à la hauteur choisie (mémorisée). |
+| Le déplacer | **Glisse-le** du doigt où tu veux : il reste là, dans tous tes carnets (position retenue). |
 | Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
 | Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
 | Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
-| Le cacher | Dans ses options, *Masquer le compagnon*. Pour le revoir : *Réglages › App › Compagnon*. |
+| L'afficher ou le cacher | **Réglages › App › Compagnon** (en haut) : *Afficher le compagnon*. Aussi dans un carnet : *⋯ › Carnet › Compagnon*, ou dans ses options : *Masquer le compagnon*. |
 
 Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
 
@@ -479,11 +485,11 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 
 | Onglet | Contenu |
 |---|---|
-| **Photo** | Flash, capture automatique, amélioration de l'image, placement des diapos |
+| **Photo** | Flash, capture automatique, retouche de l'image, **accès à la galerie**, placement des diapos |
 | **Pages** | Papier par défaut, écriture au clavier (police, taille), envoi vers GoodNotes |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
 | **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes |
-| **App** | Mises à jour, icône, thème, compagnon (trombone et ses bulles) |
+| **App** | **Compagnon** (afficher ou masquer, bulles), mises à jour, icône, thème |
 
 ---
 
@@ -667,6 +673,8 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (15) | **Couverture** : choix de l'**étiquette du titre** (carte, pastille, étiquette, ruban, cadre, ou aucune) avec aperçu ; **titre net** à tous les zooms (il était pixellisé). **Galerie dans Sidenotes** : donne l'accès à toute ta galerie, ajoute plusieurs photos d'un coup, filtre « Aujourd'hui ». **Compagnon** : sans fond, à gauche dans le vide à côté de la page par défaut, reste où tu le poses ; interrupteur en haut de *Réglages › App* et dans *⋯ › Carnet*. |
+| 03/12/2026 (14) | **Surligneur** : nouvelle icône (feutre biseauté avec son trait), **à la couleur du surligneur choisi** ; il passe dans la **barre flottante**, entre le stylo et la gomme. |
 | 03/12/2026 (13) | **Le compagnon 📎** : un petit trombone avec des yeux, sur le bord de l'écran, déplaçable. Après une nouvelle diapo, il propose de temps en temps « Tu veux décrire cette diapo ? :) » ; touche-le (ou la bulle) pour les options de la diapo. Se masque d'un toucher, bulles désactivables. |
 | 03/12/2026 (12) | **Pages de taille fixe** : ce qui est collé ou agrandi s'adapte à la page au lieu de l'allonger. **Étirer** une photo ou une zone de texte (poignées au milieu des côtés) ; zones de texte plus hautes, texte réorganisé sans changer de taille. **Défiler avec un objet sélectionné** (doigt sur l'objet = il se déplace). Mini-barre et poignées toujours touchables, même au bord de la page. La photo arrive **sur la page affichée**, avec ses **vraies couleurs** (retouche désactivée par défaut, et sans toucher aux couleurs). Par défaut : **pas de notes de l'IA ni de texte sous la photo** (réglable partout, aussi par carnet), choix pour le **texte des schémas**. **Meilleure détection des diapos**. **Dézoom plus large** pour voir plusieurs pages. Corrigé : un carnet « Écriture clavier » n'ouvrait pas la zone d'écriture sur sa première page. |
 | 03/12/2026 (11) | **Mode cours** : l'iPhone (ou l'iPad seul) prend chaque nouvelle diapo tout seul (mode continu, sans doublon, écran assombri) ou **quand tu veux**, avec ou sans **rognage** ; chaque diapo devient une **fiche** (photo au-dessus, ou photo à gauche et texte modifiable à droite) qui arrive sur l'iPad pendant que tu écris (« Nouvelle diapo reçue · Voir »). **Volet IA** à droite : notes de l'IA et questions-réponses par page, copiables et exportables, sans encombrer la page ; désactivable. Le PDF du prof marche aussi. |

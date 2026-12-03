@@ -4,8 +4,10 @@ import SwiftUI
 enum CompanionSettings {
     static let enabledKey = "companion.enabled"
     static let bubblesKey = "companion.bubbles"
-    static let sideKey = "companion.side"        // "right" ou "left"
-    static let yKey = "companion.y"              // hauteur, de 0 (en haut) à 1 (en bas) de la zone libre
+    /// Position choisie par l'utilisateur, en part de la zone libre (0 à 1) ; x < 0 : position par défaut
+    /// (à gauche, dans le vide à côté de la page s'il y en a).
+    static let posXKey = "companion.posX"
+    static let posYKey = "companion.posY"
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     static var bubbles: Bool { UserDefaults.standard.object(forKey: bubblesKey) as? Bool ?? true }
     /// Une bulle au plus toutes les 2 minutes : le compagnon propose, il ne dérange pas.
@@ -84,7 +86,7 @@ struct PaperclipBuddy: View {
     }
 }
 
-/// Le compagnon flottant : posé sur le bord de l'écran, déplaçable au doigt. Après une nouvelle diapo, une bulle
+/// Le compagnon flottant : par défaut à gauche, dans le vide à côté de la page ; déplaçable au doigt (position retenue). Après une nouvelle diapo, une bulle
 /// propose de temps en temps une action (« Tu veux décrire cette diapo ? :) ») ; toucher la bulle ou le trombone
 /// ouvre les options de la dernière diapo. Aucune animation en continu (batterie) : un clignement de temps en temps.
 struct CompanionOverlay: View {
@@ -94,8 +96,8 @@ struct CompanionOverlay: View {
     var onCamera: () -> Void
 
     @AppStorage(CompanionSettings.enabledKey) private var enabled = true
-    @AppStorage(CompanionSettings.sideKey) private var side = "right"
-    @AppStorage(CompanionSettings.yKey) private var yFraction = 0.62
+    @AppStorage(CompanionSettings.posXKey) private var xFraction = -1.0
+    @AppStorage(CompanionSettings.posYKey) private var yFraction = 0.62
     @State private var drag: CGSize = .zero
     @State private var dragging = false
     @State private var blink = false
@@ -105,7 +107,7 @@ struct CompanionOverlay: View {
 
     private let size = CGSize(width: 54, height: 90)
     private let bubbleWidth: CGFloat = 214
-    private var onRight: Bool { side != "left" }
+    @State private var onRight = false            // bulle et menu du côté du milieu de l'écran
 
     var body: some View {
         if enabled {
@@ -113,7 +115,8 @@ struct CompanionOverlay: View {
                 let area = CGRect(x: 0, y: topInset, width: g.size.width,
                                   height: max(g.size.height - topInset - bottomInset, size.height + 20))
                 let home = homePoint(in: area)
-                let pos = CGPoint(x: home.x + drag.width, y: home.y + drag.height)
+                let pos = clamped(CGPoint(x: home.x + drag.width, y: home.y + drag.height), in: area)
+                let right = pos.x > area.midX
                 ZStack(alignment: .topLeading) {
                     if let nudge = model.companionNudge, !showMenu, !dragging {
                         bubble(nudge)
@@ -136,17 +139,20 @@ struct CompanionOverlay: View {
                                 drag = v.translation
                             }
                             .onEnded { v in
-                                let end = CGPoint(x: home.x + v.translation.width, y: home.y + v.translation.height)
-                                let span = max(area.height - size.height, 1)
+                                // Posé où on l'a lâché, et retenu (en part de l'écran : il garde sa place en tournant l'iPad).
+                                let end = clamped(CGPoint(x: home.x + v.translation.width, y: home.y + v.translation.height), in: area)
+                                let spanX = max(area.width - size.width, 1), spanY = max(area.height - size.height, 1)
                                 withAnimation(Motion.bouncy) {
-                                    side = end.x > area.midX ? "right" : "left"
-                                    yFraction = Double(min(max((end.y - area.minY - size.height / 2) / span, 0), 1))
+                                    xFraction = Double(min(max((end.x - area.minX - size.width / 2) / spanX, 0), 1))
+                                    yFraction = Double(min(max((end.y - area.minY - size.height / 2) / spanY, 0), 1))
                                     drag = .zero
                                     dragging = false
                                 }
                             })
                 }
                 .animation(Motion.snappy, value: model.companionNudge?.token)
+                .onAppear { onRight = right }
+                .onChange(of: right) { _, r in onRight = r }
             }
             .onChange(of: model.companionNudge?.token) { _, token in
                 guard token != nil, !reduceMotion else { return }
@@ -168,24 +174,34 @@ struct CompanionOverlay: View {
         }
     }
 
+    /// Position retenue, sinon par défaut : à gauche, au milieu du vide entre le bord de l'écran et la page
+    /// (s'il est assez large pour lui), sinon contre le bord gauche.
     private func homePoint(in area: CGRect) -> CGPoint {
-        let x = onRight ? area.maxX - size.width / 2 - 6 : area.minX + size.width / 2 + 6
         let y = area.minY + size.height / 2 + CGFloat(yFraction) * max(area.height - size.height, 0)
+        if xFraction >= 0 {
+            return CGPoint(x: area.minX + size.width / 2 + CGFloat(xFraction) * max(area.width - size.width, 0), y: y)
+        }
+        let pageWidth = (model.currentPageID.flatMap { model.slide($0) }?.pageWidth ?? PageMetrics.width) * model.viewZoom
+        let gap = (area.width - pageWidth) / 2
+        let x = gap >= 38 ? area.minX + gap / 2 : area.minX + size.width / 2 + 4
         return CGPoint(x: x, y: y)
     }
 
+    private func clamped(_ p: CGPoint, in area: CGRect) -> CGPoint {
+        CGPoint(x: min(max(p.x, area.minX + 16), area.maxX - 16),
+                y: min(max(p.y, area.minY + size.height / 2), area.maxY - size.height / 2))
+    }
+
     private var buddy: some View {
+        // Sans fond : juste le trombone (une ombre légère le détache de la page, même sur papier Nuit).
         PaperclipBuddy(blink: blink, look: onRight ? -1 : 1, smiling: model.companionNudge != nil || showMenu)
             .frame(width: 31, height: 66)
+            .shadow(color: .white.opacity(0.9), radius: 1)
+            .shadow(color: .black.opacity(dragging ? 0.3 : 0.18), radius: dragging ? 6 : 2.5, y: dragging ? 3 : 1)
             .frame(width: size.width, height: size.height)
-            .background(
-                Capsule().fill(Theme.floating.opacity(dragging ? 0.95 : 0.85))
-                    .overlay(Capsule().stroke(Theme.floatingBorder, lineWidth: 1))
-                    .shadow(color: .black.opacity(dragging ? 0.22 : 0.12), radius: dragging ? 10 : 5, y: 2)
-            )
-            .scaleEffect(dragging ? 1.08 : 1)
+            .scaleEffect(dragging ? 1.1 : 1)
             .offset(y: hop ? -8 : 0)
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
             .onTapGesture { openMenu() }
             // Flèche du côté du trombone : le menu s'ouvre vers le milieu de l'écran (jamais hors de l'écran).
             .popover(isPresented: $showMenu, arrowEdge: onRight ? .trailing : .leading) {

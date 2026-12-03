@@ -179,6 +179,7 @@ enum MoreAction { case ai, pageText, flashcards, exportNew, exportPNG, exportNat
 
 struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
+    @AppStorage(CompanionSettings.enabledKey) private var companion = true
     let compact: Bool
     let action: (MoreAction) -> Void
     @Environment(LibraryStore.self) private var store
@@ -213,7 +214,10 @@ struct MorePanel: View {
                     toggleRow("Page de couverture", icon: "book.closed", isOn: Binding(
                         get: { store.hasCoverPage(model.docID) },
                         set: { on in model.saveNow(); store.setCoverPage(on, for: model.docID); model.reload() }))
-                    if store.hasCoverPage(model.docID) { coverStyles }
+                    if store.hasCoverPage(model.docID) {
+                        coverStyles
+                        coverLabels
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Défilement des pages", systemImage: "scroll").font(.subheadline.weight(.medium))
                         Picker("Défilement", selection: Binding(get: { model.horizontalScroll }, set: { model.horizontalScroll = $0 })) {
@@ -232,6 +236,7 @@ struct MorePanel: View {
                     toggleRow("Garder le texte des schémas", icon: "point.3.connected.trianglepath.dotted", isOn: Binding(
                         get: { model.keepSchemaText }, set: { model.keepSchemaText = $0 }))
                     toggleRow("Annuler : 2 doigts, 2 tapes · Rétablir : 3 doigts", icon: "hand.tap", isOn: $model.tapUndo)
+                    toggleRow("Compagnon (trombone)", icon: "paperclip", isOn: $companion)
                 }
 
                 PanelSection(title: "Exporter") {
@@ -246,6 +251,47 @@ struct MorePanel: View {
         .foregroundStyle(Theme.ink)
         .frame(width: 340)
         .frame(maxHeight: 620)
+    }
+
+    /// Étiquette du titre de la couverture, en mini aperçus (« Auto » : celle du style).
+    private var coverLabels: some View {
+        let doc = model.document
+        let current = doc?.coverLabel
+        let options: [(raw: String?, name: String)] = [(nil, "Auto")] + CoverLabel.allCases.map { ($0.rawValue, $0.label) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Label("Étiquette du titre", systemImage: "tag").font(.subheadline.weight(.medium))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(options, id: \.name) { option in
+                        let on = current == option.raw
+                        Button {
+                            model.saveNow()
+                            store.setCoverLabel(option.raw, for: model.docID)
+                            model.reload()
+                        } label: {
+                            VStack(spacing: 4) {
+                                CoverThumb(cover: CoverInfo(title: doc?.title ?? "Cours", colorHex: doc?.coverHex ?? "#9C8FC9",
+                                                            date: doc?.createdAt ?? .now, font: doc?.coverFont,
+                                                            style: doc?.coverStyle, label: option.raw),
+                                           width: 54)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .overlay(RoundedRectangle(cornerRadius: 4)
+                                        .stroke(on ? Theme.ink : Theme.ink.opacity(0.2), lineWidth: on ? 2.5 : 1))
+                                Text(option.name).font(.caption2).lineLimit(1)
+                            }
+                            .frame(width: 64)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("Étiquette : \(option.name)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(2)
+            }
+        }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     /// Styles de la page de garde, en mini aperçus.
@@ -264,7 +310,8 @@ struct MorePanel: View {
                         } label: {
                             VStack(spacing: 4) {
                                 CoverThumb(cover: CoverInfo(title: doc?.title ?? "Cours", colorHex: doc?.coverHex ?? "#9C8FC9",
-                                                            date: doc?.createdAt ?? .now, font: doc?.coverFont, style: st.rawValue),
+                                                            date: doc?.createdAt ?? .now, font: doc?.coverFont, style: st.rawValue,
+                                                            label: doc?.coverLabel),
                                            width: 54)
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                                     .overlay(RoundedRectangle(cornerRadius: 4)

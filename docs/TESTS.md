@@ -44,6 +44,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
 | AUTO-08 | Métadonnées de distribution (SideStore / mises à jour) : versions, empreintes SHA-256. (`scripts/test_*.py`) |
 
@@ -69,6 +70,8 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
+| testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
+| testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
@@ -164,6 +167,7 @@ Faire ces tests avec le **moteur maison (PenEngineV3)** puis avec **Natif** (opt
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
 | SUR-07 | P3 | Couleurs : 10 fluo ; palette « Surligneurs doux » disponible. | Couleurs vives par défaut ; les pastels sont dans la palette. |
+| SUR-08 | P1 | Barre flottante (stylo actif) : toucher le feutre entre le stylo et la gomme ; changer de couleur ; le retoucher ; toucher le stylo. | On surligne ; l'icône prend la couleur choisie ; 2e toucher = options (stabilisation, lignes droites) ; retour au stylo. Plus de surligneur dans la barre du haut, le stylo y reste allumé. |
 
 ## 7. Couleurs et palettes (COU)
 
@@ -296,6 +300,9 @@ Nécessite une clé IA (Réglages › IA).
 | PAG-01 | P2 | 📄＋ : chaque type (vierge, ligné, quadrillé, pointillé, clavier) et chaque ton (blanc, granuleux, crème, nuit). | Aperçus fidèles ; la page ajoutée correspond. |
 | PAG-02 | P3 | ⋯ › Passer la page en paysage / portrait. | La page change d'orientation ; les nouvelles pages suivent. |
 | PAG-03 | P3 | ⋯ › Page de couverture ; styles ; image ou tableau sur la couverture. | Appliqués ; image et tableau possibles. |
+| PAG-04 | P1 | Nouveau carnet avec couverture : « Étiquette du titre » › Auto, Carte, Pastille, Étiquette, Ruban, Cadre, Aucune (avec chaque style). | Chaque vignette montre la couverture telle qu'elle sera ; l'aperçu en haut suit le choix ; le carnet créé a cette étiquette. Auto = la couverture d'avant, inchangée. |
+| PAG-05 | P2 | Carnet ouvert : ⋯ › Carnet › Étiquette du titre ; et accueil › ⋯ › Personnaliser la couverture. | La couverture change tout de suite ; même choix sur l'autre appareil (synchro). |
+| PAG-06 | P1 | Zoomer fort sur la couverture (titre, date, étiquette). | Le titre reste **net** à tous les zooms (plus pixellisé). |
 
 ## 17. Annuler / rétablir (ANN)
 
@@ -354,19 +361,32 @@ Nécessite une clé IA (Réglages › IA).
 | RG-14 | P1 | v1.0.70+ | Nouveau carnet, type « Écriture clavier », sans couverture ; outil Abc ; toucher la page. | La zone d'écriture au clavier s'ouvre sur la **première** page (avant : rien ne se passait). |
 | RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
 | RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
+| RG-17 | P1 | v1.0.83+ | Zoomer sur le titre de la couverture ; changer d'étiquette, de style, de titre. | Titre net ; la couverture se met à jour à chaque changement, sans plantage ni page blanche. |
 
 ## 22. Compagnon (COMP)
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| COMP-01 | P2 | Ouvrir un carnet (app neuve). | Le trombone est sur le bord droit, ses yeux clignent de temps en temps. |
+| COMP-01 | P2 | Ouvrir un carnet (app neuve), en portrait puis en paysage. | Le trombone, **sans fond**, est à gauche, dans le vide à côté de la page s'il y en a (sinon contre le bord) ; ses yeux clignent de temps en temps. |
 | COMP-02 | P2 | Le toucher sans diapo récente. | Options : *Photographier une diapo*, bulles, masquer. *Photographier* ouvre l'appareil photo. |
 | COMP-03 | P1 | Photographier une diapo (notes de l'IA coupées). | Une bulle « Tu veux décrire cette diapo ? :) » apparaît, puis disparaît seule (≈ 8 s). Une 2e diapo moins de 2 min après : pas de bulle. |
 | COMP-04 | P1 | Toucher la bulle (ou le trombone) après une diapo : essayer chaque option. | Décrire (notes de l'IA), texte lu affiché/masqué, Corriger, Rogner, Question à l'IA, Aller à la diapo (page affichée, diapo sélectionnée) : chacune fait ce qu'elle dit. |
-| COMP-05 | P2 | Glisser le trombone vers la gauche, en haut ; fermer et rouvrir le carnet. | Il se range sur le bord gauche à cette hauteur, et y reste. |
-| COMP-06 | P2 | Options › Masquer le compagnon ; puis Réglages › App › Compagnon. | Il disparaît (message) ; il revient avec le réglage. |
+| COMP-05 | P1 | Glisser le trombone n'importe où ; fermer et rouvrir le carnet, puis un autre carnet. | Il reste exactement là où on l'a lâché (retenu partout). |
+| COMP-06 | P1 | Réglages › App › Compagnon (en haut) : Afficher le compagnon off/on ; ⋯ › Carnet › Compagnon off/on ; options du trombone › Masquer. | Il disparaît et revient ; les trois réglages n'en font qu'un. |
 | COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
 | COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
+
+## 23. Galerie (GAL)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| GAL-01 | P1 | App neuve : 🖼 (barre des outils). | Écran « Ta galerie dans Sidenotes » : *Donner l'accès à toute la galerie* (iOS demande), ou *Utiliser le sélecteur d'iOS*. |
+| GAL-02 | P1 | Donner l'accès complet ; 🖼 ; choisir 3 photos (numéros 1, 2, 3) ; « Diapos (texte lu) » › Ajouter. | Les 3 diapos arrivent sur la page affichée, rognées, texte lu. |
+| GAL-03 | P2 | 🖼 › « Images » › 2 photos › Ajouter. | Deux images posées en cascade (décalées), pas l'une sur l'autre. |
+| GAL-04 | P2 | Prendre une photo avec l'appareil photo d'iOS, puis 🖼 › Aujourd'hui. | Seules les photos du jour, la nouvelle en premier ; la grille se met à jour toute seule. |
+| GAL-05 | P2 | Accès limité (choisi dans iOS) : 🖼. | Bandeau « ne voit que les photos choisies » ; *Choisir d'autres photos* et *Tout autoriser* fonctionnent. |
+| GAL-06 | P2 | Réglages › Photo › Galerie : état affiché ; bouton d'accès ; « Galerie dans Sidenotes » off. | Off : 🖼 ouvre le sélecteur d'iOS. Accès refusé : bouton vers les Réglages de l'iPad. |
+| GAL-07 | P3 | Photo iCloud (pas sur l'appareil). | Téléchargée puis ajoutée, sans blocage. |
 
 ---
 
@@ -382,6 +402,8 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 03/12/2026 | Retours v1.0.82 : PAG-04 à PAG-06 (étiquette de couverture, titre net), section 23 Galerie (GAL-01 à GAL-07), COMP-01/05/06 revus (sans fond, à gauche, position libre retenue, réglage), AUTO-10, RG-17, test testCoverLabelChoice. |
+| 03/12/2026 | SUR-08 (surligneur dans la barre flottante, icône à sa couleur) ; test de l'interface testHighlighterInFloatingBar. |
 | 03/12/2026 | Section 22 « Compagnon » : COMP-01 à COMP-08 ; test de l'interface testCompanionMenu. |
 | 03/12/2026 | Tests de l'interface (run du 03/12) : 12/13 réussis, dont frappe rapide (RG-13) et annuler/rétablir ; le test de débordement visait la mauvaise zone de texte (identifiant `keyboard.editor` ajouté). |
 | 03/12/2026 | Pages de taille fixe, étirer, défiler avec un objet sélectionné, réglages par défaut des photos : CAR-14, CAR-15, OBJ-12 à OBJ-15, TXT-05, TXT-06, PHO-09 à PHO-14, AUTO-09, RG-13 à RG-16. RG-06 et PHO-04 : la page ne s'allonge plus du tout. Tests de l'interface : 12 scénarios (frappe rapide, débordement). |

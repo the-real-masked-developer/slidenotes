@@ -97,10 +97,18 @@ final class PageCell: UIView {
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
 
+    /// Couverture : redessinée (en vectoriel) quand son titre, sa couleur, son style ou son étiquette changent.
+    private weak var model: NotebookEditorModel?
+    private let pageID: UUID
+    private let isCover: Bool
+
     init(model: NotebookEditorModel, pageID: UUID) {
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID))
+        self.model = model
+        self.pageID = pageID
+        isCover = model.slide(pageID)?.isCover ?? false
         super.init(frame: .zero)
-        if let doc = model.pdfDocument(pageID) {
+        if let doc = model.pdfDocument(pageID) ?? model.coverDocument(pageID) {
             let v = PDFTileView(frame: .zero)
             v.document = doc
             v.layer.zPosition = -1
@@ -175,6 +183,9 @@ final class PageCell: UIView {
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
         if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
             pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
+        }
+        if isCover, let pdfView, let doc = model?.coverDocument(pageID), doc !== pdfView.document {
+            pdfView.document = doc                                // couverture modifiée (titre, style, étiquette…)
         }
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
@@ -797,6 +808,7 @@ struct EditorPageView: View {
         if model.tool == .text && !isKeyboard { c.editingTables = true }   // tableaux modifiables
         c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
         c.pdfDrawnBelow = true                        // à l'écran, la page PDF est dessinée en tuiles nettes sous le contenu
+        c.coverDrawnBelow = model.coverDocument(pageID) != nil   // la couverture aussi (titre net à tous les zooms)
         return c
     }
 

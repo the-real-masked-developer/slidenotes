@@ -203,3 +203,36 @@ enum SlideShape {
         return (dx * dx + dy * dy).squareRoot()
     }
 }
+
+/// Couverture : étiquette du titre réellement utilisée et couleur du texte (règles testées en CI).
+enum CoverLayout {
+    static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none"]
+    static let styles: [String] = ["classic", "minimal", "band", "framed", "gradient", "notebook"]
+
+    /// Étiquette de chaque style quand on n'en choisit pas (« Auto »).
+    static func styleDefault(_ style: String?) -> String {
+        switch style ?? "classic" {
+        case "classic", "notebook": return "card"
+        case "minimal", "band", "framed", "gradient": return "none"
+        default: return "card"
+        }
+    }
+
+    /// Étiquette affichée : celle choisie si elle est connue, sinon celle du style (ancien fichier, valeur inconnue).
+    static func label(style: String?, chosen: String?) -> String {
+        if let chosen, labels.contains(chosen) { return chosen }
+        return styleDefault(style)
+    }
+
+    /// Le titre est-il posé directement sur la couleur du carnet (texte blanc) ? Sinon : sur le papier
+    /// (étiquette pleine, ou style à fond papier) avec un texte foncé — clair si le papier est « Nuit ».
+    static func titleOnColor(style: String?, label: String) -> Bool {
+        guard label == "none" || label == "outline" else { return false }
+        return (style ?? "classic") != "framed"
+    }
+
+    /// Couleur du texte : clair sur la couleur du carnet ou sur un papier sombre, foncé sinon.
+    static func lightText(style: String?, label: String, darkPaper: Bool) -> Bool {
+        titleOnColor(style: style, label: label) || darkPaper
+    }
+}

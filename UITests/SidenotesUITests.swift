@@ -207,7 +207,11 @@ final class SidenotesUITests: XCTestCase {
         let big = app.buttons["64"].firstMatch
         XCTAssertTrue(big.waitForExistence(timeout: 5))
         big.tap()
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)).tap()   // ferme le panneau
+        // Ferme le panneau en touchant la page (le coin bas-gauche, c'est le clavier à l'écran).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let hittable = NSPredicate(format: "isHittable == true")
+        expectation(for: hittable, evaluatedWith: editor)
+        waitForExpectations(timeout: 5)
         editor.tap()
         let words = (1...30).map { "mot\($0)" }
         for chunk in stride(from: 0, to: words.count, by: 10) {
@@ -255,6 +259,55 @@ final class SidenotesUITests: XCTestCase {
         redo.tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
+    }
+
+    /// PAG-04, PAG-05, RG-17 : étiquette du titre de la couverture choisie avec aperçu, puis changée depuis le carnet.
+    func testCoverLabelChoice() {
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(unique("Couverture"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) != "1" { sw.tap() }
+        let preview = app.descendants(matching: .any)["newNotebook.coverPreview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "Aperçu de la couverture")
+        XCTAssertEqual(preview.value as? String, "auto", "Étiquette « Auto » par défaut")
+        for raw in ["tag", "none", "capsule", "ribbon"] {
+            let tile = app.buttons["coverLabel.\(raw)"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: 5), "PAG-04 : étiquette \(raw) proposée")
+            tile.tap()
+            XCTAssertEqual(preview.value as? String, raw, "PAG-04 : l'aperçu suit l'étiquette choisie")
+        }
+        shot("nouveau-carnet-etiquette")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "RG-17 : le carnet s'ouvre sur sa couverture")
+        Thread.sleep(forTimeInterval: 1)
+        shot("couverture-ruban")
+        openMore()
+        let none = app.buttons["Étiquette : Aucune"].firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 5), "PAG-05 : étiquettes dans ⋯ › Carnet")
+        none.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shot("couverture-sans-etiquette")
+        XCTAssertTrue(app.buttons["Plus d'options"].exists, "PAG-05 : pas de plantage après le changement")
+    }
+
+    /// SUR-08 : le surligneur est dans la barre flottante (plus dans la barre du haut) ; aller-retour avec le stylo.
+    func testHighlighterInFloatingBar() {
+        XCTAssertTrue(createNotebook(unique("Surligneur")))
+        let hl = app.buttons["editor.highlighter"]
+        XCTAssertTrue(hl.waitForExistence(timeout: 5), "SUR-08 : surligneur dans la barre flottante")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Surligneur'")).count, 1,
+                       "SUR-08 : un seul bouton Surligneur (plus dans la barre du haut)")
+        hl.tap()
+        let back = app.buttons["Revenir au stylo"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "SUR-08 : surligneur actif, retour au stylo proposé")
+        XCTAssertEqual(app.buttons["editor.highlighter"].label, "Options : Surligneur")
+        shot("surligneur-barre-flottante")
+        back.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Surligneur'")).firstMatch.waitForExistence(timeout: 3),
+                      "SUR-08 : retour au stylo")
     }
 
     /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
