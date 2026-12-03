@@ -260,6 +260,11 @@ final class NotebookEditorModel {
 
     var document: ScanDocument? { store.document(docID) }
     func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
+    /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
+    func pdfDocument(_ id: UUID) -> CGPDFDocument? {
+        guard let doc = document, let s = slide(id), s.isPDF else { return nil }
+        return PDFPageCache.document(store.paths.pdfPage(doc.id, s.id))
+    }
     var currentPageID: UUID? { pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil }
 
     // MARK: Contenu des pages
@@ -1166,15 +1171,23 @@ final class NotebookEditorModel {
     }
 
     /// Pages d'un PDF ajoutées à la suite de la page affichée.
+    /// Import d'un PDF dans ce carnet, en arrière-plan (l'écriture reste possible pendant ce temps).
     func insertPDF(from url: URL) {
         saveNow()
-        do {
-            let ids = try store.insertPDF(from: url, into: docID, after: currentPageID)
-            reload()
-            if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
-            toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
-        } catch {
-            toast = error.localizedDescription
+        let after = currentPageID
+        toast = "Import du PDF…"
+        Task {
+            do {
+                let ids = try await store.insertPDF(from: url, into: docID, after: after) { [weak self] s in
+                    Task { @MainActor in self?.toast = PDFImportStepText.of(s) }
+                }
+                saveNow()
+                reload()
+                if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
+                toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
+            } catch {
+                toast = error.localizedDescription
+            }
         }
     }
 

@@ -145,7 +145,12 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 - **Nouveau carnet** : une grande fenêtre avec **aperçu en direct** de la couverture et de la première page. Tout se choisit en **vignettes** : couleur, style et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), couleur du papier, **orientation** (portrait/paysage) et **sens de défilement**.
 - **Bouton ⋯ en haut à droite** de chaque carnet ou dossier : favori, renommer, **Personnaliser la couverture…** (couleur, style et police en vignettes, avec aperçu), déplacer, supprimer. L'étoile des favoris est en haut à gauche.
 - **Appui long** sur un carnet ou un dossier : sélection multiple (supprimer, déplacer).
-- **📄 Importer un PDF** (bouton ＋ en haut › *Importer un PDF*) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*. **Chaque page du PDF devient une page du carnet**, nette à tous les zooms, sur laquelle tu écris au stylet. Le texte du PDF est pris en compte par la recherche, les flashcards et l'IA.
+- **📄 Importer un PDF** (bouton ⬇︎📄 en haut) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*.
+  - **Chaque page du PDF devient une page du carnet**, sur laquelle tu écris au stylet, **nette à tous les zooms** (texte et schémas du PDF dessinés à la finesse de l'écran).
+  - L'import se fait **en arrière-plan** avec sa progression (« Import des pages : 12 / 80 ») : même un gros PDF ne bloque pas l'app.
+  - Les pages tournées sont remises à l'endroit ; une page abîmée est importée en image plutôt que perdue.
+  - Le **texte du PDF** est lu pour la recherche, les flashcards et l'IA. **PDF scanné** (sans texte dedans) : le texte est lu sur l'image des pages (« lecture du texte 5 / 30 »).
+  - Un PDF d'iCloud Drive pas encore téléchargé est rapatrié automatiquement. En cas de problème, un message dit pourquoi (PDF protégé par mot de passe, fichier illisible…).
 - **Corbeille** : les carnets supprimés y restent **30 jours** (glisse vers la droite pour restaurer).
 - **Tire vers le bas** pour récupérer les changements faits sur l'autre appareil.
 
@@ -293,7 +298,7 @@ Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou suppri
 ### Ajouter du contenu (boutons 🖼 et **+**)
 - **🖼 Galerie photo** (barre des outils) : ajoute une **image simple**, sans lecture du texte. Touche-la ensuite : sa mini-barre propose **Lire le texte**, et elle devient une diapo (texte lu, notes en marge), à la même place.
 - **Papier Nuit** : une page presque noire, pour écrire en couleurs claires. Les aperçus de papier montrent vraiment les lignes, les carreaux ou les points.
-- **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre.
+- **📄 PDF** (*＋ › Importer un PDF (après cette page)*) : les pages du PDF sont ajoutées **juste après la page que tu regardes**, dans l'ordre. L'import se fait en arrière-plan (progression en haut de l'écran) : tu peux continuer à écrire.
 - **Pages** : vierge, lignée, quadrillée, pointillée, ou avec un autre papier (blanc, granuleux, crème). La page s'insère **après celle que tu regardes**.
 - **Photo d'une diapo** : comme le bouton 📷.
 - **Diapo depuis la galerie** : même traitement (rognage et texte).
@@ -565,6 +570,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (7) | **Import de PDF réparé et renforcé** : il pouvait ne rien faire sans prévenir (fichier iCloud pas téléchargé, deux sélecteurs de fichiers sur le même écran) ou bloquer l'app sur un gros PDF. Maintenant : import en arrière-plan avec progression, pages remises à l'endroit, page abîmée gardée en image, texte lu même sur un PDF scanné, messages clairs. **Pages PDF nettes à tous les zooms** (dessinées par tuiles à la finesse de l'écran). |
 | 03/12/2026 (6) | Corrigé : **texte sous les photos beaucoup trop gros** qui allongeait la page démesurément. Il suivait la taille des pages clavier, qu'une erreur (corrigée) pouvait faire doubler. Maintenant il a son propre réglage, suit la taille de la photo et rétrécit tout seul s'il est long, pour tenir sur une page sans jamais couper de texte. |
 | 03/12/2026 (5) | **Moteur d'écriture PenEngineV3** : toujours fluide même sur un très long trait (seule la fin du trait est recalculée), pointe sans aucun retard, courbes lissées, trait net, plume au bec biseauté, attaque douce du pinceau et de la plume, aucun temps d'arrêt au premier trait, rien ne tourne quand tu n'écris pas. **Surligneur** : **10 couleurs fluo** (les pastels restent dans *Surligneurs doux*), mode **« produit »** comme un vrai fluo : il colore le papier et teinte l'écriture sans jamais la masquer, à l'écran comme à l'export. |
 | 03/12/2026 (4) | **Pages clavier** : curseur de taille du texte dans la barre et tailles prêtes ; corrigé : choisir *Titre* (ou un autre style) agrandissait la ligne à chaque fois et revenait sur *Normal*. **Moteur maison PenEngineV3, par défaut** : aucune latence, vrai lissage qui arrondit les courbes (0 % = brut, 100 % = très arrondi), trait net pendant l'écriture, les trois stylos (bille, plume, pinceau) passent par lui. **Épaisseurs** : échelle commune à tous les stylos (1,2 pt = standard), de 0,1 à 60 pt. |

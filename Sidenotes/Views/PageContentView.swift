@@ -69,7 +69,8 @@ struct PageContentView: View {
         }
         .background {                                  // …le reste de la page porte le papier choisi
             if let pdf = content.pdfPage {
-                PDFPageCanvas(page: pdf)               // page importée d'un PDF
+                if content.pdfDrawnBelow { Color.clear }  // à l'écran : tuiles nettes sous le contenu
+                else { PDFPageCanvas(page: pdf) }      // page importée d'un PDF (export, miniatures)
             } else {
                 PaperBackground(style: content.paper, tone: content.tone)
             }

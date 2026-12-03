@@ -1157,44 +1157,29 @@ final class LibraryStore {
     // MARK: Import PDF
 
     /// Découpe un PDF page par page : chaque page devient une page du carnet (fichier PDF d'une page, net à tous les zooms).
-    private func pdfSlides(from url: URL, docID: UUID) throws -> [Slide] {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let pdf = PDFDocument(url: url) else { throw PDFImportError.unreadable }
-        if pdf.isLocked { throw PDFImportError.locked }
-        guard pdf.pageCount > 0 else { throw PDFImportError.unreadable }
-        try FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
-        var slides: [Slide] = []
-        var created: [URL] = []
-        var complete = false
-        defer { if !complete { for file in created { try? FileManager.default.removeItem(at: file) } } }
-        for n in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: n) else { throw PDFImportError.unreadable }
-            let box = page.bounds(for: .cropBox)
-            let rotated = page.rotation % 180 != 0
-            let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
-            guard w.isFinite, h.isFinite, w > 1, h > 1 else { throw PDFImportError.unreadable }
-            var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
-                              text: "", ocrText: page.string ?? "", createdAt: .now, version: 0,
+    /// Pages d'un PDF → pages du carnet. Tout le travail lourd se fait hors du fil principal (voir `PDFImporter`).
+    private func pdfSlides(from url: URL, docID: UUID,
+                           progress: @escaping @Sendable (PDFImporter.Step) -> Void) async throws -> [Slide] {
+        let tmp = try PDFImporter.temporaryCopy(of: url)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let paths = self.paths
+        try FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+        let pages = try await PDFImporter.extract(tmp, destination: { paths.pdfPage(docID, $0) }, progress: progress)
+        return pages.map { p in
+            var slide = Slide(id: p.id, hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                              text: "", ocrText: p.text, createdAt: .now, version: 0,
                               paper: PaperStyle.blank.rawValue)
-            slide.landscape = w > h ? true : nil
-            slide.pdfAspect = h / w
-            let single = PDFDocument()
-            single.insert(page.copy() as? PDFPage ?? page, at: 0)
-            let file = paths.pdfPage(docID, slide.id)
-            created.append(file)
-            guard single.write(to: file) else { throw PDFImportError.unreadable }
-            slides.append(slide)
+            slide.landscape = p.size.width > p.size.height ? true : nil
+            slide.pdfAspect = p.size.height / p.size.width
+            return slide
         }
-        guard slides.count == pdf.pageCount else { throw PDFImportError.unreadable }
-        complete = true
-        return slides
     }
 
     /// Nouveau carnet à partir d'un PDF (couverture en option).
-    func importPDF(from url: URL, title: String, cover: Bool, coverHex: String, folderID: UUID?) throws -> UUID {
+    func importPDF(from url: URL, title: String, cover: Bool, coverHex: String, folderID: UUID?,
+                   progress: @escaping @Sendable (PDFImporter.Step) -> Void = { _ in }) async throws -> UUID {
         let id = UUID()
-        let slides = try pdfSlides(from: url, docID: id)
+        let slides = try await pdfSlides(from: url, docID: id, progress: progress)
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         var doc = ScanDocument(id: id, title: t.isEmpty ? url.deletingPathExtension().lastPathComponent : t,
                                createdAt: .now, updatedAt: .now, slides: [], coverHex: coverHex, folderID: folderID,
@@ -1211,9 +1196,11 @@ final class LibraryStore {
 
     /// Ajoute les pages d'un PDF dans un carnet, à la suite de la page indiquée.
     @discardableResult
-    func insertPDF(from url: URL, into docID: UUID, after: UUID?) throws -> [UUID] {
-        guard let i = index(docID) else { return [] }
-        let slides = try pdfSlides(from: url, docID: docID)
+    func insertPDF(from url: URL, into docID: UUID, after: UUID?,
+                   progress: @escaping @Sendable (PDFImporter.Step) -> Void = { _ in }) async throws -> [UUID] {
+        guard index(docID) != nil else { return [] }
+        let slides = try await pdfSlides(from: url, docID: docID, progress: progress)
+        guard let i = index(docID) else { return [] }            // (le carnet a pu changer pendant l'import)
         let at = insertionIndex(i, after: after)
         documents[i].slides.insert(contentsOf: slides, at: at)
         persist(i)
@@ -1271,10 +1258,11 @@ enum PDFPageCache {
         cache.countLimit = 12
         return cache
     }()
-    static func page(_ url: URL) -> CGPDFPage? {
-        if let d = cache.object(forKey: url as NSURL) { return d.page(at: 1) }
+    static func page(_ url: URL) -> CGPDFPage? { document(url)?.page(at: 1) }
+    static func document(_ url: URL) -> CGPDFDocument? {
+        if let d = cache.object(forKey: url as NSURL) { return d }
         guard let d = CGPDFDocument(url as CFURL) else { return nil }
         cache.setObject(d, forKey: url as NSURL)
-        return d.page(at: 1)
+        return d
     }
 }
