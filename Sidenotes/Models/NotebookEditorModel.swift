@@ -148,6 +148,8 @@ final class NotebookEditorModel {
         didSet {
             if captionEdit != nil { endCaptionEdit() }
             if tool != .text {
+                flushPendingRichEdit?()
+                richFocus = nil
                 deselectBox()
                 if activeRichPage != nil { activeTextView?.resignFirstResponder(); activeRichPage = nil }
                 flushRichText()
@@ -456,7 +458,7 @@ final class NotebookEditorModel {
 
     /// Recharge les pages depuis le stockage (après ajout, suppression, réorganisation, édition du texte…).
     /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
-    func reload(keepInk: Bool = true) {
+    func reload(keepInk: Bool = true, resetUndo: Bool = true) {
         if !keepInk {
             richCache = richCache.filter { richDirty.contains($0.key) }   // version de l'autre appareil
             savedInkPrint = [:]                                             // tout revérifier au prochain enregistrement
@@ -486,7 +488,7 @@ final class NotebookEditorModel {
         drawingRevision += 1
         inkVersion += 1
         layoutRevision += 1
-        resetHistory()
+        if resetUndo { resetHistory() }
         if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
     }
 
@@ -913,7 +915,14 @@ final class NotebookEditorModel {
     @ObservationIgnored private var richCommitTask: Task<Void, Never>?
     var activeRichPage: UUID?                  // page clavier en cours d'écriture
     var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
-    var richFocus: RichFocus?                  // curseur à placer (passage à la page suivante)
+    var richFocus: RichFocus?                  // demande consommée une fois le curseur placé
+    @ObservationIgnored private var richFocusSequence = 0
+    @ObservationIgnored var flushPendingRichEdit: (() -> Void)?
+
+    private func requestRichFocus(_ page: UUID, location: Int) {
+        richFocusSequence += 1
+        richFocus = RichFocus(page: page, location: location, token: richFocusSequence)
+    }
     var textEditing: Bool { activeRichPage != nil }
     /// Retrait affiché momentanément en transparence pendant le réglage des marges.
     var marginGuide: CGFloat?
@@ -949,13 +958,14 @@ final class NotebookEditorModel {
     /// (créée si besoin) ; s'il reste de la place, le texte de la page suivante remonte.
     /// Renvoie le texte qui reste sur cette page.
     @discardableResult
-    func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int) -> NSAttributedString {
+    func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int, followCursor: Bool = true) -> NSAttributedString {
         var pageID = id
         var current = text
         var cursorPage = id, cursorLoc = cursor
         var result = text
         var created = false
-        for step in 0..<200 {
+        var step = 0
+        while true {
             let next = nextKeyboardPage(after: pageID)
             let combined = NSMutableAttributedString(attributedString: current)
             if let next { combined.append(richText(next)) }
@@ -970,19 +980,26 @@ final class NotebookEditorModel {
                 guard let after = nextKeyboardPage(after: next), richText(after).length > 0 else { break }
                 current = NSAttributedString()
                 pageID = next
+                step += 1
                 continue
             }
             var target = next
             if target == nil {
                 saveNow(reloadOnMerge: false)
                 target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
-                if let t = target { richCache[t] = NSAttributedString(); created = true; reload() }
+                if let t = target { richCache[t] = NSAttributedString(); created = true; reload(resetUndo: false) }
             }
-            guard let t = target else { break }
+            guard let t = target else {
+                // Si la création échoue, garder le surplus sur la page source plutôt que le perdre.
+                storeRich(pageID, combined)
+                if step == 0 { result = combined }
+                break
+            }
             if cursorPage == pageID && cursorLoc > fit.length { cursorPage = t; cursorLoc -= fit.length }
             if samePage && richText(t).isEqual(to: rest) { break }      // plus rien ne change plus loin
             current = rest
             pageID = t
+            step += 1
         }
         richVersion += 1
         scheduleRichSave()
@@ -996,12 +1013,21 @@ final class NotebookEditorModel {
             self?.typingPending = false
             self?.commit()
         }
-        if cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+        if followCursor, tool == .text, cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+            requestRichFocus(cursorPage, location: max(cursorLoc, 0))
             scrollTo(i)
-            richFocus = RichFocus(page: cursorPage, location: max(cursorLoc, 0), token: (richFocus?.token ?? 0) + 1)
         }
         if created { inkVersion += 1 }
         return result
+    }
+
+    /// Le texte brut de la zone est immédiatement sauvegardable ; la pagination attend une courte pause.
+    func stageRichEdit(_ id: UUID, _ text: NSAttributedString) {
+        storeRich(id, text)
+        richCommitTask?.cancel()
+        richCommitTask = nil
+        typingPending = true
+        scheduleRichSave()
     }
 
     private func scheduleRichSave() {
@@ -1023,6 +1049,7 @@ final class NotebookEditorModel {
 
     /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
     func applyRichStyle(paragraph: Bool = false, _ change: (inout RichStyle) -> Void) {
+        flushPendingRichEdit?()
         // N.B. : ne pas enregistrer ici la taille comme « taille de départ » (Réglages) : les styles (Titre…)
         // se calculent à partir d'elle, et chaque application la doublait.
         change(&typingStyle)
@@ -1048,6 +1075,7 @@ final class NotebookEditorModel {
 
     /// Saut de page (ou de section : la nouvelle page commence par un titre). Le curseur passe sur la page suivante.
     func insertPageBreak(section: Bool) {
+        flushPendingRichEdit?()
         guard let tv = activeTextView, let page = activeRichPage else { return }
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
         let at = min(tv.selectedRange.location, m.length)
@@ -1067,6 +1095,7 @@ final class NotebookEditorModel {
 
     /// Table des matières des pages clavier du carnet (titres, titres 1 et 2), insérée au curseur.
     func insertTableOfContents(_ kind: TOCKind) {
+        flushPendingRichEdit?()
         guard let tv = activeTextView, let page = activeRichPage else { return }
         flushRichText()
         var entries: [(level: Int, text: String, page: Int)] = []
@@ -1120,6 +1149,7 @@ final class NotebookEditorModel {
 
     /// Puces : ajoute ou retire « • » au début des paragraphes sélectionnés.
     func toggleBullets() {
+        flushPendingRichEdit?()
         guard let tv = activeTextView, let page = activeRichPage else { return }
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
         let ns = m.string as NSString
@@ -1149,7 +1179,7 @@ final class NotebookEditorModel {
     /// Nouvelle page clavier : on passe directement en écriture au clavier.
     func startTyping(on page: UUID) {
         tool = .text
-        richFocus = RichFocus(page: page, location: richText(page).length, token: (richFocus?.token ?? 0) + 1)
+        requestRichFocus(page, location: richText(page).length)
     }
 
     // MARK: Annuler / rétablir
@@ -1157,6 +1187,7 @@ final class NotebookEditorModel {
     private func resetHistory() {
         undoStack.removeAll()
         redoStack.removeAll()
+        for id in pageIDs where slide(id)?.isKeyboard == true { _ = richText(id) }
         current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos)
         historyVersion += 1
     }
@@ -1173,13 +1204,18 @@ final class NotebookEditorModel {
     }
 
     private func isSameAsCurrent() -> Bool {
-        guard current.boxes == textBoxes, current.images == pageImages, current.photos == pagePhotos else { return false }
-        guard Set(current.inks.keys) == Set(inks.keys),
-              inks.allSatisfy({ id, d in current.inks[id].map { Self.inkPrint($0) == Self.inkPrint(d) } ?? false }) else { return false }
-        return richCache.allSatisfy { id, t in current.rich[id]?.isEqual(to: t) ?? (t.length == 0) }
+        for id in pageIDs {
+            guard (current.boxes[id] ?? []) == (textBoxes[id] ?? []),
+                  (current.images[id] ?? []) == (pageImages[id] ?? []),
+                  (current.photos[id] ?? []) == (pagePhotos[id] ?? []),
+                  Self.inkPrint(current.inks[id] ?? PKDrawing()) == Self.inkPrint(inks[id] ?? PKDrawing()),
+                  (current.rich[id] ?? NSAttributedString()).isEqual(to: richCache[id] ?? NSAttributedString()) else { return false }
+        }
+        return true
     }
 
     func undo() {
+        flushPendingRichEdit?()
         if richCommitTask != nil { richCommitTask?.cancel(); richCommitTask = nil; typingPending = false; commit() }   // frappe en cours
         finalizeSelection()
         guard let prev = undoStack.popLast() else { return }
@@ -1197,7 +1233,10 @@ final class NotebookEditorModel {
     private func apply(_ s: Snapshot) {
         inks = s.inks
         // Texte clavier : on remet les pages qui ont changé, et on les réenregistre.
-        for (id, t) in s.rich where !(richCache[id]?.isEqual(to: t) ?? false) { richCache[id] = t; richDirty.insert(id) }
+        for id in pageIDs where slide(id)?.isKeyboard == true {
+            let t = s.rich[id] ?? NSAttributedString()
+            if !(richCache[id]?.isEqual(to: t) ?? false) { storeRich(id, t) }
+        }
         richVersion += 1
         richReloadToken += 1
         scheduleRichSave()
@@ -1239,7 +1278,7 @@ final class NotebookEditorModel {
         }
         let others = store.othersEditing(docID)
         if others != othersEditing { othersEditing = others }
-        guard selection == nil, selectedBoxID == nil else { return }     // jamais pendant une manipulation
+        guard selection == nil, selectedBoxID == nil, activeRichPage == nil else { return }     // jamais pendant une manipulation ou une saisie
         if store.hasRemoteChanges(docID) { integrateRemote() }
     }
 
@@ -1257,6 +1296,7 @@ final class NotebookEditorModel {
     }
 
     func leave() {
+        flushPendingRichEdit?()
         saveNow()
         store.leavePresence(docID)
     }

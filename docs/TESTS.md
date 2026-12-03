@@ -66,8 +66,8 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testPersistenceAfterRelaunch | SYN-01 (sans forcer l'arrêt) |
 | testKeyboardPageTitleStyle | CLA-01, CLA-02, RG-05, RG-14 |
 | testKeyboardFastTypingNoRollback | CLA-01, RG-13 |
-| testKeyboardOverflowKeepsEverything | CLA-05, RG-13 |
-| testDrawUndoRedo | ANN-01 (au doigt), STY-16 |
+| testKeyboardOverflowKeepsEverything | CLA-05, RG-13, RG-19 (égalité exacte du texte, ordre et espaces) |
+| testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
@@ -370,6 +370,8 @@ Nécessite une clé IA (Réglages › IA).
 | RG-14 | P1 | v1.0.70+ | Nouveau carnet, type « Écriture clavier », sans couverture ; outil Abc ; toucher la page. | La zone d'écriture au clavier s'ouvre sur la **première** page (avant : rien ne se passait). |
 | RG-15 | P1 | v1.0.70+ | Coller une image très haute ou un long texte. | La page ne s'allonge pas ; l'objet tient dans la page. |
 | RG-16 | P1 | v1.0.70+ | Objet sélectionné en haut de la page : toucher sa mini-barre. | Les boutons réagissent (la barre n'est plus hors de la page). |
+| RG-18 | P1 | Livraison groupée | Fermer les options en touchant la page, avec GPen T et dessin au doigt ; tracer ensuite un seul trait. | Aucun trait ni historique à la fermeture ; annuler le seul trait vide la page, rétablir le restitue. |
+| RG-19 | P1 | Livraison groupée | Taper par rafales, traverser une page en grande taille, modifier avec accents/suggestion, puis annuler/rétablir et rouvrir le carnet. | Aucun changement de focus obsolète, texte exact (ordre et espaces), composition non interrompue ; annuler/rétablir conserve toutes les pages. |
 | RG-17 | P1 | v1.0.83+ | Zoomer sur le titre de la couverture ; changer d'étiquette, de style, de titre. | Titre net ; la couverture se met à jour à chaque changement, sans plantage ni page blanche. |
 
 ## 22. Compagnon (COMP)
@@ -408,6 +410,8 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | _à remplir_ | | | | | |
 
 ## Journal des modifications de ce fichier
+
+Échec CI groupée 47167577273 : 12/15 (annuler/rétablir, frappe rapide, débordement). Correctifs RG-18/19 : blocage de l'encre sous les options, pagination après pause, demande de focus consommée, historique conservé et assertion intégrale du texte. Nouveau contrôle CI requis ; tests de composition et d'historique multi-page sur appareil à faire.
 
 | Date | Modification |
 |---|---|

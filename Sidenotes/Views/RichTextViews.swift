@@ -83,6 +83,7 @@ struct RichTextEditor: UIViewRepresentable {
         tv.delegate = context.coordinator
         tv.accessibilityIdentifier = "keyboard.editor"          // tests automatiques
         context.coordinator.version = model.richVersion
+        context.coordinator.reloadToken = model.richReloadToken
         return tv
     }
 
@@ -100,7 +101,7 @@ struct RichTextEditor: UIViewRepresentable {
             // Annuler / rétablir : le texte est remis même pendant la frappe.
             let forced = c.reloadToken != model.richReloadToken
             c.reloadToken = model.richReloadToken
-            if (forced || !tv.isFirstResponder), tv.attributedText.string != t.string || forced {
+            if (forced || !tv.isFirstResponder), !tv.attributedText.isEqual(to: t) || forced {
                 let sel = tv.selectedRange
                 tv.attributedText = t
                 tv.selectedRange = NSRange(location: min(sel.location, t.length), length: 0)
@@ -111,9 +112,11 @@ struct RichTextEditor: UIViewRepresentable {
             let t = model.richText(pageID)
             if !tv.attributedText.isEqual(to: t) { tv.attributedText = t }
             DispatchQueue.main.async {
-                tv.becomeFirstResponder()
+                guard model.tool == .text, model.richFocus?.token == f.token else { return }
+                guard tv.window != nil, tv.becomeFirstResponder() else { c.focusToken = -1; return }
                 tv.selectedRange = NSRange(location: min(f.location, tv.attributedText.length), length: 0)
                 tv.typingAttributes = model.typingStyle.attributes
+                model.richFocus = nil
             }
         }
     }
@@ -125,6 +128,8 @@ struct RichTextEditor: UIViewRepresentable {
         var version = 0
         var reloadToken = 0
         var focusToken = -1
+        private var pending: Task<Void, Never>?
+        private var hasPending = false
 
         init(model: NotebookEditorModel, pageID: UUID) {
             self.model = model
@@ -138,23 +143,57 @@ struct RichTextEditor: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ tv: UITextView) {
-            if model.activeRichPage == pageID { model.activeRichPage = nil }
-        }
-
-        func textViewDidChange(_ tv: UITextView) {
-            let sel = tv.selectedRange
-            let full = tv.attributedText ?? NSAttributedString()
-            let kept = model.richTextChanged(pageID, full, cursor: sel.location)
-            // On ne remplace le texte de la zone QUE si une partie part sur la page suivante (ou en revient) :
-            // le remplacer à chaque frappe faisait perdre des lettres tapées vite (« retour en arrière »).
-            if kept.length != full.length, tv.markedTextRange == nil {
-                tv.attributedText = kept
-                if sel.location <= kept.length { tv.selectedRange = sel }
-                tv.typingAttributes = model.typingStyle.attributes
+            finishPending(tv, followCursor: false)
+            if model.activeRichPage == pageID {
+                model.activeRichPage = nil
+                model.activeTextView = nil
             }
         }
 
-        func textViewDidChangeSelection(_ tv: UITextView) { syncStyle(tv) }
+        func textViewDidChange(_ tv: UITextView) {
+            // Le texte complet est conservé avant tout changement de page. Ne pas déplacer le
+            // curseur au milieu d'un mot ni interrompre la composition du clavier.
+            model.stageRichEdit(pageID, tv.attributedText ?? NSAttributedString())
+            hasPending = true
+            model.flushPendingRichEdit = { [weak self, weak tv] in
+                if let self, let tv { self.finishPending(tv, followCursor: false) }
+            }
+            schedulePagination(tv)
+        }
+
+        private func schedulePagination(_ tv: UITextView) {
+            pending?.cancel()
+            guard tv.markedTextRange == nil else { return }
+            pending = Task { [weak self, weak tv] in
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled, let self, let tv else { return }
+                self.finishPending(tv, followCursor: true)
+            }
+        }
+
+        private func finishPending(_ tv: UITextView, followCursor: Bool) {
+            guard hasPending else { return }
+            pending?.cancel()
+            pending = nil
+            hasPending = false
+            model.flushPendingRichEdit = nil
+            let sel = tv.selectedRange
+            let full = tv.attributedText ?? NSAttributedString()
+            let style = tv.typingAttributes
+            let kept = model.richTextChanged(pageID, full, cursor: sel.location, followCursor: followCursor && tv.isFirstResponder)
+            version = model.richVersion
+            if !kept.isEqual(to: full) {
+                tv.attributedText = kept
+                let location = min(sel.location, kept.length)
+                tv.selectedRange = NSRange(location: location, length: min(sel.length, kept.length - location))
+                tv.typingAttributes = style
+            }
+        }
+
+        func textViewDidChangeSelection(_ tv: UITextView) {
+            syncStyle(tv)
+            if hasPending && tv.markedTextRange == nil { schedulePagination(tv) }
+        }
 
         /// La barre clavier affiche le style là où se trouve le curseur.
         private func syncStyle(_ tv: UITextView) {

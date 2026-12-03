@@ -222,6 +222,7 @@ final class PageCell: UIView {
 struct NotebookCanvas: UIViewRepresentable {
     let model: NotebookEditorModel
     var topInset: CGFloat
+    var blocksInk: Bool = false
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -299,6 +300,7 @@ struct NotebookCanvas: UIViewRepresentable {
     func updateUIView(_ scroll: NotebookScrollView, context: Context) {
         let c = context.coordinator
         c.topInset = topInset
+        c.blocksInk = blocksInk
         c.applyTool()
         if c.drawingRevision != model.drawingRevision {
             c.drawingRevision = model.drawingRevision
@@ -339,6 +341,7 @@ struct NotebookCanvas: UIViewRepresentable {
         var layoutRevision: Int
         var scrollToken = 0
         var topInset: CGFloat = 0
+        var blocksInk = false
         /// Échelle d'affichage des pages (en dehors d'un pincement en cours).
         private(set) var zoom: CGFloat = 1
         private var minZoom: CGFloat = 0.5
@@ -361,7 +364,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         // MARK: Outils
 
-        private var drawMode: Bool { [.pen, .highlighter, .eraser].contains(model.tool) }
+        private var drawMode: Bool { !blocksInk && [.pen, .highlighter, .eraser].contains(model.tool) }
         private var liveMode: Bool { drawMode && model.liveStabilization }
 
         func applyTool() {
@@ -707,7 +710,8 @@ struct NotebookCanvas: UIViewRepresentable {
             let tool = model.pkTool
             let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
             for (i, id) in model.pageIDs.enumerated() {
-                guard let frame = model.pageFrame(i), frame.intersects(visibleRect) else { continue }
+                guard let frame = model.pageFrame(i), frame.intersects(visibleRect)
+                    || (model.tool == .text && (model.activeRichPage == id || model.richFocus?.page == id)) else { continue }
                 visible.insert(id)
                 let cell: PageCell
                 if let existing = cells[id] {
@@ -741,15 +745,16 @@ struct NotebookCanvas: UIViewRepresentable {
         func scroll(to index: Int) {
             guard let scroll, let frame = model.pageFrame(index) else { return }
             let z = effectiveZoom
+            let animated = !(model.tool == .text && model.richFocus?.page == model.pageIDs[index])
             if model.layoutHorizontal {
                 let x = frame.minX * z - scroll.contentInset.left
                 let maxX = max(scroll.contentSize.width - scroll.bounds.width + scroll.contentInset.right, -scroll.contentInset.left)
                 scroll.setContentOffset(CGPoint(x: min(max(x, -scroll.contentInset.left), maxX), y: -scroll.contentInset.top),
-                                        animated: true)
+                                        animated: animated)
             } else {
                 let y = frame.minY * z - scroll.contentInset.top + 8
                 let maxY = max(scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom, -scroll.contentInset.top)
-                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(y, -scroll.contentInset.top), maxY)), animated: true)
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(y, -scroll.contentInset.top), maxY)), animated: animated)
             }
         }
 

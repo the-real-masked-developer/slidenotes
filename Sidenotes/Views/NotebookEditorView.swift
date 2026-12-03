@@ -285,7 +285,8 @@ private struct EditorScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-            NotebookCanvas(model: model, topInset: chromeHeight + 10)
+            NotebookCanvas(model: model, topInset: chromeHeight + 10,
+                           blocksInk: showMorePanel || showToolOptions || showAddPanel || showQuickColors || showTablePicker)
                 .ignoresSafeArea()
             // Bouclier sous les barres du haut : aucun toucher (doigt ou Pencil) ne traverse jusqu'à la page.
             Color.white.opacity(0.001)
