@@ -287,7 +287,7 @@ private struct EditorScreen: View {
     private var title: String { model.document?.title ?? "" }
     private var compact: Bool { hSize == .compact }
 
-    var body: some View {
+    private var editorSurface: some View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
             NotebookCanvas(model: model, topInset: chromeHeight + 10,
@@ -364,6 +364,10 @@ private struct EditorScreen: View {
             }
         }
         .animation(.snappy, value: model.toast)
+    }
+
+    private var editorWithPhotoSheets: some View {
+        editorSurface
         .fullScreenCover(isPresented: $showPhotoCamera) {
             CaptureView(docID: model.docID, onCapture: { data, chosen in model.insertCapturedPhoto(data, chosen: chosen) }).environment(store)
         }
@@ -401,6 +405,10 @@ private struct EditorScreen: View {
                                editing = nil
                            })
         }
+    }
+
+    private var editorWithSidebars: some View {
+        editorWithPhotoSheets
         .overlay(alignment: .topLeading) {
             // Volet des pages, à gauche, sous la barre fixe.
             if showPages {
@@ -479,6 +487,10 @@ private struct EditorScreen: View {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
         }
         .animation(Motion.snappy, value: model.pullProgress > 0)
+    }
+
+    private var editorWithPresentations: some View {
+        editorWithSidebars
         .sheet(isPresented: $showSearch) {
             NotebookSearchView(model: model) { index in
                 showSearch = false
@@ -532,6 +544,10 @@ private struct EditorScreen: View {
                 if let id = model.currentPageID { model.deletePage(id) }
             }
         }
+    }
+
+    var body: some View {
+        editorWithPresentations
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
         .onAppear { store.openNotebookID = model.docID }
         .onDisappear {

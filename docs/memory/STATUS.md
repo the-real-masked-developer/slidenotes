@@ -281,3 +281,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - « Oxidative stress in carcinogenesis » (schéma dense sur la moitié gauche, étiquettes de taille proche du texte).
 
 - PR #41 : marges clavier horizontales propres à la page (champ optionnel, historique, fusion, redistribution, écran et exports). Les retraits historiques de paragraphe sont conservés. Tests et validation iPad restent nécessaires.
+
+- CI : builds intermédiaires `baf1dbdf` et `7ecf7690` réussis. Les builds `341d87d1` et `6238cc57` ont échoué sur la complexité d'inférence SwiftUI dans NotebookEditorView. Décomposition du body en sous-vues typées, sans changement de comportement ; nouveau build intégral obligatoire.
