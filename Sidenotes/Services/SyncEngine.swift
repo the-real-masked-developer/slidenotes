@@ -38,6 +38,7 @@ struct StoredNotebook: Codable, Equatable {
     var aiInPanel: Bool?
     var showSlideText: Bool?
     var schemaText: Bool?
+    var coverLabel: String?
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
@@ -50,12 +51,13 @@ struct StoredNotebook: Codable, Equatable {
         aiInPanel = d.aiInPanel
         showSlideText = d.showSlideText
         schemaText = d.schemaText
+        coverLabel = d.coverLabel
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel
     }
 
     init(from decoder: Decoder) throws {
@@ -84,6 +86,7 @@ struct StoredNotebook: Codable, Equatable {
         aiInPanel = try c.decodeIfPresent(Bool.self, forKey: .aiInPanel)
         showSlideText = try c.decodeIfPresent(Bool.self, forKey: .showSlideText)
         schemaText = try c.decodeIfPresent(Bool.self, forKey: .schemaText)
+        coverLabel = try c.decodeIfPresent(String.self, forKey: .coverLabel)
     }
 
     func apply(to d: inout ScanDocument) {
@@ -96,6 +99,7 @@ struct StoredNotebook: Codable, Equatable {
         d.aiInPanel = aiInPanel
         d.showSlideText = showSlideText
         d.schemaText = schemaText
+        d.coverLabel = coverLabel
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -174,6 +178,7 @@ enum Merge {
         pick(\StoredNotebook.lectureLayout, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.aiInPanel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.showSlideText, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.coverLabel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
         r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)

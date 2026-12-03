@@ -636,6 +636,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var aiInPanel: Bool?           // notes de l'IA dans le volet à côté de la page (et non sur la page)
     var showSlideText: Bool?       // texte lu affiché sous la photo (nil = réglage général)
     var schemaText: Bool?          // garder le texte des schémas (nil = réglage général)
+    var coverLabel: String?        // étiquette du titre de la couverture (CoverLabel) ; nil = celle du style
 }
 
 /// Message du volet IA d'une page : question de l'étudiant ou réponse de l'IA.

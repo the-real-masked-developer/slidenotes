@@ -102,6 +102,12 @@
 - **Discret** : bulle au plus toutes les 2 minutes, 8 s, jamais bloquante ; options toujours accessibles en le touchant ; masquable, bulles désactivables.
 - **Batterie** : pas d'animation en boucle.
 
+## 2026-12-03 — Couverture, galerie, compagnon (Claude, demandes utilisateur)
+- **Couverture en vectoriel** (comme les pages PDF) plutôt que changer l'échelle de rendu de toute la page : sûr, net à tous les zooms, sans coût mémoire.
+- **Étiquette « Auto » = rendu d'avant** : aucune couverture existante ne change sans le vouloir.
+- **Galerie** : accès complet demandé seulement quand l'utilisateur le choisit (écran explicatif, ou Réglages) ; le sélecteur d'iOS reste disponible.
+- **Compagnon** : sans fond ; position libre retenue ; par défaut à gauche dans le vide.
+
 
 ## 03/12/2026 — GPen T (ChatGPT, implémentation expérimentale)
 - Capture dédiée UIKit (coalescés, prédictions limitées à l'aperçu), stabilisation non récursive à une mesure future, pointe brute, géométrie des mines indépendante, calques Core Animation vectoriels et conversion finale en PKStroke. Aucun changement de format. GPen T par défaut pour l'essai, Claude et Natif restent disponibles. Le choix et cinq mines par type sont locaux. Les formes sont reconnues par la géométrie GPen T et signalées par haptique.

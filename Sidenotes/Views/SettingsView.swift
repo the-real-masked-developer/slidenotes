@@ -58,9 +58,9 @@ struct SettingsView: View {
                 if tab == .pages { KeyboardWritingSection() }
                 if tab == .pages { PhotoTextSection() }
                 if tab == .app {
+                CompanionSection()
                 UpdateSection()
                 AppearanceSection()
-                CompanionSection()
                 }
 
                 if tab == .capture {
@@ -77,6 +77,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Le flash se reflète sur l'écran de projection : laisse-le désactivé pour les diapos projetées. Retouche désactivée (par défaut) : la photo reste exactement comme prise, seule la perspective est redressée. Activée : lumière et contraste seulement, les couleurs ne changent jamais.")
                 }
+                GalleryAccessSection()
                 }
 
                 if tab == .data {
@@ -633,7 +634,7 @@ private struct CompanionSection: View {
         } header: {
             Text("Compagnon")
         } footer: {
-            Text("Un petit trombone posé sur le bord de l'écran, dans les carnets : glisse-le où tu veux. Après une nouvelle diapo, il propose parfois une action dans une bulle (au plus une toutes les 2 minutes, elle disparaît toute seule). Touche-le, ou touche la bulle, pour les options de la dernière diapo : la décrire, afficher son texte, la corriger, la rogner…")
+            Text("Un petit trombone dans les carnets, à gauche par défaut (dans le vide à côté de la page) : glisse-le où tu veux, il retient sa place. Aussi dans un carnet : ⋯ › Carnet › Compagnon. Après une nouvelle diapo, il propose parfois une action dans une bulle (au plus une toutes les 2 minutes, elle disparaît toute seule). Touche-le, ou touche la bulle, pour les options de la dernière diapo : la décrire, afficher son texte, la corriger, la rogner…")
         }
     }
 }

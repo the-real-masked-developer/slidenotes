@@ -89,15 +89,41 @@ struct CoverStylePicker: View {
     let title: String
     let hex: String
     let font: String?
+    var label: String? = nil
     var body: some View {
         DesignerSection(title: "Style de couverture", icon: "book.closed") {
             ForEach(CoverStyle.allCases) { st in
                 OptionTile(label: st.label, selected: style == st) {
                     CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
-                                                font: font, style: st.rawValue), width: 76)
+                                                font: font, style: st.rawValue, label: label), width: 76)
                 } action: { withAnimation(Motion.snappy) { style = st } }
             }
         }
+    }
+}
+
+/// Étiquette du titre de la couverture : « Auto » (celle du style), carte, pastille, étiquette, ruban, cadre ou aucune.
+/// Chaque choix montre la couverture telle qu'elle sera.
+struct CoverLabelPicker: View {
+    @Binding var label: String?
+    let title: String
+    let hex: String
+    let font: String?
+    let style: CoverStyle
+    var tone: PaperTone = .white
+    var body: some View {
+        DesignerSection(title: "Étiquette du titre", icon: "tag") {
+            tile(nil, "Auto")
+            ForEach(CoverLabel.allCases) { lb in tile(lb.rawValue, lb.label) }
+        }
+    }
+
+    private func tile(_ raw: String?, _ name: String) -> some View {
+        OptionTile(label: name, selected: label == raw) {
+            CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
+                                        font: font, style: style.rawValue, label: raw), tone: tone, width: 76)
+        } action: { withAnimation(Motion.snappy) { label = raw } }
+        .accessibilityIdentifier("coverLabel.\(raw ?? "auto")")
     }
 }
 
@@ -186,6 +212,7 @@ struct CoverCustomizer: View {
     @State private var hex = Swatches.covers[0]
     @State private var style: CoverStyle = .classic
     @State private var font = "system-serif"
+    @State private var label: String?
 
     var body: some View {
         let doc = store.document(docID)
@@ -195,13 +222,14 @@ struct CoverCustomizer: View {
                     HStack {
                         Spacer()
                         CoverThumb(cover: CoverInfo(title: doc?.title ?? "", colorHex: hex, date: doc?.createdAt ?? .now,
-                                                    font: font, style: style.rawValue), width: 170)
+                                                    font: font, style: style.rawValue, label: label), width: 170)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
                         Spacer()
                     }
                     CoverColorPicker(hex: $hex)
-                    CoverStylePicker(style: $style, title: doc?.title ?? "", hex: hex, font: font)
+                    CoverStylePicker(style: $style, title: doc?.title ?? "", hex: hex, font: font, label: label)
+                    CoverLabelPicker(label: $label, title: doc?.title ?? "", hex: hex, font: font, style: style)
                     CoverFontPicker(font: $font)
                 }
                 .padding(20)
@@ -216,6 +244,7 @@ struct CoverCustomizer: View {
                         store.setCover(hex, for: docID)
                         store.setCoverStyle(style.rawValue, for: docID)
                         store.setCoverFont(font, for: docID)
+                        store.setCoverLabel(label, for: docID)
                         dismiss()
                     }
                     .bold()
@@ -227,6 +256,7 @@ struct CoverCustomizer: View {
             hex = doc?.coverHex ?? Swatches.covers[0]
             style = doc?.coverStyle.flatMap(CoverStyle.init(rawValue:)) ?? .classic
             font = doc?.coverFont ?? "system-serif"
+            label = doc?.coverLabel
         }
     }
 }
