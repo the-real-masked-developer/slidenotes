@@ -1,4 +1,4 @@
-# Consignes du projet SlideNotes
+# Consignes du projet Sidenotes
 
 > **Lire d'abord [`AGENTS.md`](AGENTS.md)** : règles communes à Claude et ChatGPT (branches, mémoire partagée dans `docs/memory/`, vérifications avant livraison). Ce fichier ne fait que les compléter.
 

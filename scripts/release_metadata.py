@@ -11,7 +11,7 @@ import struct
 import zipfile
 
 REPO = "the-real-masked-developer/slidenotes"
-BUNDLE = "com.monnom.slidescan"
+BUNDLE = "com.monnom.sidenotes"
 BASE = f"https://github.com/{REPO}/releases"
 SOURCE = f"{BASE}/latest/download/source.json"
 
@@ -25,12 +25,12 @@ def write_json(path, value):
 def main(version, build):
     if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not build.isdigit():
         raise ValueError("Invalid version/build")
-    ipa = pathlib.Path("SlideScan.ipa")
+    ipa = pathlib.Path("Sidenotes.ipa")
     with zipfile.ZipFile(ipa) as archive:
         if archive.testzip() is not None:
             raise ValueError("Corrupt IPA")
-        info = plistlib.loads(archive.read("Payload/SlideScan.app/Info.plist"))
-        executable = "Payload/SlideScan.app/" + info["CFBundleExecutable"]
+        info = plistlib.loads(archive.read("Payload/Sidenotes.app/Info.plist"))
+        executable = "Payload/Sidenotes.app/" + info["CFBundleExecutable"]
         if not archive.getinfo(executable).file_size:
             raise ValueError("Empty executable")
     for key, expected in {
@@ -48,8 +48,8 @@ def main(version, build):
     with ipa.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    url = f"{BASE}/download/v{version}/SlideScan.ipa"
-    description = os.environ.get("RELEASE_DESCRIPTION", "").strip() or f"SlideNotes {version} — voir les notes de version sur GitHub."
+    url = f"{BASE}/download/v{version}/Sidenotes.ipa"
+    description = os.environ.get("RELEASE_DESCRIPTION", "").strip() or f"Sidenotes {version} — voir les notes de version sur GitHub."
     entry = {
         "version": version,
         "date": date,
@@ -60,13 +60,13 @@ def main(version, build):
         "sha256": checksum,
     }
     write_json("source.json", {
-        "name": "SlideNotes",
-        "identifier": "com.monnom.slidescan.source",
+        "name": "Sidenotes",
+        "identifier": "com.monnom.sidenotes.source",
         "sourceURL": SOURCE,
         "apps": [{
-            "name": "SlideNotes",
+            "name": "Sidenotes",
             "bundleIdentifier": BUNDLE,
-            "developerName": "SlideNotes",
+            "developerName": "Sidenotes",
             "subtitle": "Tes cours, tes diapos et tes révisions",
             "localizedDescription": "Photographie les diapositives, annote tes cahiers et révise avec les flashcards.",
             "iconURL": f"{BASE}/download/v{version}/AppIcon.png",
@@ -86,7 +86,7 @@ def main(version, build):
         "bundleIdentifier": BUNDLE,
         "releaseURL": f"{BASE}/tag/v{version}",
     })
-    files = ("SlideScan.ipa", "source.json", "update.json", "AppIcon.png")
+    files = ("Sidenotes.ipa", "source.json", "update.json", "AppIcon.png")
     with open("SHA256SUMS", "w", encoding="utf-8") as output:
         for name in files:
             with open(name, "rb") as stream:

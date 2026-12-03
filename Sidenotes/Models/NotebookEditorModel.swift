@@ -1,0 +1,1902 @@
+import SwiftUI
+import PencilKit
+import Observation
+
+enum EditorTool: String, CaseIterable {
+    case hand, pen, highlighter, eraser, lasso, text
+
+    var icon: String {
+        switch self {
+        case .hand: return "hand.raised"
+        case .pen: return "pencil.tip"
+        case .highlighter: return "highlighter"
+        case .eraser: return "eraser"
+        case .lasso: return "lasso"
+        case .text: return "textformat.abc"
+        }
+    }
+    var label: String {
+        switch self {
+        case .hand: return "Naviguer"
+        case .pen: return "Stylo"
+        case .highlighter: return "Surligneur"
+        case .eraser: return "Gomme"
+        case .lasso: return "Lasso"
+        case .text: return "Texte"
+        }
+    }
+    /// Bulle d'aide (appui long).
+    var tip: String {
+        switch self {
+        case .hand: return "Faire défiler et zoomer au doigt, sans rien écrire."
+        case .pen: return "Écrire et dessiner. Touche à nouveau pour choisir bille, plume ou pinceau et la stabilisation."
+        case .highlighter: return "Surligner en transparence, avec stabilisation et « lignes droites »."
+        case .eraser: return "Effacer une partie du trait (partielle) ou le trait entier."
+        case .lasso: return "Entourer pour sélectionner, déplacer et redimensionner (libre ou rectangle)."
+        case .text: return "Toucher la page pour ajouter une zone de texte."
+        }
+    }
+}
+
+/// Types d'écriture proposés (l'ancien « crayon » enregistré est relu comme « bille »).
+enum PenStyle: String, CaseIterable, Identifiable {
+    case ballpoint, fountain, brush
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .ballpoint: return "Stylo bille"
+        case .fountain: return "Stylo plume"
+        case .brush: return "Stylo pinceau"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .ballpoint: return "Trait régulier et net, idéal pour écrire vite."
+        case .fountain: return "Trait qui varie avec l'angle et la pression."
+        case .brush: return "Trait souple qui s'épaissit en appuyant."
+        }
+    }
+    var icon: String {
+        switch self {
+        case .ballpoint: return "pencil.tip"
+        case .fountain: return "pencil.and.outline"
+        case .brush: return "paintbrush.pointed"
+        }
+    }
+    var inkType: PKInk.InkType {
+        switch self {
+        case .ballpoint: return .monoline
+        case .fountain: return .fountainPen
+        case .brush: return .pen
+        }
+    }
+}
+
+/// Lasso : à main levée ou rectangle.
+enum LassoShape: String, CaseIterable, Identifiable {
+    case freehand, rectangle
+    var id: String { rawValue }
+    var label: String { self == .freehand ? "Libre" : "Rectangle" }
+    var icon: String { self == .freehand ? "lasso" : "rectangle.dashed" }
+}
+
+/// Carnet ouvert : toutes les pages empilées verticalement sur une seule toile d'encre.
+/// L'encre est stockée par page sur disque ; ici elle est fusionnée en coordonnées « carnet ».
+@MainActor @Observable
+final class NotebookEditorModel {
+    let docID: UUID
+    @ObservationIgnored let store: LibraryStore
+    static let gap: CGFloat = 28
+
+    // Mise en page
+    private(set) var pageIDs: [UUID] = []
+    private(set) var origins: [CGPoint] = []      // coin haut-gauche de chaque page (coordonnées carnet)
+    private(set) var widths: [CGFloat] = []
+    private(set) var heights: [CGFloat] = []
+    private(set) var totalSize = CGSize(width: PageMetrics.width, height: PageMetrics.minHeight)
+    /// Sens de défilement utilisé par la mise en page actuelle (pages à la suite vers le bas, ou côte à côte).
+    private(set) var layoutHorizontal = false
+    /// Tirer au-delà de la dernière page : progression (0…1) avant la création d'une nouvelle page.
+    var pullProgress: CGFloat = 0
+    private(set) var layoutRevision = 0
+    private(set) var currentPage = 0
+    private(set) var scrollRequest: (index: Int, token: Int)?
+
+    // Encre et zones de texte
+    /// Encre de chaque page, en coordonnées de page (une toile PencilKit par page).
+    var inks: [UUID: PKDrawing] = [:]
+    private(set) var drawingRevision = 0     // pousse l'encre vers les toiles (annuler, sélection, synchro…)
+    private(set) var inkVersion = 0          // change à chaque tracé (miniatures)
+    var textBoxes: [UUID: [TextBox]] = [:]
+    var pageImages: [UUID: [PageImage]] = [:]
+    var pagePhotos: [UUID: [SlidePhoto]] = [:]
+    var pendingOCR: Set<UUID> = []
+    var pendingNotes: Set<UUID> = []
+    var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
+    var toast: String?
+
+    enum PhotoRequest: Identifiable {
+        case crop(UUID), editText(UUID), ai(UUID)
+        var id: String {
+            switch self {
+            case .crop(let i): return "crop\(i)"
+            case .editText(let i): return "text\(i)"
+            case .ai(let i): return "ai\(i)"
+            }
+        }
+    }
+    var selection: Selection?
+    var selectedBoxID: UUID?
+    var focusBoxID: UUID?
+
+    // Outils (préférences mémorisées)
+    var tool: EditorTool = .pen {
+        didSet {
+            if captionEdit != nil { endCaptionEdit() }
+            if tool != .text {
+                deselectBox()
+                if activeRichPage != nil { activeTextView?.resignFirstResponder(); activeRichPage = nil }
+                flushRichText()
+            }
+            if tool != .lasso { finalizeSelection() }
+            if oldValue != .eraser && tool != oldValue { previousTool = oldValue }
+        }
+    }
+    @ObservationIgnored private var previousTool: EditorTool = .pen
+    var penStyle: PenStyle = .ballpoint { didSet { savePrefs() } }
+    /// Stabilisation du trait (0 = brut, 1 = très lissé).
+    var penStabilization: Double = 0.45 { didSet { savePrefs() } }
+    var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
+    var highlighterStraight = false { didSet { savePrefs() } }
+    var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
+
+    /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
+    /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
+    var penEngineOn = true { didSet { savePrefs() } }
+    /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
+    var penStraight = false { didSet { savePrefs() } }
+    /// Réglages (Réglages › Pages › Écriture au stylet).
+    static var pressureOn: Bool { UserDefaults.standard.object(forKey: "ink.pressure") as? Bool ?? true }
+    static var tiltOn: Bool { UserDefaults.standard.object(forKey: "ink.tilt") as? Bool ?? true }
+
+    /// Le moteur maison trace ce trait (sinon : tracé natif PencilKit). Le surligneur l'utilise toujours (pointe ronde) ;
+    /// les stylos bille et plume quand la stabilisation est activée, ou quand la pression ou la rotation sont coupées.
+    var liveStabilization: Bool {
+        switch tool {
+        case .pen:
+            guard penStyle != .brush else { return false }
+            // Mine plus fine que ce que permet le tracé natif : le moteur maison prend le relais.
+            let tooThin = penWidths[penWidthIndex] < penStyle.inkType.validWidthRange.lowerBound
+            return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || tooThin
+        case .highlighter: return true
+        default: return false
+        }
+    }
+
+    /// Lissage appliqué par le moteur maison (0 = aucun).
+    var engineSmoothing: Double {
+        switch tool {
+        case .highlighter: return highlighterStabilization
+        case .pen: return penEngineOn ? penStabilization : 0
+        default: return 0
+        }
+    }
+    var engineStraight: Bool { tool == .highlighter ? highlighterStraight : penStraight }
+    var penColors = Swatches.penDefaults { didSet { savePrefs() } }
+    var penColorIndex = 0 { didSet { savePrefs() } }
+    var penWidths: [CGFloat] = [0.6, 1.2, 2, 3.5, 6] { didSet { savePrefs() } }
+    var penWidthIndex = 2 { didSet { savePrefs() } }
+    var highlighterColors = Swatches.highlighterDefaults { didSet { savePrefs() } }
+    var highlighterColorIndex = 0 { didSet { savePrefs() } }
+    var highlighterWidths: [CGFloat] = [6, 10, 16, 24, 36] { didSet { savePrefs() } }
+    var highlighterWidthIndex = 2 { didSet { savePrefs() } }
+    var eraserPartial = true { didSet { savePrefs() } }
+    var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
+
+    /// Plage du curseur d'épaisseur pour chaque outil.
+    var penWidthRange: ClosedRange<CGFloat> {
+        // Mine très fine possible (0,2 pt) ; le moteur maison n'a pas la limite basse de PencilKit.
+        let r = penStyle.inkType.validWidthRange
+        return (penStyle == .brush ? max(r.lowerBound, 0.1) : 0.1)...min(r.upperBound, 30)
+    }
+    static let highlighterWidthRange: ClosedRange<CGFloat> = 4...48
+    static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
+    var eraserWidthIndex = 1 { didSet { savePrefs() } }
+    var shapeSnap = true { didSet { savePrefs() } }
+    var dashed = false
+    var fingerDrawing: Bool {
+        didSet {
+            UserDefaults.standard.set(fingerDrawing, forKey: "fingerDrawing")
+            if tool == .hand && !showHandTool { tool = .pen }
+        }
+    }
+    /// Un Apple Pencil a déjà été utilisé sur cet appareil.
+    var pencilSeen = UserDefaults.standard.bool(forKey: "pencilSeen") {
+        didSet {
+            UserDefaults.standard.set(pencilSeen, forKey: "pencilSeen")
+            if tool == .hand && !showHandTool { tool = .pen }
+        }
+    }
+    /// ✋ Naviguer n'a de sens que si le doigt écrit et qu'aucun stylet n'est utilisé.
+    var showHandTool: Bool { fingerDrawing && !pencilSeen }
+
+    // Historique
+    private struct Snapshot {
+        var inks: [UUID: PKDrawing]
+        var rich: [UUID: NSAttributedString] = [:]
+        var boxes: [UUID: [TextBox]]
+        var images: [UUID: [PageImage]]
+        var photos: [UUID: [SlidePhoto]]
+    }
+    @ObservationIgnored private var undoStack: [Snapshot] = []
+    @ObservationIgnored private var redoStack: [Snapshot] = []
+    @ObservationIgnored private var current = Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:])
+    private(set) var historyVersion = 0
+    var canUndo: Bool { _ = historyVersion; return !undoStack.isEmpty || typingPending }
+    /// Frappe au clavier pas encore entrée dans l'historique (annulable quand même).
+    private(set) var typingPending = false
+    var canRedo: Bool { _ = historyVersion; return !redoStack.isEmpty }
+
+    // Caches
+    @ObservationIgnored private var images: [String: UIImage] = [:]
+    @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var scrollToken = 0
+
+    init(docID: UUID, store: LibraryStore) {
+        self.docID = docID
+        self.store = store
+        let d = UserDefaults.standard
+        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
+        loadPrefs()
+        // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
+        if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
+        if tool == .hand && !showHandTool { tool = .pen }
+        reload(keepInk: false)
+    }
+
+    var document: ScanDocument? { store.document(docID) }
+    func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
+    var currentPageID: UUID? { pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil }
+
+    // MARK: Contenu des pages
+
+    func content(for id: UUID) -> PageContent {
+        guard let doc = document, let slide = slide(id) else {
+            return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
+        }
+        var live = slide
+        live.images = pageImages[id] ?? slide.images          // positions en cours d'édition
+        live.photos = pagePhotos[id] ?? slide.photos
+        let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
+        let load: (URL) -> UIImage? = { url in
+            self.image(url, key: "\(id.uuidString)|\(url.lastPathComponent)|\(versions)")
+        }
+        var c = store.paths.content(live, in: doc, load: load)
+        if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
+        if let t = tableDrafts[id] { c.tables = t }
+        c.pendingOCR = pendingOCR
+        c.pendingNotes = pendingNotes
+        return c
+    }
+
+    /// UIImage(contentsOfFile:) ne décode qu'à l'affichage : mesurer la page ne coûte presque rien.
+    private func image(_ url: URL, key: String) -> UIImage? {
+        if let img = images[key] { return img }
+        let img = UIImage(contentsOfFile: url.path)
+        images[key] = img
+        return img
+    }
+
+    /// Libère les images des pages qui ne sont plus visibles.
+    func releaseImages(for id: UUID) {
+        images = images.filter { !$0.key.hasPrefix(id.uuidString) }
+    }
+
+    private func measure(_ id: UUID) -> CGFloat {
+        let c = content(for: id)
+        let host = UIHostingController(rootView: PageContentView(content: c))
+        let size = host.sizeThatFits(in: CGSize(width: c.width, height: .greatestFiniteMagnitude))
+        releaseImages(for: id)
+        // La page s'allonge si une photo, image ou zone de texte dépasse en bas.
+        let boxesBottom = (textBoxes[id] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0
+        let elements = max(c.elementsBottom, boxesBottom) + PageMetrics.margin
+        return max(c.minHeight, ceil(size.height), ceil(elements))
+    }
+
+    // MARK: Mise en page & synchronisation
+
+    /// Recharge les pages depuis le stockage (après ajout, suppression, réorganisation, édition du texte…).
+    /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
+    func reload(keepInk: Bool = true) {
+        if !keepInk {
+            richCache = richCache.filter { richDirty.contains($0.key) }   // version de l'autre appareil
+            savedInkPrint = [:]                                             // tout revérifier au prochain enregistrement
+        }
+        let slides = document?.slides ?? []
+        let oldIDs = Set(pageIDs)
+        pageIDs = slides.map(\.id)
+
+        finalizeSelection(commitHistory: false)
+        for s in slides where !oldIDs.contains(s.id) || !keepInk {
+            textBoxes[s.id] = s.textBoxes
+            pageImages[s.id] = s.images
+            pagePhotos[s.id] = s.photos
+        }
+        textBoxes = textBoxes.filter { pageIDs.contains($0.key) }
+        pageImages = pageImages.filter { pageIDs.contains($0.key) }
+        pagePhotos = pagePhotos.filter { pageIDs.contains($0.key) }
+
+        heights = pageIDs.map(measure)
+        computeOrigins()
+
+        var fresh: [UUID: PKDrawing] = [:]
+        for id in pageIDs {
+            fresh[id] = (keepInk && oldIDs.contains(id)) ? (inks[id] ?? PKDrawing()) : store.loadInk(docID, id)
+        }
+        inks = fresh
+        drawingRevision += 1
+        inkVersion += 1
+        layoutRevision += 1
+        resetHistory()
+        if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
+    }
+
+    /// Place les pages : à la suite vers le bas (centrées), ou côte à côte (défilement horizontal).
+    private func computeOrigins() {
+        layoutHorizontal = document?.horizontal ?? false
+        widths = pageIDs.map { slide($0)?.pageWidth ?? PageMetrics.width }
+        let maxW = widths.max() ?? PageMetrics.width
+        var p: CGFloat = 0
+        if layoutHorizontal {
+            origins = widths.map { w in defer { p += w + Self.gap }; return CGPoint(x: p, y: 0) }
+            totalSize = CGSize(width: max(p - Self.gap, PageMetrics.width), height: max(heights.max() ?? 0, PageMetrics.minHeight))
+        } else {
+            origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
+            totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
+        }
+    }
+
+    func pageFrame(_ i: Int) -> CGRect? {
+        guard origins.indices.contains(i), widths.indices.contains(i), heights.indices.contains(i) else { return nil }
+        return CGRect(origin: origins[i], size: CGSize(width: widths[i], height: heights[i]))
+    }
+
+    func pageIndex(at pt: CGPoint) -> Int {
+        guard !origins.isEmpty else { return 0 }
+        for i in origins.indices.reversed() {
+            let start = layoutHorizontal ? origins[i].x : origins[i].y
+            if (layoutHorizontal ? pt.x : pt.y) >= start - Self.gap / 2 { return i }
+        }
+        return 0
+    }
+
+    func updateCurrentPage(center: CGPoint) {
+        let i = pageIndex(at: center)
+        if i != currentPage { currentPage = i }
+    }
+
+    func scrollTo(_ index: Int) {
+        guard pageIDs.indices.contains(index) else { return }
+        scrollToken += 1
+        scrollRequest = (index, scrollToken)
+        currentPage = index
+    }
+
+    /// Encre de chaque page, sélection en cours comprise (coordonnées de page).
+    func splitDrawing() -> [UUID: PKDrawing] {
+        guard let sel = selection, !sel.strokes.isEmpty else { return inks }
+        var r = inks
+        r[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+        return r
+    }
+
+    // MARK: Encre
+
+    /// Un trait a été ajouté ou effacé sur la toile d'une page.
+    func drawingChanged(_ d: PKDrawing, page: UUID) {
+        inks[page] = d
+        inkVersion += 1
+        commit()
+    }
+
+    var pkTool: PKTool {
+        switch tool {
+        case .pen:
+            let type = penStyle.inkType
+            let w = min(max(penWidths[penWidthIndex], type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
+            return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
+        case .highlighter:
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.55)
+            return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
+        case .eraser:
+            return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
+        case .lasso, .text, .hand:
+            return PKLassoTool()
+        }
+    }
+
+    /// Encre du moteur maison : bille (trait régulier), plume (pression et inclinaison),
+    /// surligneur à pointe ronde et transparente (comme GoodNotes).
+    var engineInk: (type: PKInk.InkType, color: UIColor, width: CGFloat)? {
+        switch tool {
+        case .pen:
+            let type: PKInk.InkType = penStyle == .fountain ? .fountainPen : .monoline
+            return (type, UIColor(Color(hex: penColors[penColorIndex])), penWidths[penWidthIndex])
+        case .highlighter:
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.42)
+            return (.monoline, color, highlighterWidths[highlighterWidthIndex])
+        default:
+            return nil
+        }
+    }
+
+    /// Double-tap sur l'Apple Pencil.
+    func toggleEraser() { tool = (tool == .eraser) ? previousTool : .eraser }
+    func switchToPrevious() { let p = previousTool; tool = p }
+
+    // MARK: Zones de texte
+
+    func boxesBinding(_ page: UUID) -> Binding<[TextBox]> {
+        Binding(get: { self.textBoxes[page] ?? [] },
+                set: { self.textBoxes[page] = $0; self.scheduleSave() })
+    }
+
+    func addBox(on page: UUID, at point: CGPoint) {
+        let color = penColors[penColorIndex]
+        let box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        textBoxes[page, default: []].append(box)
+        selectedBoxID = box.id
+        focusBoxID = box.id
+        commit()
+    }
+
+    func finishBox(_ id: UUID, on page: UUID) {
+        guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
+        if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            textBoxes[page]?.removeAll { $0.id == id }
+        }
+        if selectedBoxID == id { selectedBoxID = nil }
+        commit()
+    }
+
+    func deleteBox(_ id: UUID, on page: UUID) {
+        textBoxes[page]?.removeAll { $0.id == id }
+        if selectedBoxID == id { selectedBoxID = nil }
+        commit()
+    }
+
+    func deselectBox() {
+        guard let id = selectedBoxID else { return }
+        if let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key { finishBox(id, on: page) }
+        selectedBoxID = nil
+    }
+
+    /// Accès à la zone sélectionnée (barre de style).
+    var selectedBoxBinding: Binding<TextBox>? {
+        guard let id = selectedBoxID,
+              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return nil }
+        return Binding(get: { self.textBoxes[page]?.first { $0.id == id } ?? TextBox(center: .zero) },
+                       set: { new in
+                           if let i = self.textBoxes[page]?.firstIndex(where: { $0.id == id }) {
+                               self.textBoxes[page]?[i] = new
+                               self.scheduleSave()
+                           }
+                       })
+    }
+
+    func deleteSelectedBox() {
+        guard let id = selectedBoxID,
+              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return }
+        deleteBox(id, on: page)
+    }
+
+    // MARK: Diapo touchée au doigt, texte reconnu modifié sur place
+
+    struct CaptionEdit: Equatable { var photo: UUID; var page: UUID; var point: CGPoint }
+    /// Texte reconnu en cours de modification, directement sur la page (pas de fenêtre).
+    var captionEdit: CaptionEdit?
+
+    /// Doigt sur une diapo : son texte → modification sur place ; son image → sélection et mini-barre d'options.
+    func touchPhoto(at p: CGPoint, on page: UUID) {
+        if let id = photoTextHit(at: p, on: page) {
+            beginCaptionEdit(id, page: page, at: p)
+            return
+        }
+        let onPhoto = (pagePhotos[page] ?? []).contains(where: { $0.frame.contains(p) })
+        let onImage = (pageImages[page] ?? []).contains(where: { $0.frame.contains(p) })
+        let onTable = tables(page).contains(where: { $0.frame.contains(p) })
+        guard onPhoto || onImage || onTable else { return }
+        selectElement(at: p, on: page)            // mode objet : l'outil ne change pas
+    }
+
+    /// Fin de sélection voulue par l'utilisateur (toucher ailleurs, ✓) : on revient à l'outil d'avant.
+    func dismissSelection() {
+        finalizeSelection()
+    }
+
+    func beginCaptionEdit(_ id: UUID, page: UUID, at p: CGPoint) {
+        finalizeSelection()
+        captionEdit = CaptionEdit(photo: id, page: page, point: p)
+    }
+
+    /// Texte affiché sous la photo (sans la partie « schéma » masquée).
+    func captionText(_ id: UUID) -> String { photo(id)?.displayedText ?? "" }
+
+    func setCaption(_ id: UUID, _ new: String) {
+        updatePhoto(id) { p in
+            let parts = p.text.components(separatedBy: TextRecognizer.diagramMarker)
+            if p.schemaHandled, parts.count > 1 {
+                // Rien n'est perdu : la partie « Texte du schéma » masquée est conservée telle quelle.
+                p.text = new + "\n\n" + TextRecognizer.diagramMarker + parts.dropFirst().joined(separator: TextRecognizer.diagramMarker)
+            } else {
+                p.text = new
+            }
+        }
+    }
+
+    func endCaptionEdit() {
+        guard captionEdit != nil else { return }
+        captionEdit = nil
+        commit()
+        relayout()
+    }
+
+    // MARK: Tableaux
+
+    /// Tableaux en cours de modification (enregistrés peu après la dernière frappe).
+    @ObservationIgnored private var tableSaveTask: Task<Void, Never>?
+    private(set) var tableDrafts: [UUID: [PageTable]] = [:]
+    struct CellRef: Hashable { var table: UUID; var row: Int; var column: Int }
+    var focusTableCell: CellRef?
+
+    func tables(_ page: UUID) -> [PageTable] { tableDrafts[page] ?? slide(page)?.tables ?? [] }
+
+    func setTables(_ list: [PageTable], on page: UUID) {
+        tableDrafts[page] = list
+        tableSaveTask?.cancel()
+        tableSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.8))
+            guard !Task.isCancelled else { return }
+            self?.flushTables()
+        }
+    }
+
+    func flushTables() {
+        tableSaveTask?.cancel()
+        let drafts = tableDrafts
+        for (page, list) in drafts { store.setTables(list, page: page, in: docID) }
+        tableDrafts = [:]
+        relayout()
+    }
+
+    /// Nouveau tableau sur la page affichée, sous ce qui s'y trouve déjà.
+    func insertTable(rows: Int, columns: Int, header: Bool = true, headerHex: String? = nil) {
+        guard let page = currentPageID else { return }
+        let m = PageMetrics.margin
+        let width = (slide(page)?.pageWidth ?? PageMetrics.width) - 2 * m
+        var bottom = m
+        bottom = max(bottom, (pagePhotos[page] ?? []).map(\.frame.maxY).max().map { $0 + 16 } ?? m)
+        bottom = max(bottom, (pageImages[page] ?? []).map(\.frame.maxY).max().map { $0 + 16 } ?? m)
+        bottom = max(bottom, tables(page).map(\.frame.maxY).max().map { $0 + 16 } ?? m)
+        var table = PageTable.make(rows: rows, columns: columns, at: CGPoint(x: m, y: bottom), width: width)
+        table.headerRow = header
+        table.headerHex = headerHex
+        setTables(tables(page) + [table], on: page)
+        flushTables()
+        tool = .text
+        focusTableCell = CellRef(table: table.id, row: 0, column: 0)
+        toast = "Tableau ajouté · touche une case pour écrire"
+    }
+
+    func updateTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) {
+        var list = tables(page)
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        change(&list[i])
+        setTables(list, on: page)
+    }
+
+    func deleteTable(_ id: UUID, on page: UUID) {
+        setTables(tables(page).filter { $0.id != id }, on: page)
+        flushTables()
+    }
+
+    // MARK: Pages (volet)
+
+    func addPage(before id: UUID) {
+        saveNow()
+        guard let new = store.addBlankPage(to: docID, before: id, paper: defaultPaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+    }
+
+    func addPage(after id: UUID) {
+        saveNow()
+        guard let new = store.addBlankPage(to: docID, after: id, paper: defaultPaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+    }
+
+    func setBookmark(_ on: Bool, page id: UUID) {
+        saveNow()
+        store.setBookmark(on, page: id, in: docID)
+    }
+
+    /// Page copiée (pour la coller ensuite, dans ce carnet ou un autre).
+    static var pageClipboard: (doc: UUID, page: UUID)?
+
+    func copyPage(_ id: UUID) {
+        saveNow()
+        Self.pageClipboard = (docID, id)
+        toast = "Page copiée"
+    }
+
+    func pastePage(after id: UUID) {
+        guard let clip = Self.pageClipboard else { return }
+        saveNow()
+        guard let new = store.copyPage(clip.page, from: clip.doc, to: docID, after: id) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        toast = "Page collée"
+    }
+
+    /// Déplace des pages vers un autre carnet (copiées là-bas, puis retirées d'ici).
+    func movePages(_ ids: [UUID], toDocument other: UUID) {
+        saveNow()
+        var moved: [UUID] = []
+        for id in ids where store.copyPage(id, from: docID, to: other) != nil { moved.append(id) }
+        if !moved.isEmpty { store.deleteSlides(moved, in: docID) }
+        reload()
+        toast = moved.count == ids.count ? "Page\(moved.count > 1 ? "s" : "") déplacée\(moved.count > 1 ? "s" : "")" : "Certaines pages n'ont pas pu être déplacées"
+    }
+
+    /// Efface tout le contenu d'une page (le papier reste).
+    func clearPage(_ id: UUID) {
+        saveNow()
+        inks[id] = PKDrawing()
+        textBoxes[id] = []
+        pageImages[id] = []
+        pagePhotos[id] = []
+        tableDrafts[id] = nil
+        richCache[id] = NSAttributedString()
+        richDirty.remove(id)
+        drawingRevision += 1
+        commit()
+        saveNow()
+        store.clearPage(id, in: docID)
+        reload()
+    }
+
+    // MARK: Couleurs rapides et palettes
+
+    /// Palette d'origine des couleurs rapides (intégrée ou personnelle).
+    var penPaletteID: UUID? { didSet { savePrefs() } }
+    var highlighterPaletteID: UUID? { didSet { savePrefs() } }
+
+    /// Remplace toutes les couleurs rapides par celles d'une palette.
+    func applyPalette(_ p: UserPalette, highlighter: Bool) {
+        guard !p.colors.isEmpty else { return }
+        if highlighter {
+            highlighterColors = p.colors; highlighterColorIndex = 0; highlighterPaletteID = p.id
+        } else {
+            penColors = p.colors; penColorIndex = 0; penPaletteID = p.id
+        }
+    }
+
+    /// Modifie les couleurs rapides. Une palette intégrée n'est jamais modifiée : une palette personnelle est créée
+    /// (copie) ; une palette personnelle est modifiée directement.
+    func editQuickColors(highlighter: Bool, _ change: (inout [String]) -> Void) {
+        var colors = highlighter ? highlighterColors : penColors
+        change(&colors)
+        guard !colors.isEmpty else { return }
+        let palettes = PaletteStore.shared
+        let currentID = highlighter ? highlighterPaletteID : penPaletteID
+        if let id = currentID, palettes.custom.contains(where: { $0.id == id }) {
+            palettes.setColors(colors, for: id)
+        } else {
+            let n = palettes.custom.count + 1
+            let p = palettes.create(named: "Ma palette \(n)", colors: colors)
+            if highlighter { highlighterPaletteID = p.id } else { penPaletteID = p.id }
+        }
+        if highlighter {
+            highlighterColors = colors
+            highlighterColorIndex = min(highlighterColorIndex, colors.count - 1)
+        } else {
+            penColors = colors
+            penColorIndex = min(penColorIndex, colors.count - 1)
+        }
+    }
+
+    /// Réorganise les couleurs rapides (glisser-déposer) ; la couleur choisie reste choisie.
+    func moveQuickColor(from: Int, to: Int, highlighter: Bool) {
+        let list = highlighter ? highlighterColors : penColors
+        guard from != to, list.indices.contains(from), list.indices.contains(to) else { return }
+        let selectedIndex = highlighter ? highlighterColorIndex : penColorIndex
+        let selectedHex = list[selectedIndex]
+        editQuickColors(highlighter: highlighter) { c in
+            let x = c.remove(at: from)
+            c.insert(x, at: to)
+        }
+        let now = highlighter ? highlighterColors : penColors
+        let newIndex = selectedIndex == from ? to : (now.firstIndex(of: selectedHex) ?? 0)
+        if highlighter { highlighterColorIndex = newIndex } else { penColorIndex = newIndex }
+    }
+
+    // MARK: Pages « écriture clavier »
+
+    struct RichFocus: Equatable { var page: UUID; var location: Int; var token: Int }
+    @ObservationIgnored private var richCache: [UUID: NSAttributedString] = [:]
+    @ObservationIgnored private var richDirty: Set<UUID> = []
+    @ObservationIgnored private var richSaveTask: Task<Void, Never>?
+    @ObservationIgnored weak var activeTextView: UITextView?
+    private(set) var richVersion = 0
+    /// Change quand annuler / rétablir remplace le texte clavier (même pendant la frappe).
+    private(set) var richReloadToken = 0
+    @ObservationIgnored private var richCommitTask: Task<Void, Never>?
+    var activeRichPage: UUID?                  // page clavier en cours d'écriture
+    var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
+    var richFocus: RichFocus?                  // curseur à placer (passage à la page suivante)
+    var textEditing: Bool { activeRichPage != nil }
+    /// Retrait affiché momentanément en transparence pendant le réglage des marges.
+    var marginGuide: CGFloat?
+    /// Échelle d'affichage des pages (les pastilles d'épaisseur montrent la vraie taille du trait).
+    var viewZoom: CGFloat = 1
+
+    var currentIsKeyboard: Bool { currentPageID.flatMap(slide)?.isKeyboard ?? false }
+
+    func richText(_ id: UUID) -> NSAttributedString {
+        if let r = richCache[id] { return r }
+        let r = RichText.decode(slide(id)?.richText)
+        richCache[id] = r
+        return r
+    }
+
+    private func richSize(_ id: UUID) -> CGSize {
+        let s = slide(id)
+        return RichText.textSize(pageWidth: s?.pageWidth ?? PageMetrics.width, pageHeight: s?.pageMinHeight ?? PageMetrics.minHeight)
+    }
+
+    private func storeRich(_ id: UUID, _ text: NSAttributedString) {
+        richCache[id] = text
+        richDirty.insert(id)
+    }
+
+    private func nextKeyboardPage(after id: UUID) -> UUID? {
+        guard let i = pageIDs.firstIndex(of: id), pageIDs.indices.contains(i + 1) else { return nil }
+        let n = pageIDs[i + 1]
+        return slide(n)?.isKeyboard == true ? n : nil
+    }
+
+    /// Le texte d'une page clavier a changé : il « coule » de page en page. Le surplus passe à la page suivante
+    /// (créée si besoin) ; s'il reste de la place, le texte de la page suivante remonte.
+    /// Renvoie le texte qui reste sur cette page.
+    @discardableResult
+    func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int) -> NSAttributedString {
+        var pageID = id
+        var current = text
+        var cursorPage = id, cursorLoc = cursor
+        var result = text
+        var created = false
+        for step in 0..<200 {
+            let next = nextKeyboardPage(after: pageID)
+            let combined = NSMutableAttributedString(attributedString: current)
+            if let next { combined.append(richText(next)) }
+            let (fit, rest) = RichText.split(combined, size: richSize(pageID))
+            if step == 0 { result = fit }
+            let samePage = step > 0 && richText(pageID).isEqual(to: fit)
+            storeRich(pageID, fit)
+            if rest.length == 0 {
+                // Tout le texte de la page suivante est remonté : elle se vide, et la suite remonte à son tour.
+                guard let next else { break }
+                storeRich(next, NSAttributedString())
+                guard let after = nextKeyboardPage(after: next), richText(after).length > 0 else { break }
+                current = NSAttributedString()
+                pageID = next
+                continue
+            }
+            var target = next
+            if target == nil {
+                saveNow(reloadOnMerge: false)
+                target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
+                if let t = target { richCache[t] = NSAttributedString(); created = true; reload() }
+            }
+            guard let t = target else { break }
+            if cursorPage == pageID && cursorLoc > fit.length { cursorPage = t; cursorLoc -= fit.length }
+            if samePage && richText(t).isEqual(to: rest) { break }      // plus rien ne change plus loin
+            current = rest
+            pageID = t
+        }
+        richVersion += 1
+        scheduleRichSave()
+        // Annuler / rétablir pour le clavier : un pas d'historique par pause dans la frappe.
+        richCommitTask?.cancel()
+        if !typingPending { typingPending = true }
+        richCommitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.6))
+            guard !Task.isCancelled else { return }
+            self?.richCommitTask = nil
+            self?.typingPending = false
+            self?.commit()
+        }
+        if cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+            scrollTo(i)
+            richFocus = RichFocus(page: cursorPage, location: max(cursorLoc, 0), token: (richFocus?.token ?? 0) + 1)
+        }
+        if created { inkVersion += 1 }
+        return result
+    }
+
+    private func scheduleRichSave() {
+        richSaveTask?.cancel()
+        richSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.flushRichText()
+        }
+    }
+
+    func flushRichText() {
+        richSaveTask?.cancel()
+        for id in richDirty {
+            if let t = richCache[id], pageIDs.contains(id) { store.setRichText(RichText.encode(t), page: id, in: docID) }
+        }
+        richDirty = []
+    }
+
+    /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
+    func applyRichStyle(paragraph: Bool = false, _ change: (inout RichStyle) -> Void) {
+        change(&typingStyle)
+        UserDefaults.standard.set(typingStyle.font, forKey: "keyboard.font")
+        UserDefaults.standard.set(Double(typingStyle.size), forKey: "keyboard.size")
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let ns = tv.attributedText.string as NSString
+        var range = tv.selectedRange
+        if paragraph { range = ns.paragraphRange(for: range) }
+        if range.length > 0 {
+            let m = NSMutableAttributedString(attributedString: tv.attributedText)
+            m.enumerateAttributes(in: range) { attrs, r, _ in
+                var s = RichStyle.of(attrs)
+                change(&s)
+                m.setAttributes(s.attributes, range: r)
+            }
+            let sel = tv.selectedRange
+            tv.attributedText = m
+            tv.selectedRange = sel
+            let kept = richTextChanged(page, m, cursor: sel.location)
+            if kept.length != m.length { tv.attributedText = kept; tv.selectedRange = NSRange(location: min(sel.location, kept.length), length: 0) }
+        }
+        tv.typingAttributes = typingStyle.attributes
+    }
+
+    /// Saut de page (ou de section : la nouvelle page commence par un titre). Le curseur passe sur la page suivante.
+    func insertPageBreak(section: Bool) {
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let m = NSMutableAttributedString(attributedString: tv.attributedText)
+        let at = min(tv.selectedRange.location, m.length)
+        var next = typingStyle
+        if section { ParagraphKind.heading1.apply(&next) }
+        let insert = NSMutableAttributedString(string: RichText.pageBreak, attributes: typingStyle.attributes)
+        insert.append(NSAttributedString(string: RichText.pageStart, attributes: next.attributes))
+        m.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: insert)
+        if section { typingStyle = next }
+        tv.attributedText = m
+        let cursor = at + insert.length
+        let kept = richTextChanged(page, m, cursor: cursor)
+        if kept.length != m.length { tv.attributedText = kept }
+    }
+
+    enum TOCKind { case simple, detailed, numbered }
+
+    /// Table des matières des pages clavier du carnet (titres, titres 1 et 2), insérée au curseur.
+    func insertTableOfContents(_ kind: TOCKind) {
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        flushRichText()
+        var entries: [(level: Int, text: String, page: Int)] = []
+        for (i, id) in pageIDs.enumerated() where slide(id)?.isKeyboard == true {
+            let t = richText(id)
+            let ns = t.string as NSString
+            ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { sub, r, _, _ in
+                guard let sub, r.length > 0 else { return }
+                let clean = sub.replacingOccurrences(of: RichText.pageStart, with: "")
+                    .replacingOccurrences(of: RichText.pageBreak, with: "").trimmingCharacters(in: .whitespaces)
+                guard !clean.isEmpty else { return }
+                let style = RichStyle.of(t.attributes(at: r.location, effectiveRange: nil))
+                let level: Int?
+                switch ParagraphKind.detect(style) {
+                case .title: level = 0
+                case .heading1: level = 1
+                case .heading2: level = 2
+                default: level = nil
+                }
+                if let level { entries.append((level, clean, i + 1)) }
+            }
+        }
+        var body = typingStyle
+        ParagraphKind.body.apply(&body)
+        var head = body
+        ParagraphKind.heading1.apply(&head)
+        let out = NSMutableAttributedString(string: "Table des matières\n", attributes: head.attributes)
+        if entries.isEmpty {
+            out.append(NSAttributedString(string: "(Aucun titre : utilise les styles Titre, Titre 1 ou Titre 2.)\n", attributes: body.attributes))
+        }
+        var n1 = 0, n2 = 0
+        for e in entries {
+            if kind == .simple && e.level == 2 { continue }
+            var line = body
+            line.indent = CGFloat(max(e.level - 1, 0)) * 18
+            if e.level <= 1 { line.bold = true }
+            var label = e.text
+            if kind == .numbered {
+                if e.level <= 1 { n1 += 1; n2 = 0; label = "\(n1). " + label } else { n2 += 1; label = "\(n1).\(n2) " + label }
+            }
+            if kind == .detailed || kind == .numbered { label += "  ·····  \(e.page)" }
+            out.append(NSAttributedString(string: label + "\n", attributes: line.attributes))
+        }
+        let m = NSMutableAttributedString(attributedString: tv.attributedText)
+        let at = min(tv.selectedRange.location, m.length)
+        m.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: out)
+        tv.attributedText = m
+        let kept = richTextChanged(page, m, cursor: at + out.length)
+        if kept.length != m.length { tv.attributedText = kept }
+    }
+
+    /// Puces : ajoute ou retire « • » au début des paragraphes sélectionnés.
+    func toggleBullets() {
+        guard let tv = activeTextView, let page = activeRichPage else { return }
+        let m = NSMutableAttributedString(attributedString: tv.attributedText)
+        let ns = m.string as NSString
+        let range = ns.paragraphRange(for: tv.selectedRange)
+        var starts: [Int] = []
+        ns.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, r, _, _ in starts.append(r.location) }
+        if starts.isEmpty { starts = [range.location] }
+        let allBulleted = starts.allSatisfy { ns.length >= $0 + 2 && ns.substring(with: NSRange(location: $0, length: 2)) == "• " }
+        var shift = 0
+        for s in starts {
+            let at = s + shift
+            if allBulleted {
+                m.deleteCharacters(in: NSRange(location: at, length: 2)); shift -= 2
+            } else if !(m.length >= at + 2 && (m.string as NSString).substring(with: NSRange(location: at, length: 2)) == "• ") {
+                var style = at < m.length ? RichStyle.of(m.attributes(at: at, effectiveRange: nil)) : typingStyle
+                style.bullet = true
+                m.insert(NSAttributedString(string: "• ", attributes: style.attributes), at: at); shift += 2
+            }
+        }
+        let cursor = max(0, min(tv.selectedRange.location + (allBulleted ? -2 : 2), m.length))
+        tv.attributedText = m
+        tv.selectedRange = NSRange(location: cursor, length: 0)
+        let kept = richTextChanged(page, m, cursor: cursor)
+        if kept.length != m.length { tv.attributedText = kept }
+    }
+
+    /// Nouvelle page clavier : on passe directement en écriture au clavier.
+    func startTyping(on page: UUID) {
+        tool = .text
+        richFocus = RichFocus(page: page, location: richText(page).length, token: (richFocus?.token ?? 0) + 1)
+    }
+
+    // MARK: Annuler / rétablir
+
+    private func resetHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        historyVersion += 1
+    }
+
+    func commit() {
+        // Rien n'a changé depuis le dernier pas : pas de pas d'historique vide (sinon « Annuler » semble ne rien faire).
+        if isSameAsCurrent() { scheduleSave(); return }
+        undoStack.append(current)
+        if undoStack.count > 100 { undoStack.removeFirst() }
+        redoStack.removeAll()
+        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos)
+        historyVersion += 1
+        scheduleSave()
+    }
+
+    private func isSameAsCurrent() -> Bool {
+        guard current.boxes == textBoxes, current.images == pageImages, current.photos == pagePhotos else { return false }
+        guard Set(current.inks.keys) == Set(inks.keys),
+              inks.allSatisfy({ id, d in current.inks[id].map { Self.inkPrint($0) == Self.inkPrint(d) } ?? false }) else { return false }
+        return richCache.allSatisfy { id, t in current.rich[id]?.isEqual(to: t) ?? (t.length == 0) }
+    }
+
+    func undo() {
+        if richCommitTask != nil { richCommitTask?.cancel(); richCommitTask = nil; typingPending = false; commit() }   // frappe en cours
+        finalizeSelection()
+        guard let prev = undoStack.popLast() else { return }
+        redoStack.append(current)
+        apply(prev)
+    }
+
+    func redo() {
+        finalizeSelection()
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(current)
+        apply(next)
+    }
+
+    private func apply(_ s: Snapshot) {
+        inks = s.inks
+        // Texte clavier : on remet les pages qui ont changé, et on les réenregistre.
+        for (id, t) in s.rich where !(richCache[id]?.isEqual(to: t) ?? false) { richCache[id] = t; richDirty.insert(id) }
+        richVersion += 1
+        richReloadToken += 1
+        scheduleRichSave()
+        textBoxes = s.boxes
+        pageImages = s.images
+        pagePhotos = s.photos
+        current = s
+        selectedBoxID = nil
+        drawingRevision += 1
+        inkVersion += 1
+        historyVersion += 1
+        scheduleSave()
+    }
+
+    // MARK: Enregistrement
+
+    func scheduleSave() {
+        saveTask?.cancel()
+        // Enregistrement automatique (comme GoodNotes) : quelques secondes après la dernière modification,
+        // et toujours en quittant le carnet ou l'app. Moins d'écritures = moins de batterie.
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    /// Autres appareils ayant ce carnet ouvert en ce moment.
+    var othersEditing: [String] = []
+
+    /// Vérifie régulièrement les changements faits sur l'autre appareil et les intègre en direct.
+    @ObservationIgnored private var lastPresence: Date = .distantPast
+
+    func pollRemote() {
+        // La présence (« aussi ouvert sur l'iPad ») est un fichier iCloud : on ne la réécrit que toutes les 45 s.
+        if Date().timeIntervalSince(lastPresence) > 45 {
+            store.announcePresence(docID)
+            lastPresence = Date()
+        }
+        let others = store.othersEditing(docID)
+        if others != othersEditing { othersEditing = others }
+        guard selection == nil, selectedBoxID == nil else { return }     // jamais pendant une manipulation
+        if store.hasRemoteChanges(docID) { integrateRemote() }
+    }
+
+    private func integrateRemote() {
+        saveNow(reloadOnMerge: false)                     // nos changements d'abord (fusionnés si besoin)
+        store.refresh(docID)
+        reload(keepInk: false)
+        toast = "Mis à jour depuis \(othersEditing.first.map { "l'\($0)" } ?? "un autre appareil")"
+    }
+
+    func leave() {
+        saveNow()
+        store.leavePresence(docID)
+    }
+
+    func saveNow() { saveNow(reloadOnMerge: true) }
+
+    @ObservationIgnored private var savedInkPrint: [UUID: Int] = [:]
+
+    /// Empreinte rapide d'un dessin : nombre de traits, positions, couleurs, nombre de points.
+    private static func inkPrint(_ d: PKDrawing) -> Int {
+        var h = Hasher()
+        h.combine(d.strokes.count)
+        for s in d.strokes {
+            let b = s.renderBounds
+            h.combine(b.minX); h.combine(b.minY); h.combine(b.width); h.combine(b.height)
+            h.combine(s.path.count)
+            h.combine(s.ink.color.hashValue)
+            h.combine(s.ink.inkType.rawValue)
+        }
+        return h.finalize()
+    }
+
+    func saveNow(reloadOnMerge: Bool) {
+        flushRichText()
+        if !tableDrafts.isEmpty {
+            tableSaveTask?.cancel()
+            for (page, list) in tableDrafts { store.setTables(list, page: page, in: docID) }
+            tableDrafts = [:]
+        }
+        saveTask?.cancel()
+        saveTask = nil
+        let ink = splitDrawing()
+        var notes: [UUID: PageNotes] = [:]
+        for id in pageIDs {
+            var boxes = textBoxes[id] ?? []
+            var images = pageImages[id] ?? []
+            var photos = pagePhotos[id] ?? []
+            if let sel = selection, sel.pageID == id {        // la sélection en cours est enregistrée aussi
+                boxes += sel.boxes
+                images += sel.images
+                photos += sel.photos
+            }
+            // Empreinte légère de l'encre : seules les pages modifiées sont sérialisées (pas d'à-coup en écrivant).
+            let drawingPage = ink[id] ?? PKDrawing()
+            let print = Self.inkPrint(drawingPage)
+            let dirty = savedInkPrint[id] != print
+            notes[id] = PageNotes(drawing: drawingPage, boxes: boxes, images: images, photos: photos, inkDirty: dirty)
+            savedInkPrint[id] = print
+        }
+        let merged = store.saveNotes(docID, notes)
+        // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
+        if reloadOnMerge, !merged.isEmpty, selection == nil {
+            store.refresh(docID)
+            reload(keepInk: false)
+            toast = "Fusionné avec l'autre appareil"
+        }
+    }
+
+    // MARK: Pages
+
+    func addBlankPage(_ paper: PaperStyle, tone: PaperTone? = nil) {
+        saveNow()
+        store.setDefaultPaperStyle(paper, for: docID)        // les pages suivantes seront du même type
+        guard let id = store.addBlankPage(to: docID, after: currentPageID, paper: paper, tone: tone) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if paper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
+    var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
+
+    /// Nouvelle page à la fin du carnet, du type courant du carnet (tirer au-delà de la dernière page).
+    func addPageAtEnd() {
+        saveNow()
+        guard let id = store.addBlankPage(to: docID, after: pageIDs.last, paper: defaultPaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        toast = "Nouvelle page ajoutée"
+        if defaultPaper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Pages d'un PDF ajoutées à la suite de la page affichée.
+    func insertPDF(from url: URL) {
+        saveNow()
+        do {
+            let ids = try store.insertPDF(from: url, into: docID, after: currentPageID)
+            reload()
+            if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
+            toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    func setLandscape(_ on: Bool, pages: [UUID]) {
+        saveNow()
+        store.setLandscape(on, pages: pages, in: docID)
+        reload()
+    }
+
+    var horizontalScroll: Bool {
+        get { document?.horizontal ?? false }
+        set {
+            saveNow()
+            let page = currentPage
+            store.setHorizontal(newValue, for: docID)
+            reload()
+            scrollTo(page)
+        }
+    }
+
+    func deletePages(_ ids: [UUID]) {
+        saveNow()
+        store.deleteSlides(ids, in: docID)
+        reload()
+    }
+
+    func movePages(fromOffsets source: IndexSet, toOffset destination: Int) {
+        saveNow()
+        store.moveSlides(fromOffsets: source, toOffset: destination, in: docID)
+        reload()
+    }
+
+    func duplicatePage(_ id: UUID) {
+        saveNow()
+        guard let copy = store.duplicatePage(id, in: docID) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: copy) { scrollTo(i) }
+    }
+
+    func deletePage(_ id: UUID) {
+        saveNow()
+        store.deleteSlide(id, in: docID)
+        reload()
+    }
+
+    func movePage(_ id: UUID, to target: UUID) {
+        saveNow()
+        store.moveSlide(id, to: target, in: docID)
+        reload()
+    }
+
+    func setPaper(_ paper: PaperStyle?, tone: PaperTone? = nil, for id: UUID) {
+        saveNow()
+        if let paper { store.setDefaultPaperStyle(paper, for: docID) }   // toutes les nouvelles pages suivent
+        store.setPaper(paper, tone: tone, page: id, in: docID)
+        reload()
+        if paper == .keyboard { startTyping(on: id) }
+    }
+
+    /// Après une modification externe (scan, texte de la diapo, IA…).
+    func externalChange() {
+        saveNow()
+        reload()
+    }
+
+    // MARK: Miniatures (avec l'encre)
+
+    func thumbnail(for id: UUID) -> UIImage? {
+        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)-\(richVersion)-\(slide(id)?.isLandscape ?? false)-\(slide(id)?.paper ?? "")"
+        if let t = thumbnails[key] { return t }
+        let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
+                              drawing: splitDrawing()[id] ?? PKDrawing())
+        let renderer = ImageRenderer(content: PageRenderView(page: page))
+        renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
+        renderer.scale = 0.45
+        let img = renderer.uiImage
+        thumbnails = thumbnails.filter { !$0.key.hasPrefix(id.uuidString) }
+        thumbnails[key] = img
+        releaseImages(for: id)
+        return img
+    }
+
+    // MARK: Images libres
+
+    /// Insère une image sur la page courante et la sélectionne (pour la placer / redimensionner).
+    func insertImage(_ image: UIImage) {
+        guard let page = currentPageID else { return }      // n'importe quelle page, couverture comprise
+        finalizeSelection()
+        let id = UUID()
+        store.writePageImage(image, id: id, in: docID)
+        let aspect = image.size.width / max(image.size.height, 1)
+        let width = min(320, PageMetrics.width - 80)
+        let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2, y: 300), width: width, aspect: aspect)
+        pageImages[page, default: []].append(img)
+        commit()
+        // Image ajoutée : l'outil ne change pas (rien à voir avec l'ajout d'une diapo). Touche-la du doigt pour ses options.
+        toast = "Image ajoutée · touche-la pour la déplacer"
+    }
+
+    // MARK: Sélection (lasso) : déplacer, redimensionner (épaisseur conservée), recolorer, dupliquer, supprimer
+
+    struct Selection {
+        var pageID: UUID
+        var strokes: [PKStroke]            // coordonnées de page, retirés de la toile pendant la sélection
+        var boxes: [TextBox]
+        var images: [PageImage]
+        var photos: [SlidePhoto] = []
+        var tables: [PageTable] = []
+        var bounds: CGRect
+        var preview: UIImage?
+    }
+
+    /// Sélection au lasso (polygone en coordonnées de page).
+    func select(polygon: [CGPoint], on page: UUID) {
+        finalizeSelection()
+        guard polygon.count > 2, pageIDs.contains(page) else { return }
+        let path = CGMutablePath()
+        path.addLines(between: polygon)
+        path.closeSubpath()
+
+        var keep: [PKStroke] = []
+        var picked: [PKStroke] = []
+        for stroke in inks[page]?.strokes ?? [] {
+            let pts = stroke.path.map { $0.location.applying(stroke.transform) }
+            let inside = pts.filter { path.contains($0) }.count
+            if !pts.isEmpty && Double(inside) / Double(pts.count) >= 0.5 { picked.append(stroke) } else { keep.append(stroke) }
+        }
+        let boxes = (textBoxes[page] ?? []).filter { path.contains($0.center) }
+        let images = (pageImages[page] ?? []).filter { path.contains($0.center) }
+        let photos = (pagePhotos[page] ?? []).filter { path.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        let tbls = tables(page).filter { path.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        guard !picked.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tbls.isEmpty else { return }
+        pagePhotos[page]?.removeAll { p in photos.contains { $0.id == p.id } }
+        if !tbls.isEmpty { setTables(tables(page).filter { t in !tbls.contains { $0.id == t.id } }, on: page) }
+
+        textBoxes[page]?.removeAll { b in boxes.contains { $0.id == b.id } }
+        pageImages[page]?.removeAll { m in images.contains { $0.id == m.id } }
+        inks[page] = PKDrawing(strokes: keep)
+        drawingRevision += 1
+        startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, tables: tbls, bounds: .zero))
+    }
+
+    /// Toucher une image ou une zone de texte la sélectionne seule.
+    /// Photo de diapo dont le **texte reconnu** (sous l'image) est à cet endroit.
+    func photoTextHit(at p: CGPoint, on page: UUID) -> UUID? {
+        var all = pagePhotos[page] ?? []
+        if let sel = selection, sel.pageID == page { all += sel.photos }
+        return all.last {
+            let top = $0.origin.y + $0.imageHeight
+            return $0.showText && !$0.displayedText.isEmpty && $0.frame.contains(p) && p.y > top && p.y < top + $0.textHeight + 6
+        }?.id
+    }
+
+    func selectElement(at point: CGPoint, on page: UUID) {
+        if let photo = pagePhotos[page]?.last(where: { $0.frame.contains(point) }) {
+            finalizeSelection()
+            pagePhotos[page]?.removeAll { $0.id == photo.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
+        } else if let img = pageImages[page]?.last(where: { $0.frame.contains(point) }) {
+            finalizeSelection()
+            pageImages[page]?.removeAll { $0.id == img.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
+        } else if let table = tables(page).last(where: { $0.frame.contains(point) }) {
+            finalizeSelection()
+            setTables(tables(page).filter { $0.id != table.id }, on: page)
+            startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table], bounds: .zero))
+        } else if let box = textBoxes[page]?.last(where: { Self.frame(of: $0).contains(point) }) {
+            finalizeSelection()
+            textBoxes[page]?.removeAll { $0.id == box.id }
+            startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
+        }
+    }
+
+    /// Mode objet : une image, une diapo, un tableau ou un texte touché est sélectionné SANS changer d'outil
+    /// (rien à voir avec le lasso) ; il se manipule, puis on retrouve son outil en touchant ailleurs.
+    var objectMode: Bool { selection != nil && tool != .lasso }
+
+    /// Pivote la sélection autour de son centre (radians). Tout se pivote : encre, images, diapos, textes, tableaux.
+    func rotateSelection(by angle: Double) {
+        guard var sel = selection, abs(angle) > 0.0001 else { return }
+        let c = CGPoint(x: sel.bounds.midX, y: sel.bounds.midY)
+        let t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: angle).translatedBy(x: -c.x, y: -c.y)
+        sel.strokes = sel.strokes.map { var s = $0; s.transform = $0.transform.concatenating(t); return s }
+        sel.boxes = sel.boxes.map { var b = $0; b.center = b.center.applying(t); b.rotation = (b.rotation ?? 0) + angle; return b }
+        sel.images = sel.images.map { var i = $0; i.center = i.center.applying(t); i.rotation = (i.rotation ?? 0) + angle; return i }
+        sel.photos = sel.photos.map { p in
+            var q = p
+            let center = CGPoint(x: p.frame.midX, y: p.frame.midY).applying(t)
+            q.origin = CGPoint(x: center.x - p.frame.width / 2, y: center.y - p.frame.height / 2)
+            q.rotation = (p.rotation ?? 0) + angle
+            return q
+        }
+        sel.tables = sel.tables.map { tb in
+            var q = tb
+            let center = CGPoint(x: tb.frame.midX, y: tb.frame.midY).applying(t)
+            q.origin = CGPoint(x: center.x - tb.frame.width / 2, y: center.y - tb.frame.height / 2)
+            q.rotation = (tb.rotation ?? 0) + angle
+            return q
+        }
+        sel.bounds = Self.bounds(of: sel)
+        selection = sel
+        inkVersion += 1
+        renderPreview()
+        scheduleSave()
+    }
+
+    /// Écrire dans le tableau sélectionné : outil Texte, curseur dans la première case.
+    func editSelectedTable() {
+        guard let t = selection?.tables.first else { return }
+        finalizeSelection()
+        tool = .text
+        focusTableCell = CellRef(table: t.id, row: 0, column: 0)
+    }
+
+    /// Tableau sélectionné seul : réglages (en-tête, couleurs, lignes, colonnes).
+    func updateSelectedTable(_ change: (inout PageTable) -> Void) {
+        guard var sel = selection, sel.tables.count == 1 else { return }
+        change(&sel.tables[0])
+        sel.bounds = Self.bounds(of: sel)
+        selection = sel
+        renderPreview()
+        scheduleSave()
+    }
+
+    private func startSelection(_ sel: Selection) {
+        var s = sel
+        s.bounds = Self.bounds(of: s)
+        selection = s
+        inkVersion += 1
+        renderPreview()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func frame(of box: TextBox) -> CGRect {
+        let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
+        let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { max(1, Int(ceil(CGFloat($0.count) / charsPerLine))) }.reduce(0, +)
+        let h = CGFloat(max(lines, 1)) * box.fontSize * 1.3 + 12
+        return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
+    }
+
+    private static func bounds(of s: Selection) -> CGRect {
+        var r = CGRect.null
+        for st in s.strokes { r = r.union(st.renderBounds) }
+        for b in s.boxes { r = r.union(frame(of: b).rotatedBounds(b.rotation)) }
+        for i in s.images { r = r.union(i.frame.rotatedBounds(i.rotation)) }
+        for p in s.photos { r = r.union(p.frame.rotatedBounds(p.rotation)) }
+        for t in s.tables { r = r.union(t.frame.rotatedBounds(t.rotation)) }
+        return r.isNull ? .zero : r.insetBy(dx: -4, dy: -4)
+    }
+
+    /// Aperçu de la sélection (encre + textes + images) affiché pendant les manipulations.
+    private func renderPreview() {
+        guard let sel = selection, sel.bounds.width > 0, sel.bounds.height > 0 else { return }
+        var inkImage = UIImage()
+        if !sel.strokes.isEmpty {
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                inkImage = PKDrawing(strokes: sel.strokes).image(from: sel.bounds, scale: 2)
+            }
+        }
+        var files: [UUID: UIImage] = [:]
+        for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
+        for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
+        let view = SelectionPreviewContent(selection: sel, ink: sel.strokes.isEmpty ? nil : inkImage, files: files)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        selection?.preview = renderer.uiImage
+    }
+
+    /// Applique le nouveau cadre (déplacement + mise à l'échelle uniforme). L'épaisseur des traits est conservée.
+    func transformSelection(to rect: CGRect) {
+        guard var sel = selection, sel.bounds.width > 0 else { return }
+        let s = rect.width / sel.bounds.width
+        let o = sel.bounds.origin, n = rect.origin
+        func map(_ p: CGPoint) -> CGPoint { CGPoint(x: n.x + (p.x - o.x) * s, y: n.y + (p.y - o.y) * s) }
+
+        sel.strokes = sel.strokes.map { stroke in
+            if abs(s - 1) < 0.001 || stroke.mask != nil {
+                // Simple déplacement (ou trait gommé partiellement) : on garde le tracé tel quel.
+                var c = stroke
+                c.transform = stroke.transform
+                    .concatenating(CGAffineTransform(translationX: -o.x, y: -o.y))
+                    .concatenating(CGAffineTransform(scaleX: s, y: s))
+                    .concatenating(CGAffineTransform(translationX: n.x, y: n.y))
+                return c
+            }
+            // Redimensionnement : on recalcule la position des points SANS toucher à leur épaisseur.
+            let pts = stroke.path.map { p in
+                PKStrokePoint(location: map(p.location.applying(stroke.transform)), timeOffset: p.timeOffset,
+                              size: p.size, opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude)
+            }
+            return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: pts, creationDate: stroke.path.creationDate),
+                            transform: .identity, mask: nil)
+        }
+        sel.boxes = sel.boxes.map { b in
+            var c = b
+            c.center = map(b.center)
+            c.width = max(40, b.width * s)
+            // La police garde sa taille : la zone change de largeur et le texte se réorganise.
+            return c
+        }
+        sel.photos = sel.photos.map { p in
+            var c = p
+            c.origin = map(p.origin)
+            c.width = max(60, p.width * s)
+            return c
+        }
+        sel.images = sel.images.map { i in
+            var c = i
+            c.center = map(i.center)
+            c.width = max(20, i.width * s)
+            return c
+        }
+        sel.tables = sel.tables.map { t in
+            var c = t
+            c.origin = map(t.origin)
+            c.columnWidths = t.columnWidths.map { max(24, $0 * s) }   // la police garde sa taille
+            return c
+        }
+        sel.bounds = rect
+        selection = sel
+        relocateSelectionIfNeeded()
+        inkVersion += 1
+        renderPreview()
+        scheduleSave()
+        if let s = selection, let pi = pageIDs.firstIndex(of: s.pageID), s.bounds.maxY + PageMetrics.margin > heights[pi] { relayout() }
+    }
+
+    /// Sélection glissée sur une autre page (au-dessus ou en dessous) : elle appartient désormais à cette page,
+    /// où elle reste visible et sélectionnable.
+    private func relocateSelectionIfNeeded() {
+        guard var sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID), let from = pageFrame(pi) else { return }
+        let center = CGPoint(x: from.minX + sel.bounds.midX, y: from.minY + sel.bounds.midY)
+        let ti = pageIndex(at: center)
+        guard ti != pi, pageIDs.indices.contains(ti), let to = pageFrame(ti),
+              slide(pageIDs[ti])?.isCover == false else { return }
+        let dx = from.minX - to.minX, dy = from.minY - to.minY
+        let shift = CGAffineTransform(translationX: dx, y: dy)
+        sel.strokes = sel.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+        sel.boxes = sel.boxes.map { var c = $0; c.center = c.center.applying(shift); return c }
+        sel.images = sel.images.map { var c = $0; c.center = c.center.applying(shift); return c }
+        sel.photos = sel.photos.map { var c = $0; c.origin = c.origin.applying(shift); return c }
+        sel.tables = sel.tables.map { var c = $0; c.origin = c.origin.applying(shift); return c }
+        sel.bounds = sel.bounds.offsetBy(dx: dx, dy: dy)
+        sel.pageID = pageIDs[ti]
+        selection = sel
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func recolorSelection(_ hex: String) {
+        guard var sel = selection else { return }
+        let color = UIColor(Color(hex: hex))
+        sel.strokes = sel.strokes.map { st in
+            var c = st
+            let alpha: CGFloat = st.ink.inkType == .marker ? 0.55 : 1
+            c.ink = PKInk(st.ink.inkType, color: color.withAlphaComponent(alpha))
+            return c
+        }
+        sel.boxes = sel.boxes.map { var c = $0; c.colorHex = hex; return c }
+        sel.tables = sel.tables.map { var c = $0; c.colorHex = hex; return c }
+        selection = sel
+        renderPreview()
+    }
+
+    /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
+    func duplicateSelection() {
+        guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
+        inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+        textBoxes[sel.pageID, default: []] += sel.boxes
+        pageImages[sel.pageID, default: []] += sel.images
+        pagePhotos[sel.pageID, default: []] += sel.photos
+        if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
+        drawingRevision += 1
+        var copy = sel
+        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); return c }
+        copy.photos = sel.photos.map { ph in
+            var c = ph
+            c.id = UUID()
+            for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
+                           (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
+                try? FileManager.default.copyItem(at: a, to: b)
+            }
+            return c
+        }
+        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); return c }
+        copy.images = sel.images.map { img in
+            var c = img
+            c.id = UUID()
+            try? FileManager.default.copyItem(at: store.pageImageURL(docID, img.id), to: store.pageImageURL(docID, c.id))
+            return c
+        }
+        selection = copy
+        commit()
+        transformSelection(to: sel.bounds.offsetBy(dx: 24, dy: 24))
+    }
+
+    func deleteSelection() {
+        guard selection != nil else { return }
+        selection = nil
+        inkVersion += 1
+        commit()
+    }
+
+    /// Repose la sélection sur la page.
+    func finalizeSelection(commitHistory: Bool = true) {
+        guard let sel = selection else { return }
+        selection = nil
+        if let pi = pageIDs.firstIndex(of: sel.pageID) {
+            inks[sel.pageID, default: PKDrawing()].strokes += sel.strokes
+            textBoxes[sel.pageID, default: []] += sel.boxes
+            pageImages[sel.pageID, default: []] += sel.images
+            pagePhotos[sel.pageID, default: []] += sel.photos
+            if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
+        }
+        drawingRevision += 1
+        inkVersion += 1
+        if commitHistory { commit() }
+    }
+
+    // MARK: Photos de diapo
+
+    /// Photo prise depuis le carnet : rognage auto + texte, posée sur la page affichée (ou la suivante si pleine).
+    func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil) {
+        guard let current = currentPageID else { return }
+        finalizeSelection()
+        let enhance = SettingsKeys.enhanceByDefault
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (CGImage, Quad, UIImage)? in
+                guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+                let quad = chosen ?? QuadDetector.detect(in: cg) ?? .full
+                guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+                return (cg, quad, crop)
+            }.value
+            guard let r = result else { toast = "Photo illisible"; return }
+            let quad = r.1, cropped = r.2
+
+            let id = UUID()
+            let paths = store.paths
+            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+
+            let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
+            var photo = SlidePhoto(id: id, origin: .zero, width: Self.fittedPhotoWidth(aspect: aspect),
+                                   aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
+            photo.text = " "                                    // réserve une ligne en attendant la lecture
+            let page = place(&photo, preferring: current)
+            photo.text = ""
+            pagePhotos[page, default: []].append(photo)
+            pendingOCR.insert(id)
+            commit()
+            if let i = pageIDs.firstIndex(of: page) { relayout(); scrollTo(i) }
+            // L'outil ne change pas : la diapo est posée, on la touche du doigt pour la déplacer ou la redimensionner.
+
+            await recognizeText(of: id, image: cropped)
+        }
+    }
+
+    /// Lecture du texte d'une diapo en arrière-plan, puis notes en marge automatiques.
+    private func recognizeText(of id: UUID, image: UIImage) async {
+        guard let cg = image.cgImage else { pendingOCR.remove(id); return }
+        let text = await TextRecognizer.recognize(cg)
+        pendingOCR.remove(id)
+        updatePhoto(id) { $0.text = text; $0.ocrText = text }
+        relayout()
+        // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
+        if SideNotes.autoEnabled, AIProvider.current != .shortcut, ReviewModel.aiAvailable {
+            generateNotes(for: id)
+        }
+    }
+
+    /// Image simple sélectionnée → diapo : son texte est lu (et les notes en marge écrites), à la même place.
+    func convertSelectedImageToSlide() {
+        guard let sel = selection, sel.images.count == 1, sel.photos.isEmpty, sel.strokes.isEmpty, sel.boxes.isEmpty else { return }
+        let img = sel.images[0]
+        let url = store.pageImageURL(docID, img.id)
+        guard let ui = UIImage(contentsOfFile: url.path), let data = ui.jpegData(compressionQuality: 0.9) else { return }
+        let id = UUID()
+        let paths = store.paths
+        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+        try? data.write(to: paths.photoCropped(docID, id), options: .atomic)
+        var photo = SlidePhoto(id: id, origin: CGPoint(x: img.frame.minX, y: img.frame.minY), width: img.width,
+                               aspect: img.aspect, quad: .full, detectedQuad: .full, enhance: false)
+        photo.text = ""
+        selection = nil
+        try? FileManager.default.removeItem(at: url)
+        pagePhotos[sel.pageID, default: []].append(photo)
+        pendingOCR.insert(id)
+        drawingRevision += 1
+        commit()
+        relayout()
+        Task { await recognizeText(of: id, image: ui) }
+    }
+
+    /// Trouve où poser la photo : sous le contenu de la page, sinon sur une nouvelle page insérée après.
+    /// Mise en page des diapos : « une par page » (défaut) ou « à la suite sur la page affichée ».
+    static let layoutKey = "slideLayout"
+    static var onePerPage: Bool { UserDefaults.standard.string(forKey: layoutKey) != "flow" }
+
+    private func place(_ photo: inout SlidePhoto, preferring page: UUID) -> UUID {
+        let m = PageMetrics.margin
+        photo.origin = CGPoint(x: m, y: m)
+        if Self.onePerPage { return placeOnOwnPage(&photo) }
+        guard let slide = slide(page), !slide.isCover else { return newPageFor(&photo, after: page) }
+        let legacyContent = slide.hasPhoto || !slide.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if legacyContent { return newPageFor(&photo, after: page) }
+        var bottom: CGFloat = 0
+        bottom = max(bottom, (pagePhotos[page] ?? []).map(\.frame.maxY).max() ?? 0)
+        bottom = max(bottom, (pageImages[page] ?? []).map(\.frame.maxY).max() ?? 0)
+        bottom = max(bottom, (textBoxes[page] ?? []).map { Self.frame(of: $0).maxY }.max() ?? 0)
+        if let ink = inks[page], !ink.strokes.isEmpty { bottom = max(bottom, ink.bounds.maxY) }
+        let y = bottom > 0 ? bottom + 24 : m
+        if y + photo.frame.height <= PageMetrics.minHeight - m {
+            photo.origin.y = y
+            return page
+        }
+        return newPageFor(&photo, after: page)
+    }
+
+    /// Une diapo par page, toujours à la suite (fin du carnet), toujours au même endroit : en haut, pleine largeur.
+    /// La dernière page est réutilisée si elle est encore vierge.
+    /// La photo s'adapte à la page (et pas l'inverse) : pleine largeur pour une diapo en paysage, plus étroite pour
+    /// une photo en hauteur, pour que l'image ne dépasse pas la moitié de la page.
+    static func fittedPhotoWidth(aspect: CGFloat, pageHeight: CGFloat = PageMetrics.minHeight) -> CGFloat {
+        let maxImageHeight = (pageHeight - 2 * PageMetrics.margin) * 0.5
+        return min(SlidePhoto.baseWidth, max(maxImageHeight * max(aspect, 0.25), 120))
+    }
+
+    private func placeOnOwnPage(_ photo: inout SlidePhoto) -> UUID {
+        photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
+        photo.width = Self.fittedPhotoWidth(aspect: photo.aspect)
+        guard let last = pageIDs.last else { return newPageFor(&photo, after: UUID()) }
+        if isBlank(last) { return last }
+        return newPageFor(&photo, after: last)
+    }
+
+    /// Page vierge : pas une couverture, ni diapo, ni texte, ni encre, ni élément posé.
+    private func isBlank(_ id: UUID) -> Bool {
+        guard let s = slide(id), !s.isCover, !s.hasPhoto,
+              s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.blocks.isEmpty else { return false }
+        return (pagePhotos[id] ?? []).isEmpty && (pageImages[id] ?? []).isEmpty && (textBoxes[id] ?? []).isEmpty
+            && (inks[id]?.strokes.isEmpty ?? true)
+    }
+
+    private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
+        saveNow()
+        let d = document
+        let paper = d?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle
+        guard let id = store.addBlankPage(to: docID, after: page, paper: paper) else { return page }
+        reload()
+        photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
+        return id
+    }
+
+    /// Recalcule la hauteur des pages (une photo agrandie peut allonger sa page).
+    func relayout() {
+        heights = pageIDs.map(measure)
+        let old = origins, oldSize = totalSize
+        computeOrigins()
+        guard old != origins || oldSize != totalSize else { return }
+        layoutRevision += 1                      // l'encre est par page : rien à déplacer
+    }
+
+    /// Modifie une photo, qu'elle soit posée sur la page ou dans la sélection.
+    func updatePhoto(_ id: UUID, _ change: (inout SlidePhoto) -> Void) {
+        if var sel = selection, let i = sel.photos.firstIndex(where: { $0.id == id }) {
+            change(&sel.photos[i])
+            selection = sel
+            selection?.bounds = Self.bounds(of: sel)
+            renderPreview()
+        } else {
+            for (page, list) in pagePhotos {
+                if let i = list.firstIndex(where: { $0.id == id }) { change(&pagePhotos[page]![i]) }
+            }
+        }
+        inkVersion += 1
+        scheduleSave()
+    }
+
+    func photo(_ id: UUID) -> SlidePhoto? {
+        selection?.photos.first { $0.id == id } ?? pagePhotos.values.flatMap { $0 }.first { $0.id == id }
+    }
+
+    /// Notes en marge (complément, réexplication, schéma, correction) : une seule requête IA par photo.
+    func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds) {
+        guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
+        guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
+        pendingNotes.insert(id)
+        inkVersion += 1
+        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
+        let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
+        Task {
+            defer { pendingNotes.remove(id); inkVersion += 1 }
+            do {
+                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
+                                                  job: .sideNotes(slideText: p.text))
+                if let note = r.modelNote, GeminiRouter.mode == .auto { toast = "Notes en marge · \(note)" }
+                let notes = SideNotes.parse(r.text, kinds: kinds)
+                let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
+                guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
+                updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
+                commit()
+                relayout()
+            } catch {
+                toast = "Notes IA : \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func togglePhotoNotes(_ id: UUID) {
+        updatePhoto(id) { $0.showNotes.toggle() }
+        commit()
+        relayout()
+    }
+
+    func togglePhotoText(_ id: UUID) {
+        updatePhoto(id) { $0.showText.toggle() }
+        commit()
+    }
+
+    /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
+    func applyRecrop(_ id: UUID, from review: ReviewModel) {
+        guard let cropped = review.cropped else { return }
+        try? cropped.jpegData(compressionQuality: 0.88)?.write(to: store.paths.photoCropped(docID, id), options: .atomic)
+        updatePhoto(id) { p in
+            p.quad = review.quad
+            p.enhance = review.enhance
+            p.aspect = cropped.size.width / max(cropped.size.height, 1)
+            p.version += 1
+            if p.text == p.ocrText { p.text = review.text }
+            p.ocrText = review.ocrText
+        }
+        commit()
+        relayout()
+    }
+
+    /// Réponses IA « ajoutées à la page » : posées sous la photo (zones de texte / images, déplaçables).
+    func addAIBlocks(_ review: ReviewModel, below photoID: UUID) {
+        guard let photo = self.photo(photoID),
+              let page = pagePhotos.first(where: { $0.value.contains { $0.id == photoID } })?.key ?? selection?.pageID else { return }
+        var y = photo.frame.maxY + 16
+        for block in review.blocks {
+            if block.kind == .image, let img = review.blockImages[block.id] {
+                let id = UUID()
+                store.writePageImage(img, id: id, in: docID)
+                let w = min(photo.width, 360)
+                let aspect = img.size.width / max(img.size.height, 1)
+                pageImages[page, default: []].append(PageImage(id: id, center: CGPoint(x: photo.origin.x + w / 2, y: y + w / aspect / 2),
+                                                               width: w, aspect: aspect))
+                y += w / aspect + 16
+            } else {
+                var box = TextBox(text: "✦ \(block.title)\n\(block.text)", center: .zero, width: photo.width - 12,
+                                  fontSize: 11, colorHex: "#3A3A8C")
+                let h = Self.frame(of: box).height
+                box.center = CGPoint(x: photo.origin.x + photo.width / 2, y: y + h / 2)
+                textBoxes[page, default: []].append(box)
+                y += h + 12
+            }
+        }
+        if !review.blocks.isEmpty { commit(); relayout() }
+    }
+
+    // MARK: Préférences d'outils
+
+    private func savePrefs() {
+        let d = UserDefaults.standard
+        d.set(penStyle.rawValue, forKey: "tool.penStyle")
+        d.set(penColors, forKey: "tool.penColors")
+        d.set(penColorIndex, forKey: "tool.penColorIndex")
+        d.set(penWidthIndex, forKey: "tool.penWidthIndex")
+        d.set(highlighterColors, forKey: "tool.hlColors")
+        d.set(highlighterColorIndex, forKey: "tool.hlColorIndex")
+        d.set(highlighterWidthIndex, forKey: "tool.hlWidthIndex")
+        d.set(eraserPartial, forKey: "tool.eraserPartial")
+        d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
+        d.set(shapeSnap, forKey: "tool.shapeSnap")
+        d.set(penStabilization, forKey: "tool.penStab")
+        d.set(penEngineOn, forKey: "tool.penEngine")
+        d.set(penStraight, forKey: "tool.penStraight")
+        d.set(highlighterStabilization, forKey: "tool.hlStab")
+        d.set(highlighterStraight, forKey: "tool.hlStraight")
+        d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
+        d.set(true, forKey: "tool.v2")
+        d.set(penPaletteID?.uuidString, forKey: "tool.penPalette")
+        d.set(highlighterPaletteID?.uuidString, forKey: "tool.hlPalette")
+        d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
+        d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
+        d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
+    }
+
+    private func loadPrefs() {
+        let d = UserDefaults.standard
+        // v2 : nouvelles valeurs par défaut (bille, gomme partielle, 8 couleurs) appliquées une fois.
+        let v2 = d.bool(forKey: "tool.v2")
+        if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
+        if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
+        if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
+        penEngineOn = d.object(forKey: "tool.penEngine") as? Bool ?? true
+        penStraight = d.bool(forKey: "tool.penStraight")
+        if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
+        highlighterStraight = d.bool(forKey: "tool.hlStraight")
+        penPaletteID = d.string(forKey: "tool.penPalette").flatMap(UUID.init(uuidString:))
+        highlighterPaletteID = d.string(forKey: "tool.hlPalette").flatMap(UUID.init(uuidString:))
+        // Les anciennes couleurs par défaut sont remplacées ; les couleurs choisies sont gardées et complétées jusqu'à 8.
+        if let c = d.stringArray(forKey: "tool.penColors"), !c.isEmpty, c != ["#1C1C1E", "#0A5BD7", "#D7263D"] {
+            penColors = Swatches.filled(c, with: Swatches.penDefaults)
+        }
+        if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
+            highlighterColors = Swatches.filled(c, with: Swatches.highlighterDefaults)
+        }
+        func widths(_ key: String) -> [CGFloat]? {
+            guard let a = d.array(forKey: key) as? [Double], a.count >= 3 else { return nil }
+            var w = a.map { CGFloat($0) }
+            // Anciennes préférences à 3 épaisseurs → 5 (une plus fine, une plus épaisse ; les tiennes sont gardées).
+            if w.count == 3, key != "tool.eraserWidths" { w = [max(w[0] * 0.5, 0.2)] + w + [w[2] * 1.6] }
+            return w
+        }
+        if let w = widths("tool.penWidths") { penWidths = w }
+        if let w = widths("tool.hlWidths") { highlighterWidths = w }
+        if let w = widths("tool.eraserWidths") { eraserWidths = w }
+        penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), penColors.count - 1)
+        highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), highlighterColors.count - 1)
+        let widthsV3 = d.bool(forKey: "tool.widths5")
+        if d.object(forKey: "tool.penWidthIndex") != nil {
+            penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex") + (widthsV3 ? 0 : 1), penWidths.count - 1)
+        }
+        if d.object(forKey: "tool.hlWidthIndex") != nil {
+            highlighterWidthIndex = min(d.integer(forKey: "tool.hlWidthIndex") + (widthsV3 ? 0 : 1), highlighterWidths.count - 1)
+        }
+        d.set(true, forKey: "tool.widths5")
+        if v2 { eraserPartial = d.object(forKey: "tool.eraserPartial") as? Bool ?? true }
+        if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
+        shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
+    }
+}

@@ -1,0 +1,300 @@
+import AVFoundation
+import UIKit
+import Vision
+import CoreMotion
+
+final class CameraService: NSObject, ObservableObject {
+    @Published var authorized: Bool?
+    @Published var livePoints: [CGPoint]?          // coins détectés, en coordonnées de l'aperçu
+    @Published var stability: Double = 0           // 0...1, pour la capture auto
+    @Published var isCapturing = false
+    @Published var zoom: CGFloat = 1               // facteur affiché (1× = objectif grand-angle)
+    @Published var autoCapture = false
+
+    var onPhoto: ((Data) -> Void)?
+    var detectionPaused = false
+
+    let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "sidenotes.session")
+    private let videoQueue = DispatchQueue(label: "sidenotes.video")
+    private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private var device: AVCaptureDevice?
+    private var configured = false
+    private var wideFactor: CGFloat = 1
+
+    private weak var previewLayer: AVCaptureVideoPreviewLayer?
+    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationObservation: NSKeyValueObservation?
+
+    private var lastDetection: CFTimeInterval = 0
+    private var lastExposureUpdate: CFTimeInterval = 0
+    private var lastAutoShot: CFTimeInterval = 0
+
+    // Suivi de la diapo (logique calée par simulation sur une détection bruitée).
+    private var tracked: Quad?                       // position moyenne de la diapo suivie
+    private var target: CGPoint?                     // point touché par l'utilisateur (repère capteur)
+    private var targetUntil: CFTimeInterval = 0
+    private var stableSince: CFTimeInterval?         // début de la période immobile
+    private var lastSeen: CFTimeInterval = 0
+    private let motion = CMMotionManager()
+    /// Temps pendant lequel la diapo doit rester immobile avant la capture automatique.
+    static let stableDuration: CFTimeInterval = 0.9
+    private static let sameSlide: CGFloat = 0.12      // au-delà : c'est un autre rectangle
+    private static let still: CGFloat = 0.03          // tremblement toléré (part de l'image)
+    private static let moved: CGFloat = 0.06          // au-delà : la diapo a vraiment bougé
+    private static let dropout: CFTimeInterval = 0.35 // détection perdue tolérée
+
+    // MARK: Cycle de vie
+
+    func attach(_ layer: AVCaptureVideoPreviewLayer) {
+        previewLayer = layer
+        setupRotationIfPossible()
+    }
+
+    func start() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            authorized = true
+            run()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { ok in
+                DispatchQueue.main.async { self.authorized = ok }
+                if ok { self.run() }
+            }
+        default:
+            authorized = false
+        }
+    }
+
+    func stop() {
+        motion.stopGyroUpdates()
+        sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
+    }
+
+    /// Le téléphone tourne-t-il (main qui bouge, on vise) ? Pas de capture automatique pendant ce temps.
+    private var phoneMoving: Bool {
+        guard let r = motion.gyroData?.rotationRate else { return false }
+        return (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot() > 0.35
+    }
+
+    private func run() {
+        if motion.isGyroAvailable, !motion.isGyroActive {
+            motion.gyroUpdateInterval = 1.0 / 30
+            motion.startGyroUpdates()
+        }
+        sessionQueue.async {
+            if !self.configured { self.configure() }
+            if !self.session.isRunning { self.session.startRunning() }
+        }
+    }
+
+    private func configure() {
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+
+        // Caméra virtuelle multi-objectifs : bascule seule vers le téléobjectif quand on zoome.
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
+            mediaType: .video, position: .back)
+        guard let device = discovery.devices.first,
+              let input = try? AVCaptureDeviceInput(device: device),
+              session.canAddInput(input) else {
+            session.commitConfiguration()
+            return
+        }
+        self.device = device
+        session.addInput(input)
+
+        if device.deviceType == .builtInTripleCamera || device.deviceType == .builtInDualWideCamera {
+            wideFactor = device.virtualDeviceSwitchOverVideoZoomFactors.first.map { CGFloat(truncating: $0) } ?? 1
+        }
+
+        if (try? device.lockForConfiguration()) != nil {
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+            device.isSubjectAreaChangeMonitoringEnabled = true
+            // Écran de projection lumineux dans une salle sombre : on sous-expose légèrement.
+            device.setExposureTargetBias(-0.3, completionHandler: nil)
+            device.videoZoomFactor = wideFactor
+            device.unlockForConfiguration()
+        }
+
+        if session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+            photoOutput.maxPhotoQualityPrioritization = .quality
+            let dims = device.activeFormat.supportedMaxPhotoDimensions
+                .filter { Int($0.width) * Int($0.height) <= 13_000_000 }
+            if let best = dims.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+                photoOutput.maxPhotoDimensions = best
+            }
+        }
+
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+        videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
+        if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
+
+        session.commitConfiguration()
+        configured = true
+        DispatchQueue.main.async { self.setupRotationIfPossible() }
+    }
+
+    private func setupRotationIfPossible() {
+        guard rotationCoordinator == nil, let device, let layer = previewLayer else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+        rotationCoordinator = coordinator
+        layer.connection?.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
+        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] c, _ in
+            DispatchQueue.main.async {
+                self?.previewLayer?.connection?.videoRotationAngle = c.videoRotationAngleForHorizonLevelPreview
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    func capture() {
+        guard !isCapturing, configured else { return }
+        isCapturing = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        // Orientation physique du téléphone (fonctionne même si l'interface est bloquée en portrait).
+        let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
+        sessionQueue.async {
+            if let conn = self.photoOutput.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
+                conn.videoRotationAngle = angle
+            }
+            let settings = AVCapturePhotoSettings()
+            settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+            settings.photoQualityPrioritization = .balanced
+            // Flash : désactivé par défaut (il se reflète sur l'écran de projection).
+            let raw = UserDefaults.standard.integer(forKey: SettingsKeys.flashMode)
+            let mode = AVCaptureDevice.FlashMode(rawValue: raw) ?? .off
+            settings.flashMode = self.photoOutput.supportedFlashModes.contains(mode) ? mode : .off
+            self.photoOutput.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    func setZoom(_ display: CGFloat) {
+        guard let device else { return }
+        let target = display * wideFactor
+        let maxZ = min(device.maxAvailableVideoZoomFactor, wideFactor * 15)
+        let clamped = max(device.minAvailableVideoZoomFactor, min(target, maxZ))
+        sessionQueue.async {
+            guard (try? device.lockForConfiguration()) != nil else { return }
+            device.videoZoomFactor = clamped
+            device.unlockForConfiguration()
+        }
+        zoom = clamped / wideFactor
+    }
+
+    func focus(at layerPoint: CGPoint) {
+        guard let layer = previewLayer else { return }
+        let p = layer.captureDevicePointConverted(fromLayerPoint: layerPoint)
+        setPointOfInterest(p, focus: true)
+        // Le point touché indique aussi la diapo voulue : on suit le rectangle qui le contient (pendant 8 s).
+        target = p
+        targetUntil = CACurrentMediaTime() + 8
+        tracked = nil
+        stableSince = nil
+    }
+
+    private func setPointOfInterest(_ p: CGPoint, focus: Bool) {
+        guard let device else { return }
+        sessionQueue.async {
+            guard (try? device.lockForConfiguration()) != nil else { return }
+            if focus, device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = p
+                device.focusMode = .continuousAutoFocus
+            }
+            if device.isExposurePointOfInterestSupported {
+                device.exposurePointOfInterest = p
+                device.exposureMode = .continuousAutoExposure
+            }
+            device.unlockForConfiguration()
+        }
+    }
+
+    // MARK: Détection live
+
+    private func resetTracking() {
+        tracked = nil; stableSince = nil; stability = 0; livePoints = nil
+    }
+
+    private func handleLive(_ candidates: [Quad]) {
+        guard !detectionPaused, let layer = previewLayer else { return }
+        let now = CACurrentMediaTime()
+        guard !candidates.isEmpty else {
+            // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).
+            if now - lastSeen > Self.dropout { resetTracking() }
+            return
+        }
+        lastSeen = now
+
+        // On garde la diapo déjà suivie si elle est encore là ; sinon, le meilleur candidat.
+        // Si l'utilisateur a touché l'écran : le rectangle qui contient ce point passe avant tout.
+        var quad = candidates[0]
+        if let p = target, now < targetUntil, let hit = candidates.first(where: { $0.contains(p) }) {
+            quad = hit
+            if let t = tracked, !t.contains(p) { tracked = nil; stableSince = nil }
+        }
+        if let t = tracked, (target == nil || now >= targetUntil),
+           let near = candidates.min(by: { $0.maxDistance(to: t) < $1.maxDistance(to: t) }),
+           near.maxDistance(to: t) < Self.sameSlide {
+            quad = near
+        }
+
+        if let t = tracked, quad.maxDistance(to: t) < Self.sameSlide {
+            let deviation = quad.maxDistance(to: t)
+            tracked = t.blended(toward: quad, amount: 0.35)          // moyenne glissante : contour posé
+            let moving = phoneMoving
+            if deviation < Self.still && !moving {
+                if stableSince == nil { stableSince = now }
+            } else if deviation > Self.moved || moving {
+                stableSince = nil                                    // entre les deux : on garde le chrono
+            }
+        } else {
+            tracked = quad
+            stableSince = nil
+        }
+        stability = stableSince.map { min(1, (now - $0) / Self.stableDuration) } ?? 0
+
+        guard let shown = tracked else { return }
+        livePoints = shown.points.map { layer.layerPointConverted(fromCaptureDevicePoint: $0) }
+
+        // Mesure de l'exposition sur la diapo elle-même → texte bien lisible.
+        if now - lastExposureUpdate > 1.0 {
+            lastExposureUpdate = now
+            setPointOfInterest(shown.center, focus: false)
+        }
+        if autoCapture, stability >= 1, !isCapturing, now - lastAutoShot > 2.5 {
+            lastAutoShot = now
+            stableSince = nil
+            stability = 0
+            capture()
+        }
+    }
+}
+
+extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard !detectionPaused else { return }
+        let now = CACurrentMediaTime()
+        // ≈ 15 analyses/s ; 8/s en mode Économie d'énergie.
+        let interval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066
+        guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastDetection = now
+        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
+        DispatchQueue.main.async { self.handleLive(candidates) }
+    }
+}
+
+extension CameraService: AVCapturePhotoCaptureDelegate {
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let data = photo.fileDataRepresentation()
+        DispatchQueue.main.async {
+            self.isCapturing = false
+            if let data { self.onPhoto?(data) }
+        }
+    }
+}

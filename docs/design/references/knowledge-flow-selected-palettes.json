@@ -1,7 +1,7 @@
 [
   {
     "id": "lavender",
-    "schema": "slidenotes-logo-v1",
+    "schema": "sidenotes-logo-v1",
     "shape": "original",
     "glass": false,
     "background": "#C8BCE6",
@@ -18,7 +18,7 @@
   },
   {
     "id": "plum",
-    "schema": "slidenotes-logo-v1",
+    "schema": "sidenotes-logo-v1",
     "shape": "original",
     "glass": false,
     "background": "#35283D",
@@ -35,7 +35,7 @@
   },
   {
     "id": "porcelain",
-    "schema": "slidenotes-logo-v1",
+    "schema": "sidenotes-logo-v1",
     "shape": "original",
     "glass": false,
     "background": "#F1EDF8",

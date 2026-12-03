@@ -3,7 +3,7 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main, feature/sidestore-distribution, 'chatgpt/**', 'claude/**']
-    paths: ['SlideScan/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
+    paths: ['Sidenotes/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
   workflow_dispatch:
 
 permissions:
@@ -48,8 +48,8 @@ jobs:
 
       - name: Tester les fonctions Swift de fiabilité
         run: |
-          swiftc SlideScan/Services/QualitySupport.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/slidenotes-quality-checks"
-          "$RUNNER_TEMP/slidenotes-quality-checks"
+          swiftc Sidenotes/Services/QualitySupport.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/sidenotes-quality-checks"
+          "$RUNNER_TEMP/sidenotes-quality-checks"
 
       - name: Générer le projet Xcode
         run: |
@@ -60,8 +60,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project SlideScan.xcodeproj \
-            -scheme SlideScan \
+            -project Sidenotes.xcodeproj \
+            -scheme Sidenotes \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -73,19 +73,19 @@ jobs:
       - name: Créer et contrôler l'IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/SlideScan.app Payload/
-          python3 scripts/check_app_icons.py Payload/SlideScan.app
-          cp SlideScan/GeneratedIcons.xcassets/AppIcon.appiconset/Icon.png AppIcon.png
-          zip -qr SlideScan.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/Sidenotes.app Payload/
+          python3 scripts/check_app_icons.py Payload/Sidenotes.app
+          cp Sidenotes/GeneratedIcons.xcassets/AppIcon.appiconset/Icon.png AppIcon.png
+          zip -qr Sidenotes.ipa Payload
           export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
       - name: Conserver l'IPA et le catalogue
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: SlideScan-ipa
+          name: Sidenotes-ipa
           path: |
-            SlideScan.ipa
+            Sidenotes.ipa
             source.json
             update.json
             SHA256SUMS
@@ -111,13 +111,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: SlideScan-ipa
+          name: Sidenotes-ipa
           digest-mismatch: error
       - name: Vérifier les fichiers reçus du runner macOS
         run: |
           set -euo pipefail
           sha256sum --strict -c SHA256SUMS
-          for file in SlideScan.ipa source.json update.json AppIcon.png; do
+          for file in Sidenotes.ipa source.json update.json AppIcon.png; do
             test -s "$file"
           done
 
@@ -131,7 +131,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: SlideScan-ipa
+          name: Sidenotes-ipa
           digest-mismatch: error
       - name: Publier une release stable complète
         env:
@@ -150,7 +150,7 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SlideNotes $VERSION" --generate-notes
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sidenotes $VERSION" --generate-notes
           fi
-          gh release upload "$TAG" SlideScan.ipa source.json update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" Sidenotes.ipa source.json update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -1,0 +1,49 @@
+import SwiftUI
+
+@main
+struct SidenotesApp: App {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
+    @State private var store = LibraryStore()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            LibraryView()
+                .environment(store)
+                .tint(.indigo)
+                .preferredColorScheme(AppTheme(rawValue: theme)?.colorScheme)
+                .onOpenURL { url in
+                    // Réponse d'un raccourci ChatGPT…
+                    if ShortcutBridge.shared.handle(url) { return }
+                    // …ou ouverture d'un fichier .sidenotes depuis Fichiers, AirDrop, Mail.
+                    if url.isFileURL {
+                        do { _ = try store.importNotebook(from: url) }
+                        catch { store.reportError("Import impossible : " + error.localizedDescription) }
+                    }
+                }
+                .onAppear {
+                    BackupManager.shared.store = store
+                    SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                    AppUpdater.shared.verifyAfterUpdate()
+                    ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
+                }
+                .alert("Données Sidenotes", isPresented: Binding(get: { store.persistenceError != nil }, set: { if !$0 { store.dismissError() } })) {
+                    Button("Réessayer") { store.retryPendingWrites() }
+                    Button("Fermer", role: .cancel) { store.dismissError() }
+                } message: { Text(store.persistenceError ?? "") }
+                .task { await AppUpdater.shared.checkIfNeeded() }
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .background:
+                        BackupManager.shared.flush()
+                        SettingsMirror.save()
+                    case .active:
+                        // Récupère les changements faits sur l'autre appareil (iCloud Drive).
+                        if store.openNotebookID == nil { store.load() }
+                        Task { await AppUpdater.shared.checkIfNeeded() }
+                    default: break
+                    }
+                }
+        }
+    }
+}

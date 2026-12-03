@@ -29,15 +29,15 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.temp.cleanup()
 
     def make_ipa(self, bundle=BUNDLE, version="1.0.42", build="42"):
-        with zipfile.ZipFile("SlideScan.ipa", "w") as archive:
-            archive.writestr("Payload/SlideScan.app/Info.plist", plistlib.dumps({
+        with zipfile.ZipFile("Sidenotes.ipa", "w") as archive:
+            archive.writestr("Payload/Sidenotes.app/Info.plist", plistlib.dumps({
                 "CFBundleIdentifier": bundle,
                 "CFBundleShortVersionString": version,
                 "CFBundleVersion": build,
-                "CFBundleExecutable": "SlideScan",
+                "CFBundleExecutable": "Sidenotes",
                 "MinimumOSVersion": "17.0",
             }))
-            archive.writestr("Payload/SlideScan.app/SlideScan", b"fixture")
+            archive.writestr("Payload/Sidenotes.app/Sidenotes", b"fixture")
 
     def test_metadata_matches_ipa(self):
         self.make_ipa()
@@ -48,8 +48,8 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(entry["version"], "1.0.42")
         self.assertEqual(entry["downloadURL"], manifest["downloadURL"])
         self.assertEqual(manifest["build"], "42")
-        self.assertEqual(manifest["sha256"], hashlib.sha256(pathlib.Path("SlideScan.ipa").read_bytes()).hexdigest())
-        self.assertEqual(entry["size"], pathlib.Path("SlideScan.ipa").stat().st_size)
+        self.assertEqual(manifest["sha256"], hashlib.sha256(pathlib.Path("Sidenotes.ipa").read_bytes()).hexdigest())
+        self.assertEqual(entry["size"], pathlib.Path("Sidenotes.ipa").stat().st_size)
         self.assertNotIn("marketplaceID", source["apps"][0])
         self.assertTrue(source["apps"][0]["iconURL"].endswith("/v1.0.42/AppIcon.png"))
         self.assertIn("AppIcon.png", pathlib.Path("SHA256SUMS").read_text())
@@ -77,7 +77,7 @@ class ReleaseMetadataTests(unittest.TestCase):
             main("1.0.42", "42")
 
     def test_refuses_corrupt_archive(self):
-        pathlib.Path("SlideScan.ipa").write_bytes(b"invalid")
+        pathlib.Path("Sidenotes.ipa").write_bytes(b"invalid")
         with self.assertRaises(zipfile.BadZipFile):
             main("1.0.42", "42")
 

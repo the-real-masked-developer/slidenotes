@@ -1,0 +1,219 @@
+import SwiftUI
+
+// MARK: - Sélecteurs visuels (création de carnet, personnalisation de couverture)
+
+/// Une vignette sélectionnable : aperçu + nom, bordure marquée quand elle est choisie.
+struct OptionTile<Preview: View>: View {
+    let label: String
+    let selected: Bool
+    var width: CGFloat = 76
+    @ViewBuilder let preview: () -> Preview
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                preview()
+                    .frame(width: width, height: width * 1.3)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(selected ? Theme.ink : Theme.ink.opacity(0.18), lineWidth: selected ? 3 : 1))
+                    .shadow(color: Theme.ink.opacity(selected ? 0.2 : 0.08), radius: selected ? 6 : 3, y: 2)
+                    .scaleEffect(selected ? 1.03 : 1)
+                    .animation(Motion.snappy, value: selected)
+                Text(label).font(.caption.weight(selected ? .bold : .medium)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(width: width + 8)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Section titrée d'un concepteur.
+struct DesignerSection<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) { content() }.padding(.vertical, 4).padding(.horizontal, 2)
+            }
+        }
+    }
+}
+
+struct CoverColorPicker: View {
+    @Binding var hex: String
+    var body: some View {
+        DesignerSection(title: "Couleur de la couverture", icon: "paintpalette") {
+            ForEach(Swatches.covers.indices, id: \.self) { i in
+                let h = Swatches.covers[i]
+                Button { withAnimation(Motion.snappy) { hex = h } } label: {
+                    VStack(spacing: 5) {
+                        Circle().fill(Color(hex: h)).frame(width: 40, height: 40)
+                            .overlay(Circle().stroke(Theme.ink, lineWidth: hex == h ? 3 : 0).padding(-4))
+                        Text(Swatches.coverNames.indices.contains(i) ? Swatches.coverNames[i] : "")
+                            .font(.caption2).foregroundStyle(Theme.ink.opacity(0.8)).lineLimit(1)
+                    }
+                    .frame(width: 58)
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+}
+
+struct CoverStylePicker: View {
+    @Binding var style: CoverStyle
+    let title: String
+    let hex: String
+    let font: String?
+    var body: some View {
+        DesignerSection(title: "Style de couverture", icon: "book.closed") {
+            ForEach(CoverStyle.allCases) { st in
+                OptionTile(label: st.label, selected: style == st) {
+                    CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
+                                                   font: font, style: st.rawValue), tone: .white)
+                        .scaleEffect(76 / PageMetrics.width)
+                        .frame(width: 76, height: 76 * 1.3, alignment: .top)
+                } action: { withAnimation(Motion.snappy) { style = st } }
+            }
+        }
+    }
+}
+
+struct CoverFontPicker: View {
+    @Binding var font: String
+    var body: some View {
+        DesignerSection(title: "Police du titre", icon: "textformat") {
+            ForEach(NoteFonts.all) { f in
+                OptionTile(label: f.label, selected: font == f.id, width: 70) {
+                    ZStack {
+                        Theme.card
+                        Text("Aa").font(NoteFonts.font(f.id, size: 30, bold: true)).foregroundStyle(Theme.ink)
+                    }
+                } action: { withAnimation(Motion.snappy) { font = f.id } }
+            }
+        }
+    }
+}
+
+struct PaperTypePicker: View {
+    @Binding var style: PaperStyle
+    let tone: PaperTone
+    var body: some View {
+        DesignerSection(title: "Type de page", icon: "doc.text") {
+            ForEach(PaperStyle.allCases) { p in
+                OptionTile(label: p.label, selected: style == p, width: 64) {
+                    PaperPreview(style: p, tone: tone)
+                } action: { withAnimation(Motion.snappy) { style = p } }
+            }
+        }
+    }
+}
+
+struct PaperTonePicker: View {
+    @Binding var tone: PaperTone
+    var body: some View {
+        DesignerSection(title: "Couleur du papier", icon: "drop") {
+            ForEach(PaperTone.allCases) { t in
+                OptionTile(label: t.label, selected: tone == t, width: 56) {
+                    PaperPreview(style: .blank, tone: t)
+                } action: { withAnimation(Motion.snappy) { tone = t } }
+            }
+        }
+    }
+}
+
+/// Orientation et défilement, dessinés.
+struct LayoutPickers: View {
+    @Binding var landscape: Bool
+    @Binding var horizontal: Bool
+    var body: some View {
+        DesignerSection(title: "Mise en page", icon: "rectangle.portrait.on.rectangle.portrait") {
+            OptionTile(label: "Portrait", selected: !landscape, width: 64) {
+                ZStack { Theme.card; RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 30, height: 42).shadow(radius: 1) }
+            } action: { withAnimation(Motion.snappy) { landscape = false } }
+            OptionTile(label: "Paysage", selected: landscape, width: 64) {
+                ZStack { Theme.card; RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 46, height: 32).shadow(radius: 1) }
+            } action: { withAnimation(Motion.snappy) { landscape = true } }
+            Divider().frame(height: 80)
+            OptionTile(label: "Défilement vertical", selected: !horizontal, width: 64) {
+                ZStack {
+                    Theme.card
+                    VStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 24, height: 18) } }
+                    Image(systemName: "arrow.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.ink).offset(x: 22)
+                }
+            } action: { withAnimation(Motion.snappy) { horizontal = false } }
+            OptionTile(label: "Défilement horizontal", selected: horizontal, width: 64) {
+                ZStack {
+                    Theme.card
+                    HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 14, height: 22) } }
+                    Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.ink).offset(y: 22)
+                }
+            } action: { withAnimation(Motion.snappy) { horizontal = true } }
+        }
+    }
+}
+
+// MARK: - Personnaliser la couverture d'un carnet existant
+
+struct CoverEditTarget: Identifiable { let id: UUID }
+
+struct CoverCustomizer: View {
+    let docID: UUID
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var hex = Swatches.covers[0]
+    @State private var style: CoverStyle = .classic
+    @State private var font = "system-serif"
+
+    var body: some View {
+        let doc = store.document(docID)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack {
+                        Spacer()
+                        CoverPageView(cover: CoverInfo(title: doc?.title ?? "", colorHex: hex, date: doc?.createdAt ?? .now,
+                                                       font: font, style: style.rawValue), tone: .white)
+                            .scaleEffect(170 / PageMetrics.width)
+                            .frame(width: 170, height: 170 * PageMetrics.minHeight / PageMetrics.width)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                        Spacer()
+                    }
+                    CoverColorPicker(hex: $hex)
+                    CoverStylePicker(style: $style, title: doc?.title ?? "", hex: hex, font: font)
+                    CoverFontPicker(font: $font)
+                }
+                .padding(20)
+            }
+            .background(Theme.panel)
+            .navigationTitle("Couverture")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") {
+                        store.setCover(hex, for: docID)
+                        store.setCoverStyle(style.rawValue, for: docID)
+                        store.setCoverFont(font, for: docID)
+                        dismiss()
+                    }
+                    .bold()
+                }
+            }
+        }
+        .tint(Theme.ink)
+        .onAppear {
+            hex = doc?.coverHex ?? Swatches.covers[0]
+            style = doc?.coverStyle.flatMap(CoverStyle.init(rawValue:)) ?? .classic
+            font = doc?.coverFont ?? "system-serif"
+        }
+    }
+}
