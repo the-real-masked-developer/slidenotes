@@ -312,6 +312,17 @@ La photo est **ajustée à la page** : elle ne l'agrandit plus démesurément.
 - s'il est long, il **rétrécit** pour que la photo et son texte tiennent sur **une page** (jusqu'à 6 pt minimum ; zoome pour lire). **Aucun texte n'est coupé** : un texte vraiment très long allonge la page ;
 - la taille de base se règle dans *Réglages › Pages › Texte sous les photos* (11 pt par défaut, pour une photo pleine largeur).
 
+**Régler la taille du texte d'une photo, indépendamment de la photo** : touche la photo pour la sélectionner, puis :
+
+| Tu veux… | Tu fais… |
+|---|---|
+| Agrandir ou réduire le **texte de la diapo** | Tire la petite poignée **Aa** à droite du texte : vers le bas = plus grand, vers le haut = plus petit. La taille s'affiche pendant le geste. |
+| Agrandir ou réduire les **notes de l'IA** | Même chose avec la poignée **✨** à droite des notes. |
+| Régler précisément | Bouton **Aa** de la mini-barre : un curseur pour le texte, un pour les notes (5 à 48 pt). |
+| Revenir au réglage automatique | Dans ce même panneau, active **Automatique**. |
+
+La taille choisie reste la même si tu agrandis ou réduis la photo.
+
 Juste après la photo, elle est **déjà sélectionnée** : tire un coin pour la redimensionner, glisse-la pour la déplacer, ou utilise sa mini-barre. Plus tard, touche-la (en mode Lasso) pour la sélectionner à nouveau.
 
 **Corriger le texte lu** : touche simplement le **texte sous la photo** (au doigt, quel que soit l'outil), et tu écris **directement sur la page**, le curseur là où tu as touché. Pas de fenêtre intermédiaire.
@@ -570,6 +581,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 03/12/2026 (8) | **Texte et notes d'une photo redimensionnables à part** : poignées à droite du texte de la diapo et des notes de l'IA, et bouton **Aa** de la mini-barre (curseurs, ou *Automatique*). La taille choisie ne change plus quand tu redimensionnes la photo. |
 | 03/12/2026 (7) | **Import de PDF réparé et renforcé** : il pouvait ne rien faire sans prévenir (fichier iCloud pas téléchargé, deux sélecteurs de fichiers sur le même écran) ou bloquer l'app sur un gros PDF. Maintenant : import en arrière-plan avec progression, pages remises à l'endroit, page abîmée gardée en image, texte lu même sur un PDF scanné, messages clairs. **Pages PDF nettes à tous les zooms** (dessinées par tuiles à la finesse de l'écran). |
 | 03/12/2026 (6) | Corrigé : **texte sous les photos beaucoup trop gros** qui allongeait la page démesurément. Il suivait la taille des pages clavier, qu'une erreur (corrigée) pouvait faire doubler. Maintenant il a son propre réglage, suit la taille de la photo et rétrécit tout seul s'il est long, pour tenir sur une page sans jamais couper de texte. |
 | 03/12/2026 (5) | **Moteur d'écriture PenEngineV3** : toujours fluide même sur un très long trait (seule la fin du trait est recalculée), pointe sans aucun retard, courbes lissées, trait net, plume au bec biseauté, attaque douce du pinceau et de la plume, aucun temps d'arrêt au premier trait, rien ne tourne quand tu n'écris pas. **Surligneur** : **10 couleurs fluo** (les pastels restent dans *Surligneurs doux*), mode **« produit »** comme un vrai fluo : il colore le papier et teinte l'écriture sans jamais la masquer, à l'écran comme à l'export. |

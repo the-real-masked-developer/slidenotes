@@ -57,6 +57,9 @@ struct SelectionLayer: View {
 
     enum TableColorTarget: String, Identifiable { case header, border; var id: String { rawValue } }
     @State private var colorHex = "#1C1C1E"
+    @State private var showTextSizes = false
+    // Poignée « taille du texte » d'une photo : partie tirée et taille au début du geste.
+    @State private var sizeDrag: (part: PhotoTextPart, start: CGFloat)?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -142,6 +145,11 @@ struct SelectionLayer: View {
                             .onChanged { v in live = resized(sel.bounds, corner: i, to: v.location) }
                             .onEnded { _ in if let l = live { model.transformSelection(to: l) }; live = nil })
                 }
+                // Photo seule : poignées pour agrandir / réduire son texte et ses notes, indépendamment de la photo.
+                if live == nil, angle == 0, sel.photos.count == 1, sel.strokes.isEmpty, sel.boxes.isEmpty,
+                   sel.images.isEmpty, sel.tables.isEmpty, (sel.photos[0].rotation ?? 0) == 0 {
+                    textSizeHandles(sel.photos[0])
+                }
                 // Mini-barre au-dessus ; s'il n'y a pas la place (photo en haut de page), juste à l'intérieur,
                 // centrée, loin des poignées des coins.
                 menu
@@ -224,6 +232,17 @@ struct SelectionLayer: View {
                 }
                 .accessibilityLabel(photo.notes.isEmpty ? "Générer les notes en marge"
                                     : (photo.showNotes ? "Masquer les notes en marge" : "Afficher les notes en marge"))
+                if (photo.showText && !photo.displayedText.isEmpty) || (photo.showNotes && !photo.notes.isEmpty) {
+                    Button { showTextSizes = true } label: {
+                        Image(systemName: "textformat.size").frame(width: 38, height: 34)
+                    }
+                    .accessibilityLabel("Taille du texte et des notes")
+                    .popover(isPresented: $showTextSizes) {
+                        PhotoTextSizePanel(model: model)
+                            .presentationCompactAdaptation(.popover)
+                            .lavenderPanel()
+                    }
+                }
                 Button { model.finalizeSelection(); model.photoRequest = .crop(photo.id) } label: {
                     Image(systemName: "crop").frame(width: 38, height: 34)
                 }
@@ -256,6 +275,79 @@ struct SelectionLayer: View {
         .environment(\.colorScheme, .light)
     }
 
+    // MARK: Taille du texte d'une photo
+
+    /// Cadres (coordonnées de page) du texte de la diapo et des notes de l'IA.
+    static func blocks(of p: SlidePhoto) -> [PhotoTextBlock] {
+        var out: [PhotoTextBlock] = []
+        var y = p.origin.y + p.imageHeight
+        if p.showText, !p.displayedText.isEmpty {
+            out.append(PhotoTextBlock(part: .text, rect: CGRect(x: p.origin.x, y: y + p.spacing, width: p.width,
+                                                                height: max(p.textHeight - p.spacing, 8))))
+        }
+        y += p.textHeight + p.diagramHeight
+        if p.showNotes, !p.notes.isEmpty {
+            let top = y + SideNoteLayout.topGap * p.scale
+            out.append(PhotoTextBlock(part: .notes, rect: CGRect(x: p.origin.x, y: top, width: p.width,
+                                                                 height: max(p.notesHeight - SideNoteLayout.topGap * p.scale, 8))))
+        }
+        return out
+    }
+
+    @ViewBuilder
+    private func textSizeHandles(_ photo: SlidePhoto) -> some View {
+        ForEach(Self.blocks(of: photo)) { block in
+            let r = block.rect
+            let dragging = sizeDrag?.part == block.part
+            let size = block.part == .text ? photo.fontSize : photo.notesFontSize
+            // Cadre du bloc (visible pendant le geste).
+            if dragging {
+                Rectangle()
+                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                    .frame(width: r.width + 6, height: r.height + 6)
+                    .position(x: r.midX, y: r.midY)
+                    .allowsHitTesting(false)
+                Text("\(block.part.label) : \(String(format: size < 10 ? "%.1f" : "%.0f", size)) pt")
+                    .font(.system(size: 12, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(Theme.ink, in: Capsule())
+                    .position(x: r.midX, y: max(r.minY - 16, 10))
+                    .allowsHitTesting(false)
+            }
+            // Poignée à droite du bloc : glisser vers le bas = plus grand, vers le haut = plus petit.
+            VStack(spacing: 0) {
+                Image(systemName: "chevron.up").font(.system(size: 7, weight: .heavy))
+                Image(systemName: block.part == .text ? "textformat.size" : "sparkles").font(.system(size: 11, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy))
+            }
+            .foregroundStyle(dragging ? .white : Theme.ink)
+            .frame(width: 26, height: 44)
+            .background(Capsule().fill(dragging ? Theme.ink : .white).overlay(Capsule().stroke(Theme.ink, lineWidth: 1.5)))
+            .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+            .frame(width: 44, height: 56)
+            .contentShape(Rectangle())
+            .position(x: r.maxX + 22, y: r.midY)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("selpage"))
+                .onChanged { v in
+                    if sizeDrag?.part != block.part {
+                        sizeDrag = (block.part, size)
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    guard let start = sizeDrag?.start else { return }
+                    // 150 pt de glissé = taille doublée (ou divisée par deux) ; pas d'un demi-point.
+                    let target = start * pow(2, v.translation.height / 150)
+                    let range = SlidePhoto.manualSizeRange
+                    let new = (min(max(target, range.lowerBound), range.upperBound) * 2).rounded() / 2
+                    model.updateSelectedPhoto { p in
+                        if block.part == .text { p.textSize = new } else { p.notesSize = new }
+                    }
+                }
+                .onEnded { _ in sizeDrag = nil })
+            .accessibilityLabel(block.part == .text ? "Taille du texte de la diapo" : "Taille des notes de l'IA")
+        }
+    }
+
     /// Toucher : texte d'une diapo → le modifier ; sinon sélectionner / désélectionner.
     private func tap(_ p: CGPoint) {
         if let id = model.photoTextHit(at: p, on: pageID) {
@@ -285,5 +377,63 @@ struct SelectionLayer: View {
         let x = (i == 0 || i == 3) ? anchor.x - size.width : anchor.x
         let y = (i == 0 || i == 1) ? anchor.y - size.height : anchor.y
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+}
+
+/// Bloc de texte d'une photo (texte de la diapo ou notes de l'IA) et son cadre sur la page.
+struct PhotoTextBlock: Identifiable {
+    let part: PhotoTextPart
+    let rect: CGRect
+    var id: PhotoTextPart { part }
+}
+
+/// Parties texte d'une photo, réglables indépendamment de la photo.
+enum PhotoTextPart: String, Hashable {
+    case text, notes
+    var label: String { self == .text ? "Texte" : "Notes" }
+}
+
+/// Taille du texte de la diapo et des notes de l'IA : curseurs, ou « Automatique ».
+struct PhotoTextSizePanel: View {
+    let model: NotebookEditorModel
+
+    var body: some View {
+        if let photo = model.selection?.photos.first {
+            VStack(alignment: .leading, spacing: 18) {
+                Label("Taille du texte", systemImage: "textformat.size").font(.headline)
+                if photo.showText, !photo.displayedText.isEmpty {
+                    row("Texte de la diapo", icon: "text.below.photo", size: photo.fontSize, manual: photo.textSize != nil) { v in
+                        model.updateSelectedPhoto { $0.textSize = v }
+                    }
+                }
+                if photo.showNotes, !photo.notes.isEmpty {
+                    row("Notes de l'IA", icon: "sparkles", size: photo.notesFontSize, manual: photo.notesSize != nil) { v in
+                        model.updateSelectedPhoto { $0.notesSize = v }
+                    }
+                }
+                Text("Indépendant de la taille de la photo. Automatique : le texte suit la photo et se réduit s'il est long, pour tenir sur la page. Astuce : tu peux aussi tirer les poignées à droite du texte.")
+                    .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6))
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(18)
+            .frame(width: 320)
+        }
+    }
+
+    private func row(_ title: String, icon: String, size: CGFloat, manual: Bool, set: @escaping (CGFloat?) -> Void) -> some View {
+        let r = SlidePhoto.manualSizeRange
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(String(format: size < 10 ? "%.1f pt" : "%.0f pt", size))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .contentTransition(.numericText())
+            }
+            Slider(value: Binding(get: { Double(size) }, set: { set((CGFloat($0) * 2).rounded() / 2) }),
+                   in: Double(r.lowerBound)...Double(r.upperBound))
+            Toggle("Automatique", isOn: Binding(get: { !manual }, set: { auto in set(auto ? nil : size) }))
+                .font(.caption)
+        }
     }
 }

@@ -1403,6 +1403,18 @@ final class NotebookEditorModel {
     }
 
     /// Tableau sélectionné seul : réglages (en-tête, couleurs, lignes, colonnes).
+    /// Modifie la photo sélectionnée (taille de son texte, de ses notes…) ; la sélection suit sa nouvelle taille.
+    func updateSelectedPhoto(_ change: (inout SlidePhoto) -> Void) {
+        guard var sel = selection, sel.photos.count == 1 else { return }
+        let before = sel.photos[0]
+        change(&sel.photos[0])
+        guard sel.photos[0] != before else { return }
+        sel.bounds = Self.bounds(of: sel)
+        selection = sel
+        renderPreview()
+        scheduleSave()
+    }
+
     func updateSelectedTable(_ change: (inout PageTable) -> Void) {
         guard var sel = selection, sel.tables.count == 1 else { return }
         change(&sel.tables[0])
