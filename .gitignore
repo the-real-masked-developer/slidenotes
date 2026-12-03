@@ -7,3 +7,4 @@ xcuserdata/
 
 # Ressources d'icônes générées par XcodeGen
 Sidenotes/GeneratedIcons.xcassets/
+__pycache__/
