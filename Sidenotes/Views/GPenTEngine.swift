@@ -468,15 +468,23 @@ private enum GPenTCalibration {
     static func curve(_ type: PKInk.InkType) -> GPenTMath.WidthCalibration? {
         let key = type.rawValue
         if let stored = cache[key] { return stored.isUsable ? stored : nil }
-        let sizes: [CGFloat] = [0.2, 0.35, 0.6, 0.9, 1.4, 2, 3, 4.5, 6.5, 9, 13, 20, 32]
-        let band: CGFloat = 72
-        let scale: CGFloat = 4
-        let rect = CGRect(x: 0, y: 0, width: 96, height: band * CGFloat(sizes.count))
+        let fine: [CGFloat] = [0.2, 0.35, 0.6, 0.9, 1.4, 2, 3, 4.5, 6.5, 9, 13, 20, 32]
+        let large: [CGFloat] = [48, 72, 108, 160, 240, 320, 480]
+        let samples = measure(type, sizes: fine, band: 72, scale: 4, lineWidth: 96)
+                    + measure(type, sizes: large, band: 1040, scale: 0.5, lineWidth: 1200)
+        let result = GPenTMath.WidthCalibration(samples: samples)
+        cache[key] = result
+        return result.isUsable ? result : nil
+    }
+
+    private static func measure(_ type: PKInk.InkType, sizes: [CGFloat], band: CGFloat,
+                                scale: CGFloat, lineWidth: CGFloat) -> [(size: CGFloat, optical: CGFloat)] {
+        let rect = CGRect(x: 0, y: 0, width: lineWidth, height: band * CGFloat(sizes.count))
         let date = Date()
         let strokes = sizes.enumerated().map { row, size -> PKStroke in
             let y = (CGFloat(row) + 0.5) * band
             let points = (0...20).map { i in
-                PKStrokePoint(location: CGPoint(x: 8 + CGFloat(i) * 4, y: y),
+                PKStrokePoint(location: CGPoint(x: lineWidth / 12 + CGFloat(i) * lineWidth / 24, y: y),
                               timeOffset: Double(i) * 0.01, size: CGSize(width: size, height: size),
                               opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
             }
@@ -518,9 +526,7 @@ private enum GPenTCalibration {
         if let first = measured.first, let last = measured.last, first > last {
             measured.reverse()
         }
-        let result = GPenTMath.WidthCalibration(samples: zip(sizes, measured).map { (size: $0.0, optical: $0.1) })
-        cache[key] = result
-        return result.isUsable ? result : nil
+        return zip(sizes, measured).map { (size: $0.0, optical: $0.1) }
     }
 }
 

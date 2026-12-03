@@ -147,7 +147,7 @@ Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vér
 | STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
 | STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
 | STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
-| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,6–12 pt bille/plume, 0,6–16 pt pinceau (plages proposées) ; autres moteurs : plage précédente. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,6–300 pt (environ demi-page A4), taille optique à vérifier ; natif : plage précédente. |
 | STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
 | STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
 | STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
@@ -411,7 +411,7 @@ Nécessite une clé IA (Réglages › IA).
 
 ---
 
-| RG-20 | P1 | GPen T #36 | Cinq mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
+| RG-20 | P1 | GPen T #36 | Quatre mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
 
 | RG-21 | P1 | GPen T, lissage | Écrire courbes lentes, lettres anguleuses, accents et traits rapides à différents niveaux de stabilisation ; varier l'appui et relever. | Courbes stables, angles préservés, pas de saut de pression ni modification du préfixe ; tests purs 60/240 Hz et raster de préfixe. |
 
@@ -420,6 +420,8 @@ Nécessite une clé IA (Réglages › IA).
 | RG-23 | P1 | Retrait moteur historique #40 | Installer sur préférences anciennes ; choisir Natif puis fonctions personnalisées ; ouvrir le panneau surligneur et déplacer le Pencil sur la page. | Ancien choix migré vers GPen T ; anciens dessins intacts ; aucun défilement Pencil ni trait parasite quand le panneau bloque l'encre. Reprise immédiate à vérifier séparément. |
 
 | RG-24 | P1 | #40, surligneur et formes | Repasser/croiser sans lever, puis lever et repasser ; régler opacité, tracer triangle, carré et plume large ; ouvrir volet et toucher une autre page en mode objet. | Un geste uniforme, plusieurs gestes cumulés, largeur stable, opacité conservée, coins nets, pas de pâté, barre accessible, sélection quittée. Tests purs et raster sur simulateur, appareil requis. |
+
+| RG-25 | P1 | #40, mines et palettes | Installer sur préférences 5 mines, changer type, balayer jusqu'à 300 pt, ouvrir collections et déplacer une couleur. | 4 mines, sélection et extrêmes conservés, grandes largeurs optiques, palettes personnelles intactes, animation des voisins. Tests purs migration et raster grandes tailles. |
 
 ## Journal des campagnes
 
@@ -456,3 +458,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | #40 | RG-23 : migration moteur, fallback GPen T et blocage du défilement Pencil pendant les options. |
 
 | #40 | RG-24 : règle de composition inversée selon retour utilisateur, tests raster alpha et stockage, polygones, attaque plume, volet et sortie objet. |
+
+| #40 | RG-25 : migration quatre mines, max 300 pt, palettes et animation couleur, tests de grandes largeurs. |

@@ -285,6 +285,16 @@ require(InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(
 require(!InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 13, y: 13, width: 8, height: 8), rotation: .pi / 4)), "lasso ne prend pas objet éloigné")
 print("PASS: GPen T geometry, stabilization, nib response, shape snap, lasso intersections")
 
+// Migration des quatre mines : préserve la sélection et les extrêmes.
+for active in 0...4 {
+    let old: [CGFloat] = [0.6, 1, 2, 3, 8]
+    let removed = GPenTMath.removedPresetIndex(active: active)
+    let migrated = GPenTMath.fourPresets(old, removing: removed)
+    require(migrated.count == 4 && migrated.first == old.first && migrated.last == old.last, "4 mines : extrêmes conservés")
+    require(migrated[active - (active > removed ? 1 : 0)] == old[active], "4 mines : sélection conservée")
+}
+require(GPenTMath.nominalRange(.ball).upperBound == 300, "grande largeur de page")
+require(WidthScale.value(at: 1, in: GPenTMath.nominalRange(.ball)) == 300, "maximum du curseur")
 // Régression #40 : attaque plume limitée seulement pour les grandes mines.
 require(GPenTMath.fountainAttack(width: 4, nominal: 5.9, distance: 0) == 4, "petite plume inchangée")
 require(GPenTMath.fountainAttack(width: 10, nominal: 10, distance: 0) < 5, "attaque large sans pâté")

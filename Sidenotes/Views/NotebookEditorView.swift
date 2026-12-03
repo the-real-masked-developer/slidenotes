@@ -1014,7 +1014,13 @@ private struct EditorScreen: View {
                         .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-3))
                         .scaleEffect(lifted ? 1.25 : (selected.wrappedValue == i ? 1.06 : 1))
                         .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 4, y: 2)
-                        .offset(x: lifted ? (drag?.dx ?? 0) : 0)
+                        .offset(x: lifted ? (drag?.dx ?? 0) : {
+                            guard let d = drag, let g = gap else { return CGFloat.zero }
+                            if g > d.from, i > d.from, i < g { return -slot }
+                            if g <= d.from, i >= g, i < d.from { return slot }
+                            return CGFloat.zero
+                        }())
+                        .animation(Motion.snappy, value: gap)
                         .zIndex(lifted ? 1 : 0)
                         .animation(Motion.bouncy, value: selected.wrappedValue)
                         .frame(width: slot, height: 34)

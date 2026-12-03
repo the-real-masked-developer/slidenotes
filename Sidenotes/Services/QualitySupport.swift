@@ -348,11 +348,20 @@ enum GPenTMath {
 
     static func nominalRange(_ nib: Nib) -> ClosedRange<CGFloat> {
         switch nib {
-        case .ball: return minimumPenWidth...12
-        case .fountain: return minimumPenWidth...12
-        case .brush: return minimumPenWidth...16
+        case .ball, .fountain, .brush: return minimumPenWidth...300
         case .marker: return 1...80
         }
+    }
+
+    /// Migration 5 → 4 : conserver le minimum, le maximum et la mine active.
+    /// Même suppression pour toutes les pointes, dont l'index actif est partagé.
+    static func removedPresetIndex(active: Int) -> Int { active == 1 ? 3 : 1 }
+
+    static func fourPresets(_ widths: [CGFloat], removing index: Int) -> [CGFloat] {
+        guard widths.count == 5, widths.indices.contains(index) else { return widths }
+        var result = widths
+        result.remove(at: index)
+        return result
     }
 
     static func contactPressure(_ reported: CGFloat, previous: CGFloat, lifting: Bool) -> CGFloat {

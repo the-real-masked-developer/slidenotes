@@ -10,7 +10,7 @@ final class GPenTRasterTests: XCTestCase {
             let type: PKInk.InkType = nib == .ball ? .monoline : .pen
             let range = GPenTMath.nominalRange(nib)
             var previous: CGFloat = 0
-            for nominal in [range.lowerBound, 1, 2, 4, 8, range.upperBound] {
+            for nominal in [range.lowerBound, 1, 2, 4, 8, 12] {
                 let width = GPenTMath.width(nib, nominal: nominal, pressure: 0.5,
                                            direction: 0, azimuth: nil, altitude: nil,
                                            pressureEnabled: true, tiltEnabled: false)
@@ -59,6 +59,22 @@ final class GPenTRasterTests: XCTestCase {
                 let b = try opticalWidth(saved, centerX: x)
                 XCTAssertGreaterThan(a, 0.15)
                 XCTAssertLessThanOrEqual(abs(a - b), max(0.125, a * 0.05), "Préfixe stabilisé à x=\(x)")
+            }
+        }
+    }
+
+    @MainActor
+    func testExtraLargeInk() throws {
+        for type in [PKInk.InkType.monoline, .pen] {
+            for width in [CGFloat(48), 100, 200, 300] {
+                let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...60).map {
+                    (CGPoint(x: 30 + $0 * 10, y: 250), Double($0) * 0.01, width)
+                }
+                let stroke = GPenTEngine.makeStroke(type: type, color: .black, samples: samples, created: Date())
+                let drawing = PKDrawing(strokes: [stroke])
+                let actual = try opticalWidth(drawing, centerX: 330, scale: 1,
+                                             rect: CGRect(x: 0, y: 0, width: 660, height: 500))
+                XCTAssertLessThanOrEqual(abs(actual-width), max(3, width*0.15), "Grande mine \(width)")
             }
         }
     }
@@ -120,8 +136,9 @@ final class GPenTRasterTests: XCTestCase {
     }
 
     @MainActor
-    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60, scale: CGFloat = 4) throws -> CGFloat {
-        let image = drawing.image(from: CGRect(x: 0, y: 0, width: 120, height: 60), scale: scale)
+    private func opticalWidth(_ drawing: PKDrawing, centerX: CGFloat = 60, scale: CGFloat = 4,
+                              rect: CGRect = CGRect(x: 0, y: 0, width: 120, height: 60)) throws -> CGFloat {
+        let image = drawing.image(from: rect, scale: scale)
         let cg = try XCTUnwrap(image.cgImage)
         let w = cg.width, h = cg.height
         var pixels = [UInt8](repeating: 0, count: w * h * 4)

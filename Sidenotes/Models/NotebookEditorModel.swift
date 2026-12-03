@@ -171,7 +171,7 @@ final class NotebookEditorModel {
     var penEngine: PenEngineChoice = .gpenT { didSet { savePrefs() } }
     var penEngineOn: Bool { penEngine != .native }
     var usesGPenT: Bool { liveStabilization && (tool == .pen || tool == .highlighter) }
-    // Les cinq mines GPen T sont indépendantes pour chaque type de plume.
+    // Les quatre mines GPen T sont indépendantes pour chaque type de plume.
     static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
         switch style {
         case .ballpoint: return GPenTMath.nominalRange(.ball)
@@ -181,9 +181,9 @@ final class NotebookEditorModel {
     }
     static func gpenDefaults(_ style: PenStyle) -> [CGFloat] {
         switch style {
-        case .ballpoint: return [0.6, 0.8, 1.2, 2.2, 4]
-        case .fountain: return [0.6, 0.9, 1.5, 3, 5]
-        case .brush: return [0.6, 1.2, 2.5, 5, 9]
+        case .ballpoint: return [0.6, 1.2, 2.2, 4]
+        case .fountain: return [0.6, 1.5, 3, 5]
+        case .brush: return [0.6, 2.5, 5, 9]
         }
     }
     var gpenWidths: [String: [CGFloat]] = [:] { didSet { savePrefs() } }
@@ -227,14 +227,14 @@ final class NotebookEditorModel {
     var penColorIndex = 0 { didSet { savePrefs() } }
     /// Échelle commune à tous les stylos : épaisseur visible du trait, en points de page.
     /// 1,2 pt = écriture standard (stylo 0,5 mm) ; les pastilles vont de fin à très épais.
-    static let standardPenWidths: [CGFloat] = [0.5, 0.8, 1.2, 2, 3.5]
-    static let standardHighlighterWidths: [CGFloat] = [5, 9, 14, 20, 30]
+    static let standardPenWidths: [CGFloat] = [0.5, 1.2, 2, 3.5]
+    static let standardHighlighterWidths: [CGFloat] = [5, 14, 20, 30]
     var penWidths: [CGFloat] = NotebookEditorModel.standardPenWidths { didSet { savePrefs() } }
-    var penWidthIndex = 2 { didSet { savePrefs() } }
+    var penWidthIndex = 1 { didSet { savePrefs() } }
     var highlighterColors = Swatches.highlighterDefaults { didSet { savePrefs() } }
     var highlighterColorIndex = 0 { didSet { savePrefs() } }
     var highlighterWidths: [CGFloat] = NotebookEditorModel.standardHighlighterWidths { didSet { savePrefs() } }
-    var highlighterWidthIndex = 2 { didSet { savePrefs() } }
+    var highlighterWidthIndex = 1 { didSet { savePrefs() } }
     var eraserPartial = true { didSet { savePrefs() } }
     var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
 
@@ -2639,11 +2639,23 @@ final class NotebookEditorModel {
         let d = UserDefaults.standard
         let storedEngine = d.string(forKey: "tool.penEngineChoice").flatMap(PenEngineChoice.init(rawValue:))
         let rawGPen = d.dictionary(forKey: "tool.gpenWidths") as? [String: [Double]] ?? [:]
+        let wasFive = !d.bool(forKey: "tool.widths4")
+        let oldPenIndex = max(0, min(4, d.integer(forKey: "tool.penWidthIndex") + (d.bool(forKey: "tool.widths5") ? 0 : 1)))
+        let oldHLIndex = max(0, min(4, d.integer(forKey: "tool.hlWidthIndex") + (d.bool(forKey: "tool.widths5") ? 0 : 1)))
+        let removePen = GPenTMath.removedPresetIndex(active: oldPenIndex)
+        let removeHL = GPenTMath.removedPresetIndex(active: oldHLIndex)
+        if wasFive {
+            // Les anciennes préférences personnalisées restent récupérables.
+            d.set(rawGPen, forKey: "tool.backup5.gpenWidths")
+            if let a = d.array(forKey: "tool.penWidths") { d.set(a, forKey: "tool.backup5.penWidths") }
+            if let a = d.array(forKey: "tool.hlWidths") { d.set(a, forKey: "tool.backup5.hlWidths") }
+        }
         var storedGPenWidths: [String: [CGFloat]] = [:]
         for style in PenStyle.allCases {
-            if let values = rawGPen[style.rawValue], values.count == 5, values.allSatisfy({ $0.isFinite }) {
+            if let values = rawGPen[style.rawValue], (4...5).contains(values.count), values.allSatisfy({ $0.isFinite }) {
                 let r = Self.gpenRange(style)
-                storedGPenWidths[style.rawValue] = values.map { min(max(CGFloat($0), r.lowerBound), r.upperBound) }
+                let bounded = values.map { min(max(CGFloat($0), r.lowerBound), r.upperBound) }
+                storedGPenWidths[style.rawValue] = GPenTMath.fourPresets(bounded, removing: removePen)
             }
         }
         // v2 : nouvelles valeurs par défaut (bille, gomme partielle, 8 couleurs) appliquées une fois.
@@ -2682,7 +2694,10 @@ final class NotebookEditorModel {
             var w = a.map { CGFloat($0) }
             // Anciennes préférences à 3 épaisseurs → 5 (une plus fine, une plus épaisse ; les tiennes sont gardées).
             if w.count == 3, key != "tool.eraserWidths" { w = [max(w[0] * 0.5, 0.2)] + w + [w[2] * 1.6] }
-            let expected = key == "tool.eraserWidths" ? 3 : 5
+            if key != "tool.eraserWidths" {
+                w = GPenTMath.fourPresets(w, removing: key == "tool.hlWidths" ? removeHL : removePen)
+            }
+            let expected = key == "tool.eraserWidths" ? 3 : 4
             guard w.count == expected, w.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
             return w
         }
@@ -2693,17 +2708,19 @@ final class NotebookEditorModel {
         if let w = widths("tool.eraserWidths") { eraserWidths = w }
         penColorIndex = min(d.integer(forKey: "tool.penColorIndex"), penColors.count - 1)
         highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), highlighterColors.count - 1)
-        let widthsV3 = d.bool(forKey: "tool.widths5")
         if !newScale {
-            penWidthIndex = 2; highlighterWidthIndex = 2
+            penWidthIndex = 1; highlighterWidthIndex = 1
             d.set(true, forKey: "tool.widthScale59")
         } else if d.object(forKey: "tool.penWidthIndex") != nil {
-            penWidthIndex = min(d.integer(forKey: "tool.penWidthIndex") + (widthsV3 ? 0 : 1), penWidths.count - 1)
+            let i = d.integer(forKey: "tool.penWidthIndex")
+            penWidthIndex = max(0, min(wasFive ? oldPenIndex - (oldPenIndex > removePen ? 1 : 0) : i, penWidths.count - 1))
         }
         if newScale, d.object(forKey: "tool.hlWidthIndex") != nil {
-            highlighterWidthIndex = min(d.integer(forKey: "tool.hlWidthIndex") + (widthsV3 ? 0 : 1), highlighterWidths.count - 1)
+            let i = d.integer(forKey: "tool.hlWidthIndex")
+            highlighterWidthIndex = max(0, min(wasFive ? oldHLIndex - (oldHLIndex > removeHL ? 1 : 0) : i, highlighterWidths.count - 1))
         }
         d.set(true, forKey: "tool.widths5")
+        d.set(true, forKey: "tool.widths4")
         if v2 { eraserPartial = d.object(forKey: "tool.eraserPartial") as? Bool ?? true }
         if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
         shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
