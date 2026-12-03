@@ -211,3 +211,13 @@ require(!InkHitGeometry.touches([CGPoint(x: 12, y: 0), CGPoint(x: 12, y: 9)], ra
 require(InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 9, y: 9, width: 30, height: 30))), "lasso mord un objet")
 require(!InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 13, y: 13, width: 8, height: 8), rotation: .pi / 4)), "lasso ne prend pas objet éloigné")
 print("PASS: GPen T geometry, stabilization, nib response, shape snap, lasso intersections")
+
+let markerStraight = (0...100).map { CGPoint(x: $0, y: 0) }
+require(MarkerPassTracker.split(markerStraight, width: 10).count == 1, "surligneur uniforme en ligne droite")
+let markerReturn = markerStraight + (0..<100).reversed().map { CGPoint(x: $0, y: 0) }
+require(MarkerPassTracker.split(markerReturn, width: 10).count >= 2, "surligneur retour sans lever : couches cumulées")
+let markerCross = [CGPoint(x: 0, y: 0), CGPoint(x: 80, y: 80), CGPoint(x: 0, y: 80), CGPoint(x: 80, y: 0)]
+require(MarkerPassTracker.split(markerCross, width: 8).count >= 2, "surligneur croisement non local")
+let markerSmall = (0...100).map { CGPoint(x: CGFloat($0) * 0.6, y: CGFloat($0 % 2) * 0.05) }
+require(MarkerPassTracker.split(markerSmall, width: 10).count == 1, "pas de couches artificielles entre échantillons")
+print("PASS: marker pass accumulation")

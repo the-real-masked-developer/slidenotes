@@ -159,7 +159,7 @@ Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options 
 |---|---|---|---|
 | SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net**, sans altération de couleur. |
 | SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Encre manuscrite bleue conservée ; texte de photo toujours lisible. |
-| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever : vérifier séparément le comportement souhaité. |
+| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : la zone recouverte s'intensifie également ; aucun point sombre dû à la fréquence d'échantillonnage. |
 | SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |

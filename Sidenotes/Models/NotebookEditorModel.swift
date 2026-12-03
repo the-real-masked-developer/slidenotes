@@ -1649,7 +1649,7 @@ final class NotebookEditorModel {
         var inkImage = UIImage()
         if !sel.strokes.isEmpty {
             UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                inkImage = PKDrawing(strokes: sel.strokes).image(from: sel.bounds, scale: 2)
+                inkImage = GPenMarkerRenderer.image(sel.strokes, rect: sel.bounds, scale: 2)
             }
         }
         var files: [UUID: UIImage] = [:]

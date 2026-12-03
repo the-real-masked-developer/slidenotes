@@ -55,7 +55,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var chunkStart = 0
     private var chunkLayers: [CAShapeLayer] = []
     private var activeLayer: CAShapeLayer?
-    private var markerPath = CGMutablePath()
+    private var markerTracker: MarkerPassTracker?
+    private var markerPoints: [CGPoint] = []
     private var markerIndex = 0
     private var movementTime: CFTimeInterval = 0
     private var movementPoint: CGPoint = .zero
@@ -200,32 +201,44 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         defer { CATransaction.commit() }
         if let shape = adjustedShape {
             clearChunks()
-            activeLayer.path = outline(shapeDots(shape))
+            if c.nib == .marker {
+                activeLayer.path = GPenMarkerRenderer.roundPath(shape.map { CGPoint(x: $0.x * target.zoom, y: $0.y * target.zoom) }, width: c.width * target.zoom)
+            } else { activeLayer.path = outline(shapeDots(shape)) }
             return
         }
         if c.straight, let first = real.first, let last = predicted.last ?? real.last {
             clearChunks()
-            activeLayer.path = outline(shapeDots([first.point, last.point]))
+            if c.nib == .marker {
+                activeLayer.path = GPenMarkerRenderer.roundPath([first.point, last.point].map { CGPoint(x: $0.x * target.zoom, y: $0.y * target.zoom) }, width: c.width * target.zoom)
+            } else { activeLayer.path = outline(shapeDots([first.point, last.point])) }
             return
         }
         let live = tail(predicted)
         if c.nib == .marker {
-            // Le marqueur est une seule surface transparente par geste. Un autre
-            // geste est un autre objet, donc ses passages se composent.
+            let z = target.zoom
+            func path(_ points: [CGPoint]) -> CGPath {
+                GPenMarkerRenderer.roundPath(points.map { CGPoint(x: $0.x * z, y: $0.y * z) }, width: c.width * z)
+            }
+            // Seuls les échantillons réels peuvent ouvrir une nouvelle couche.
+            // La prédiction reste dans la dernière couche et n'est pas persistée.
             while markerIndex < settled.count {
-                if markerIndex == 0 { addDisk(settled[0], to: markerPath, zoom: target.zoom) }
-                else { addLink(settled[markerIndex - 1], settled[markerIndex], to: markerPath, zoom: target.zoom) }
+                let point = settled[markerIndex].point
+                if let split = markerTracker?.add(point) {
+                    markerPoints.append(split)
+                    let layer = makeLayer()
+                    layer.path = path(markerPoints)
+                    chunkLayers.append(layer)
+                    markerPoints = [split]
+                }
+                markerPoints.append(point)
                 markerIndex += 1
             }
-            let p = CGMutablePath()
-            p.addPath(markerPath)
-            var previous = settled.last
-            for dot in live {
-                if let previous { addLink(previous, dot, to: p, zoom: target.zoom) }
-                else { addDisk(dot, to: p, zoom: target.zoom) }
-                previous = dot
+            activeLayer.path = path(markerPoints + live.map(\.point))
+            // La couche courante doit rester au-dessus des passages figés.
+            if let parent = activeLayer.superlayer, parent.sublayers?.last !== activeLayer {
+                activeLayer.removeFromSuperlayer()
+                parent.addSublayer(activeLayer)
             }
-            activeLayer.path = p
             return
         }
         // Les anciens morceaux opaques restent immobiles. Seule la fin est retracée.
@@ -257,6 +270,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementPoint = first.point
         pressureEstimate = first.pressure
         activeLayer = makeLayer()
+        if c.nib == .marker { markerTracker = MarkerPassTracker(width: c.width) }
         append(first)
         show([])
         if c.shapes && !c.straight {
@@ -363,7 +377,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         settled.removeAll(keepingCapacity: true)
         settledIndex = 0
         markerIndex = 0
-        markerPath = CGMutablePath()
+        markerTracker = nil
+        markerPoints.removeAll(keepingCapacity: true)
         snapped = nil
         adjustedShape = nil
     }

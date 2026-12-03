@@ -17,9 +17,9 @@
 ## Architecture
 - Capture coalescée UIKit, temps monotones, prediction max 25 ms / 6 points uniquement pour aperçu.
 - Lissage local non récursif : un échantillon réel suivant, limitation de correction à 1,8 pt écran au maximum, 0 % = position brute. Pression interpolée séparément ; stylo bille régulier, plume directionnelle, pinceau sensible à la pression/inclinaison.
-- Aperçu Core Animation : union de disques et liens, morceaux opaques figés à 64 points, marqueur par geste avec une surface translucide. Un geste continu produit un PKStroke, sauf pointillés/gomme bitmap historiques. Pas de nouveau format ni dépendance.
+- Aperçu Core Animation : union de disques et liens, morceaux opaques figés à 64 points, marqueur par passage avec une surface translucide. Un geste continu produit un PKStroke, sauf pointillés/gomme bitmap historiques. Pas de nouveau format ni dépendance.
 - Maintien ~480 ms : ligne, ellipse/cercle ou polygone simple si reconnu ; haptique iOS une fois. Annulation du geste ne sauvegarde rien.
-- Composition source-over sous l'encre ; plusieurs gestes se recouvrent, sans points sombres au sein d'un passage. La demande d'accumulation lors d'un retour continu est à confirmer/mesurer : ce premier prototype ne sépare pas les passages internes à un geste.
+- Composition source-over sous l'encre ; plusieurs gestes se recouvrent, sans points sombres au sein d'un passage. La correction explicite de l'utilisateur exige aussi l'accumulation sans lever : détecteur de retour non local par grille échantillonnée selon la largeur, couches alpha par passage au sein d'un même PKStroke. Géométrie ronde partagée avec export et sélection. Détecteur heuristique : tester croisements, boucles et angles de retour courts, ainsi que l'ordre de couleurs des anciens traits masqués (fallback PencilKit).
 - Lasso : intersection segment/polygone, épaisseur approximée par taille du point transformé ; rectangles orientés pour autres objets. Masque exact des traits bitmap et courbes interpolées à vérifier.
 - Cinq mines propres aux types ; échelle logarithmique existante : bille 0,1–12 pt, plume 0,1–18 pt, pinceau 0,1–32 pt. Les anciens réglages sont conservés. Le choix natif garde les fonctions personnalisées qui exigeaient un fallback historique.
 

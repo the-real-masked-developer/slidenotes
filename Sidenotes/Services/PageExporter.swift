@@ -102,7 +102,8 @@ struct PageRenderView: View {
         let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
         var image = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = drawing.image(from: rect, scale: 3)
+            image = highlights ? GPenMarkerRenderer.render(drawing.strokes, rect: rect, scale: 3)
+                               : drawing.image(from: rect, scale: 3)
         }
         return (image: image, rect: rect)
     }

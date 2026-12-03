@@ -18,7 +18,7 @@ final class PageInkView: PKCanvasView {
     /// Couche de capture (stabilisation > 0 %) : PencilKit y enregistre le trait, presque invisible ;
     /// le trait est ensuite lissé puis posé sur la toile de la page.
     var isCapture = false
-    /// Surligneurs de la page, affichés par la toile `marks` (au-dessus, en « produit ») et non par celle-ci.
+    /// Surligneurs de la page, affichés séparément sous l'encre manuscrite.
     var marks: [PKStroke] = []
 }
 
@@ -91,9 +91,9 @@ final class PageCell: UIView {
     let ink = PageInkView()
     let capture = PageInkView()
     let gpenOverlay = UIView()
-    /// Surligneurs, affichés AU-DESSUS de l'écriture en mode « produit » (multiply), comme un vrai fluo :
-    /// le papier prend la couleur, l'encre reste foncée et nette, juste teintée. Présente seulement s'il y a du surlignage.
+    /// Surligneurs sous l'encre manuscrite : vectoriels lorsque possible, PencilKit pour les masques.
     let marks = PageInkView()
+    let vectorMarks = GPenMarkerView(frame: .zero)
 
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
@@ -149,7 +149,10 @@ final class PageCell: UIView {
         host.view.layer.zPosition = 0
         ink.layer.zPosition = 10
         capture.layer.zPosition = 11
-        marks.layer.zPosition = 12
+        marks.layer.zPosition = 8.9
+        vectorMarks.layer.zPosition = 9
+        vectorMarks.isHidden = true
+        addSubview(vectorMarks)
         marks.isUserInteractionEnabled = false
         marks.drawingGestureRecognizer.isEnabled = false
         gpenOverlay.isUserInteractionEnabled = false
@@ -183,6 +186,8 @@ final class PageCell: UIView {
             pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
         }
         if gpenOverlay.frame != bounds { gpenOverlay.frame = bounds }
+        if vectorMarks.frame != bounds { vectorMarks.frame = bounds }
+        vectorMarks.setZoom(zoom)
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
         // pour un aperçu aussi net que le trait final, à tous les zooms.
@@ -432,10 +437,19 @@ struct NotebookCanvas: UIViewRepresentable {
                 ink.drawing = shown
                 suppress = false
             }
+            let previousMarks = ink.marks
             ink.marks = highlights
             ink.strokeCount = ink.drawing.strokes.count
             guard let cell else { return }
-            if highlights.isEmpty {
+            // Ne pas reconstruire les formes du surligneur à chaque frappe de stylo.
+            let marksChanged = !Self.sameInk(PKDrawing(strokes: previousMarks), PKDrawing(strokes: highlights))
+            if marksChanged || highlights.isEmpty {
+                let vector = highlights.filter(GPenMarkerRenderer.supports)
+                cell.vectorMarks.setStrokes(vector)
+                cell.vectorMarks.isHidden = vector.isEmpty
+            }
+            let fallback = highlights.filter { !GPenMarkerRenderer.supports($0) }
+            if fallback.isEmpty {
                 // Aucun surlignage : toile masquée, aucun calcul de mélange (économie d'énergie).
                 if !cell.marks.isHidden {
                     cell.marks.isHidden = true
@@ -443,11 +457,11 @@ struct NotebookCanvas: UIViewRepresentable {
                     cell.marks.layer.compositingFilter = nil
                 }
             } else {
-                let nextMarks = PKDrawing(strokes: highlights)
+                let nextMarks = PKDrawing(strokes: fallback)
                 if !Self.sameInk(cell.marks.drawing, nextMarks) { cell.marks.drawing = nextMarks }
                 cell.marks.layer.compositingFilter = nil
                 // Composition source-over sous les traits : la teinte de l'encre manuscrite est conservée.
-                cell.marks.layer.zPosition = 9
+                cell.marks.layer.zPosition = 8.9
                 cell.marks.isHidden = false
             }
         }

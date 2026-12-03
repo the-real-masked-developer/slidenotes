@@ -228,7 +228,7 @@ enum GPenTMath {
         guard d1 > 0.0001, d2 > 0.0001 else { return b }
         let cosine = min(1, max(-1, (u.x * v.x + u.y * v.y) / (d1 * d2)))
         let corner: CGFloat = min(d1, d2) * z > 1.5
-            ? min(max((cosine + 0.15) / 0.95, 0), 1) : 1
+            ? min(max((cosine - 0.20) / 0.65, 0), 1) : 1
         let ratio = d1 / (d1 + d2)
         let chord = CGPoint(x: a.x + (c.x - a.x) * ratio, y: a.y + (c.y - a.y) * ratio)
         let dx = chord.x - b.x, dy = chord.y - b.y
@@ -423,5 +423,91 @@ enum InkHitGeometry {
             let x = p.x - c.x, y = p.y - c.y
             return CGPoint(x: c.x + x * cs - y * sn, y: c.y + x * sn + y * cs)
         }
+    }
+}
+
+
+/// Segmente un geste de surligneur en passages. Les points adjacents appartiennent
+/// à la même surface ; un retour sur une zone plus ancienne ouvre un nouveau passage.
+/// La grille évite de comparer tous les points entre eux. La précision est relative
+/// à la mine, pas à l'écran ou à la fréquence des événements.
+struct MarkerPassTracker {
+    private struct Cell: Hashable { let x: Int; let y: Int }
+    private struct Entry { let point: CGPoint; let arc: CGFloat }
+    private var grid: [Cell: Entry] = [:]
+    private var last: CGPoint?
+    private var arc: CGFloat = 0
+    private var carry: CGFloat = 0
+    private let width: CGFloat
+    private let spacing: CGFloat
+
+    init(width: CGFloat) {
+        self.width = max(width, 0.1)
+        spacing = max(width * 0.25, 0.1)
+    }
+
+    private func key(_ p: CGPoint) -> Cell {
+        Cell(x: Int(floor(p.x / spacing)), y: Int(floor(p.y / spacing)))
+    }
+
+    /// Renvoie le premier point du nouveau passage, s'il y a véritable retour.
+    /// Les directions très rapprochées (jonctions, petits tremblements) sont exclues.
+    mutating func add(_ point: CGPoint) -> CGPoint? {
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        guard let a = last else {
+            last = point
+            grid[key(point)] = Entry(point: point, arc: 0)
+            return nil
+        }
+        let length = GPenTMath.distance(a, point)
+        guard length > 0.0001 else { return nil }
+        defer { last = point }
+        var result: CGPoint?
+        var offset = spacing - carry
+        // Les entrées représentent l'arc déjà parcouru, échantillonné à pas fixe.
+        while offset <= length {
+            let t = offset / length
+            let q = CGPoint(x: a.x + (point.x - a.x) * t, y: a.y + (point.y - a.y) * t)
+            let current = arc + offset
+            let cell = key(q)
+            var revisit = false
+            if result == nil {
+                for dx in -4...4 {
+                    for dy in -4...4 {
+                        guard let e = grid[Cell(x: cell.x + dx, y: cell.y + dy)],
+                              current - e.arc > width * 1.65,
+                              GPenTMath.distance(q, e.point) < width * 0.70 else { continue }
+                        revisit = true
+                        break
+                    }
+                    if revisit { break }
+                }
+            }
+            if revisit {
+                result = q
+                grid.removeAll(keepingCapacity: true)
+            }
+            if grid[cell] == nil { grid[cell] = Entry(point: q, arc: current) }
+            offset += spacing
+        }
+        carry = length - (offset - spacing)
+        arc += length
+        return result
+    }
+
+    static func split(_ points: [CGPoint], width: CGFloat) -> [[CGPoint]] {
+        guard let first = points.first else { return [] }
+        var tracker = MarkerPassTracker(width: width)
+        _ = tracker.add(first)
+        var passes: [[CGPoint]] = [[first]]
+        for point in points.dropFirst() {
+            if let split = tracker.add(point) {
+                passes[passes.count - 1].append(split)
+                passes.append([split, point])
+            } else {
+                passes[passes.count - 1].append(point)
+            }
+        }
+        return passes
     }
 }
