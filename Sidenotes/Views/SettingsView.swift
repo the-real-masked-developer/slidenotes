@@ -96,7 +96,10 @@ struct SettingsView: View {
                         }
                         .disabled(backup.isRunning || chooseDataFolder == nil)
                     }
-                    if let storageError { Text(storageError).font(.footnote).foregroundStyle(.red) }
+                    if let storageError {
+                        Text(storageError).font(.footnote)
+                            .foregroundStyle(storageError.hasPrefix("✅") ? Color.green : Color.red)
+                    }
                 } header: {
                     Text("Bibliothèque")
                 } footer: {
@@ -133,6 +136,10 @@ struct SettingsView: View {
                         .disabled(backup.isRunning || chooseDataFolder == nil)
                         if let date = backup.lastBackup {
                             LabeledContent("Dernière sauvegarde", value: date.formatted(date: .omitted, time: .shortened))
+                        }
+                        if let storageError, storageError.contains("Sauvegardes") || !storageError.hasPrefix("✅") {
+                            Text(storageError).font(.footnote)
+                                .foregroundStyle(storageError.hasPrefix("✅") ? Color.green : Color.red)
                         }
                         if let err = backup.lastError {
                             Text(err).font(.footnote).foregroundStyle(.red)
@@ -622,36 +629,95 @@ private struct KeyboardWritingSection: View {
 }
 
 
-// Le sélecteur de dossiers est présenté par la bibliothèque, après fermeture des réglages.
-// Ne pas placer le picker dans une Section conditionnelle du Form.
 enum DataFolderPurpose: String, Identifiable {
     case library, backup
     var id: String { rawValue }
 }
 
-struct DataFolderPicker: UIViewControllerRepresentable {
-    var onPick: (URL?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
-        controller.allowsMultipleSelection = false
-        controller.delegate = context.coordinator
-        return controller
-    }
-
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {
-        context.coordinator.onPick = onPick
-    }
-
-    @MainActor final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        var onPick: (URL?) -> Void
-        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onPick(urls.first)
+/// Applique le dossier choisi : attend la fin d'une sauvegarde en cours plutôt que d'échouer,
+/// et renvoie un message clair (succès ou erreur).
+@MainActor
+enum DataFolderAction {
+    static func choose(_ purpose: DataFolderPurpose, store: LibraryStore, done: @escaping (_ message: String, _ ok: Bool) -> Void) {
+        let start: URL? = purpose == .library ? StorageManager.shared.externalRoot : nil
+        FolderPicker.present(startingAt: start) { url in
+            guard let url else { return }
+            Task { @MainActor in
+                // Une sauvegarde automatique peut tourner (elle démarre juste après le choix du dossier de sauvegarde).
+                for _ in 0..<120 where BackupManager.shared.isRunning { try? await Task.sleep(for: .milliseconds(500)) }
+                store.retryPendingWrites()
+                do {
+                    switch purpose {
+                    case .library:
+                        try store.moveLibrary(to: url)
+                        done("✅ Bibliothèque : \(StorageManager.shared.locationDescription)", true)
+                    case .backup:
+                        try BackupManager.shared.setExternalFolder(url)
+                        done("✅ Sauvegardes : \(BackupManager.shared.folderDescription)", true)
+                    }
+                } catch {
+                    done(message(for: error), false)
+                }
+            }
         }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
+    }
+
+    private static func message(for error: Error) -> String {
+        let e = error as NSError
+        if e.domain == NSCocoaErrorDomain {
+            switch e.code {
+            case CocoaError.fileReadNoPermission.rawValue, CocoaError.fileWriteNoPermission.rawValue:
+                return "Ce dossier n'est pas accessible. Choisis un dossier dans « Sur mon iPad » ou iCloud Drive, entre dedans, puis touche « Ouvrir »."
+            case CocoaError.fileWriteUnknown.rawValue:
+                return "Une sauvegarde ou un enregistrement est encore en cours. Réessaie dans quelques secondes."
+            default: break
+            }
+        }
+        return e.localizedDescription
+    }
+}
+
+/// Explorateur de dossiers présenté directement par UIKit, par-dessus ce qui est à l'écran
+/// (réglages, écran d'accueil du premier lancement). Pas de feuille SwiftUI intermédiaire :
+/// sur iPad en paysage, la feuille redimensionnée puis fermée faisait planter l'explorateur.
+@MainActor
+enum FolderPicker {
+    private static var delegate: Delegate?
+
+    static func present(startingAt start: URL? = nil, completion: @escaping (URL?) -> Void) {
+        guard delegate == nil, let top = topViewController() else { completion(nil); return }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        if let start { picker.directoryURL = start }
+        picker.modalPresentationStyle = .formSheet
+        let d = Delegate { url in
+            delegate = nil
+            // On laisse l'explorateur se fermer complètement avant d'agir.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completion(url) }
+        }
+        delegate = d
+        picker.delegate = d
+        picker.presentationController?.delegate = d
+        top.present(picker, animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first?.windows.first
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+
+    final class Delegate: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+        let done: (URL?) -> Void
+        private var finished = false
+        init(done: @escaping (URL?) -> Void) { self.done = done }
+        private func finish(_ url: URL?) { guard !finished else { return }; finished = true; done(url) }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(urls.first) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil) }
     }
 }
 

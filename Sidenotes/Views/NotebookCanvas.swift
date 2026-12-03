@@ -85,16 +85,10 @@ final class PageCell: UIView {
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
-        // Toile d'aperçu du moteur : coordonnées = coordonnées de page (agrandie par transformation).
-        if capture.bounds.size != pageSize || capture.transform.a != zoom {
-            capture.transform = .identity
-            capture.bounds = CGRect(origin: .zero, size: pageSize)
-            capture.transform = CGAffineTransform(scaleX: zoom, y: zoom)
-            capture.contentSize = pageSize
-            capture.contentScaleFactor = UIScreen.main.scale * max(zoom, 1)   // net malgré l'agrandissement
-        }
-        capture.center = CGPoint(x: f.width / 2, y: f.height / 2)
-        for v in [ink] {
+        // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
+        // pour un aperçu aussi net que le trait final, à tous les zooms.
+        if capture.transform != .identity { capture.transform = .identity }
+        for v in [ink, capture] {
             if v.frame != bounds { v.frame = bounds }
             if abs(v.zoomScale - zoom) > 0.0001 {
                 v.minimumZoomScale = min(zoom, v.zoomScale)

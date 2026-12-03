@@ -17,6 +17,10 @@ struct PagesSidebar: View {
     @State private var clearID: UUID?
     @State private var trashID: UUID?
     @State private var moveIDs: [UUID]?
+    // Réorganisation : page maintenue, position du doigt, cadres des miniatures.
+    @State private var dragID: UUID?
+    @State private var dragPoint: CGPoint = .zero
+    @State private var frames: [UUID: CGRect] = [:]
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private var orderedSelection: [UUID] { model.pageIDs.filter { selected.contains($0) } }
@@ -40,12 +44,16 @@ struct PagesSidebar: View {
                         ForEach(shown) { item in cell(index: item.index, id: item.id) }
                     }
                     .padding(12)
+                    .coordinateSpace(name: "pagesGrid")
+                    .onPreferenceChange(ThumbFramesKey.self) { frames = $0 }
+                    .overlay(alignment: .topLeading) { dropIndicator }
                 }
+                .scrollDisabled(dragID != nil)
             }
             if selecting {
                 actionBar.transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
-                Text("Maintiens une page puis glisse-la pour la déplacer.")
+                Text("Maintiens une page, puis glisse-la : un trait montre où elle sera déposée.")
                     .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6)).padding(8)
             }
         }
@@ -75,6 +83,72 @@ struct PagesSidebar: View {
             }
             .environment(store)
             .lavenderPanel()
+        }
+    }
+
+    // MARK: Réorganisation
+
+    private func reorderGesture(_ id: UUID) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("pagesGrid")))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    if dragID == nil {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(Motion.snappy) { dragID = id }
+                        dragPoint = frames[id].map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
+                    }
+                case .second(true, let drag?):
+                    if dragID == nil { withAnimation(Motion.snappy) { dragID = id } }
+                    dragPoint = drag.location
+                default: break
+                }
+            }
+            .onEnded { _ in
+                defer { withAnimation(Motion.snappy) { dragID = nil } }
+                guard let from = dragID, let gap = dropGap(), let src = model.pageIDs.firstIndex(of: from) else { return }
+                guard gap != src && gap != src + 1 else { return }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(Motion.snappy) { model.movePages(fromOffsets: IndexSet(integer: src), toOffset: gap) }
+            }
+    }
+
+    /// Miniature la plus proche du doigt, et côté (avant / après).
+    private func dropTarget() -> (id: UUID, after: Bool)? {
+        guard dragID != nil, !frames.isEmpty else { return nil }
+        let visible = frames.filter { k, _ in shown.contains { $0.id == k } }
+        guard let best = visible.min(by: { a, b in distance(dragPoint, a.value) < distance(dragPoint, b.value) }) else { return nil }
+        return (best.key, dragPoint.x > best.value.midX)
+    }
+
+    private func distance(_ p: CGPoint, _ r: CGRect) -> CGFloat {
+        let dx = max(r.minX - p.x, 0, p.x - r.maxX), dy = max(r.minY - p.y, 0, p.y - r.maxY)
+        return hypot(dx, dy)
+    }
+
+    /// Position d'insertion dans la liste complète des pages.
+    private func dropGap() -> Int? {
+        guard let t = dropTarget(), let i = model.pageIDs.firstIndex(of: t.id) else { return nil }
+        return t.after ? i + 1 : i
+    }
+
+    @ViewBuilder
+    private var dropIndicator: some View {
+        if let id = dragID, let t = dropTarget(), let r = frames[t.id] {
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Theme.ink)
+                    .frame(width: 4, height: r.height)
+                    .position(x: t.after ? r.maxX + 6 : r.minX - 6, y: r.midY)
+                    .animation(Motion.snappy, value: t.id)
+                    .animation(Motion.snappy, value: t.after)
+                PageThumb(model: model, pageID: id)
+                    .frame(width: 70, height: 99)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                    .position(dragPoint)
+            }
+            .allowsHitTesting(false)
         }
     }
 
@@ -159,12 +233,13 @@ struct PagesSidebar: View {
                         onSelect(index)
                     }
                 }
-                .draggable(id.uuidString)
-                .dropDestination(for: String.self) { items, _ in
-                    guard let s = items.first, let from = UUID(uuidString: s), from != id else { return false }
-                    withAnimation(Motion.snappy) { model.movePage(from, to: id) }
-                    return true
-                }
+                .opacity(dragID == id ? 0.35 : 1)
+                .scaleEffect(dragID == id ? 0.94 : 1)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: ThumbFramesKey.self, value: [id: g.frame(in: .named("pagesGrid"))])
+                })
+                // Maintenir puis glisser : réorganiser (un trait montre où la page sera déposée).
+                .gesture(reorderGesture(id), including: selecting ? .subviews : .all)
             // Numéro et options de la page.
             Menu { pageMenu(id: id, landscape: landscape) } label: {
                 HStack(spacing: 3) {
@@ -270,5 +345,12 @@ struct DocumentChooser: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }
+    }
+}
+
+private struct ThumbFramesKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }

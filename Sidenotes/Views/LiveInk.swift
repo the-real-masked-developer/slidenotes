@@ -209,7 +209,10 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     private func sample(_ t: UITouch, in view: UIView) -> Sample {
         let pencil = t.type == .pencil
         let force: CGFloat = pencil && t.maximumPossibleForce > 0 ? min(t.force / t.maximumPossibleForce, 1) : 0.4
-        return Sample(p: t.preciseLocation(in: view), t: t.timestamp, force: force,
+        // La toile d'aperçu est zoomée nativement : ses coordonnées sont celles de la page × zoom.
+        let z = max(tgt?.zoom ?? 1, 0.01)
+        let loc = t.preciseLocation(in: view)
+        return Sample(p: CGPoint(x: loc.x / z, y: loc.y / z), t: t.timestamp, force: force,
                       azimuth: pencil ? t.azimuthAngle(in: view) : 0,
                       altitude: pencil ? t.altitudeAngle : .pi / 2)
     }

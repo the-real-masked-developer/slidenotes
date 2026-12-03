@@ -3,6 +3,14 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Retours v1.0.56 — 03/12/2026 (Claude, branche `claude/retours-v56`) ⏳
+- Fenêtres claires forcées en mode clair (`lavenderPanel`) : texte blanc invisible en mode sombre (Nouveau carnet, Couverture).
+- `CoverThumb` : miniature de couverture rendue à la taille d'une page puis réduite (l'ancienne réduisait une vue déjà petite → minuscule et non touchable). `contentShape` sur les vignettes.
+- Explorateur de dossiers : `FolderPicker` présente `UIDocumentPickerViewController` directement en UIKit (plus de feuille SwiftUI fermée/rouverte, plantage iPad paysage). `DataFolderAction` attend la fin d'une sauvegarde (avant : `fileWriteUnknown` si une sauvegarde tournait juste après le choix du dossier de sauvegarde) et affiche le chemin choisi. Premier lancement : Bibliothèque + Sauvegardes, bouton Terminer.
+- Moteur : toile d'aperçu avec la même géométrie zoomée que la toile de la page (avant : échelle 1 + transformation → crénelage pendant le tracé). Largeur native = largeur ÷ `InkCalibration.ratio` (mêmes épaisseurs entre moteurs). Natif par défaut (réinitialisé une fois, clé `tool.engineReset57`).
+- Réorganisation maison (appui long + glisser, trait d'insertion) : couleurs de la barre flottante, pages du volet ; accueil : glisser sur un dossier / zone « sortir du dossier ». Favori : cœur rose (`FavoriteBadge`).
+- À vérifier sur appareil : qualité de bille/plume avec PenEngineV1, gestes dans les listes défilantes.
+
 ## Retours v1.0.53 — 03/12/2026 (Claude) ✅ livré en v1.0.56
 - Renommage complet en **Sidenotes** demandé par l'utilisateur (« supprime toute notion de slidenotes… ; je n'ai encore rien enregistré ») : dossier `Sidenotes/`, cible et schéma Xcode `Sidenotes`, `Sidenotes.ipa`, bundle `com.monnom.sidenotes`, UTType `com.monnom.sidenotes.notebook`, extension `.sidenotes`, schéma d'URL `sidenotes://`, service Keychain `Sidenotes`. Le dépôt GitHub garde son nom `slidenotes` (URL de mise à jour inchangée). L'ancienne app ne se met pas à jour vers la nouvelle : nouvelle installation, clés API à ressaisir.
 - Choix des dossiers corrigé : la bibliothèque vit **directement** dans le dossier choisi (plus de sous-dossier « … Library » créé à l'intérieur, cause du « mauvais dossier »). Anciens réglages avec signet parent toujours lus. Description des dossiers « parent › nom ».

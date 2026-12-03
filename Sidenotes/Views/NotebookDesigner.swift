@@ -14,7 +14,7 @@ struct OptionTile<Preview: View>: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 preview()
-                    .frame(width: width, height: width * 1.3)
+                    .frame(width: width, height: width * 1.414)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(selected ? Theme.ink : Theme.ink.opacity(0.18), lineWidth: selected ? 3 : 1))
@@ -25,9 +25,25 @@ struct OptionTile<Preview: View>: View {
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(width: width + 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Miniature fidèle d'une couverture : rendue à la taille réelle d'une page, puis réduite.
+struct CoverThumb: View {
+    let cover: CoverInfo
+    var tone: PaperTone = .white
+    let width: CGFloat
+    var body: some View {
+        let s = width / PageMetrics.width
+        CoverPageView(cover: cover, tone: tone)
+            .frame(width: PageMetrics.width, height: PageMetrics.minHeight)
+            .scaleEffect(s)
+            .frame(width: width, height: PageMetrics.minHeight * s)
+            .allowsHitTesting(false)
     }
 }
 
@@ -60,6 +76,7 @@ struct CoverColorPicker: View {
                             .font(.caption2).foregroundStyle(Theme.ink.opacity(0.8)).lineLimit(1)
                     }
                     .frame(width: 58)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
             }
@@ -76,10 +93,8 @@ struct CoverStylePicker: View {
         DesignerSection(title: "Style de couverture", icon: "book.closed") {
             ForEach(CoverStyle.allCases) { st in
                 OptionTile(label: st.label, selected: style == st) {
-                    CoverPageView(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
-                                                   font: font, style: st.rawValue), tone: .white)
-                        .scaleEffect(76 / PageMetrics.width)
-                        .frame(width: 76, height: 76 * 1.3, alignment: .top)
+                    CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
+                                                font: font, style: st.rawValue), width: 76)
                 } action: { withAnimation(Motion.snappy) { style = st } }
             }
         }
@@ -179,10 +194,8 @@ struct CoverCustomizer: View {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack {
                         Spacer()
-                        CoverPageView(cover: CoverInfo(title: doc?.title ?? "", colorHex: hex, date: doc?.createdAt ?? .now,
-                                                       font: font, style: style.rawValue), tone: .white)
-                            .scaleEffect(170 / PageMetrics.width)
-                            .frame(width: 170, height: 170 * PageMetrics.minHeight / PageMetrics.width)
+                        CoverThumb(cover: CoverInfo(title: doc?.title ?? "", colorHex: hex, date: doc?.createdAt ?? .now,
+                                                    font: font, style: style.rawValue), width: 170)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
                         Spacer()
@@ -209,7 +222,7 @@ struct CoverCustomizer: View {
                 }
             }
         }
-        .tint(Theme.ink)
+        .lavenderPanel()
         .onAppear {
             hex = doc?.coverHex ?? Swatches.covers[0]
             style = doc?.coverStyle.flatMap(CoverStyle.init(rawValue:)) ?? .classic

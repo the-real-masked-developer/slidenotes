@@ -254,16 +254,16 @@ struct MorePanel: View {
                             model.reload()
                         } label: {
                             VStack(spacing: 4) {
-                                CoverPageView(cover: CoverInfo(title: doc?.title ?? "Cours", colorHex: doc?.coverHex ?? "#9C8FC9",
-                                                               date: doc?.createdAt ?? .now, font: doc?.coverFont, style: st.rawValue),
-                                              tone: .white)
-                                    .scaleEffect(0.09).frame(width: 54, height: 76)
+                                CoverThumb(cover: CoverInfo(title: doc?.title ?? "Cours", colorHex: doc?.coverHex ?? "#9C8FC9",
+                                                            date: doc?.createdAt ?? .now, font: doc?.coverFont, style: st.rawValue),
+                                           width: 54)
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                                     .overlay(RoundedRectangle(cornerRadius: 4)
                                         .stroke(current == st.rawValue ? Theme.ink : Theme.ink.opacity(0.2), lineWidth: current == st.rawValue ? 2.5 : 1))
                                 Text(st.label).font(.caption2).lineLimit(1)
                             }
                             .frame(width: 64)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle())
                     }
