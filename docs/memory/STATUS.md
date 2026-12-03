@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## GPen T — 03/12/2026 (ChatGPT, `chatgpt/gpen-t`) ⏳
+- L'utilisateur indique que le moteur Claude fonctionne mal et demande un troisième moteur indépendant (stylo + surligneur), sélection Natif/Claude/GPen T, cinq mines, stabilisation, maintien avec haptique, effacement gribouillé et lasso au moindre contact ; surligneur qui préserve l'encre.
+- Base inspectée : main `2d901a5551f54dc08c0341f1f81e3bc25b71a7ae`. PR #32 distribution et #33 export GoodNotes séparées ; ne pas écraser les travaux concurrents. Premier checkpoint : calculs purs indépendants et tests ; intégration UIKit et compilation à suivre.
+
 ## Compagnon — 03/12/2026 (Claude, branche `claude/compagnon`, sur `claude/retours-pages`) ⏳
 - Demande utilisateur : trombone animé avec des yeux, flottant, déplaçable, sur le côté par défaut ; bulles « Tu veux décrire cette diapo ? :) » pas tout le temps ; toucher = options de la diapo nouvellement créée.
 - `Views/CompanionView.swift` : `PaperclipWire` (Shape, boîte 28×60), `PaperclipBuddy` (yeux, clignement, sourire), `CompanionOverlay` (bord droit/gauche + hauteur en `@AppStorage`, glisser = rangé sur le bord le plus proche, bulle `BubbleShape` 8 s, petit saut), `CompanionMenu` (popover : décrire, texte lu, corriger, rogner, IA, aller à la diapo ; bulles ; masquer). Réglages › App › Compagnon.
