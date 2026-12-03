@@ -1108,10 +1108,20 @@ final class LibraryStore {
     }
 
     func setRichText(_ data: Data, page slideID: UUID, in docID: UUID) {
-        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }),
-              documents[i].slides[j].richText != data else { return }
-        documents[i].slides[j].richText = data
-        persist(i)
+        setRichTexts([slideID: data], in: docID)
+    }
+
+    /// Enregistrer toutes les pages touchées par une redistribution dans le même document.
+    func setRichTexts(_ changes: [UUID: Data], in docID: UUID) {
+        guard !changes.isEmpty, let i = index(docID) else { return }
+        var changed = false
+        for j in documents[i].slides.indices {
+            guard let data = changes[documents[i].slides[j].id],
+                  documents[i].slides[j].richText != data else { continue }
+            documents[i].slides[j].richText = data
+            changed = true
+        }
+        if changed { persist(i) }
     }
 
     func deleteSlides(_ ids: [UUID], in docID: UUID) {

@@ -247,6 +247,7 @@ struct NotebookCanvas: UIViewRepresentable {
         scroll.addInteraction(pencil)
 
         c.scroll = scroll
+        c.blocksInk = blocksInk
         c.container = container
         c.defaultPanTypes = scroll.panGestureRecognizer.allowedTouchTypes
         // Tracé stabilisé en temps réel (stabilisation > 0 %) : un seul geste pour tout le carnet,
@@ -743,7 +744,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func scroll(to index: Int) {
-            guard let scroll, let frame = model.pageFrame(index) else { return }
+            guard let scroll, model.pageIDs.indices.contains(index), let frame = model.pageFrame(index) else { return }
             let z = effectiveZoom
             let animated = !(model.tool == .text && model.richFocus?.page == model.pageIDs[index])
             if model.layoutHorizontal {

@@ -944,7 +944,7 @@ final class NotebookEditorModel {
     }
 
     private func storeRich(_ id: UUID, _ text: NSAttributedString) {
-        richCache[id] = text
+        richCache[id] = NSAttributedString(attributedString: text)
         richDirty.insert(id)
     }
 
@@ -985,7 +985,7 @@ final class NotebookEditorModel {
             }
             var target = next
             if target == nil {
-                saveNow(reloadOnMerge: false)
+                // Ne pas sauvegarder une redistribution incomplète (le surplus est encore en mémoire).
                 target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
                 if let t = target { richCache[t] = NSAttributedString(); created = true; reload(resetUndo: false) }
             }
@@ -1041,9 +1041,11 @@ final class NotebookEditorModel {
 
     func flushRichText() {
         richSaveTask?.cancel()
+        var changes: [UUID: Data] = [:]
         for id in richDirty {
-            if let t = richCache[id], pageIDs.contains(id) { store.setRichText(RichText.encode(t), page: id, in: docID) }
+            if let t = richCache[id], pageIDs.contains(id) { changes[id] = RichText.encode(t) }
         }
+        store.setRichTexts(changes, in: docID)
         richDirty = []
     }
 
