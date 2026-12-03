@@ -432,9 +432,9 @@ final class NotebookEditorModel {
             // (bille régulière, plume selon l'angle, pinceau selon l'appui).
             return (.pen, UIColor(Color(hex: penColors[penColorIndex])), penWidths[penWidthIndex])
         case .highlighter:
-            // Transparence choisie pour des couleurs fluo bien vives, tout en laissant lire le texte de la diapo dessous
-            // (l'écriture manuscrite, elle, passe toujours par-dessus le surligneur).
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.45)
+            // Surligneur affiché en mode « produit » : couleur bien vive sur le papier, l'encre dessous reste foncée
+            // (juste teintée) et parfaitement lisible.
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(0.6)
             return (.monoline, color, highlighterWidths[highlighterWidthIndex])
         default:
             return nil

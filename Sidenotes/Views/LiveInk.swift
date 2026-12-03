@@ -149,14 +149,18 @@ final class InkCaptureGesture: UIGestureRecognizer {
 /// - Aperçu vectoriel (Core Animation) en coordonnées d'écran : net, sans crénelage, jusqu'au lever du stylet.
 /// - Trait final : encre « stylo » de PencilKit, mêmes points et mêmes épaisseurs que l'aperçu (pas de saut).
 /// - Pointes : bille (régulière), plume (bec biseauté : épaisse en travers, fine dans l'axe), pinceau (selon l'appui),
-///   surligneur (pointe ronde, transparente, toujours SOUS l'écriture).
+///   surligneur (pointe ronde, en mode « produit » : colore le papier et teinte l'encre sans jamais la masquer).
 /// - Formes : stylet immobile 0,5 s → ligne, cercle, rectangle, triangle, ajustables tant que le stylet est posé.
 @MainActor
 final class InkEngine: NSObject, UIGestureRecognizerDelegate {
     let gesture = InkCaptureGesture()
 
     /// Toile de la page (trait final), vue de la page (coordonnées d'écran) et calque qui accueille l'aperçu.
-    struct Target { let ink: PKCanvasView; let host: UIView; let layer: CALayer; let zoom: CGFloat }
+    struct Target {
+        let ink: PKCanvasView; let host: UIView; let layer: CALayer; let zoom: CGFloat
+        /// Surligneur en mode « produit » (comme un vrai fluo : l'encre dessous reste foncée et lisible).
+        var multiply = false
+    }
     var target: ((UITouch) -> Target?)?
 
     enum Nib { case ballpoint, fountain, brush, highlighter }
@@ -555,6 +559,7 @@ final class InkEngine: NSObject, UIGestureRecognizerDelegate {
         g.frame = target.layer.bounds
         g.actions = ["sublayers": NSNull(), "contents": NSNull()]
         g.opacity = c.highlighter ? Float(c.color.cgColor.alpha) : 1
+        if c.highlighter && target.multiply { g.compositingFilter = "multiplyBlendMode" }
         target.layer.addSublayer(g)
         group = g
         let tl = makeLayer()

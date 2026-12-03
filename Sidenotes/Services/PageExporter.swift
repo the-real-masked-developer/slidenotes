@@ -82,10 +82,18 @@ struct PageRenderView: View {
                             .rotationEffect(.radians(box.rotation ?? 0))
                             .position(box.center)
                     }
-                    if let d = drawingImage {
+                    if let d = drawingImage(highlights: false) {
                         Image(uiImage: d.image).resizable()
                             .frame(width: d.rect.width, height: d.rect.height)
                             .position(x: d.rect.midX, y: d.rect.midY)
+                    }
+                    // Surligneurs en mode « produit », comme à l'écran (sur papier sombre : simple transparence, dessous).
+                    if let d = drawingImage(highlights: true) {
+                        Image(uiImage: d.image).resizable()
+                            .frame(width: d.rect.width, height: d.rect.height)
+                            .position(x: d.rect.midX, y: d.rect.midY)
+                            .blendMode(page.content.tone.isDark ? .normal : .multiply)
+                            .zIndex(page.content.tone.isDark ? -1 : 1)
                     }
                 }
             }
@@ -97,12 +105,13 @@ struct PageRenderView: View {
     }
 
     /// Les tracés sont rendus en mode clair (sinon l'encre noire devient blanche en mode sombre).
-    private var drawingImage: (image: UIImage, rect: CGRect)? {
-        guard !page.drawing.strokes.isEmpty else { return nil }
-        let rect = page.drawing.bounds.insetBy(dx: -4, dy: -4)
+    private func drawingImage(highlights: Bool) -> (image: UIImage, rect: CGRect)? {
+        let drawing = PKDrawing(strokes: page.drawing.strokes.filter { InkOrder.isHighlight($0) == highlights })
+        guard !drawing.strokes.isEmpty else { return nil }
+        let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
         var image = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = page.drawing.image(from: rect, scale: 3)
+            image = drawing.image(from: rect, scale: 3)
         }
         return (image: image, rect: rect)
     }

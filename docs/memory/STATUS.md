@@ -6,8 +6,10 @@
 ## PenEngineV3 et surligneur — 03/12/2026 (Claude, même branche `claude/clavier-moteur`) ⏳
 - Coût par image constant : rééchantillonnage incrémental (`rs`, `rsCarry`), points figés (`frozen`) dès qu'ils sont à plus de `settle = radius + 20` pas de la pointe (fenêtres de lissage, pression ±15, plume ±11 couvertes : valeurs identiques d'une image à l'autre), calques vectoriels figés par tranches de 48 points + un calque « queue ». Groupe à opacité de groupe pour le surligneur.
 - Plume : bec biseauté (azimut si inclinaison active, sinon −45°), attaque douce plume/pinceau. Calibration d'encre faite au démarrage.
-- Surligneur sous l'écriture : `InkOrder.layered` (surligneurs puis écriture) à la fin d'un trait, au dépôt d'une sélection, en recoloriage (transparence gardée). Aperçu dans `PageCell.liveBelow` (z 5, sous l'encre z 10). Fusion iCloud par empreinte : réordonner ne perd rien.
-- Couleurs fluo par défaut (remplacement unique `tool.hlFluo59`), palette « Surligneurs doux », opacité 0,45.
+- Surligneur en mode « produit » (demande utilisateur : colorer l'écriture sans la masquer) : la toile modifiable `ink` n'affiche que l'écriture ; les surligneurs (`InkOrder.isHighlight` : `.marker` ou `.monoline` transparent) sont affichés par `PageCell.marks` (PKCanvasView non interactive, z 12, `compositingFilter = "multiplyBlendMode"`), masquée et sans filtre s'il n'y en a pas (énergie). `PageInkView.marks` garde les surligneurs mis de côté ; `full()` les remet avant d'enregistrer. Gomme : tout réuni dans `ink` (rechargement au changement d'outil). Papier Nuit : pas de produit, `marks` sous l'encre (z 9). Aperçu du trait : groupe en « produit ». Export : image des surligneurs en `.blendMode(.multiply)`.
+- `InkOrder.layered` (surligneurs puis écriture) à la fin d'un trait, au dépôt d'une sélection, en recoloriage (transparence gardée). Fusion iCloud par empreinte : réordonner ne perd rien.
+- Couleurs fluo par défaut (remplacement unique `tool.hlFluo59`), palette « Surligneurs doux », opacité 0,6.
+- À vérifier sur appareil : `compositingFilter` appliqué à toute la toile `marks` (rendu en groupe).
 
 ## Clavier et moteur — 03/12/2026 (Claude, branche `claude/clavier-moteur`, inclut `claude/menu-accueil`) ⏳
 - Bug styles : `applyRichStyle` enregistrait la taille courante comme taille de départ (`keyboard.size`), base des styles → Titre doublait à chaque fois et n'était plus reconnu. Retiré ; taille de départ bornée à 36.

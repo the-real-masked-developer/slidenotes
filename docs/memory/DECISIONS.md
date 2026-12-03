@@ -88,5 +88,5 @@
 ## 2026-12-03 — Écriture et surligneur (Claude)
 - **Moteur maison par défaut** (PenEngineV3) : pointe sans filtre (aucune latence), lissage gaussien centré qui n'agit que derrière la pointe, aperçu vectoriel Core Animation, trait final PencilKit (encre `.pen`) aux mêmes épaisseurs. Le tracé natif reste au choix.
 - **Échelle d'épaisseurs commune** à tous les stylos (épaisseur visible en points de page, 1,2 = standard).
-- **Surligneur toujours sous l'écriture** (ordre des traits), couleurs fluo, opacité 0,45.
+- **Surligneur en mode « produit »** (multiply) au-dessus de l'écriture : colore sans masquer (remplace « sous l'écriture », jugé trop discret par l'utilisateur). Couleurs fluo, opacité 0,6. Papier Nuit : simple transparence sous l'écriture.
 
