@@ -798,8 +798,7 @@ struct EditorPageView: View {
 
     var body: some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
-                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
-                               handleScale: 1 / max(model.viewZoom, 0.05))
+                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
         PageContentView(content: pageContent)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
