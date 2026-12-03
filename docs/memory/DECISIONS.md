@@ -90,3 +90,8 @@
 - **Échelle d'épaisseurs commune** à tous les stylos (épaisseur visible en points de page, 1,2 = standard).
 - **Surligneur en mode « produit »** (multiply) au-dessus de l'écriture : colore sans masquer (remplace « sous l'écriture », jugé trop discret par l'utilisateur). Couleurs fluo, opacité 0,6. Papier Nuit : simple transparence sous l'écriture.
 
+## 2026-12-03 — Assurance qualité approfondie facultative (ChatGPT)
+- Exigence utilisateur confirmée : les nouveaux tests approfondis ne doivent pas rallonger les compilations ordinaires. Conserver les contrôles rapides existants et l'intégrité de la distribution.
+- Organisation retenue : workflows QA et benchmarks séparés, déclenchement à la demande, sans dépendance de la compilation ni de la publication, sans fabriquer ni publier d'IPA. Choix de la référence à tester. Pas de lancement automatique lourd ni de nouveaux services payants.
+- Les résultats et régressions sont documentés séparément ; aucun résultat ne doit être présenté comme vérifié sans preuve. Les défauts critiques confirmés sont signalés avant une livraison, sans transformer la campagne approfondie en étape obligatoire du pipeline.
+- Statut : exigence confirmée, implémentation à réaliser et vérifier. Préserver les tests et changements de Claude.
