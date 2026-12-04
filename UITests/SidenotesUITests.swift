@@ -10,7 +10,7 @@ final class SidenotesUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
         app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
         passSetup()
     }
@@ -390,7 +390,8 @@ final class SidenotesUITests: XCTestCase {
 
     // MARK: Mode cours et volet IA
 
-    /// COURS-07/08 (réglages), IA-05/IA-08 (volet) : réglages du mode cours, puis volet IA.
+    /// COURS-07/08 (réglages), COURS-20 à 23 (pages à cadres), IA-05/IA-08 (volet) : réglages du mode cours,
+    /// diapos d'exemple dans les cadres, puis volet IA.
     func testLectureModeAndAIPanel() {
         XCTAssertTrue(createNotebook(unique("Cours")))
         openMore()
@@ -398,17 +399,81 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(lecture.waitForExistence(timeout: 5))
         lecture.tap()
         XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8) || app.staticTexts["Mode cours"].exists)
-        app.buttons["Photo à gauche"].firstMatch.tap()
+        let notesRole = app.buttons["lecture.role.notes"].firstMatch
+        XCTAssertTrue(notesRole.waitForExistence(timeout: 5), "COURS-20 : les trois rôles")
+        XCTAssertTrue(app.buttons["lecture.role.camera"].exists && app.buttons["lecture.role.both"].exists)
+        notesRole.tap()
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.4"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["lecture.count.4"].firstMatch.isSelected, "COURS-21 : 4 diapos par page")
+        shot("mode-cours-reglages-paysage-4")
+        app.buttons["lecture.portrait"].firstMatch.tap()
+        app.buttons["lecture.count.3"].firstMatch.tap()
         app.buttons["Dans le volet"].firstMatch.tap()
         shot("mode-cours-reglages")
-        app.buttons["OK"].firstMatch.tap()
+        app.buttons["lecture.start"].firstMatch.tap()
+        // Diapos d'exemple (le simulateur n'a pas de caméra) : elles remplissent les cadres dans l'ordre.
+        Thread.sleep(forTimeInterval: 5)
+        shot("mode-cours-page-cadres")
         let panelButton = app.buttons["Volet IA"].firstMatch
         XCTAssertTrue(panelButton.waitForExistence(timeout: 8), "Bouton ✨ Volet IA dans la barre")
         panelButton.tap()
-        XCTAssertTrue(app.staticTexts["IA · page 1"].waitForExistence(timeout: 5), "IA-08 : volet de la page 1")
+        // Le cours commence sur une nouvelle page à cadres (après la première page du carnet).
+        let panelTitle = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "IA · page")).firstMatch
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 5), "IA-08 : volet de la page affichée")
         shot("volet-ia")
         app.buttons["Fermer le volet IA"].tap()
-        XCTAssertFalse(app.staticTexts["IA · page 1"].waitForExistence(timeout: 2), "Le volet se ferme")
+        XCTAssertFalse(panelTitle.waitForExistence(timeout: 2), "Le volet se ferme")
+    }
+
+    /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
+    /// COURS-33 : Mode photo depuis l'accueil.
+    func testLectureNotebookAtCreation() {
+        // Directement depuis la bibliothèque : ＋ › Nouveau cours avec diapos (fenêtre préréglée en mode cours).
+        app.buttons["Ajouter"].firstMatch.tap()
+        let direct = app.buttons["Nouveau cours avec diapos"].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 5), "COURS-32 : entrée « Nouveau cours avec diapos »")
+        direct.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
+        field.tap()
+        field.typeText(unique("Biologie"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
+        XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
+        XCTAssertTrue(kind.isSelected, "COURS-32 : déjà choisi depuis l'entrée directe")
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.2"].firstMatch.tap()
+        shot("nouveau-carnet-cours")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("carnet-cours-premiere-page")
+        openMore()
+        let lecture = app.buttons["Mode cours…"]
+        XCTAssertTrue(lecture.waitForExistence(timeout: 5))
+        lecture.tap()
+        let two = app.buttons["lecture.count.2"].firstMatch
+        XCTAssertTrue(two.waitForExistence(timeout: 8))
+        XCTAssertTrue(two.isSelected, "COURS-32 : la page choisie à la création est reprise")
+        app.buttons["lecture.role.both"].firstMatch.tap()
+        app.buttons["lecture.start"].firstMatch.tap()
+        // 3 diapos d'exemple, 2 par page : la première page se remplit, la 3e diapo ouvre une nouvelle page.
+        Thread.sleep(forTimeInterval: 5)
+        shot("carnet-cours-diapos")
+        // COURS-33 : Mode photo depuis l'accueil : le dernier cours en premier, sa caméra s'ouvre.
+        goHome()
+        let photoMode = app.buttons["library.photoMode"].firstMatch
+        XCTAssertTrue(photoMode.waitForExistence(timeout: 5), "COURS-33 : bouton Mode photo sur l'accueil")
+        photoMode.tap()
+        let start = app.buttons["photoMode.start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "COURS-33 : le dernier cours est proposé")
+        shot("mode-photo")
+        start.tap()
+        XCTAssertTrue(app.buttons["Terminer"].firstMatch.waitForExistence(timeout: 10), "COURS-33 : la caméra du cours s'ouvre")
+        shot("mode-photo-camera")
+        app.buttons["Terminer"].firstMatch.tap()
     }
 
     // MARK: Volet des pages, réglages (captures)

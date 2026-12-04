@@ -210,8 +210,19 @@ final class GPenTRasterTests: XCTestCase {
     /// physiques et la pression réelle restent à valider sur iPad.
     @MainActor
     func testFountainAcuteJoinRaster() throws {
-        let points = (0...20).map { i in CGPoint(x: 20 + 2 * CGFloat(i), y: 28 + 0.6 * CGFloat(i)) }
-            + (1...20).map { i in CGPoint(x: 60 - 2 * CGFloat(i), y: 40 + 0.6 * CGFloat(i)) }
+        var points: [CGPoint] = []
+        for i in 0...20 {
+            let t = CGFloat(i)
+            let x: CGFloat = 20 + 2 * t
+            let y: CGFloat = 28 + 0.6 * t
+            points.append(CGPoint(x: x, y: y))
+        }
+        for i in 1...20 {
+            let t = CGFloat(i)
+            let x: CGFloat = 60 - 2 * t
+            let y: CGFloat = 40 + 0.6 * t
+            points.append(CGPoint(x: x, y: y))
+        }
         let rect = CGRect(x: 0, y: 0, width: 90, height: 80)
         for nominal in [CGFloat(2), 9, 12] {
             let original: [(CGPoint, TimeInterval, CGFloat)] = points.enumerated().map { i, p in

@@ -13,6 +13,8 @@ struct LibraryView: View {
     @Namespace private var zoom
     private var storage: StorageManager { StorageManager.shared }
     @State private var keepSetup = false
+    @State private var newCourse = false
+    private var photoMode: PhotoMode { PhotoMode.shared }
 
     var body: some View {
         let showSetup = storage.isFirstLaunch || storage.needsReconnect || keepSetup
@@ -37,6 +39,38 @@ struct LibraryView: View {
             }
         }
         .animation(Motion.gentle, value: showSetup)
+        // Mode photo (accueil ou icône de l'app) : le carnet du cours s'ouvre, sa caméra par-dessus.
+        .onChange(of: photoMode.openRequest) { _, id in openRequested(id) }
+        .onAppear { openRequested(photoMode.openRequest) }
+        .onChange(of: store.documents.count) { _, _ in openRequested(photoMode.openRequest) }
+        .sheet(isPresented: Binding(get: { photoMode.showPicker }, set: { photoMode.showPicker = $0 })) {
+            PhotoModeSheet(onStart: { id in
+                photoMode.showPicker = false
+                photoMode.start(id)
+            }, onNewCourse: {
+                photoMode.showPicker = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { newCourse = true }
+            })
+            .environment(store)
+        }
+        .sheet(isPresented: $newCourse) {
+            NewNotebookSheet(folderID: nil, startAsLecture: true) { id in
+                newCourse = false
+                photoMode.start(id)
+            }
+            .environment(store)
+        }
+    }
+
+    private func openRequested(_ id: UUID?) {
+        guard let id, !store.documents.isEmpty else { return }      // bibliothèque pas encore chargée : on attend
+        photoMode.openRequest = nil
+        guard store.documents.contains(where: { $0.id == id && $0.deletedAt == nil }) else {
+            photoMode.pendingCamera = nil
+            photoMode.showPicker = true                               // le dernier cours n'existe plus : choisir
+            return
+        }
+        path = [.notebook(id)]
     }
 }
 
@@ -45,7 +79,14 @@ struct FolderContentView: View {
     @Binding var path: [LibraryRoute]
     var zoom: Namespace.ID
     @Environment(LibraryStore.self) private var store
-    @State private var showNewNotebook = false
+    /// Fenêtre « Nouveau carnet » : ouverte AVEC son réglage (cours ou non, dossier), pour qu'elle ne démarre
+    /// jamais avec l'ancienne valeur (piège de SwiftUI quand on change un réglage et ouvre la fenêtre d'un même geste).
+    struct NewNotebookRequest: Identifiable {
+        let id = UUID()
+        var asCourse = false
+        var folder: LibraryFolder? = nil
+    }
+    @State private var newNotebookRequest: NewNotebookRequest?
     @State private var editingFolder: LibraryFolder?
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -57,7 +98,6 @@ struct FolderContentView: View {
     @State private var dataFolderError: String?
     @State private var showImporter = false
     @State private var importIsPDF = false      // type du fichier attendu par le sélecteur (gardé après sa fermeture)
-    @State private var newNotebookIn: LibraryFolder?
     @State private var showFlashcardsHub = false
     // Sélection multiple (appui long)
     @State private var selecting = false
@@ -171,13 +211,25 @@ struct FolderContentView: View {
                 selectionBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
-                Button { showNewNotebook = true } label: {
-                    Label("Nouveau carnet", systemImage: "plus")
-                        .font(.headline).foregroundStyle(.white)
-                        .padding(.horizontal, 28).padding(.vertical, 16)
+                HStack(spacing: 12) {
+                    if !Platform.isMac {
+                        Button { PhotoMode.shared.showPicker = true } label: {
+                            Label("Mode photo", systemImage: "camera.fill")
+                                .font(.headline).foregroundStyle(.white)
+                                .padding(.horizontal, 22).padding(.vertical, 16)
+                        }
+                        .buttonStyle(PressStyle())
+                        .glassCapsule(tint: Theme.ink, interactive: true)
+                        .accessibilityIdentifier("library.photoMode")
+                    }
+                    Button { newNotebookRequest = NewNotebookRequest() } label: {
+                        Label("Nouveau carnet", systemImage: "plus")
+                            .font(.headline).foregroundStyle(.white)
+                            .padding(.horizontal, 28).padding(.vertical, 16)
+                    }
+                    .buttonStyle(PressStyle())
+                    .glassCapsule(tint: .indigo, interactive: true)
                 }
-                .buttonStyle(PressStyle())
-                .glassCapsule(tint: .indigo, interactive: true)
                 .padding(.bottom, 12)
             }
         }
@@ -194,9 +246,11 @@ struct FolderContentView: View {
                 Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
                     .accessibilityLabel("Flashcards")
                 Menu {
-                    Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
+                    Button("Nouveau carnet", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest() }
+                    Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
                     Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
+                .accessibilityLabel("Ajouter")
                 if folderID == nil {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")
@@ -211,9 +265,10 @@ struct FolderContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showNewNotebook) {
-            NewNotebookSheet(folderID: folderID) { id in
-                showNewNotebook = false
+        .sheet(item: $newNotebookRequest) { req in
+            NewNotebookSheet(folderID: req.folder?.id ?? folderID, startAsLecture: req.asCourse) { id in
+                newNotebookRequest = nil
+                if let f = req.folder { path.append(.folder(f.id)) }
                 path.append(.notebook(id))
             }
             .environment(store)
@@ -222,14 +277,6 @@ struct FolderContentView: View {
         .sheet(item: $pdfToImport) { item in
             PDFImportSheet(item: item, folderID: folderID) { id in
                 pdfToImport = nil
-                path.append(.notebook(id))
-            }
-            .environment(store)
-        }
-        .sheet(item: $newNotebookIn) { f in
-            NewNotebookSheet(folderID: f.id) { id in
-                newNotebookIn = nil
-                path.append(.folder(f.id))
                 path.append(.notebook(id))
             }
             .environment(store)
@@ -480,7 +527,8 @@ struct FolderContentView: View {
                systemImage: f.favorite == true ? "heart.slash" : "heart") {
             store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
         }
-        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
+        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest(folder: f) }
+        Button("Nouveau cours avec diapos dans ce dossier", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true, folder: f) }
         Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
             editingFolder = LibraryFolder(name: "", parentID: f.id)
         }
@@ -535,6 +583,9 @@ struct FolderContentView: View {
                systemImage: doc.favorite == true ? "heart.slash" : "heart") {
             store.setFavorite(!(doc.favorite ?? false), for: doc.id)
         }
+        if !Platform.isMac, doc.lectureTemplate != nil {
+            Button("Mode photo sur ce cours", systemImage: "camera") { PhotoMode.shared.start(doc.id) }
+        }
         Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
         Button("Personnaliser la couverture…", systemImage: "paintpalette") { coverEditing = CoverEditTarget(id: doc.id) }
         Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: doc.id, kind: .document) }
@@ -548,6 +599,8 @@ struct FolderContentView: View {
             Text("Aucun carnet").font(.title3.bold())
             Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
+                .font(.subheadline.weight(.semibold))
             Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { importIsPDF = false; showImporter = true }
                 .font(.subheadline)
         }
@@ -694,6 +747,7 @@ struct NotebookCover: View {
 
 struct NewNotebookSheet: View {
     let folderID: UUID?
+    var startAsLecture = false
     let onCreate: (UUID) -> Void
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -707,12 +761,37 @@ struct NewNotebookSheet: View {
     @State private var coverLabel: String?
     @State private var landscape = false
     @State private var horizontal = false
+    @State private var lecture = false                 // « Cours avec diapos » : pages à cadres du mode cours
+    @State private var lectureTemplate = LectureTemplate()
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     preview
+                    card {
+                        Label("Type de carnet", systemImage: "rectangle.split.2x1").font(.subheadline.weight(.bold))
+                        HStack(spacing: 12) {
+                            kindTile("Carnet libre", detail: "Pages blanches, photos libres", icon: "book.closed", on: !lecture) { lecture = false }
+                                .accessibilityIdentifier("newNotebook.kind.free")
+                            kindTile("Cours avec diapos", detail: "Diapos dans des cadres, notes à côté", icon: "rectangle.split.2x1", on: lecture) { lecture = true }
+                                .accessibilityIdentifier("newNotebook.kind.lecture")
+                        }
+                        if lecture {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 18) {
+                                    LectureTemplatePicker(template: $lectureTemplate).frame(width: 330)
+                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: 320, maxHeight: 400)
+                                }
+                                VStack(alignment: .leading, spacing: 14) {
+                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: .infinity, maxHeight: 320)
+                                    LectureTemplatePicker(template: $lectureTemplate)
+                                }
+                            }
+                            Text("Pendant le cours, chaque diapo va dans le cadre suivant. Le rôle de chaque appareil (photographier ou écrire) se choisit au début du cours : ⋯ › Carnet › Mode cours.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Titre", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         TextField("ex. : Droit constitutionnel", text: $title)
@@ -761,6 +840,7 @@ struct NewNotebookSheet: View {
                             store.setCoverStyle(coverStyle.rawValue, for: doc.id)
                             store.setCoverLabel(coverLabel, for: doc.id)
                         }
+                        if lecture { store.startLectureNotebook(doc.id, template: lectureTemplate) }
                         onCreate(doc.id)
                     }
                     .bold()
@@ -770,6 +850,7 @@ struct NewNotebookSheet: View {
         .presentationDetents([.large])
         .presentationCornerRadius(28)
         .modifier(PageSizedSheet())
+        .onAppear { if startAsLecture { lecture = true } }
         .lavenderPanel()       // fenêtre claire : texte foncé lisible même en mode sombre
     }
 
@@ -804,6 +885,25 @@ struct NewNotebookSheet: View {
         }
         .frame(height: 210)
         .animation(Motion.snappy, value: landscape)
+    }
+
+    private func kindTile(_ title: String, detail: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(Motion.snappy) { action() } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: icon).font(.title2)
+                Text(title).font(.subheadline.weight(.bold))
+                Text(detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.7)).multilineTextAlignment(.leading)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+            .background(on ? Theme.lavender.opacity(0.4) : Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(on ? Theme.ink.opacity(0.7) : Theme.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -1017,13 +1117,21 @@ struct StorageSetupView: View {
                     .font(.title.bold()).foregroundStyle(Theme.ink)
                 Text(reconnecting
                      ? "Ta bibliothèque est dans un dossier hors de l'app (souvent après une réinstallation). Choisis-le à nouveau : tout revient tel quel, réglages compris."
-                     : "Choisis un dossier hors de l'app (iCloud Drive pour la synchro iPhone ↔ iPad, ou « Sur mon iPad ») : tes carnets ne sont jamais perdus, même si l'app est supprimée.")
+                     : Platform.isMac
+                        ? "Choisis le même dossier que sur ton iPad, dans iCloud Drive : le Mac, l'iPad et l'iPhone partagent tes carnets, et ils ne sont jamais perdus, même si l'app est supprimée."
+                        : "Choisis un dossier hors de l'app (iCloud Drive pour la synchro iPhone ↔ iPad, ou « Sur mon iPad ») : tes carnets ne sont jamais perdus, même si l'app est supprimée.")
                     .foregroundStyle(Theme.ink.opacity(0.75))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Touche « Choisir… »", systemImage: "1.circle")
-                    Label("Va dans **iCloud Drive** ou **Sur mon iPad**", systemImage: "2.circle")
-                    Label("**Entre dans le dossier** voulu (touche-le), puis touche **Ouvrir** en haut à droite", systemImage: "3.circle")
+                    if Platform.isMac {
+                        Label("Clique sur « Choisir… »", systemImage: "1.circle")
+                        Label("Dans la fenêtre, va dans **iCloud Drive** (colonne de gauche)", systemImage: "2.circle")
+                        Label("**Sélectionne le dossier** de ta bibliothèque, puis clique sur **Ouvrir**", systemImage: "3.circle")
+                    } else {
+                        Label("Touche « Choisir… »", systemImage: "1.circle")
+                        Label("Va dans **iCloud Drive** ou **Sur mon iPad**", systemImage: "2.circle")
+                        Label("**Entre dans le dossier** voulu (touche-le), puis touche **Ouvrir** en haut à droite", systemImage: "3.circle")
+                    }
                 }
                 .font(.subheadline).foregroundStyle(Theme.ink)
                 .padding(16)

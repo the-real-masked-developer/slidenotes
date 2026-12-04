@@ -14,7 +14,7 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 ## Sommaire
 
 1. [En 30 secondes](#-en-30-secondes)
-2. [Installer l'app (gratuit, sans Mac)](#-installer-lapp-gratuit-sans-mac)
+2. [Installer l'app (gratuit, sans Mac)](#-installer-lapp-gratuit-sans-mac) · [Sur Mac](#-sur-mac-la-même-app) · [Sur PC Windows](#-sur-pc-windows--tes-carnets-copiés-tout-seuls)
 3. [Premier lancement](#-premier-lancement)
 4. [Une journée de cours avec Sidenotes](#-une-journée-de-cours-avec-sidenotes)
 5. [Toutes les fonctions](#-toutes-les-fonctions) · [Les réglages](#️-les-réglages)
@@ -84,6 +84,71 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 
 Pour tester une branche, prends le ZIP **Sidenotes-ipa** de sa compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans Sideloadly. Les artefacts de test expirent après 30 jours.
 
+### 💻 Sur Mac (la même app)
+
+Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonctions, même bibliothèque iCloud Drive), dans une fenêtre. Pas besoin de Sideloadly ni de compte Apple.
+
+| Il te faut | |
+|---|---|
+| Un Mac | macOS 14 (Sonoma) ou plus récent, puce Apple ou Intel |
+| Le fichier | `Sidenotes-Mac.zip`, dans la dernière release **« Sidenotes pour Mac »** de la [page des versions](https://github.com/the-real-masked-developer/slidenotes/releases) |
+
+1. Télécharge `Sidenotes-Mac.zip` et double-clique dessus : l'app **Sidenotes** apparaît.
+2. Glisse-la dans le dossier **Applications**.
+3. **Première ouverture** : l'app n'est pas vendue sur l'App Store, donc macOS demande confirmation. Fais un **clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**. Si macOS refuse, va dans **Réglages Système › Confidentialité et sécurité**, puis **Ouvrir quand même**.
+4. Au premier lancement, choisis le **même dossier de bibliothèque** que sur l'iPad (iCloud Drive › Sidenotes) : tes carnets sont là. Si macOS demande « Sidenotes souhaite accéder aux fichiers de ton iCloud Drive », réponds **Autoriser**. Le Mac retient ce dossier : au lancement suivant, tes carnets sont directement là.
+
+| Sur Mac, ce qui change | Pourquoi |
+|---|---|
+| Les **clés d'IA** (Gemini, GitHub, OpenAI) restent **en mémoire** jusqu'à la fermeture de l'app : ressaisis-les après chaque lancement. | Le trousseau du Mac est réservé aux apps signées avec un compte développeur Apple (payant). Les clés ne sont jamais écrites sur le disque. |
+| Après une mise à jour, macOS peut redemander l'accès à iCloud Drive. | Chaque nouvelle version est une nouvelle app pour macOS. |
+
+Sur Mac, la souris ou le trackpad **écrit directement** (*⋯ › Dessiner avec le doigt*, activé d'office sur Mac). La molette, ou deux doigts sur le trackpad, fait défiler.
+
+**Photos de diapos sur Mac : prises avec ton iPhone ou ton iPad** (la caméra du Mac n'est pas utilisée) :
+
+| Tu veux… | Tu fais… |
+|---|---|
+| Une photo sur la page affichée du Mac | Sur le Mac, touche **📷** : une fenêtre « Prends la photo avec ton iPhone ou ton iPad » s'ouvre. Sur l'iPhone ou l'iPad, **ouvre le même carnet** : un bandeau **« Ton Mac attend une photo · Prendre la photo »** apparaît. Prends la photo : elle arrive sur la page affichée du Mac (rognée, avec son texte), et la fenêtre du Mac se ferme toute seule. |
+| Toutes les diapos d'un cours | Sur l'iPhone : **Mode cours › Cet appareil filme les diapos**. Garde le carnet ouvert sur le Mac : chaque diapo y arrive au fil du cours. |
+
+Ça passe par la bibliothèque iCloud Drive commune : les deux appareils doivent avoir **Sidenotes ouvert sur le même carnet**. Compte quelques secondes. Une demande sans réponse est oubliée après 3 minutes. **Mises à jour du Mac** : la version Mac n'est refaite que quand c'est utile (pas à chaque version de l'iPad). Pour mettre à jour : télécharge le `Sidenotes-Mac.zip` de la dernière release « Sidenotes pour Mac » et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
+
+<details>
+<summary><b>macOS dit que l'app « est endommagée »</b></summary>
+
+C'est la protection des apps téléchargées. Ouvre l'app **Terminal**, colle cette ligne, puis Entrée :
+
+`xattr -dr com.apple.quarantine /Applications/Sidenotes.app`
+
+Puis ouvre Sidenotes normalement.
+</details>
+
+### 🪟 Sur PC Windows : tes carnets copiés tout seuls
+
+Sur ton PC, **Sidenotes pour PC** récupère tout seul les carnets de ton iPad, iPhone ou Mac, par le **même Wi-Fi**. Chaque carnet arrive en **PDF** (lisible partout, imprimable) et en **`.sidenotes`** (sauvegarde complète, réimportable sur l'iPad). Le PC sert à **garder et relire** tes carnets, pas à écrire dedans : l'encre d'Apple ne se modifie pas sous Windows.
+
+| Il te faut | |
+|---|---|
+| Un PC | Windows 10 ou 11 (64 bits) |
+| Le fichier | `Sidenotes-PC.zip`, dans la dernière release **« Sidenotes pour PC »** de la [page des versions](https://github.com/the-real-masked-developer/slidenotes/releases). Elle n'est refaite que quand l'app PC change : pas besoin de la remplacer à chaque version de l'iPad. |
+| Le même Wi-Fi | Celui de la maison, ou le partage de connexion de ton téléphone. ⚠️ Les Wi-Fi d'école, d'université (eduroam) et publics **isolent les appareils** : ça n'y marche pas. |
+
+1. Télécharge `Sidenotes-PC.zip`, fais **clic droit › Extraire tout…**, puis range `Sidenotes.exe` où tu veux (par exemple dans Documents).
+2. Double-clique sur `Sidenotes.exe`. Windows affiche « Windows a protégé votre ordinateur » (l'app n'est pas signée par un éditeur payant) : clique sur **Informations complémentaires**, puis **Exécuter quand même**. Si le pare-feu demande l'accès au réseau, clique sur **Autoriser** (réseaux privés).
+3. Sur l'iPad : **Réglages › Données › Partage avec ton PC**, active **Partager avec mes PC (même Wi-Fi)**. La première fois, l'iPad demande l'accès au **réseau local** : **Autoriser**.
+4. Sur le PC, l'iPad apparaît dans **Tes appareils** en quelques secondes : clique sur **Jumeler**. Un code à 6 chiffres s'affiche sur le PC **et** sur l'iPad : s'il est le même, touche **Le code est le même** sur l'iPad.
+5. C'est tout : la copie commence. Ensuite, dès que Sidenotes est **ouvert sur l'iPad** pendant que le PC est allumé, les carnets modifiés sont recopiés (une fois par minute).
+
+| Bon à savoir | |
+|---|---|
+| **Sidenotes doit être ouvert sur l'iPad** | L'iPad ne laisse pas une app partager en arrière-plan. Ouvre Sidenotes quelques minutes à la maison : le PC rattrape tout. |
+| **Où sont les carnets ?** | `Documents\Sidenotes\<nom de l'appareil>\`. Bouton **Ouvrir le dossier**, ou **Changer…** en bas de la fenêtre. Double-clique sur un carnet pour ouvrir son PDF. |
+| **Rien n'est perdu** | Avant chaque remplacement, l'ancienne copie va dans le dossier `.versions` (les 5 dernières). Un carnet supprimé ou mis à la corbeille sur l'iPad **reste sur le PC**. |
+| **Lancement avec Windows** | Coché d'office : Sidenotes pour PC démarre réduit avec Windows et copie tout seul. Décoche-le en bas de la fenêtre. Fermer la fenêtre arrête la copie. |
+| **Sécurité** | Option coupée (par défaut) : l'iPad est invisible sur le Wi-Fi. Seuls les PC jumelés reçoivent quelque chose, tout est chiffré (AES-256), et la clé du PC est protégée par Windows. Pour retirer un PC : **Oublier**, sur l'iPad (*Réglages › Partage avec ton PC*) ou sur le PC. |
+| **Mac** | Le Mac peut aussi partager ses carnets. Son jumelage dure jusqu'à la fermeture de l'app (pas de trousseau sans compte développeur Apple). |
+
 ### ⚠️ À savoir avec un compte Apple gratuit
 - L'app **expire au bout de 7 jours** avec un compte gratuit si sa signature n'est pas renouvelée. Active le renouvellement automatique de Sideloadly et laisse son daemon actif sur ton PC ; l'appareil doit être détectable en Wi-Fi ou USB.
 - Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
@@ -137,33 +202,52 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 
 ## 🎓 Mode cours (diapos automatiques + tes notes)
 
-Pendant le cours, chaque diapo arrive **toute seule** dans ton carnet, avec son texte, et tu écris tes notes à côté. Ouvre le carnet du cours, puis **⋯ › Carnet › Mode cours…**.
+Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, et tu écris tes notes **juste à côté**, alignées sur elle.
 
-| Tu as… | Tu fais… |
+- **Dès la création, depuis la bibliothèque** : **＋ › Nouveau cours avec diapos** (ou appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier*, ou *Nouveau carnet › Type de carnet › Cours avec diapos*). Choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
+- **Ou plus tard** : dans le carnet, **⋯ › Carnet › Mode cours…** (c'est aussi là qu'on choisit le rôle de l'appareil au début du cours).
+- **Sur l'iPhone qui photographie : Mode photo.** Sur l'accueil, touche **📷 Mode photo** : la caméra du cours démarre sur ton dernier cours (ou choisis-en un autre, ou crée un nouveau cours). Encore plus rapide : **appui long sur l'icône Sidenotes › Mode photo**. Aussi : appui long sur un carnet de cours › *Mode photo sur ce cours*. « Terminer » te ramène dans le carnet.
+
+**1. Comment tu travailles ?** (choix propre à chaque appareil)
+
+| Rôle | Pour qui |
 |---|---|
-| **Un iPhone + l'iPad** (conseillé) | Sur l'iPhone : *Mode cours › Cet appareil filme les diapos*, et pose-le sur un support face à l'écran. Sur l'iPad : ouvre le même carnet et écris. Chaque diapo arrive à la fin du carnet ; le bouton **« Nouvelle diapo reçue · Voir »** t'y emmène quand tu veux, sans interrompre ton écriture. |
-| **Seulement l'iPad** | *Mode cours › Cet appareil filme les diapos* avec l'iPad posé sur un support ; écris entre deux diapos. |
-| **Le PDF du prof** | *Mode cours › J'ai le PDF du prof* : chaque page du PDF devient une page avec son texte. |
+| **Je photographie seulement** | L'iPhone posé sur un support, face à l'écran : il envoie chaque diapo au carnet ouvert sur ton iPad. |
+| **Je photographie et j'écris** | Un seul appareil : touche **📷** pour chaque diapo, elle va dans le cadre suivant. |
+| **J'écris, les diapos arrivent** | L'iPad (ou le Mac) : les diapos de ton autre appareil remplissent tes cadres, l'une après l'autre. |
 
-**Sur l'appareil qui filme** :
+**2. Ta page** (l'aperçu montre la page à chaque choix) :
+
+| Choix | Ce que tu obtiens |
+|---|---|
+| **Portrait** | Diapos **à gauche**, en colonne ; tes notes **à droite**, rangée par rangée. |
+| **Paysage** | Diapos **en haut**, en rangée ; tes notes **en dessous**, colonne par colonne. |
+| **1 à 4 diapos par page** | Les cadres remplissent la page, marges réduites au minimum : les diapos sont aussi grandes que possible. Zoome pour lire : la photo est gardée en pleine résolution, elle reste nette. |
+| **Format** : 16:9, 4:3 ou Portrait | La forme des cadres. Une photo d'une autre forme s'y ajuste sans être coupée. |
+| **Une seule diapo** | **Grande** : la diapo prend la moitié haute de la page, tes notes la moitié basse. **Compacte** : un cadre en haut à gauche, plus de place pour écrire. |
+| **Notes : Stylet ou Clavier** | Clavier (proposé d'office si un clavier est branché) : outil **Texte**, touche la zone de notes d'une diapo, le texte s'y cale. Le stylet marche partout. |
+
+**Pendant le cours** :
+- Chaque photo (📷, caméra du cours, autre appareil, galerie « comme diapos ») va dans le **cadre suivant** ; page pleine → une nouvelle page à cadres. Le texte de la diapo est lu (pour la recherche et l'IA) sans encombrer le cadre.
+- **Glisse une diapo sur un autre cadre** : elles s'échangent. Lâchée ailleurs, elle revient dans son cadre.
+- **Touche une diapo** : rogner (elle se réajuste au cadre), IA, **Sortir du cadre** (elle devient une photo libre) ; une photo libre d'une page à cadres peut **revenir dans un cadre**.
+- Tu peux écrire et surligner sur les diapos.
+- **Arrêter le mode cours** (même fenêtre) : les photos redeviennent libres ; les pages à cadres restent.
+
+**Sur l'appareil qui photographie** :
 - **Continu** : chaque **nouvelle** diapo est prise toute seule (une diapo déjà prise n'est jamais reprise). Après 20 s sans toucher, l'écran s'assombrit pour la batterie (la caméra continue) ; touche pour le rallumer. **Pause** pendant les pauses du cours.
-- **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le carnet et sur l'iPad.
+- **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le cadre suivant.
 - **Rogner** (activé ou non) : seule la diapo est gardée, ou la photo entière (tableau blanc, schéma au tableau…).
 - L'appareil ne se verrouille pas pendant le mode cours.
 
-**Chaque diapo devient une fiche**, au choix (*Mise en page des fiches*) :
+**Notes de l'IA** (*Dans le volet* / *Désactivées*) : le bouton **✨ Volet IA** de la barre ouvre, à droite, le volet de la page affichée :
+- les notes de l'IA des diapos (ou *Générer les notes de cette diapo*) ;
+- une **conversation** : pose une question, l'IA répond en s'appuyant sur le texte des diapos ; tout est enregistré avec la page ;
+- **⋯ du volet** : *Copier tout le volet*, *Exporter le texte…*, *Poser les notes dans la page*, *Effacer la conversation*.
 
-| Mise en page | Ce que tu obtiens |
-|---|---|
-| **Photo au-dessus** | Page en portrait : la diapo en haut, son texte dessous (touche-le pour le corriger), tes notes ensuite. |
-| **Photo à gauche** | Page en paysage : la diapo à gauche, son texte à droite dans une **zone de texte modifiable** (outil Texte : corriger, compléter, réorganiser), tes notes autour. |
+**J'ai le PDF du prof** (même fenêtre) : chaque page du PDF devient une page avec son texte, et le volet IA marche aussi.
 
-**Notes de l'IA** (*Dans le volet* / *Sur la page* / *Désactivées*) : **dans le volet**, elles ne prennent aucune place sur la page. Le bouton **✨ Volet IA** de la barre ouvre, à droite, le volet de la page affichée :
-- les notes de l'IA de la diapo (ou *Générer les notes de cette diapo*) ;
-- une **conversation** : pose une question sur la diapo, l'IA répond en s'appuyant sur son texte (diapo, PDF, tes zones de texte) ; tout est enregistré avec la page ;
-- **⋯ du volet** : *Copier tout le volet*, *Exporter le texte…*, *Poser les notes dans la page*, *Effacer la conversation* ; appui long sur une réponse : *Copier* ou *Poser dans la page*.
-
-Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad.
+Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad. Les anciens carnets gardent leurs fiches « photo au-dessus » / « photo à gauche » telles quelles.
 
 ## 🧰 Toutes les fonctions
 
@@ -494,7 +578,7 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 | **Photo** | Flash, capture automatique, retouche de l'image, **accès à la galerie**, placement des diapos |
 | **Pages** | Papier par défaut, écriture au clavier (police, taille) |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
-| **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes |
+| **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes, **partage avec ton PC** (Wi-Fi, appareils jumelés) |
 | **App** | **Compagnon** (afficher ou masquer, bulles), mises à jour, icône, thème |
 
 ---
@@ -572,7 +656,9 @@ Ce qu'il faut savoir :
 | **Présence** | « Aussi ouvert sur l'iPad » s'affiche sous le titre du carnet. |
 | **Page protégée** | Une page supprimée d'un côté pendant que l'autre la modifie est **conservée**. |
 | **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
+| **Appareils pas à jour** | Un appareil resté sur une version plus ancienne (le Mac, par exemple, mis à jour à part) ouvre en **lecture seule** les carnets créés ou modifiés par une version plus récente, avec un bandeau : il ne réécrit jamais ce qu'il ne connaît pas. Mets-le à jour pour les modifier. Protection active à partir de cette version : mets le Mac à jour une fois avec elle. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
+| **Copie sur ton PC** | Avec Sidenotes pour PC, chaque carnet est aussi copié en PDF et en `.sidenotes` sur ton PC Windows, avec ses anciennes versions ([Sur PC Windows](#-sur-pc-windows--tes-carnets-copiés-tout-seuls)). |
 | **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 2 minutes ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
@@ -609,6 +695,45 @@ iCloud met parfois quelques secondes, voire une minute, à recopier. Dans un car
 <summary><b>Sur iPhone, mon doigt écrit quand je veux défiler</b></summary>
 
 Touche **✋ Naviguer**, en premier dans la barre d'outils : un doigt fait alors défiler, deux doigts zooment, et rien ne s'écrit. C'est l'outil actif à l'ouverture d'un carnet sur iPhone. Pendant que tu écris (✏️), tu peux aussi défiler avec **deux doigts**.
+</details>
+
+<details>
+<summary><b>Sur PC : mon iPad n'apparaît pas dans « Tes appareils »</b></summary>
+
+Vérifie dans l'ordre :
+
+1. Sur l'iPad, **Sidenotes est ouvert** (pas en arrière-plan) et *Réglages › Données › Partage avec ton PC* affiche « Visible sur ton Wi-Fi ».
+2. Le PC et l'iPad sont sur le **même Wi-Fi**, et ce n'est pas un Wi-Fi d'école, d'université ou public (ils isolent les appareils). Essaie à la maison, ou avec le partage de connexion de ton téléphone.
+3. Sur l'iPad : *Réglages de l'iPad › Confidentialité et sécurité › Réseau local* : **Sidenotes** doit être activé.
+4. Sur le PC : le réseau Wi-Fi doit être réglé en **réseau privé** (*Paramètres › Réseau et Internet › Wi-Fi › ton réseau › Réseau privé*), et le pare-feu doit autoriser Sidenotes.
+</details>
+
+<details>
+<summary><b>Sur PC : « jumelage à refaire »</b></summary>
+
+L'iPad a oublié ce PC (bouton **Oublier**, ou réinstallation de l'app ; sur Mac, à chaque fermeture de l'app). Clique sur **Jumeler** et compare le code. Les carnets déjà copiés restent sur le PC.
+</details>
+
+<details>
+<summary><b>Sur PC : Windows bloque Sidenotes.exe</b></summary>
+
+« Windows a protégé votre ordinateur » : clique sur **Informations complémentaires**, puis **Exécuter quand même**. Si ton antivirus le met en quarantaine, restaure-le : l'exe est compilé par GitHub à partir du code de ce dépôt.
+</details>
+
+<details>
+<summary><b>Sur Mac : « Sidenotes ne peut pas être ouvert » ou « est endommagé »</b></summary>
+
+macOS se méfie des apps qui ne viennent pas de l'App Store. Essaie dans l'ordre :
+
+1. **Clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**.
+2. **Réglages Système › Confidentialité et sécurité**, tout en bas : **Ouvrir quand même**.
+3. Si macOS dit encore « endommagé » : ouvre l'app **Terminal**, colle `xattr -dr com.apple.quarantine /Applications/Sidenotes.app`, appuie sur Entrée, puis relance Sidenotes. Cette commande retire seulement l'étiquette « téléchargé sur Internet ».
+</details>
+
+<details>
+<summary><b>Sur Mac, mes clés d'IA ont disparu</b></summary>
+
+C'est normal sur Mac : elles restent en mémoire jusqu'à la fermeture de l'app (voir [Sur Mac](#-sur-mac-la-même-app)). Ressaisis-les dans *Réglages › Assistant IA*. Sur iPhone et iPad, elles restent enregistrées dans le trousseau.
 </details>
 
 <details>
@@ -675,9 +800,11 @@ Sidenotes/
 | `Services/OpenAIClient.swift`, `AIText.swift`, `ShortcutBridge.swift`, `Pricing.swift` | IA : GitHub Models, API OpenAI, compte ChatGPT via Raccourcis, coûts |
 | `Services/PageExporter.swift` | PDF (avec sommaire) et PNG, même rendu qu'à l'écran |
 
+**Sidenotes pour PC** (`pc/`) : C# / .NET 8. `Sidenotes.Core` (sans dépendance) cherche les appareils par une requête mDNS (Bonjour), jumelle par comparaison de code (P-256, engagement), puis copie en session chiffrée AES-256-GCM. L'interface est en WPF (`Sidenotes.PC`), l'exe autonome est compilé par un runner Windows GitHub. Le protocole est décrit dans [`docs/design/PARTAGE_PC.md`](docs/design/PARTAGE_PC.md) ; les mêmes vecteurs de test (`tests/vectors/share-v1.json`) sont vérifiés côté Swift et côté C#, et un faux iPad teste le PC de bout en bout. Côté Apple : `Services/LocalShareServer.swift` et `Services/ShareCrypto.swift`.
+
 **Organisation du projet** : l'app est développée à deux IA (Claude et ChatGPT), qui suivent les mêmes règles ([`AGENTS.md`](AGENTS.md)) et partagent une mémoire commune dans [`docs/memory/`](docs/memory) (vision et préférences, décisions, travaux en cours).
 
-**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. Sideloadly signe et installe ensuite l'IPA avec ton identifiant Apple depuis ton PC. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
+**Compiler** : trois compilations séparées. `build-ipa.yml` : l'app iPhone / iPad, à chaque modification de l'app (release « Sidenotes 1.0.N », celle que lit la mise à jour de l'app). `build-mac.yml` : la version Mac, seulement à la demande (*Actions › Compiler l'app Mac › Run workflow*), release « Sidenotes pour Mac ». `build-pc.yml` : l'app PC, seulement quand `pc/` ou le protocole change, release « Sidenotes pour PC ». Les releases Mac et PC ne sont jamais marquées « latest » : la mise à jour de l'iPad ne les voit pas. Pour l'iPad, `build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. Sideloadly signe et installe ensuite l'IPA avec ton identifiant Apple depuis ton PC. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
 
 ---
 
@@ -685,6 +812,13 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Réconciliation des retours iPad avec le mode cours** : les correctifs #46 et les nouveautés Mac/PC et cadres de cours sont réunis dans une version candidate ; tests parallèles adaptés au nouveau mode. Les carnets sauvegardés par la nouvelle app emploient le format 3 : mets à jour tes autres appareils pour les modifier. |
+| 04/12/2026 (10) | **Mode cours repensé : les pages à cadres.** Dès la création (*Nouveau carnet › Cours avec diapos*) ou plus tard. **Mode photo** sur l'accueil (et appui long sur l'icône) : l'iPhone qui photographie démarre la caméra du cours en un geste. Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. **Sécurité** : un appareil pas à jour (le Mac, par exemple) ouvre ces carnets en lecture seule au lieu d'effacer ce qu'il ne connaît pas. |
+| 04/12/2026 (9) | **Compilations séparées** : une modification de l'app iPhone / iPad ne recompile plus le Mac ni le PC. La version Mac est refaite à la demande, l'app PC seulement quand elle change ; chacune a sa propre release (« Sidenotes pour Mac », « Sidenotes pour PC »), sans toucher aux mises à jour de l'iPad. |
+| 04/12/2026 (8) | **Sidenotes pour PC (Windows)** : une app pour ton PC qui trouve tout seul ton iPad, iPhone ou Mac sur le même Wi-Fi et y copie chaque carnet en PDF et en `.sidenotes`, avec les anciennes versions. Sur l'iPad : *Réglages › Données › Partage avec ton PC* (coupé par défaut), jumelage par un code à comparer, tout est chiffré. `Sidenotes-PC.zip` sur la page de la version. |
+| 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. La souris écrit directement (« Dessiner avec le doigt » activé d'office sur Mac). Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
+| 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |
+| 04/12/2026 (5) | **Sidenotes sur Mac** : la même app, compilée aussi pour Mac (`Sidenotes-Mac.zip` sur la page de la version, à côté de l'IPA). Même bibliothèque iCloud Drive que l'iPad. |
 | 04/12/2026 | **Tests iPad en parallèle** : compilation commune, quatre groupes de tests, vérification des scénarios exécutés et diagnostics séparés. Aucun changement de l'application ; efficacité et exécution sur GitHub à confirmer. |
 | 04/12/2026 | **Collection Studio (#46)** : quatre couvertures (Édition, Silence, Colophon, Intervalle) et deux étiquettes (Cartouche aux coins légèrement arrondis, Pastille fine), sélection validée sur maquette. Les modèles précédemment proposés et refusés ne sont pas inclus ; les six styles historiques restent disponibles. Rendu natif à vérifier. |
 | 04/12/2026 | **Retours v1.0.125 (#46, étape groupée)** : surligneur 40 % par défaut, accès direct à son opacité, lasso Pencil avec option clavier par carnet, images sur trois plans et PNG transparents, curseur d'attaque et transition de contact, couverture stable, polices de l'appareil et personnalisation de couverture. Candidats à compiler puis vérifier sur iPad. |

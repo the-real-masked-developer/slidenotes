@@ -1017,3 +1017,119 @@ enum YogaPoses {
                 reach(from: rightShoulder, angle: f.rightAngle, length: f.rightLength))
     }
 }
+
+/// Photo demandée par un autre appareil (le Mac demande, l'iPhone ou l'iPad la prend) : faut-il proposer d'y répondre ?
+enum CaptureRequestRules {
+    /// Une demande vaut 3 minutes : plus tard, elle est oubliée (rien ne s'affiche des heures après).
+    static let lifetime: TimeInterval = 180
+
+    static func shouldAnswer(requestDevice: String, myDevice: String, requestDate: Date, now: Date, alreadyHandled: Bool) -> Bool {
+        let age: TimeInterval = now.timeIntervalSince(requestDate)
+        return !alreadyHandled && requestDevice != myDevice && age < lifetime && age > -60
+    }
+}
+
+/// Où garder une donnée prévue pour le trousseau.
+/// Sur un Mac où l'app est installée sans compte développeur Apple, le trousseau refuse l'app (erreur -34018) :
+/// les données sans secret (signet du dossier de la bibliothèque) vont dans les préférences de l'app,
+/// les secrets (clés API, jetons) restent en mémoire seulement : jamais écrits sur le disque.
+enum SecretPlacement: Equatable {
+    case keychain, preferences, memory
+
+    static func choose(keychainAvailable: Bool, secret: Bool) -> SecretPlacement {
+        if keychainAvailable { return .keychain }
+        return secret ? .memory : .preferences
+    }
+}
+
+/// Mode cours : cadres des diapos et zones de notes alignées sur une page « à cadres ».
+/// Portrait : diapos à gauche (en colonne), notes à droite, rangée par rangée.
+/// Paysage : diapos en haut (en rangée), notes en dessous, colonne par colonne.
+/// Marges réduites dès 2 diapos : les diapos sont aussi grandes que possible (on zoome pour lire).
+enum LectureGrid {
+    struct Frames: Equatable {
+        var slots: [CGRect]      // cadre de chaque diapo (la photo s'y ajuste)
+        var notes: [CGRect]      // zone de notes alignée sur chaque diapo
+        var extra: CGRect?       // place en plus pour écrire (une seule diapo)
+    }
+
+    static func margin(count: Int) -> CGFloat { count >= 2 ? 12 : 20 }
+    static let gap: CGFloat = 8
+
+    /// Rectangle d'un format donné, le plus grand possible dans `box` (centré horizontalement ;
+    /// en haut de la boîte, ou centré si `centered`).
+    static func fit(aspect: CGFloat, in box: CGRect, centered: Bool = true) -> CGRect {
+        let a = max(aspect, 0.05)
+        var w = box.width, h = w / a
+        if h > box.height { h = box.height; w = h * a }
+        return CGRect(x: box.minX + (box.width - w) / 2, y: centered ? box.minY + (box.height - h) / 2 : box.minY,
+                      width: w, height: h)
+    }
+
+    static func frames(page: CGSize, landscape: Bool, count rawCount: Int, aspect: CGFloat, large: Bool) -> Frames {
+        let n = min(max(rawCount, 1), 4)
+        let m = margin(count: n), g = gap
+        let inner = CGRect(x: m, y: m, width: page.width - 2 * m, height: page.height - 2 * m)
+        if n == 1 && large {
+            // Grande : la diapo prend la moitié haute de la page (au plus), les notes le reste.
+            let slot = fit(aspect: aspect, in: CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: (inner.height - g) / 2),
+                           centered: false)
+            return Frames(slots: [slot], notes: [],
+                          extra: CGRect(x: inner.minX, y: slot.maxY + g, width: inner.width, height: inner.maxY - slot.maxY - g))
+        }
+        if n == 1 {
+            // Compacte : un cadre normal en haut à gauche, les notes à côté puis sur toute la largeur.
+            let half = landscape ? (inner.height - g) / 2 : inner.height / 2
+            let slot = fit(aspect: aspect, in: CGRect(x: inner.minX, y: inner.minY, width: (inner.width - g) / 2, height: half),
+                           centered: false)
+            let slotRect = CGRect(x: inner.minX, y: inner.minY, width: slot.width, height: slot.height)
+            let note = CGRect(x: slotRect.maxX + g, y: inner.minY, width: inner.maxX - slotRect.maxX - g, height: slotRect.height)
+            return Frames(slots: [slotRect], notes: [note],
+                          extra: CGRect(x: inner.minX, y: slotRect.maxY + g, width: inner.width, height: inner.maxY - slotRect.maxY - g))
+        }
+        var slots: [CGRect] = [], notes: [CGRect] = []
+        if !landscape {
+            // Rangées de même hauteur ; la colonne des diapos ne prend que la largeur utile.
+            let rowH = (inner.height - CGFloat(n - 1) * g) / CGFloat(n)
+            let colW0 = (inner.width - g) / 2
+            let w = min(colW0, rowH * aspect), h = w / aspect
+            for i in 0..<n {
+                let y = inner.minY + CGFloat(i) * (rowH + g)
+                slots.append(CGRect(x: inner.minX, y: y, width: w, height: h))
+                notes.append(CGRect(x: inner.minX + w + g, y: y, width: inner.maxX - inner.minX - w - g, height: rowH))
+            }
+        } else {
+            // Colonnes de même largeur ; la rangée des diapos ne prend que la hauteur utile.
+            let colW = (inner.width - CGFloat(n - 1) * g) / CGFloat(n)
+            let rowH0 = (inner.height - g) / 2
+            let h = min(rowH0, colW / aspect), w = h * aspect
+            for i in 0..<n {
+                let x = inner.minX + CGFloat(i) * (colW + g)
+                slots.append(CGRect(x: x + (colW - w) / 2, y: inner.minY, width: w, height: h))
+                notes.append(CGRect(x: x, y: inner.minY + h + g, width: colW, height: inner.maxY - inner.minY - h - g))
+            }
+        }
+        return Frames(slots: slots, notes: notes, extra: nil)
+    }
+
+    /// Cadre visé quand on lâche une diapo : celui qui contient le point (centre de la photo), sinon aucun.
+    static func slot(at point: CGPoint, in frames: Frames) -> Int? {
+        frames.slots.firstIndex { $0.insetBy(dx: -6, dy: -6).contains(point) }
+    }
+
+    /// Prochain cadre libre après le dernier rempli (on ne revient pas boucher un trou plus haut).
+    static func nextSlot(filled: Set<Int>, count: Int) -> Int? {
+        let start = (filled.max() ?? -1) + 1
+        return start < count ? start : nil
+    }
+}
+
+/// Génération du format des carnets. Un appareil resté sur une version plus ancienne (ex. le Mac, mis à jour à part)
+/// ne doit jamais réécrire un carnet d'une version plus récente : il effacerait ce qu'il ne connaît pas (les cadres
+/// du mode cours, par exemple). Il l'ouvre en lecture seule et demande la mise à jour.
+enum NotebookFormat {
+    /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
+    static let current = 3
+
+    static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
+}

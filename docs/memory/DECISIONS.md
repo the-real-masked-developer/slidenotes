@@ -165,3 +165,29 @@
 - **04/12/2026 — Collection Studio (maquette validée, implémentation candidate)** : remplacer les nouveaux choix refusés avant livraison par `edition`, `silence`, `colophon`, `intervalle`, `cartouche`, `finePill`. Conserver toutes les valeurs historiques de Claude et leur rendu. Cartouche : rayon relatif 5/190 × largeur logique, pour retrouver 5 px dans la vignette HTML approuvée. Titres réguliers et composition vectorielle native, date réelle du carnet. Ne pas réinterpréter silencieusement les choix approuvés ; vérifier les aperçus et les PDF sur appareil avant validation.
 
 - **04/12/2026 — CI iPad parallèle (approuvée, candidate)** : `build-for-testing` une fois, transfert tar des produits sur runners macOS standards avec version Xcode et architecture identiques, `test-without-building` sur quatre groupes (13 encre + 17 UI à la décision). Plan source exhaustif, décompte xcresult et identifiants de succès, `fail-fast: false`, contrôle global ; aucun test masqué ni supprimé. Relance ciblée et rapports/captures par groupe. Maintenir les contrôles de publication existants ; ne pas fusionner la PR #47 sans validation globale. Mesurer le chemin critique, les files d'attente et les minutes runner avant d'affirmer un gain. Documentation officielle : https://developer.apple.com/documentation/xcode/configuring-your-xcode-cloud-workflow-s-actions et https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations.
+
+## 2026-12-04 — Mac et PC (Claude, demande utilisateur)
+- **Mac = la même app (Mac Catalyst)**, pas une app à part : toutes les fonctions, même bibliothèque. Signature ad hoc (pas de compte développeur payant) : première ouverture par clic droit › Ouvrir.
+- **La compilation Mac ne bloque jamais l'IPA** (étape à part, en cas d'échec la version iPad sort quand même).
+- **Clés d'IA sur Mac : en mémoire seulement.** Le trousseau d'une app Mac Catalyst exige un profil Apple (compte développeur). Plutôt que d'écrire les clés en clair sur le disque (contraire à la règle « les clés vivent uniquement dans le trousseau »), elles restent en mémoire jusqu'à la fermeture. Le signet du dossier de la bibliothèque, qui n'est pas un secret, va dans les préférences. iPhone/iPad : rien ne change.
+- **PC Windows** : app séparée de lecture/archivage (PDF), le format d'encre Apple n'étant pas lisible ailleurs. Récupération automatique par le Wi-Fi local, uniquement depuis les appareils de l'utilisateur, avec Sidenotes ouvert, l'option activée et un jumelage par code.
+- **Protocole maison plutôt que HTTP/TLS** : pas de certificat à fabriquer sur l'iPad ; jumelage par comparaison de code (le même code à 6 chiffres sur les deux écrans, engagement contre l'intrus), puis tout est chiffré et authentifié (AES-256-GCM, compteurs anti-rejeu). Mêmes vecteurs de test des deux côtés.
+- **Découverte par requête mDNS ponctuelle** (port quelconque, réponse directe de l'iPad) : pas besoin de Bonjour pour Windows ni du port 5353. Le pare-feu Windows accepte les réponses unicast à une requête multicast.
+- **Le PC ne supprime jamais rien** : remplacement seulement après téléchargement complet et vérifié (`.part` + SHA-256), ancienne copie dans `.versions` (5 dernières), carnet supprimé sur l'iPad gardé.
+- **Lancement avec Windows coché d'office** (la demande est « récupérer automatiquement ») ; décochable dans la fenêtre.
+
+
+## 2026-12-04 — Mode cours à cadres (Claude, réponses de l'utilisateur)
+- **Pages à cadres** : la page garde une copie de son modèle (`Slide.lecture`) : changer le modèle du carnet ne déforme jamais les pages déjà faites. Le rôle (photographier / écrire) est propre à l'appareil (préférences), le modèle au carnet (synchronisé).
+- **Marges minimales** dès 2 diapos (12 pt) ; 3 ou 4 diapos en paysage **autorisées sans avertissement** (on zoome ; on n'imprime pas). Photos gardées en pleine résolution.
+- **Une diapo « Grande »** = moitié haute de la page, notes dessous (validé).
+- **Diapo encadrée** : texte lu non affiché sous la photo (il déborderait du cadre) ; échange par glisser ; sortie seulement par « Sortir du cadre ».
+- **Fiche de cours (lot 4)** : c'est l'IA qui lit les diapos et les notes (pas la lecture de l'iPad), avec un prompt précis et le meilleur modèle ; 3 versions proposées : sans illustrations, avec les schémas et images du cours, avec de nouveaux schémas et images.
+- **Transfert (lot 3)** : AirDrop, Bluetooth, Wi-Fi même sans réseau → MultipeerConnectivity (Wi-Fi d'égal à égal d'Apple, la technique d'AirDrop, + Bluetooth) ; iCloud en secours.
+
+## 2026-12-04 — Compilations séparées (Claude, demande utilisateur)
+- « Pas envie de recompiler Mac + PC pour une modif iPad/iPhone » : `build-ipa.yml` = iPad seul (release `v1.0.N`, « latest », lue par AppUpdater). `build-mac.yml` = à la demande (workflow_dispatch ; Claude le lance quand une modification touche le Mac ou sur demande), release `mac-N` « Sidenotes pour Mac (1.0.X) », version = dernière version iPad. `build-pc.yml` = seulement si `pc/`, `tests/vectors/`, `scripts/pc/`, `docs/design/PARTAGE_PC.md` changent, release `pc-v1.0.N`. Releases Mac / PC toujours `--latest=false`.
+- Conséquence : un Mac peut rester sur une version plus ancienne que l'iPad → garde de version des carnets (lecture seule si le carnet vient d'une version plus récente), voir STATUS.
+
+
+- **04/12/2026 — Réconciliation v1.0.156** : format 3 pour les champs introduits par #46, afin que les apps connaissant le format 2 ne les effacent pas. Conserver les protections et données du mode cours. Réparer la complexité d'inférence Swift du test raster sans modification de scénario ; ajouter le test cours de Claude à la partition CI (31 tests).

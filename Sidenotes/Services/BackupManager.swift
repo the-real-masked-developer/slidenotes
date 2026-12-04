@@ -64,7 +64,7 @@ final class BackupManager {
 
     func setExternalFolder(_ url: URL) throws {
         guard !isRunning, !updateSnapshotRunning else { throw CocoaError(.fileWriteUnknown) }
-        guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
+        guard SecurityScope.begin(url) else { throw CocoaError(.fileReadNoPermission) }
         defer { url.stopAccessingSecurityScopedResource() }
         try FileManager.default.createDirectory(at: backupDestination(url), withIntermediateDirectories: true)
         let data = try url.bookmarkData()
@@ -200,7 +200,7 @@ final class BackupManager {
         }
         updateSnapshotRunning = true
         defer { updateSnapshotRunning = false; startFlushIfPossible() }
-        guard let external = externalFolder, external.startAccessingSecurityScopedResource() else {
+        guard let external = externalFolder, SecurityScope.begin(external) else {
             throw NSError(domain: "Sidenotes.Update", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
             ])
@@ -346,7 +346,7 @@ final class BackupManager {
             let name = "\(safeTitle) \(tag)"
 
             try await Task.detached(priority: .utility) {
-                let scoped = external?.startAccessingSecurityScopedResource() ?? false
+                let scoped = external.map(SecurityScope.begin) ?? false
                 defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
                 guard external == nil || scoped else { throw CocoaError(.fileWriteNoPermission) }
                 try Self.write(data, folder: folder, name: name, tag: tag)

@@ -44,6 +44,12 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-14 | Photo demandée par le Mac : proposée à l'iPhone / l'iPad, jamais à l'appareil qui la demande, oubliée après 3 min ou une fois traitée, horloges un peu décalées tolérées. |
+| AUTO-15 | Trousseau indisponible (Mac sans compte développeur) : un secret (clé, jeton) reste en mémoire, jamais dans les préférences ; seul le signet du dossier de la bibliothèque va dans les préférences. Trousseau disponible : tout reste dans le trousseau. |
+| AUTO-16 | Partage avec le PC, côté Apple (`tests/ShareChecks`, CI macOS) : clés P-256, engagement, code à 6 chiffres, clé de jumelage, preuves, clé de session et trames AES-GCM identiques aux vecteurs communs ; rejeu, mauvais sens, trame modifiée et clé invalide refusés. |
+| AUTO-17 | Sidenotes pour PC (`pc/Sidenotes.Core.Checks`, CI Windows) : mêmes vecteurs côté C#, messages mDNS (accents, point dans le nom, message tronqué, pointeur en boucle), noms de fichiers Windows, 5 versions gardées ; de bout en bout avec un faux iPad : découverte, rien sans jumelage, jumelage refusé, même code des deux côtés, jumelage retrouvé au redémarrage, PDF en plusieurs morceaux identique, carnets inchangés non recopiés, ancienne version gardée, titre changé, carnet supprimé gardé, « jumelage à refaire », oublier garde les copies. Découverte réelle (CI Linux) : un faux iPad annoncé par Avahi, vrai service Bonjour indépendant, est trouvé avec son nom accentué, son type et son port. Test réel (CI macOS) : l'app Mac compilée ↔ client PC (jumelage, liste, PDF, `.sidenotes`, intrus refusés). |
+| AUTO-18 | Mode cours, pages à cadres (`LectureGrid`) : portrait et paysage, 1 à 4 diapos, 16:9 / 4:3 / portrait, grande ou compacte : cadres dans la page, sans chevauchement, notes alignées (à droite en portrait, dessous en paysage), marges réduites dès 2 diapos, colonne ou rangée remplie, une grande diapo dans la moitié haute ; photo d'un autre format ajustée et centrée ; diapo lâchée sur un cadre ou dans les notes ; cadre suivant après le dernier rempli. |
+| AUTO-19 | Garde de version des carnets (`NotebookFormat`) : carnet ancien ou du même format modifiable ; carnet d'une version plus récente en lecture seule (aucune écriture). |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -77,7 +83,8 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
-| testLectureModeAndAIPanel | COURS-07/08 (réglages), IA-05, IA-08 |
+| testLectureModeAndAIPanel | COURS-20, COURS-21, COURS-23 (rôles, page à cadres, diapos d'exemple dans les cadres), IA-05, IA-08 |
+| testLectureNotebookAtCreation | COURS-32 (＋ › Nouveau cours avec diapos, première page à cadres, modèle repris, diapos d'exemple), COURS-33 (Mode photo depuis l'accueil) |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
 ## 1. Installation et mise à jour (INS)
@@ -283,12 +290,26 @@ Nécessite une clé IA (Réglages › IA).
 | COURS-04 | P2 | Pause, changer de diapo, Reprendre. | Rien n'est pris pendant la pause. |
 | COURS-05 | P1 | [iPhone] « Quand je veux » : déclencher 2 photos. | Chacune part aussitôt dans le carnet (et sur l'iPad). |
 | COURS-06 | P2 | « Rogner » désactivé, prendre une photo. | La photo entière est gardée. |
-| COURS-07 | P2 | Mise en page « Photo au-dessus ». | Page portrait : diapo en haut, texte dessous, place pour écrire. |
-| COURS-08 | P2 | Mise en page « Photo à gauche ». | Page paysage : diapo à gauche, texte à droite dans une zone modifiable (outil Texte : corriger, réorganiser). |
+| COURS-07 | — | *Remplacé par COURS-20 à 31 (pages à cadres).* Ancien carnet en « Photo au-dessus » : ses fiches restent telles quelles. | Rien ne bouge. |
+| COURS-08 | — | *Remplacé par COURS-20 à 31.* Ancien carnet en « Photo à gauche » : idem. | Rien ne bouge. |
 | COURS-09 | P2 | [iPad] Écrire pendant qu'une diapo arrive. | Le trait en cours n'est pas interrompu ; « Voir » emmène à la nouvelle fiche quand on veut. |
 | COURS-10 | P3 | iPad seul : Mode cours › Cet appareil filme. | Même fonctionnement sur l'iPad. |
 | COURS-11 | P3 | Mode cours › J'ai le PDF du prof. | Import du PDF ; le volet IA marche sur ces pages. |
 | COURS-12 | P2 | Mode cours continu pendant 2 h (vrai cours). | Batterie raisonnable (noter le % perdu) ; pas de chauffe excessive. |
+| COURS-20 | P1 | ⋯ › Carnet › Mode cours… | Trois rôles : « Je photographie seulement », « Je photographie et j'écris », « J'écris, les diapos arrivent » (sur Mac : seulement le dernier). « Je photographie seulement » grise la page (elle se règle sur l'appareil qui écrit). |
+| COURS-21 | P1 | Changer Portrait / Paysage, 1 à 4 diapos, 16:9 / 4:3 / Portrait, Stylet / Clavier. Commencer le cours. | L'aperçu change à chaque choix. Nouvelle page : diapos à gauche (portrait) ou en haut (paysage), notes alignées à droite ou dessous, marges réduites ; « Diapo suivante » sur le premier cadre. |
+| COURS-22 | P1 | Une diapo : Grande, puis Compacte. | Grande : la diapo dans la moitié haute, les notes dessous. Compacte : cadre en haut à gauche, notes à côté puis sur toute la largeur. |
+| COURS-23 | P1 | « Je photographie et j'écris » : 📷 cinq fois (3 diapos par page) ; puis galerie › 2 photos comme diapos. | Chaque photo va dans le cadre suivant ; page pleine → nouvelle page à cadres. Les photos de la galerie aussi. Le texte de la diapo n'est pas affiché dessous (lu quand même, pour l'IA et la recherche). |
+| COURS-24 | P1 | [2 appareils] iPhone « Je photographie seulement », iPad « J'écris, les diapos arrivent », même carnet. | Les diapos de l'iPhone remplissent les cadres de l'iPad dans l'ordre, sans doublon ni cadre sauté. |
+| COURS-25 | P1 | Toucher une diapo, la glisser sur un autre cadre ; puis la lâcher dans les notes ; puis tirer une poignée. | Elles s'échangent. Lâchée hors d'un cadre : elle revient dans le sien. Poignées : elle garde ses proportions et reste ajustée au cadre. |
+| COURS-26 | P2 | Toucher une diapo › « Sortir du cadre » ; puis « Mettre dans un cadre ». | Photo libre, décalée (déplaçable, redimensionnable) ; puis de nouveau dans le premier cadre libre de la page. |
+| COURS-27 | P2 | Rogner une diapo encadrée ; écrire et surligner dessus. | La nouvelle image se réajuste au cadre ; l'encre et le surlignage restent par-dessus. |
+| COURS-28 | P2 | Paysage, 4 diapos : zoomer au maximum sur une diapo. | Image nette (photo en pleine résolution). |
+| COURS-29 | P2 | Notes Clavier : outil Texte, toucher la zone de notes de la 2e diapo, taper. | La zone de texte se cale dans la zone de notes (sa largeur), alignée sur la diapo. |
+| COURS-30 | P2 | Mode cours… › Arrêter le mode cours, puis 📷. | Les photos sont de nouveau libres (placement habituel). Les pages à cadres restent. |
+| COURS-31 | P2 | Exporter en PDF un carnet avec des pages à cadres. | Zones de notes légères visibles, pas de pointillés ni « Diapo suivante ». |
+| COURS-32 | P1 | Bibliothèque › **＋ › Nouveau cours avec diapos** (aussi : appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier* ; bibliothèque vide › *Nouveau cours avec diapos* ; ou Nouveau carnet › Type : **Cours avec diapos**) : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
+| COURS-33 | P1 | [iPhone] Accueil › **📷 Mode photo** ; puis appui long sur l'icône Sidenotes › Mode photo ; puis appui long sur un carnet de cours › Mode photo sur ce cours. | La fenêtre propose le dernier cours en premier (« Photographier »), les autres cours et « Nouveau cours avec diapos ». Un toucher : le carnet s'ouvre et la caméra du cours démarre. Depuis l'icône : directement la caméra du dernier cours (ou le choix, s'il n'y en a pas). « Terminer » ramène dans le carnet. Pas de Mode photo sur Mac. |
 
 ## 15. PDF (PDF)
 
@@ -344,6 +365,7 @@ Nécessite une clé IA (Réglages › IA).
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
 | SYN-05 | P1 | Restaurer : Accueil › ＋ › Importer un carnet › un `.sidenotes` de sauvegarde. | Carnet complet (pages, encre, photos, textes). |
+| SYN-06 | P1 | [2 appareils, versions différentes] Mac resté sur une version plus ancienne (au moins celle-ci), iPad à jour : créer un carnet « Cours avec diapos » sur l'iPad, puis l'ouvrir sur le Mac et essayer d'écrire. | Mac : bandeau « Lecture seule : ce carnet vient d'une version plus récente… » ; rien n'est enregistré. Sur l'iPad, le carnet garde ses cadres et ses diapos. Après mise à jour du Mac : modifiable. |
 
 ## 20. Réglages, apparence, recherche, flashcards (REG)
 
@@ -434,6 +456,41 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-27 | P1 | #40, calques | Superposer tableau, photo, image et texte ; chaque action d'ordre, sélectionner/désélectionner, annuler/rétablir, fermer et rouvrir ; exporter. | Ordre cohérent au repos et PDF/PNG, objet supérieur sélectionné, pas de réordre à la simple sélection. Goodnotes garde le visuel en fond, encre éditable. Tests purs des 4 actions. |
 
+## 25. Mac (MAC)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| MAC-01 | P1 | Page des versions, release « Sidenotes pour Mac » : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
+| MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
+| MAC-03 | P2 | Premier carnet sur le Mac : écrire à la souris / au trackpad sans rien régler, défiler à la molette, taper sur une page clavier, coller une image. | La souris écrit directement (*Dessiner avec le doigt* activé d'office sur Mac) ; la molette défile ; le reste comme sur l'iPad. |
+| MAC-04 | P1 | Mac et iPad (ou iPhone) ouverts sur le même carnet. Sur le Mac, page 3 affichée : 📷. | Mac : fenêtre « Prends la photo avec ton iPhone ou ton iPad », « En attente… », appareils où le carnet est ouvert. iPad : bandeau « Ton Mac attend une photo · Prendre la photo » en quelques secondes ; photo prise → elle arrive sur la **page 3 du Mac**, la fenêtre du Mac se ferme (« Photo reçue ✓ »). La caméra du Mac n'est jamais ouverte. |
+| MAC-06 | P2 | Bandeau de l'iPad : ✕ (plus tard) ; puis fermer la fenêtre du Mac sans photo ; puis attendre 3 min sans répondre. | ✕ : le bandeau disparaît. Fenêtre fermée : la demande est annulée (plus de bandeau). Après 3 min : la demande est oubliée. |
+| MAC-07 | P2 | Mac : Mode cours. | Pas de « Cet appareil filme les diapos » sur le Mac ; « J'écris, les diapos arrivent » explique de filmer avec l'iPhone ; les diapos de l'iPhone arrivent sur le Mac. |
+| MAC-05 | P3 | Exporter en PDF, compagnon, figures. | Comme sur l'iPad. |
+| MAC-08 | P1 | Mac : choisir le dossier iCloud Drive de la bibliothèque, quitter l'app (⌘Q), la relancer. | Les carnets sont là tout de suite, sans « Retrouve ta bibliothèque ». Si macOS demande l'accès à iCloud Drive : Autoriser, puis plus rien. |
+| MAC-09 | P2 | Mac : Réglages › Assistant IA. Saisir une clé Gemini, tester ; quitter et relancer l'app. | Bandeau « Sur ce Mac, tes clés restent en mémoire… » ; la clé fonctionne pendant la session ; après relance, elle est à ressaisir (jamais écrite sur le disque). Sur iPad : pas de bandeau, la clé reste. |
+| MAC-10 | P2 | Mac : Réglages › Sauvegardes › choisir un dossier, puis sauvegarder un carnet. | Le dossier est accepté et la sauvegarde y apparaît (pas de « Choisis à nouveau le dossier »). |
+
+## 26. Partage avec le PC (PC)
+
+Matériel : un PC Windows 10/11 et un iPad (ou iPhone, Mac) sur le **même Wi-Fi de maison**.
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| PC-01 | P1 | Page des versions, release « Sidenotes pour PC » : `Sidenotes-PC.zip` ; extraire, lancer `Sidenotes.exe` (SmartScreen : Informations complémentaires › Exécuter quand même). | La fenêtre « Sidenotes pour PC » s'ouvre avec le logo, « Tes appareils » (aide en 3 étapes), « Tes carnets copiés » vide, le dossier `Documents\Sidenotes`, « Lancer avec Windows » coché. |
+| PC-02 | P1 | iPad : Réglages › Données › Partage avec ton PC : activer. | Demande d'accès au réseau local (Autoriser) ; « Visible sur ton Wi-Fi sous le nom « iPad » » en vert. Sur le PC, en 10 s : « iPad · En ligne · pas encore jumelé » + **Jumeler**. |
+| PC-03 | P1 | PC : Jumeler. iPad : vérifier le code, « Le code est le même ». | Même code à 6 chiffres sur les deux écrans. PC : « Jumelé ✓ », puis la copie démarre ; iPad : le PC apparaît dans la liste (« Jumelé le … »). |
+| PC-04 | P1 | Après la copie : ouvrir le dossier, double-cliquer un carnet. | Un sous-dossier « iPad » avec un `.pdf` et un `.sidenotes` par carnet (hors corbeille) ; le PDF s'ouvre et ressemble à l'export PDF de l'iPad ; le `.sidenotes` se réimporte sur l'iPad (Mes carnets › Importer). |
+| PC-05 | P1 | iPad : modifier un carnet, attendre 1 min (ou « Copier maintenant »). | Seul ce carnet est recopié ; l'ancienne version est dans `.versions`. |
+| PC-06 | P1 | Refuser un jumelage sur l'iPad ; fermer la fenêtre de jumelage du PC pendant que l'iPad demande. | Refus : « Jumelage refusé sur l'appareil », rien n'est copié. Fenêtre fermée : la demande disparaît de l'iPad. |
+| PC-07 | P1 | Option coupée sur l'iPad ; puis Sidenotes en arrière-plan. | L'iPad disparaît du PC (« Hors ligne » s'il est jumelé) ; aucune copie. |
+| PC-08 | P2 | iPad : Oublier le PC, puis sur le PC attendre la copie suivante. | PC : « jumelage à refaire » + **Jumeler** ; les carnets déjà copiés restent. |
+| PC-09 | P2 | Supprimer un carnet sur l'iPad ; renommer un autre. | Le carnet supprimé reste sur le PC ; le renommé arrive sous son nouveau nom (l'ancien fichier dans `.versions`). |
+| PC-10 | P2 | Ouvrir un PDF copié dans un lecteur PDF, modifier ce carnet sur l'iPad, attendre la copie. | « 1 à recopier (fichier ouvert sur le PC ?) » ; recopié après fermeture du lecteur. Aucun fichier `.part` qui traîne. |
+| PC-11 | P2 | Redémarrer le PC. | Sidenotes pour PC démarre réduit ; le jumelage est gardé ; la copie reprend quand l'iPad est ouvert. Décocher « Lancer avec Windows » : plus de démarrage automatique. |
+| PC-12 | P2 | Mac (app Sidenotes) : activer le partage, jumeler, quitter l'app Mac, la relancer. | Copie depuis le Mac ; après relance : « jumelage à refaire » (Mac sans trousseau). |
+| PC-13 | P3 | Wi-Fi d'école ou public. | Aucun appareil trouvé ; l'aide du PC explique pourquoi. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -448,6 +505,14 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
+| 04/12/2026 | Garde de version : SYN-06, AUTO-19. |
+| 04/12/2026 | Mode cours à cadres : COURS-20 à 33 (dont Mode photo) (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |
+| 04/12/2026 | Compilations séparées : MAC-01 et PC-01 pointent vers les releases « Sidenotes pour Mac » et « Sidenotes pour PC ». À chaque version iPad, vérifier qu'elle reste la release « latest » (mise à jour de l'app). |
+| 04/12/2026 | Section 26 « Partage avec le PC » (PC-01 à PC-13), AUTO-16 (Swift) et AUTO-17 (C#, faux iPad de bout en bout). |
+| 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
+| 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
+| 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
 | 04/12/2026 | Figures élaborées : COMP-10 revu (disco, dépliage réel), AUTO-12 (dépliage du fil), captures supplémentaires dans testCompanionDance. |
 | 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |
@@ -528,3 +593,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-42 (#46)** : uniquement les quatre couvertures approuvées Édition, Silence, Colophon, Intervalle et les deux étiquettes Cartouche (rayon 5 px sur référence HTML 190 px) et Pastille fine. Vérifier choix et rendu fidèle, les 10 styles × 8 étiquettes explicites/Auto, titres longs, couleurs claires et sombres, polices, PDF et miniatures, relecture JSON des valeurs historiques, portrait/paysage, zoom. Les modèles refusés ne figurent pas dans les sélecteurs. Maquette approuvée ; rendu natif et appareil non vérifiés.
 
 - **CI-01 (04/12/2026)** : quatre groupes indépendants à partir d'une compilation `build-for-testing` commune. À la tête a1683a5, 13 tests d'encre + 17 UI (4 clavier/collage, 5 compagnon/couvertures, 8 navigation/outils). `scripts/test_ui_test_shards.py` vérifie la partition et le refus des résultats manquants, dupliqués, ignorés ou erronés. Le plan échoue si un nouveau test UI n'est pas attribué. Chaque groupe doit produire un xcresult complet et les identifiants réussis attendus. La validation globale échoue en cas d'échec, annulation ou groupe non exécuté. Vérifier transfert des binaires, compatibilité Xcode/architecture, logs, captures, relance d'un groupe, temps total et minutes de runner. Aucun test retiré ; aucun assouplissement des assertions existantes. Exécution macOS à confirmer.
+
+- **RG-43 (réconciliation v1.0.156)** : vérifier l'ouverture des formats 1 et 2, sauvegarde/lecture format 3 des plans d'image, police libre, lasso par carnet et champs cours/capture ; version 2 : lecture seule après écriture 3. Avec un carnet de cours à cadres, remplir les cadres puis passer en édition clavier : aucun cadre occupé ne doit redevenir un emplacement vide. Glisser les diapos pour échanger leurs cadres, déplacer les images libres entre plans sans déplacer les diapos, vérifier PDF/Goodnotes et synchro Mac/iPad. CI-01 : 31 scénarios après ajout du test création cours (13 + 18) ; expression de construction des points du test raster décomposée, même géométrie/assertions.

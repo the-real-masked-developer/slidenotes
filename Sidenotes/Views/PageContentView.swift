@@ -7,6 +7,8 @@ struct PageContentView: View {
     var textBoxes: [TextBox] = []
     var marker: PageMarkerPresentation? = nil
     var includeForegroundImages = true
+    /// Pendant l'édition clavier, les photos sont dessinées dans un calque séparé ; les cadres restent remplis.
+    var lectureFilledSlots: Set<Int>? = nil
 
     private func objects(_ plane: Int) -> some View {
         PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages,
@@ -85,6 +87,12 @@ struct PageContentView: View {
                 else { PDFPageCanvas(page: pdf) }      // page importée d'un PDF (export, miniatures)
             } else {
                 PaperBackground(style: content.paper, tone: content.tone)
+                    .overlay(alignment: .topLeading) {
+                        if let lecture = content.lecture {
+                            LectureFramesView(template: lecture, filled: lectureFilledSlots ?? Set(content.photos.compactMap(\.slot)),
+                                              hints: content.lectureHints)
+                        }
+                    }
             }
         }
         .environment(\.colorScheme, .light)
@@ -1138,5 +1146,49 @@ struct TableGrid<Cell: View>: View {
         .frame(width: table.width, height: table.height, alignment: .topLeading)
         .overlay(Rectangle().stroke(color.opacity(0.8), lineWidth: 1))
         .environment(\.colorScheme, .light)
+    }
+}
+
+/// Page à cadres du mode cours : zones de notes (teinte légère, alignées sur chaque diapo) et, à l'écran,
+/// cadres vides en pointillés avec « Diapo suivante » sur le prochain. À l'export, seules les zones restent.
+struct LectureFramesView: View {
+    let template: LectureTemplate
+    let filled: Set<Int>
+    var hints = false
+
+    var body: some View {
+        let f = template.frames
+        let next = LectureGrid.nextSlot(filled: filled, count: f.slots.count)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(Array((f.notes + (f.extra.map { [$0] } ?? [])).enumerated()), id: \.offset) { _, r in
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Theme.lavender.opacity(0.16))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lavender.opacity(0.55), lineWidth: 0.6))
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+            }
+            if hints {
+                ForEach(Array(f.slots.enumerated()), id: \.offset) { i, r in
+                    if !filled.contains(i) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(i == next ? Theme.ink.opacity(0.55) : Theme.ink.opacity(0.22),
+                                    style: StrokeStyle(lineWidth: i == next ? 1.4 : 0.8, dash: [6, 4]))
+                            .background(Theme.lavender.opacity(i == next ? 0.10 : 0.04), in: RoundedRectangle(cornerRadius: 4))
+                            .overlay {
+                                if i == next {
+                                    Label("Diapo suivante", systemImage: "camera")
+                                        .font(.system(size: max(9, min(14, r.width / 14)), weight: .semibold))
+                                        .foregroundStyle(Theme.ink.opacity(0.7))
+                                }
+                            }
+                            .frame(width: r.width, height: r.height)
+                            .offset(x: r.minX, y: r.minY)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

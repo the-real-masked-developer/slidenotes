@@ -261,6 +261,8 @@ private struct EditorScreen: View {
     @State private var gallery: GallerySheet?        // galerie dans Sidenotes (accès à la galerie donné)
     @State private var showFlashcards = false
     @State private var showPhotoCamera = false
+    @State private var showRemoteCapture = false            // Mac : photo prise par l'iPhone ou l'iPad
+    @State private var answering: CaptureRequest?           // iPhone / iPad : photo demandée par le Mac
     @State private var showAIPanel = false
     @State private var showLecture = false
     @State private var showLectureCamera = false
@@ -384,7 +386,14 @@ private struct EditorScreen: View {
     private var editorWithPhotoSheets: some View {
         editorSurface
         .fullScreenCover(isPresented: $showPhotoCamera) {
-            CaptureView(docID: model.docID, onCapture: { data, chosen in model.insertCapturedPhoto(data, chosen: chosen) }).environment(store)
+            CaptureView(docID: model.docID, onCapture: { data, chosen in
+                if let r = answering {
+                    model.answerCaptureRequest(r, data: data, chosen: chosen)     // photo demandée par le Mac
+                    answering = nil
+                } else {
+                    model.insertCapturedPhoto(data, chosen: chosen)
+                }
+            }).environment(store)
         }
         .onChange(of: model.photoRequest?.id) { _, _ in handlePhotoRequest() }
         .fullScreenCover(item: $photoEdit, onDismiss: finishCrop) { edit in CropEditorView(model: edit.review) }
@@ -484,11 +493,25 @@ private struct EditorScreen: View {
             }
         }
         .animation(Motion.snappy, value: model.newSlideBanner)
+        .overlay(alignment: .bottom) {
+            // iPhone / iPad : le Mac attend une photo pour ce carnet.
+            if let r = model.pendingCaptureRequest, !showPhotoCamera {
+                CaptureRequestBanner(request: r,
+                                     onTake: { answering = r; model.saveNow(); showPhotoCamera = true },
+                                     onLater: { withAnimation(Motion.snappy) { model.declineCaptureRequest() } })
+                    .padding(.bottom, model.newSlideBanner != nil ? 118 : 60)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.snappy, value: model.pendingCaptureRequest?.id)
+        .sheet(isPresented: $showRemoteCapture) {
+            RemoteCaptureSheet(model: model)
+        }
         .overlay {
             // Compagnon : petit trombone flottant (déplaçable), options de la dernière diapo et bulles de temps en temps.
             if !showAIPanel && !showPages {
                 CompanionOverlay(model: model, topInset: chromeHeight + 6, bottomInset: 90,
-                                 onCamera: { showCapture = true })
+                                 onCamera: { if Platform.isMac { showRemoteCapture = true } else { showCapture = true } })
                     .ignoresSafeArea(.container, edges: .vertical)
                     .transition(.opacity)
             }
@@ -576,7 +599,27 @@ private struct EditorScreen: View {
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
             if phase == .background { BackupManager.shared.flush() }
         }
-        .onAppear { store.openNotebookID = model.docID }
+        .overlay(alignment: .top) {
+            if store.newerFormat.contains(model.docID) {
+                Label("Lecture seule : ce carnet vient d'une version plus récente de Sidenotes. Mets à jour l'app sur cet appareil pour le modifier (rien n'est perdu).",
+                      systemImage: "lock.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.ink.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.top, 70).padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("notebook.readOnlyNewer")
+            }
+        }
+        .onAppear {
+            store.openNotebookID = model.docID
+            if let doc = model.document { PhotoMode.shared.remember(doc) }
+            if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
+                PhotoMode.shared.pendingCamera = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showLectureCamera = true }
+            }
+        }
         .onDisappear {
             model.leave()
             if store.openNotebookID == model.docID { store.openNotebookID = nil }
@@ -586,7 +629,8 @@ private struct EditorScreen: View {
             // aussi ouvert ailleurs ; sinon toutes les 15 s ; 30 s en mode Économie d'énergie ; rien en arrière-plan.
             while !Task.isCancelled {
                 let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-                let wait: Double = lowPower ? 30 : (model.othersEditing.isEmpty ? 15 : 4)
+                // Photo demandée à l'iPhone / l'iPad : on regarde plus souvent, le temps de la recevoir.
+                let wait: Double = model.waitingCapture != nil ? 2 : (lowPower ? 30 : (model.othersEditing.isEmpty ? 15 : 4))
                 try? await Task.sleep(for: .seconds(wait))
                 if scenePhase == .active { model.pollRemote() }
             }
@@ -829,7 +873,10 @@ private struct EditorScreen: View {
                           tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
                     model.saveNow(); openGallery(asSlides: false)
                 }
-                Button { model.saveNow(); showPhotoCamera = true } label: {
+                Button {
+                    model.saveNow()
+                    if Platform.isMac { showRemoteCapture = true } else { showPhotoCamera = true }   // Mac : photo par l'iPhone / l'iPad
+                } label: {
                     Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.panel).frame(width: 44, height: 38)
                         .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1238,7 +1285,7 @@ private struct EditorScreen: View {
                 Text("Carnet vide").font(.headline)
                 HStack {
                     Button("Page vierge") { model.addBlankPage(.defaultStyle) }.buttonStyle(.bordered)
-                    Button("Scanner une diapo") { showCapture = true }.buttonStyle(.borderedProminent)
+                    Button("Scanner une diapo") { if Platform.isMac { showRemoteCapture = true } else { showCapture = true } }.buttonStyle(.borderedProminent)
                 }
             }
             .padding(20)

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sidenotes pour PC (Windows 10/11) : compilé par GitHub (runner Windows), exe autonome. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>Sidenotes</AssemblyName>
+    <RootNamespace>Sidenotes.PC</RootNamespace>
+    <ApplicationIcon>Sidenotes.ico</ApplicationIcon>
+    <Product>Sidenotes pour PC</Product>
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sidenotes.Core\Sidenotes.Core.csproj" />
+    <Resource Include="Sidenotes-256.png" />
+  </ItemGroup>
+</Project>

@@ -1299,7 +1299,8 @@ struct EditorPageView: View {
                                      pageMargin: model.pageMargin(pageID))
         PageContentView(content: pageContent,
                         textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
-                        marker: marker, includeForegroundImages: false)
+                        marker: marker, includeForegroundImages: false,
+                        lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
                 if typing, model.marginPageID == pageID, let indent = model.marginGuide {

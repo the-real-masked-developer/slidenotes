@@ -8,3 +8,8 @@ xcuserdata/
 # Ressources d'icônes générées par XcodeGen
 Sidenotes/GeneratedIcons.xcassets/
 __pycache__/
+
+# Sidenotes pour PC (.NET)
+pc/**/bin/
+pc/**/obj/
+pc/publish/

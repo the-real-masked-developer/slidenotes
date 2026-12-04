@@ -77,3 +77,5 @@
 - RG-42 (révision Studio) : seuls 4 nouveaux styles et 2 nouvelles étiquettes approuvés ; conserver les six styles et six choix explicites historiques (Auto en sus). Rayon du Cartouche 5 px sur largeur 190 px, échelle proportionnelle. Vérifier les combinaisons, le rendu des couleurs et le repli des identifiants non reconnus ; aucun changement d'un ancien carnet.
 
 - CI-01 : vérifier partition de tous les XCTest existants, pas de test ignoré ou passé deux fois, résultat global rouge si un groupe échoue/est annulé, artefacts par groupe, relances et compatibilité Xcode/architecture. Comparer durées réelles et consommation à l'ancien pipeline. Conserver les assertions et captures de référence ; aucun changement de données, de distribution ni de design.
+
+- RG-43 : réconciliation mode cours + plans des objets ; vérifier les cadres occupés en mode clavier, échange des diapos et images libres indépendantes, conservation de toutes les métadonnées cours/capture et #46, format 3 et lecture seule par une app de format 2. Aucun test utilisateur physique encore réalisé.
