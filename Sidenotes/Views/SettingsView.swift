@@ -119,6 +119,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Sauvegarde automatique (.sidenotes)", isOn: $autoBackup)
                         .disabled(chooseDataFolder == nil)
+                        .onChange(of: autoBackup) { _, _ in backup.resumePending() }
                     if autoBackup {
                         LabeledContent("Dossier", value: backup.folderDescription)
                         Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {

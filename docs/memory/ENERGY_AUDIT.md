@@ -39,3 +39,7 @@ Base inspectée : main ec0e7833e102f48e9228cd390948feca89ca5b49 (PR #41 fusionn�
 Statut : audit et propositions, non implémentés. Ne pas interférer avec le pipeline de livraison #41.
 
 Suivi : issue #42.
+
+
+## Décision validée et premier lot EN-01
+Utilisateur valide le compromis 10 s/30 opérations/changement de scène pour la persistance, 2 min/entrée en arrière-plan pour l'archive complète dirty. Implémentation de la planification uniquement ; la refonte des archives incrémentales et de l'historique reste un chantier distinct. Gains non mesurés. RG-29.

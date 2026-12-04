@@ -24,6 +24,7 @@ struct SidenotesApp: App {
                 .onAppear {
                     BackupManager.shared.store = store
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
+                    BackupManager.shared.resumePending()
                     AppUpdater.shared.verifyAfterUpdate()
                     ModelCatalog.shared.refreshIfNeeded()   // liste des modèles d'IA à jour (1×/jour)
                 }
@@ -38,6 +39,7 @@ struct SidenotesApp: App {
                         BackupManager.shared.flush()
                         SettingsMirror.save()
                     case .active:
+                        BackupManager.shared.resumePending()
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
                         Task { await AppUpdater.shared.checkIfNeeded() }

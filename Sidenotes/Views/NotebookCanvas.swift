@@ -318,6 +318,15 @@ struct NotebookCanvas: UIViewRepresentable {
         scroll.onLayout = { [weak c] in c?.layout() }
         // Doigt sur un objet sélectionné : l'objet bouge, le carnet ne défile pas (deux doigts : zoom toujours possible).
         model.onObjectDrag = { [weak scroll] on in scroll?.panGestureRecognizer.isEnabled = !on }
+        model.inkGestureActive = { [weak c] in
+            guard let c else { return false }
+            func active(_ recognizer: UIGestureRecognizer) -> Bool {
+                recognizer.state == .began || recognizer.state == .changed
+            }
+            return active(c.gpen.gesture) || c.cells.values.contains {
+                active($0.ink.drawingGestureRecognizer)
+            }
+        }
         return scroll
     }
 

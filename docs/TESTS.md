@@ -335,7 +335,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 5 s, forcer la fermeture de l'app (balayer), rouvrir. | Tout est là (enregistrement automatique 3 s après la dernière modification). |
+| SYN-01 | P1 | Écrire, attendre 10 s après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -481,3 +481,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.
 
 - RG-24 (04/12/2026, CI 47241823838) : le trait canonique est `com.apple.ink.pen`, alpha 0,5, masque nil, plage complète 0...40. Cause confirmée : conversion `.monoline` → `.pen`, pas le masque. Classification commune testée avant/après stockage aux opacités 10/50/85 %, distinction des stylos opaques, ordre sous encre et maintien de l'effacement. Seuils raster 0,50/0,75 inchangés. Nouveau build et suites obligatoires.
+
+- **RG-29 (04/12/2026, #42)** : tester 29 puis 30 opérations validées, écriture continue >10 s (échéance non repoussée), geste en cours (ne pas interrompre), inactivité → background sans double archive, carnet intact sans archive, deux carnets, modification pendant l'archivage, erreur de dossier, fermeture forcée avant archive puis reprise, sauvegarde manuelle et avant mise à jour, restauration des deux générations. Clavier/tableaux conservent leurs délais 1 s/0,8 s. Calculs purs SaveBatch et BackupRevisions dans QualityChecks. Aucun gain énergétique mesuré.

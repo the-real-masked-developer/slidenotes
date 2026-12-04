@@ -56,3 +56,5 @@
 - RG-24 : vérifier classification du trait après stockage, respect d'un masque partiel et réouverture sans résurrection de pixels effacés ; opacité attendue 0,50 par geste et 0,75 pour deux gestes à 50 %. Tests raster avant UI, pas de fusion si une suite échoue.
 
 - RG-24 : vérifier que les deux types pen et monoline à 10/50/85 % restent surligneurs avant/après sérialisation, que les stylos opaques ne le deviennent pas et que le marqueur reste sous l'écriture. Les masques partiels doivent préserver le segment visible et l'effacement après réouverture.
+
+- RG-29 (#42) : 10 s depuis premier changement et 30 opérations validées, pas de délai repoussé, pas d'interruption Pencil, scènes successives, archive uniquement dirty après 120 s ou background, génération concurrente conservée et reprise après relance, deux versions restaurables, erreurs iCloud/stockage et backup manuel/pré-mise à jour. Mesures sur appareil requises.
