@@ -204,6 +204,63 @@ final class GPenTRasterTests: XCTestCase {
         }
     }
 
+    /// Comparer le raster d'une jonction aiguë sans changer les branches.
+    /// Ce test emploie la même règle de largeur que penDot ; les gestes
+    /// physiques et la pression réelle restent à valider sur iPad.
+    @MainActor
+    func testFountainAcuteJoinRaster() throws {
+        let points = (0...20).map { i in CGPoint(x: 20 + 2 * CGFloat(i), y: 28 + 0.6 * CGFloat(i)) }
+            + (1...20).map { i in CGPoint(x: 60 - 2 * CGFloat(i), y: 40 + 0.6 * CGFloat(i)) }
+        let rect = CGRect(x: 0, y: 0, width: 90, height: 80)
+        for nominal in [CGFloat(2), 9, 12] {
+            let original: [(CGPoint, TimeInterval, CGFloat)] = points.enumerated().map { i, p in
+                let a = points[max(0, i - 1)], c = points[min(points.count - 1, i + 1)]
+                let width = GPenTMath.width(.fountain, nominal: nominal, pressure: 0.5,
+                    direction: atan2(c.y - a.y, c.x - a.x), azimuth: nil, altitude: nil,
+                    pressureEnabled: true, tiltEnabled: false)
+                return (p, Double(i) / 120, width)
+            }
+            var corrected = original
+            for i in 1..<(points.count - 1) {
+                let width = GPenTMath.fountainJoinWidth(width: original[i].2, nominal: nominal, pressure: 0.5,
+                    a: points[i-1], b: points[i], c: points[i+1],
+                    outerLeft: i >= 2 ? points[i-2] : nil,
+                    outerRight: i+2 < points.count ? points[i+2] : nil,
+                    azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+                corrected[i].2 = width
+            }
+            XCTAssertLessThan(corrected[20].2, original[20].2, "Sommet \(nominal)")
+            XCTAssertEqual(corrected[10].2, original[10].2, "Branche entrante")
+            XCTAssertEqual(corrected[30].2, original[30].2, "Branche sortante")
+            let date = Date()
+            let before = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black, samples: original, created: date)])
+            let after = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black, samples: corrected, created: date)])
+            let restored = try PKDrawing(data: after.dataRepresentation())
+            let a = try alphaCoverage(before.image(from: rect, scale: 4))
+            let b = try alphaCoverage(after.image(from: rect, scale: 4))
+            let c = try alphaCoverage(restored.image(from: rect, scale: 4))
+            XCTAssertGreaterThan(b, 0)
+            XCTAssertLessThanOrEqual(b, a + 0.5, "Pas de surépaisseur globale au sommet")
+            XCTAssertLessThanOrEqual(abs(b-c), max(1, b * 0.05), "Géométrie après stockage")
+        }
+    }
+
+    private func alphaCoverage(_ image: UIImage) throws -> CGFloat {
+        let cg = try XCTUnwrap(image.cgImage)
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return try pixels.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let bytes = raw.bindMemory(to: UInt8.self)
+            var sum: CGFloat = 0
+            for i in stride(from: 3, to: bytes.count, by: 4) { sum += CGFloat(bytes[i]) / 255 }
+            return sum / (image.scale * image.scale)
+        }
+    }
+
     private func alphaAtCenter(_ image: UIImage) throws -> CGFloat {
         let cg = try XCTUnwrap(image.cgImage)
         let w = cg.width, h = cg.height

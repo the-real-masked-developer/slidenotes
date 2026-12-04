@@ -681,6 +681,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible. À vérifier sur iPad. |
 | 04/12/2026 | Contrôle du surligneur avant livraison : mesure du pixel central sur le raster complet et vérification de la géométrie et de l'opacité après stockage. Aucun changement de rendu dans cette étape de diagnostic. |
 | 03/12/2026 (20) | **Nouvelles icônes** pour le stylo bille, la plume, le pinceau et le surligneur (d'après tes modèles), toutes à la même taille et **à la couleur choisie**, dans la barre flottante. **Barre flottante masquable** : touche l'outil actif de la barre du haut pour la faire remonter ou redescendre, avec une animation. |
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
@@ -749,3 +750,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **Correctif du surligneur (en cours, #41)** : le moteur vectoriel conserve la règle d'opacité même quand PencilKit fournit un masque après stockage. Les portions gommées restent masquées. À vérifier en CI puis sur appareil.
 
 - **04/12/2026 — Surligneur #41 :** conserver l'identification du surligneur lorsque PencilKit transforme son type interne à l'enregistrement. Les stylos opaques gardent leur rendu ; la règle d'opacité du surligneur reste identique après réouverture. Validation CI et iPad nécessaire.
+
+- **Survol Apple Pencil** : sur les iPad/Pencil compatibles et lorsque l'aperçu du système est activé, le cercle suit la pointe avant contact. Il indique la largeur nominale des stylos/surligneur et de la gomme bitmap au zoom courant ; la plume et le pinceau dépendent aussi du geste, la gomme objet a un repère indicatif. Aucun tracé ni enregistrement au survol.

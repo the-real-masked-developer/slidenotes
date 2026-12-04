@@ -45,6 +45,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let point: CGPoint
         let time: TimeInterval
         let width: CGFloat
+        // Le plafonnement local de la jonction ne doit pas se propager
+        // dans le filtre temporel de la branche qui sort de l'angle.
+        var filterWidth: CGFloat? = nil
     }
 
     private var config: Configuration?
@@ -153,7 +156,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                 settled.append(makeDot(s, at: p, a: a, b: b, pressure: pressureEstimate))
             } else {
                 var pressure = pressureEstimate
-                let dot = penDot(at: i, pressure: &pressure, previousWidth: settled.last?.width)
+                let dot = penDot(at: i, pressure: &pressure,
+                                 previousWidth: settled.last?.filterWidth ?? settled.last?.width)
                 pressureEstimate = pressure
                 settled.append(dot)
             }
@@ -190,6 +194,16 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         } ?? dot.width
         if c.nib == .fountain {
             width = GPenTMath.fountainAttack(width: width, nominal: c.width, distance: arcLengths[i])
+            let unjoined = width
+            if i > 0, i + 1 < real.count {
+                width = GPenTMath.fountainJoinWidth(width: width, nominal: c.width, pressure: pressure,
+                    a: a, b: s.point, c: b,
+                    outerLeft: i >= 2 ? real[i - 2].point : nil,
+                    outerRight: i + 2 < real.count ? real[i + 2].point : nil,
+                    azimuth: s.azimuth, altitude: s.altitude,
+                    pressureEnabled: c.pressure, tiltEnabled: c.tilt)
+            }
+            return Dot(point: dot.point, time: dot.time, width: width, filterWidth: unjoined)
         }
         return Dot(point: dot.point, time: dot.time, width: width)
     }
@@ -199,11 +213,11 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         var result: [Dot] = []
         var f = pressureEstimate
         if c.nib != .marker {
-            var width = settled.last?.width
+            var width = settled.last?.filterWidth ?? settled.last?.width
             for i in settledIndex..<real.count {
                 let dot = penDot(at: i, pressure: &f, previousWidth: width)
                 result.append(dot)
-                width = dot.width
+                width = dot.filterWidth ?? dot.width
             }
             return result
         }

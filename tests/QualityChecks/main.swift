@@ -326,3 +326,29 @@ require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .back)
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .forward) == [layerIDs[2], layerIDs[0], layerIDs[3], layerIDs[1], layerIDs[4]], "avancer d'un rang")
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .backward) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "reculer d'un rang")
 print("PASS: object layer ordering")
+
+
+// MARK: RG-30 — Plume : jonctions locales et diamètre du survol
+func joinWidth(_ width: CGFloat, nominal: CGFloat, _ a: CGPoint, _ b: CGPoint, _ c: CGPoint,
+               left: CGPoint? = nil, right: CGPoint? = nil) -> CGFloat {
+    GPenTMath.fountainJoinWidth(width: width, nominal: nominal, pressure: 0.5,
+        a: a, b: b, c: c, outerLeft: left, outerRight: right, azimuth: nil, altitude: nil,
+        pressureEnabled: true, tiltEnabled: false)
+}
+let apex = CGPoint(x: 60, y: 40)
+let incoming = CGPoint(x: 56, y: 38.8), outgoing = CGPoint(x: 56, y: 41.2)
+for nominal in [CGFloat(2), 9, 12] {
+    let corrected = joinWidth(nominal, nominal: nominal, incoming, apex, outgoing,
+                              left: CGPoint(x: 52, y: 37.6), right: CGPoint(x: 52, y: 42.4))
+    require(corrected < nominal && corrected >= 0.6, "acute fountain join at \(nominal)")
+    require(joinWidth(nominal, nominal: nominal, .zero, CGPoint(x: 4, y: 0), CGPoint(x: 8, y: 0)) == nominal, "straight unchanged")
+    let curve = (0...4).map { i in CGPoint(x: 20 * cos(Double(i) * .pi / 12), y: 20 * sin(Double(i) * .pi / 12)) }
+    require(joinWidth(nominal, nominal: nominal, curve[1], curve[2], curve[3], left: curve[0], right: curve[4]) == nominal, "smooth curve unchanged")
+}
+require(joinWidth(1.2, nominal: 1.2, incoming, apex, outgoing) == 1.2, "fine fountain unchanged")
+require(joinWidth(9, nominal: 9, apex, apex, outgoing) == 9, "coincident samples safe")
+require(GPenTMath.hoverDiameter(width: 14, zoom: 2) == 28, "marker hover size")
+require(GPenTMath.hoverDiameter(width: 300, zoom: 5) == 1500, "wide pen hover not clipped in sizing")
+require(GPenTMath.hoverDiameter(width: 0.6, zoom: 0.5) == 0.3, "fine nib optical diameter")
+require(GPenTMath.hoverDiameter(width: .nan, zoom: 1) == nil, "invalid hover width")
+print("PASS: localized fountain joins and hover diameter")

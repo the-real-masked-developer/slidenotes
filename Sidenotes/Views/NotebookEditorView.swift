@@ -293,6 +293,9 @@ private struct EditorScreen: View {
             NotebookCanvas(model: model, topInset: chromeHeight + 10,
                            blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                            toolOptionsOpen: showToolOptions,
+                           hoverEnabled: scenePhase == .active && !showPhotoCamera && !showCapture
+                               && !showLecture && !showLectureCamera && !showFlashcards
+                               && editing == nil && photoEdit == nil && photoAI == nil && photoText == nil,
                            onDismissToolOptions: { showToolOptions = false },
                            onAddLink: { page, point in
                                linkURL = ""; linkTitle = ""; linkLocation = (page, point)
@@ -412,7 +415,8 @@ private struct EditorScreen: View {
         .overlay(alignment: .topLeading) {
             // Volet des pages, à gauche, sous la barre fixe.
             if showPages {
-                PagesSidebar(model: model,
+                GeometryReader { g in
+                    PagesSidebar(model: model,
                              onSelect: { index in
                                  model.scrollTo(index)
                                  if compact { withAnimation(Motion.snappy) { showPages = false } }
@@ -428,9 +432,13 @@ private struct EditorScreen: View {
                              },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
                     .environment(store)
-                    .padding(.top, chromeHeight + 8)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(.move(edge: .leading))
+                    // headerHeight est une coordonnée globale ; convertir dans le
+                    // repère de cet overlay pour ne compter la safe area qu'une fois.
+                    .padding(.top, max(0, headerHeight - g.frame(in: .global).minY))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(.move(edge: .leading))
             }
         }
         .overlay(alignment: .topTrailing) {

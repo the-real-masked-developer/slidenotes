@@ -227,12 +227,59 @@ final class PageCell: UIView {
     }
 }
 
+/// Un seul curseur réutilisé pour le carnet, sans capture des touchers,
+/// ni mutation du modèle. La bordure double reste lisible sur tout papier.
+@MainActor
+private final class PencilHoverCursorView: UIView {
+    private let outline = CAShapeLayer()
+    private let inner = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        clipsToBounds = true
+        layer.zPosition = 50
+        outline.strokeColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        outline.fillColor = UIColor.clear.cgColor
+        outline.lineWidth = 2.4
+        inner.strokeColor = UIColor.black.withAlphaComponent(0.8).cgColor
+        inner.fillColor = UIColor.clear.cgColor
+        inner.lineWidth = 1
+        for ring in [outline, inner] {
+            ring.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "fillColor": NSNull(), "opacity": NSNull()]
+            layer.addSublayer(ring)
+        }
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func display(at point: CGPoint, diameter: CGFloat, tint: UIColor?) {
+        // En dessous de 2 pt écran, un repère de position lisible plutôt
+        // qu'un cercle subpixel invisible. Le diamètre réel reste inchangé
+        // pour toutes les autres mines, même à fort zoom.
+        let d = max(2, diameter)
+        let rect = CGRect(x: point.x - d / 2, y: point.y - d / 2, width: d, height: d)
+        let path = UIBezierPath(ovalIn: rect).cgPath
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        outline.path = path
+        inner.path = path
+        inner.fillColor = tint?.withAlphaComponent(0.10).cgColor ?? UIColor.clear.cgColor
+        isHidden = false
+        CATransaction.commit()
+    }
+}
+
 /// Carnet : pages à la suite (vers le bas ou sur le côté), une toile d'encre par page visible.
 struct NotebookCanvas: UIViewRepresentable {
     let model: NotebookEditorModel
     var topInset: CGFloat
     var blocksInk: Bool = false
     var toolOptionsOpen = false
+    var hoverEnabled = true
     var onDismissToolOptions: (() -> Void)?
     var onAddLink: ((UUID, CGPoint) -> Void)?
 
@@ -261,6 +308,7 @@ struct NotebookCanvas: UIViewRepresentable {
         c.scroll = scroll
         c.blocksInk = blocksInk
         c.toolOptionsOpen = toolOptionsOpen
+        c.hoverEnabled = hoverEnabled
         c.onDismissToolOptions = onDismissToolOptions
         c.onAddLink = onAddLink
         c.container = container
@@ -268,7 +316,16 @@ struct NotebookCanvas: UIViewRepresentable {
         // Tracé stabilisé en temps réel (stabilisation > 0 %) : un seul geste pour tout le carnet,
         // le trait est rendu puis ajouté à la toile de la page touchée.
         scroll.addGestureRecognizer(c.gpen.gesture)
-        c.gpen.beforeBegin = { [weak c] touch in c?.prepareInkContact(touch) ?? false }
+        let hover = UIHoverGestureRecognizer(target: c, action: #selector(Coordinator.pencilHoverChanged(_:)))
+        hover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        hover.cancelsTouchesInView = false
+        hover.delegate = c
+        scroll.addGestureRecognizer(hover)
+        c.pencilHover = hover
+        c.gpen.beforeBegin = { [weak c] touch in
+            c?.hideHover()
+            return c?.prepareInkContact(touch) ?? false
+        }
         c.gpen.configuration = { [weak c] in c?.gpenConfig() }
         c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
         c.gpen.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
@@ -326,6 +383,7 @@ struct NotebookCanvas: UIViewRepresentable {
         c.topInset = topInset
         c.blocksInk = blocksInk
         c.toolOptionsOpen = toolOptionsOpen
+        c.hoverEnabled = hoverEnabled
         c.onDismissToolOptions = onDismissToolOptions
         c.onAddLink = onAddLink
         c.applyTool()
@@ -342,6 +400,7 @@ struct NotebookCanvas: UIViewRepresentable {
             DispatchQueue.main.async { c.scroll(to: req.index) }
         }
         c.layout()
+        c.refreshHover()
     }
 
     /// Délégué des toiles de page : uniquement « le dessin a changé » (le défilement est celui du carnet).
@@ -363,6 +422,9 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var fingerTap: UITapGestureRecognizer?
         weak var pagePress: UILongPressGestureRecognizer?
         weak var pageMenu: UIEditMenuInteraction?
+        weak var pencilHover: UIHoverGestureRecognizer?
+        private let hoverCursor = PencilHoverCursorView(frame: .zero)
+        var hoverEnabled = true
         var menuPage: (UUID, CGPoint)?
         var toolOptionsOpen = false
         var onDismissToolOptions: (() -> Void)?
@@ -455,6 +517,67 @@ struct NotebookCanvas: UIViewRepresentable {
             if cell.gpenOverlay.isHidden == vectorPreview { cell.gpenOverlay.isHidden = !vectorPreview }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
+        }
+
+        // MARK: Survol Apple Pencil
+
+        func hideHover() {
+            if !hoverCursor.isHidden { hoverCursor.isHidden = true }
+        }
+
+        @objc func pencilHoverChanged(_ recognizer: UIHoverGestureRecognizer) {
+            switch recognizer.state {
+            case .began, .changed: refreshHover()
+            default: hideHover()
+            }
+        }
+
+        func refreshHover() {
+            guard hoverEnabled, UIPencilInteraction.prefersHoverToolPreview,
+                  drawMode, !toolOptionsOpen, model.selection == nil, model.captionEdit == nil,
+                  let hover = pencilHover, hover.state == .began || hover.state == .changed,
+                  let scroll, !scroll.isZooming, !scroll.isDragging, !scroll.isDecelerating,
+                  gpen.gesture.state != .began, gpen.gesture.state != .changed,
+                  !cells.values.contains(where: {
+                      $0.ink.drawingGestureRecognizer.state == .began ||
+                      $0.ink.drawingGestureRecognizer.state == .changed
+                  }) else { hideHover(); return }
+            let viewportPoint = hover.location(in: scroll)
+            guard scroll.bounds.contains(viewportPoint),
+                  viewportPoint.y - scroll.bounds.minY >= topInset else { hideHover(); return }
+            guard let cell = cells.values.first(where: { $0.bounds.contains(hover.location(in: $0)) }) else {
+                hideHover(); return
+            }
+            let width: CGFloat
+            var tint: UIColor?
+            switch model.tool {
+            case .pen:
+                // Pour la plume et le pinceau, il s'agit de la mine nominale :
+                // pression et direction de contact ne sont pas encore connues.
+                if !liveMode, let tool = model.pkTool as? PKInkingTool {
+                    width = tool.width * InkCalibration.ratio(tool.inkType)
+                } else {
+                    width = model.activePenWidths[model.penWidthIndex]
+                }
+            case .highlighter:
+                width = model.highlighterWidths[model.highlighterWidthIndex]
+                tint = UIColor(Color(hex: model.highlighterColors[model.highlighterColorIndex]))
+            case .eraser:
+                // La gomme objet efface un trait entier, pas une surface.
+                // Son cercle est un repère de position ; la gomme bitmap
+                // indique le diamètre paramétré.
+                width = model.eraserPartial ? model.eraserWidths[model.eraserWidthIndex] : 8
+            default: hideHover(); return
+            }
+            guard let diameter = GPenTMath.hoverDiameter(width: width, zoom: zoom) else {
+                hideHover(); return
+            }
+            if hoverCursor.superview !== cell {
+                hoverCursor.removeFromSuperview()
+                cell.addSubview(hoverCursor)
+            }
+            if hoverCursor.frame != cell.bounds { hoverCursor.frame = cell.bounds }
+            hoverCursor.display(at: hover.location(in: cell), diameter: diameter, tint: tint)
         }
 
         // MARK: Encre
@@ -631,6 +754,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func inkChanged(_ canvasView: PKCanvasView) {
             guard !suppress, let ink = canvasView as? PageInkView else { return }
             if ink.isCapture { return }
+            hideHover()
             var d = ink.drawing
             // Tracé natif : gribouillage = effacer, formes (maintien mesuré pendant le geste) et pointillés.
             if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
@@ -785,7 +909,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { container }
 
-        func scrollViewDidZoom(_ scrollView: UIScrollView) { layout() }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { hideHover(); layout() }
 
         func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
             guard let scroll, abs(scale - 1) > 0.0001 else { return }
@@ -819,6 +943,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            hideHover()
             updateVisiblePages(placeCells: abs(scrollView.zoomScale - 1) < 0.0001)
             let p = scrollView.isDragging && !scrollView.isZooming ? min(max(overscroll(scrollView) / Self.pullDistance, 0), 1) : 0
             if abs(p - model.pullProgress) > 0.02 || (p == 0) != (model.pullProgress == 0) {
@@ -861,6 +986,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             g === fingerTap || g === pagePress && other === gpen.gesture
+                || g === pencilHover || other === pencilHover
                 || g is PencilSeenGesture || g is HoldObserverGesture
                 || ((g as? UITapGestureRecognizer)?.numberOfTouchesRequired ?? 1) > 1
         }
@@ -946,6 +1072,7 @@ struct NotebookCanvas: UIViewRepresentable {
         // MARK: Apple Pencil (double-tap)
 
         func pencilDetected() {
+            hideHover()
             if !model.pencilSeen { model.pencilSeen = true }
             // Les outils natifs ne passent pas par prepareInkContact.
             if !liveMode, !blocksInk, [.pen, .highlighter, .eraser].contains(model.tool) {

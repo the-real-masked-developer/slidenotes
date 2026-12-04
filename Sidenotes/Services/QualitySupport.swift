@@ -346,6 +346,59 @@ enum GPenTMath {
         return min(width, max(minimumPenWidth, cap))
     }
 
+    /// Jonction de plume : ne pas utiliser la seule direction de la corde
+    /// au sommet d'un angle aigu. Les deux branches donnent une borne locale.
+    /// Les courbes à rotation progressive, les segments et les mines fines
+    /// restent inchangés. Fenêtre bornée (deux points de chaque côté).
+    static func fountainJoinWidth(width: CGFloat, nominal: CGFloat, pressure: CGFloat,
+                                  a: CGPoint, b: CGPoint, c: CGPoint,
+                                  outerLeft: CGPoint?, outerRight: CGPoint?,
+                                  azimuth: CGFloat?, altitude: CGFloat?,
+                                  pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        guard nominal > 1.5 else { return width }
+        let u = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let v = CGPoint(x: c.x - b.x, y: c.y - b.y)
+        let du = hypot(u.x, u.y), dv = hypot(v.x, v.y)
+        guard du > 0.0001, dv > 0.0001 else { return width }
+        func cosine(_ x: CGPoint, _ y: CGPoint) -> CGFloat {
+            let d = hypot(x.x, x.y) * hypot(y.x, y.y)
+            return d > 0.000001 ? min(1, max(-1, (x.x * y.x + x.y * y.y) / d)) : 1
+        }
+        let central = cosine(u, v)
+        guard central < 0.25 else { return width }
+        // Un angle local se distingue d'un arc grossièrement échantillonné
+        // par la direction plus stable sur les branches voisines.
+        var neighbor = CGFloat(1)
+        if let left = outerLeft {
+            neighbor = min(neighbor, cosine(CGPoint(x: a.x - left.x, y: a.y - left.y), u))
+        }
+        if let right = outerRight {
+            neighbor = min(neighbor, cosine(v, CGPoint(x: right.x - c.x, y: right.y - c.y)))
+        }
+        let sharpness = min(max((0.25 - central) / 0.9, 0), 1)
+        let locality = min(max((neighbor - central) / 0.55, 0), 1)
+        let scale = min(max((nominal - 1.5) / 2, 0), 1)
+        let strength = sharpness * locality * scale
+        guard strength > 0 else { return width }
+        let incoming = Self.width(.fountain, nominal: nominal, pressure: pressure,
+                                  direction: atan2(u.y, u.x), azimuth: azimuth, altitude: altitude,
+                                  pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+        let outgoing = Self.width(.fountain, nominal: nominal, pressure: pressure,
+                                  direction: atan2(v.y, v.x), azimuth: azimuth, altitude: altitude,
+                                  pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - 0.25 * strength))
+        return width - max(0, width - cap) * strength
+    }
+
+    /// Diamètre de la mine en points écran ; aucune limite arbitraire pour
+    /// les grandes mines. Le marqueur de position des très petites mines
+    /// est un élément UI distinct de cette mesure.
+    static func hoverDiameter(width: CGFloat, zoom: CGFloat) -> CGFloat? {
+        guard width.isFinite, zoom.isFinite, width > 0, zoom > 0 else { return nil }
+        let diameter = width * zoom
+        return diameter.isFinite ? diameter : nil
+    }
+
     static func nominalRange(_ nib: Nib) -> ClosedRange<CGFloat> {
         switch nib {
         case .ball, .fountain, .brush: return minimumPenWidth...300
