@@ -462,7 +462,7 @@ Un **petit trombone avec des yeux** (sans fond), dans tes carnets : par défaut 
 | Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
 | Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
 | Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
-| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il **danse** (des notes s'envolent), fait du **yoga** sur son tapis (« ommm… ») ou **se déplie en chenille** pour faire quelques pas et revenir. Pour en voir une tout de suite : touche-le › **Fais une figure !** |
+| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il fait une figure de quelques secondes : **danse disco** (une mini boule disco descend au-dessus de lui et tourne en projetant ses reflets ; avec ses petits bras, il pointe le ciel puis le sol), **yoga** (il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un **salut au soleil** pendant qu'un petit soleil se lève, puis le tapis se réenroule), ou **chenille** (il bascule, son fil se **déroule à plat sur le sol**, rampe quelques pas et revient, puis **se réenroule** en trombone). Pour en voir une tout de suite : touche-le › **Fais une figure !** |
 | Plus de figures | Coupe *Petites figures de temps en temps* dans ses options, ou dans *Réglages › App › Compagnon*. Si « Réduire les animations » est activé sur l'iPad, il n'en fait jamais. |
 | L'afficher ou le cacher | **Réglages › App › Compagnon** (en haut) : *Afficher le compagnon*. Aussi dans un carnet : *⋯ › Carnet › Compagnon*, ou dans ses options : *Masquer le compagnon*. |
 
@@ -685,6 +685,8 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |
+| 04/12/2026 (3) | **Figures du compagnon plus élaborées** : danse **disco** avec une mini boule disco qui descend et tourne, et ses petits bras qui pointent en rythme ; la **chenille** déroule vraiment son fil à plat sur le sol, rampe, puis se réenroule en trombone. |
 | 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |
 | 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
 | 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |

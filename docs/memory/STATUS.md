@@ -3,6 +3,15 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Yoga élaboré — 04/12/2026 (Claude, même branche) ⏳
+- Demande : il déroule son tapis devant lui avec ses petits bras, puis salut au soleil.
+- `YogaPoses` (QualitySupport, testé AUTO-13) : 13 étapes (tapis tenu, penché, poussé, mains jointes, bras levés, pince, dos plat, pince, bras levés, mains jointes, salut, relâché), angles « déroulés » pour que les bras passent par les côtés. Vue : `YogaArms`, `YogaMat` (déroulé `mat`), `YogaRoll` (dans les mains : suit bras + corps penché ; puis au sol au bout du tapis), `YogaSun`. Pistes `yoga`, `yogaOn`, `roll`, `mat`, `offsetX` (saut sur le tapis), `sun`… (10 pistes). `offsetY` ne bouge plus que le trombone (pas la boule disco ni le tapis).
+
+## Figures élaborées — 04/12/2026 (Claude, même branche) ⏳
+- Demande : chenille = on voit le trombone se déplier à plat au sol, ramper, se réenrouler ; danse = mini boule disco qui descend et tourne, petites mains qui font le geste disco.
+- `PaperclipGeometry` (fil en lignes + quarts de cercle, 187,5 unités, points également espacés) et `WireUnfold.chain` (angles de pliure : bascule vers la droite depuis le bout B, puis déroulé progressif depuis B, longueurs gardées, toujours posé au sol) dans QualitySupport, testés (AUTO-12). `UnfoldingClipView` : dépliage → reptation (`InchwormMath`, 140 de long) → repliage (tête au bout B après le retour) ; yeux du trombone portés par le fil puis yeux de tête. Dessin pour un départ vers la droite, retourné (`scaleEffect(x: -1)`) quand le trombone est à droite ; le trombone au repos est aussi retourné dans ce cas (continuité).
+- Danse : `DiscoBall` (facettes, méridiens qui défilent, reflets, étincelles, fil), `DiscoLights` au sol, `DiscoArms` (bras pointé de -55° à 150°, main sur la hanche). Pistes `disco`, `spin`, `arms`, `point` dans `BuddyPose`.
+
 ## Figures du compagnon — 04/12/2026 (Claude, branche `claude/compagnon-figures`) ⏳
 - Demande : de temps en temps (pas souvent, désactivable), le trombone danse, fait du yoga, se déplie pour marcher comme une chenille.
 - `CompanionView` : `BuddyPose` + trois `KeyframeAnimator` imbriqués (un par figure, jeton = déclencheur), `BuddyBody` (trombone ou chenille, notes, tapis, « ommm »), `InchwormView`/`InchwormShape` ; marche calculée par `InchwormMath` (QualitySupport, testé : AUTO-11). Tirage toutes les 4–8 min (`trickInterval`), jamais si bulle, menu, glissé, app en arrière-plan ou « Réduire les animations ». Réglage `companion.tricks` (options du trombone, Réglages › App). « Fais une figure ! » : danse → yoga → chenille. Test d'interface `testCompanionDance` (captures).
