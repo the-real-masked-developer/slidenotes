@@ -202,7 +202,10 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 
 ## 🎓 Mode cours (diapos automatiques + tes notes)
 
-Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, et tu écris tes notes **juste à côté**, alignées sur elle. Ouvre le carnet du cours, puis **⋯ › Carnet › Mode cours…**.
+Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, et tu écris tes notes **juste à côté**, alignées sur elle.
+
+- **Dès la création** : *Nouveau carnet › Type de carnet › **Cours avec diapos***, choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
+- **Ou plus tard** : dans le carnet, **⋯ › Carnet › Mode cours…** (c'est aussi là qu'on choisit le rôle de l'appareil au début du cours).
 
 **1. Comment tu travailles ?** (choix propre à chaque appareil)
 
@@ -807,7 +810,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 04/12/2026 (9) | **Mode cours repensé : les pages à cadres.** Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. |
+| 04/12/2026 (9) | **Mode cours repensé : les pages à cadres.** Dès la création (*Nouveau carnet › Cours avec diapos*) ou plus tard. Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. |
 | 04/12/2026 (8) | **Sidenotes pour PC (Windows)** : une app pour ton PC qui trouve tout seul ton iPad, iPhone ou Mac sur le même Wi-Fi et y copie chaque carnet en PDF et en `.sidenotes`, avec les anciennes versions. Sur l'iPad : *Réglages › Données › Partage avec ton PC* (coupé par défaut), jumelage par un code à comparer, tout est chiffré. `Sidenotes-PC.zip` sur la page de la version. |
 | 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. La souris écrit directement (« Dessiner avec le doigt » activé d'office sur Mac). Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
 | 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |

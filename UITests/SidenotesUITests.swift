@@ -426,6 +426,39 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertFalse(panelTitle.waitForExistence(timeout: 2), "Le volet se ferme")
     }
 
+    /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
+    func testLectureNotebookAtCreation() {
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
+        field.tap()
+        field.typeText(unique("Biologie"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
+        XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
+        kind.tap()
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.2"].firstMatch.tap()
+        shot("nouveau-carnet-cours")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("carnet-cours-premiere-page")
+        openMore()
+        let lecture = app.buttons["Mode cours…"]
+        XCTAssertTrue(lecture.waitForExistence(timeout: 5))
+        lecture.tap()
+        let two = app.buttons["lecture.count.2"].firstMatch
+        XCTAssertTrue(two.waitForExistence(timeout: 8))
+        XCTAssertTrue(two.isSelected, "COURS-32 : la page choisie à la création est reprise")
+        app.buttons["lecture.role.both"].firstMatch.tap()
+        app.buttons["lecture.start"].firstMatch.tap()
+        // 3 diapos d'exemple, 2 par page : la première page se remplit, la 3e diapo ouvre une nouvelle page.
+        Thread.sleep(forTimeInterval: 5)
+        shot("carnet-cours-diapos")
+    }
+
     // MARK: Volet des pages, réglages (captures)
 
     /// CAR-05 : volet des pages ; captures des réglages.

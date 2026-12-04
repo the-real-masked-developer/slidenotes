@@ -1013,6 +1013,18 @@ final class LibraryStore {
         persist(i)
     }
 
+    /// Carnet créé « Cours avec diapos » : modèle du mode cours, et sa première page devient une page à cadres.
+    func startLectureNotebook(_ docID: UUID, template: LectureTemplate) {
+        guard let i = index(docID) else { return }
+        documents[i].lectureTemplate = template
+        if let k = documents[i].slides.firstIndex(where: { !$0.isCover }) {
+            documents[i].slides[k].lecture = template
+            documents[i].slides[k].landscape = template.landscape ? true : nil
+            if documents[i].slides[k].paper == PaperStyle.keyboard.rawValue { documents[i].slides[k].paper = PaperStyle.lined.rawValue }
+        }
+        persist(i)
+    }
+
     /// Mode cours : nouvelle page à cadres (orientation du modèle, sans changer celle du carnet).
     func addLecturePage(to docID: UUID, after: UUID?, template: LectureTemplate, paper: PaperStyle) -> UUID? {
         guard let i = index(docID) else { return nil }

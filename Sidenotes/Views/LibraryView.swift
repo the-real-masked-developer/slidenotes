@@ -707,12 +707,37 @@ struct NewNotebookSheet: View {
     @State private var coverLabel: String?
     @State private var landscape = false
     @State private var horizontal = false
+    @State private var lecture = false                 // « Cours avec diapos » : pages à cadres du mode cours
+    @State private var lectureTemplate = LectureTemplate()
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     preview
+                    card {
+                        Label("Type de carnet", systemImage: "rectangle.split.2x1").font(.subheadline.weight(.bold))
+                        HStack(spacing: 12) {
+                            kindTile("Carnet libre", detail: "Pages blanches, photos libres", icon: "book.closed", on: !lecture) { lecture = false }
+                                .accessibilityIdentifier("newNotebook.kind.free")
+                            kindTile("Cours avec diapos", detail: "Diapos dans des cadres, notes à côté", icon: "rectangle.split.2x1", on: lecture) { lecture = true }
+                                .accessibilityIdentifier("newNotebook.kind.lecture")
+                        }
+                        if lecture {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 18) {
+                                    LectureTemplatePicker(template: $lectureTemplate).frame(width: 330)
+                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: 320, maxHeight: 400)
+                                }
+                                VStack(alignment: .leading, spacing: 14) {
+                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: .infinity, maxHeight: 320)
+                                    LectureTemplatePicker(template: $lectureTemplate)
+                                }
+                            }
+                            Text("Pendant le cours, chaque diapo va dans le cadre suivant. Le rôle de chaque appareil (photographier ou écrire) se choisit au début du cours : ⋯ › Carnet › Mode cours.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Titre", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         TextField("ex. : Droit constitutionnel", text: $title)
@@ -761,6 +786,7 @@ struct NewNotebookSheet: View {
                             store.setCoverStyle(coverStyle.rawValue, for: doc.id)
                             store.setCoverLabel(coverLabel, for: doc.id)
                         }
+                        if lecture { store.startLectureNotebook(doc.id, template: lectureTemplate) }
                         onCreate(doc.id)
                     }
                     .bold()
@@ -804,6 +830,25 @@ struct NewNotebookSheet: View {
         }
         .frame(height: 210)
         .animation(Motion.snappy, value: landscape)
+    }
+
+    private func kindTile(_ title: String, detail: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(Motion.snappy) { action() } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: icon).font(.title2)
+                Text(title).font(.subheadline.weight(.bold))
+                Text(detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.7)).multilineTextAlignment(.leading)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+            .background(on ? Theme.lavender.opacity(0.4) : Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(on ? Theme.ink.opacity(0.7) : Theme.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {

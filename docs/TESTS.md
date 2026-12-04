@@ -83,6 +83,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-20, COURS-21, COURS-23 (rôles, page à cadres, diapos d'exemple dans les cadres), IA-05, IA-08 |
+| testLectureNotebookAtCreation | COURS-32 (carnet « Cours avec diapos », première page à cadres, modèle repris, diapos d'exemple) |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
 ## 1. Installation et mise à jour (INS)
@@ -306,6 +307,7 @@ Nécessite une clé IA (Réglages › IA).
 | COURS-29 | P2 | Notes Clavier : outil Texte, toucher la zone de notes de la 2e diapo, taper. | La zone de texte se cale dans la zone de notes (sa largeur), alignée sur la diapo. |
 | COURS-30 | P2 | Mode cours… › Arrêter le mode cours, puis 📷. | Les photos sont de nouveau libres (placement habituel). Les pages à cadres restent. |
 | COURS-31 | P2 | Exporter en PDF un carnet avec des pages à cadres. | Zones de notes légères visibles, pas de pointillés ni « Diapo suivante ». |
+| COURS-32 | P1 | Nouveau carnet › **Cours avec diapos** : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
 
 ## 15. PDF (PDF)
 
@@ -500,7 +502,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
-| 04/12/2026 | Mode cours à cadres : COURS-20 à 31 (COURS-07/08 remplacés), AUTO-18 ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |
+| 04/12/2026 | Mode cours à cadres : COURS-20 à 32 (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |
 | 04/12/2026 | Section 26 « Partage avec le PC » (PC-01 à PC-13), AUTO-16 (Swift) et AUTO-17 (C#, faux iPad de bout en bout). |
 | 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
 | 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |

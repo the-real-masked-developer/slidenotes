@@ -150,6 +150,58 @@ struct LectureModeSheet: View {
     }
 
     private var pageOptions: some View {
+        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected)
+    }
+
+    // MARK: 3 · IA et démarrage
+
+    private var aiSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("3 · Notes de l'IA").font(.headline)
+            Picker("Notes de l'IA", selection: aiChoice) {
+                ForEach(AIChoice.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Dans le volet : les notes de l'IA et tes questions restent dans le volet ✨, la page reste nette.")
+                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+        }
+    }
+
+    private var startButton: some View {
+        Button {
+            // La caméra garde le modèle choisi sur l'appareil qui écrit ; sinon, elle installe celui d'ici.
+            if role != .camera || model.lectureTemplate == nil { model.lectureTemplate = template }
+            if template.keyboardNotes && role != .camera { model.tool = .text }
+            dismiss()
+            switch role {
+            case .camera: onStartCamera()
+            case .both: model.prepareLecturePage(); model.toast = "Touche 📷 pour chaque diapo : elle va dans le cadre suivant"
+            case .notes: model.prepareLecturePage(); model.toast = "Les diapos de ton autre appareil arrivent dans les cadres"
+            }
+            #if DEBUG
+            if role != .camera, ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") { model.insertSampleSlides(3) }
+            #endif
+        } label: {
+            Label(role == .camera ? "Lancer la caméra" : "Commencer le cours",
+                  systemImage: role == .camera ? "camera.fill" : "play.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .foregroundStyle(.white)
+                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier("lecture.start")
+    }
+}
+
+/// Choix de la page à cadres (orientation, nombre et format des diapos, taille d'une diapo seule, notes) :
+/// feuille Mode cours et création d'un carnet « Cours avec diapos ».
+struct LectureTemplatePicker: View {
+    @Binding var template: LectureTemplate
+    var keyboardConnected = false
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             caption("Orientation")
             HStack(spacing: 10) {
@@ -237,47 +289,6 @@ struct LectureModeSheet: View {
         .buttonStyle(PressStyle())
         .accessibilityIdentifier(id)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    // MARK: 3 · IA et démarrage
-
-    private var aiSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("3 · Notes de l'IA").font(.headline)
-            Picker("Notes de l'IA", selection: aiChoice) {
-                ForEach(AIChoice.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text("Dans le volet : les notes de l'IA et tes questions restent dans le volet ✨, la page reste nette.")
-                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
-        }
-    }
-
-    private var startButton: some View {
-        Button {
-            // La caméra garde le modèle choisi sur l'appareil qui écrit ; sinon, elle installe celui d'ici.
-            if role != .camera || model.lectureTemplate == nil { model.lectureTemplate = template }
-            if template.keyboardNotes && role != .camera { model.tool = .text }
-            dismiss()
-            switch role {
-            case .camera: onStartCamera()
-            case .both: model.prepareLecturePage(); model.toast = "Touche 📷 pour chaque diapo : elle va dans le cadre suivant"
-            case .notes: model.prepareLecturePage(); model.toast = "Les diapos de ton autre appareil arrivent dans les cadres"
-            }
-            #if DEBUG
-            if role != .camera, ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") { model.insertSampleSlides(3) }
-            #endif
-        } label: {
-            Label(role == .camera ? "Lancer la caméra" : "Commencer le cours",
-                  systemImage: role == .camera ? "camera.fill" : "play.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .foregroundStyle(.white)
-                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityIdentifier("lecture.start")
     }
 }
 
