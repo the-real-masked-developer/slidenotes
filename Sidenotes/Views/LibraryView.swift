@@ -79,7 +79,14 @@ struct FolderContentView: View {
     @Binding var path: [LibraryRoute]
     var zoom: Namespace.ID
     @Environment(LibraryStore.self) private var store
-    @State private var showNewNotebook = false
+    /// Fenêtre « Nouveau carnet » : ouverte AVEC son réglage (cours ou non, dossier), pour qu'elle ne démarre
+    /// jamais avec l'ancienne valeur (piège de SwiftUI quand on change un réglage et ouvre la fenêtre d'un même geste).
+    struct NewNotebookRequest: Identifiable {
+        let id = UUID()
+        var asCourse = false
+        var folder: LibraryFolder? = nil
+    }
+    @State private var newNotebookRequest: NewNotebookRequest?
     @State private var editingFolder: LibraryFolder?
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -91,8 +98,6 @@ struct FolderContentView: View {
     @State private var dataFolderError: String?
     @State private var showImporter = false
     @State private var importIsPDF = false      // type du fichier attendu par le sélecteur (gardé après sa fermeture)
-    @State private var newNotebookIn: LibraryFolder?
-    @State private var newNotebookAsCourse = false      // « Nouveau cours avec diapos » : fenêtre préréglée en mode cours
     @State private var showFlashcardsHub = false
     // Sélection multiple (appui long)
     @State private var selecting = false
@@ -217,7 +222,7 @@ struct FolderContentView: View {
                         .glassCapsule(tint: Theme.ink, interactive: true)
                         .accessibilityIdentifier("library.photoMode")
                     }
-                    Button { newNotebookAsCourse = false; showNewNotebook = true } label: {
+                    Button { newNotebookRequest = NewNotebookRequest() } label: {
                         Label("Nouveau carnet", systemImage: "plus")
                             .font(.headline).foregroundStyle(.white)
                             .padding(.horizontal, 28).padding(.vertical, 16)
@@ -241,8 +246,8 @@ struct FolderContentView: View {
                 Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
                     .accessibilityLabel("Flashcards")
                 Menu {
-                    Button("Nouveau carnet", systemImage: "book.closed") { newNotebookAsCourse = false; showNewNotebook = true }
-                    Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; showNewNotebook = true }
+                    Button("Nouveau carnet", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest() }
+                    Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
                     Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 .accessibilityLabel("Ajouter")
@@ -260,9 +265,10 @@ struct FolderContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showNewNotebook) {
-            NewNotebookSheet(folderID: folderID, startAsLecture: newNotebookAsCourse) { id in
-                showNewNotebook = false
+        .sheet(item: $newNotebookRequest) { req in
+            NewNotebookSheet(folderID: req.folder?.id ?? folderID, startAsLecture: req.asCourse) { id in
+                newNotebookRequest = nil
+                if let f = req.folder { path.append(.folder(f.id)) }
                 path.append(.notebook(id))
             }
             .environment(store)
@@ -271,14 +277,6 @@ struct FolderContentView: View {
         .sheet(item: $pdfToImport) { item in
             PDFImportSheet(item: item, folderID: folderID) { id in
                 pdfToImport = nil
-                path.append(.notebook(id))
-            }
-            .environment(store)
-        }
-        .sheet(item: $newNotebookIn) { f in
-            NewNotebookSheet(folderID: f.id, startAsLecture: newNotebookAsCourse) { id in
-                newNotebookIn = nil
-                path.append(.folder(f.id))
                 path.append(.notebook(id))
             }
             .environment(store)
@@ -529,8 +527,8 @@ struct FolderContentView: View {
                systemImage: f.favorite == true ? "heart.slash" : "heart") {
             store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
         }
-        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookAsCourse = false; newNotebookIn = f }
-        Button("Nouveau cours avec diapos dans ce dossier", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; newNotebookIn = f }
+        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest(folder: f) }
+        Button("Nouveau cours avec diapos dans ce dossier", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true, folder: f) }
         Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
             editingFolder = LibraryFolder(name: "", parentID: f.id)
         }
@@ -601,7 +599,7 @@ struct FolderContentView: View {
             Text("Aucun carnet").font(.title3.bold())
             Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; showNewNotebook = true }
+            Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
                 .font(.subheadline.weight(.semibold))
             Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { importIsPDF = false; showImporter = true }
                 .font(.subheadline)

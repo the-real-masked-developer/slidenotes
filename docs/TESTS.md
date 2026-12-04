@@ -505,6 +505,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
 | 04/12/2026 | Garde de version : SYN-06, AUTO-19. |
 | 04/12/2026 | Mode cours à cadres : COURS-20 à 33 (dont Mode photo) (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |
 | 04/12/2026 | Compilations séparées : MAC-01 et PC-01 pointent vers les releases « Sidenotes pour Mac » et « Sidenotes pour PC ». À chaque version iPad, vérifier qu'elle reste la release « latest » (mise à jour de l'app). |
