@@ -96,7 +96,12 @@ Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonction
 1. Télécharge `Sidenotes-Mac.zip` et double-clique dessus : l'app **Sidenotes** apparaît.
 2. Glisse-la dans le dossier **Applications**.
 3. **Première ouverture** : l'app n'est pas vendue sur l'App Store, donc macOS demande confirmation. Fais un **clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**. Si macOS refuse, va dans **Réglages Système › Confidentialité et sécurité**, puis **Ouvrir quand même**.
-4. Au premier lancement, choisis le **même dossier de bibliothèque** que sur l'iPad (iCloud Drive › Sidenotes) : tes carnets sont là.
+4. Au premier lancement, choisis le **même dossier de bibliothèque** que sur l'iPad (iCloud Drive › Sidenotes) : tes carnets sont là. Si macOS demande « Sidenotes souhaite accéder aux fichiers de ton iCloud Drive », réponds **Autoriser**. Le Mac retient ce dossier : au lancement suivant, tes carnets sont directement là.
+
+| Sur Mac, ce qui change | Pourquoi |
+|---|---|
+| Les **clés d'IA** (Gemini, GitHub, OpenAI) restent **en mémoire** jusqu'à la fermeture de l'app : ressaisis-les après chaque lancement. | Le trousseau du Mac est réservé aux apps signées avec un compte développeur Apple (payant). Les clés ne sont jamais écrites sur le disque. |
+| Après une mise à jour, macOS peut redemander l'accès à iCloud Drive. | Chaque nouvelle version est une nouvelle app pour macOS. |
 
 Sur Mac, la souris ou le trackpad écrit comme un doigt (active *⋯ › Dessiner avec le doigt*).
 
@@ -647,6 +652,22 @@ Touche **✋ Naviguer**, en premier dans la barre d'outils : un doigt fait alors
 </details>
 
 <details>
+<summary><b>Sur Mac : « Sidenotes ne peut pas être ouvert » ou « est endommagé »</b></summary>
+
+macOS se méfie des apps qui ne viennent pas de l'App Store. Essaie dans l'ordre :
+
+1. **Clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**.
+2. **Réglages Système › Confidentialité et sécurité**, tout en bas : **Ouvrir quand même**.
+3. Si macOS dit encore « endommagé » : ouvre l'app **Terminal**, colle `xattr -dr com.apple.quarantine /Applications/Sidenotes.app`, appuie sur Entrée, puis relance Sidenotes. Cette commande retire seulement l'étiquette « téléchargé sur Internet ».
+</details>
+
+<details>
+<summary><b>Sur Mac, mes clés d'IA ont disparu</b></summary>
+
+C'est normal sur Mac : elles restent en mémoire jusqu'à la fermeture de l'app (voir [Sur Mac](#-sur-mac-la-même-app)). Ressaisis-les dans *Réglages › Assistant IA*. Sur iPhone et iPad, elles restent enregistrées dans le trousseau.
+</details>
+
+<details>
 <summary><b>Une page ancienne est plus longue que les autres</b></summary>
 
 Les pages ont maintenant une taille fixe. Une page qui s'était allongée avant (photo ou encre posées plus bas) **garde sa longueur** pour ne rien cacher. Remonte ce qui dépasse (touche-le et glisse-le) : la page reprend sa taille normale.
@@ -720,6 +741,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
 | 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |
 | 04/12/2026 (5) | **Sidenotes sur Mac** : la même app, compilée aussi pour Mac (`Sidenotes-Mac.zip` sur la page de la version, à côté de l'IPA). Même bibliothèque iCloud Drive que l'iPad. |
 | 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |

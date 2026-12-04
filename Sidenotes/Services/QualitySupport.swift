@@ -965,3 +965,16 @@ enum CaptureRequestRules {
         return !alreadyHandled && requestDevice != myDevice && age < lifetime && age > -60
     }
 }
+
+/// Où garder une donnée prévue pour le trousseau.
+/// Sur un Mac où l'app est installée sans compte développeur Apple, le trousseau refuse l'app (erreur -34018) :
+/// les données sans secret (signet du dossier de la bibliothèque) vont dans les préférences de l'app,
+/// les secrets (clés API, jetons) restent en mémoire seulement : jamais écrits sur le disque.
+enum SecretPlacement: Equatable {
+    case keychain, preferences, memory
+
+    static func choose(keychainAvailable: Bool, secret: Bool) -> SecretPlacement {
+        if keychainAvailable { return .keychain }
+        return secret ? .memory : .preferences
+    }
+}

@@ -60,13 +60,47 @@ enum Keychain {
          kSecAttrAccount as String: key]
     }
 
+    /// Le trousseau accepte-t-il l'app ? Toujours oui sur iPhone et iPad.
+    /// Sur Mac, une app installée sans compte développeur Apple n'y a pas droit (erreur -34018) :
+    /// voir `SecretPlacement` pour ce qui est gardé à la place (préférences ou mémoire seulement).
+    static let isAvailable: Bool = {
+        #if targetEnvironment(macCatalyst)
+        return SecItemCopyMatching(query("sidenotes.availability") as CFDictionary, nil) != errSecMissingEntitlement
+        #else
+        return true
+        #endif
+    }()
+
+    /// Secrets gardés en mémoire quand le trousseau est indisponible (oubliés à la fermeture de l'app).
+    private final class MemoryVault: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: Data] = [:]
+        func get(_ key: String) -> Data? { lock.lock(); defer { lock.unlock() }; return items[key] }
+        func set(_ data: Data?, _ key: String) { lock.lock(); items[key] = data; lock.unlock() }
+    }
+    private static let vault = MemoryVault()
+    private static let preferencesPrefix = "keychainFallback."
+
+    /// `secret: false` : donnée sans secret (signet d'un dossier, drapeau), qui peut aller dans les préférences
+    /// si le trousseau est indisponible. Par défaut, tout est traité comme un secret.
     @discardableResult
-    static func set(_ value: String, for key: String) -> Bool {
-        setData(value.isEmpty ? nil : Data(value.utf8), for: key)
+    static func set(_ value: String, for key: String, secret: Bool = true) -> Bool {
+        setData(value.isEmpty ? nil : Data(value.utf8), for: key, secret: secret)
     }
 
     @discardableResult
-    static func setData(_ data: Data?, for key: String) -> Bool {
+    static func setData(_ data: Data?, for key: String, secret: Bool = true) -> Bool {
+        switch SecretPlacement.choose(keychainAvailable: isAvailable, secret: secret) {
+        case .memory:
+            vault.set(data, key)
+            return true
+        case .preferences:
+            if let data { UserDefaults.standard.set(data, forKey: preferencesPrefix + key) }
+            else { UserDefaults.standard.removeObject(forKey: preferencesPrefix + key) }
+            return true
+        case .keychain:
+            break
+        }
         let q = query(key) as CFDictionary
         guard let data else {
             let status = SecItemDelete(q)
@@ -82,7 +116,12 @@ enum Keychain {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
-    static func data(_ key: String) -> Data? {
+    static func data(_ key: String, secret: Bool = true) -> Data? {
+        switch SecretPlacement.choose(keychainAvailable: isAvailable, secret: secret) {
+        case .memory: return vault.get(key)
+        case .preferences: return UserDefaults.standard.data(forKey: preferencesPrefix + key)
+        case .keychain: break
+        }
         var q = query(key)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -91,12 +130,7 @@ enum Keychain {
         return out as? Data
     }
 
-    static func get(_ key: String) -> String? {
-        var q = query(key)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+    static func get(_ key: String, secret: Bool = true) -> String? {
+        data(key, secret: secret).flatMap { String(data: $0, encoding: .utf8) }
     }
 }

@@ -101,6 +101,47 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$APP" Sidenotes-Mac.zip
           ls -la Sidenotes-Mac.zip
 
+      # Vérifie que l'app Mac se lance vraiment : auto-test (trousseau, signet de dossier), puis 25 s
+      # d'ouverture normale avec une capture d'écran. Ne bloque jamais l'IPA.
+      - name: Lancer l'app Mac (vérification)
+        if: steps.mac.outcome == 'success'
+        continue-on-error: true
+        run: |
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          "$BIN" -SidenotesSelfTest > selftest.log 2>&1 &
+          P=$!
+          for i in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill $P 2>/dev/null || true
+          grep SELFTEST selftest.log || { echo "Auto-test sans réponse :"; tail -30 selftest.log; }
+          OK=0; grep -q "SELFTEST OK" selftest.log || OK=1
+
+          "$BIN" > run.log 2>&1 &
+          P=$!
+          sleep 25
+          if kill -0 $P 2>/dev/null; then
+            echo "OUVERTE : l'app Mac tourne toujours après 25 s"
+            screencapture -x mac-launch.png || true
+            kill $P
+          else
+            echo "FERMÉE : l'app Mac s'est arrêtée au lancement"
+            tail -40 run.log
+            for f in ~/Library/Logs/DiagnosticReports/Sidenotes*; do [ -f "$f" ] && head -c 8000 "$f"; done
+            OK=1
+          fi
+          if [ -s mac-launch.png ]; then
+            sips -Z 1400 -s format jpeg mac-launch.png --out mac-launch.jpg >/dev/null
+            python3 - <<'PY'
+          import base64
+          data = base64.b64encode(open("mac-launch.jpg", "rb").read()).decode()
+          print("CAPTURE-BEGIN mac-launch")
+          for i in range(0, len(data), 900):
+              print("B64 " + data[i:i + 900])
+          print("CAPTURE-END")
+          PY
+          fi
+          exit $OK
+
       - name: Erreurs de compilation Mac
         if: steps.mac.outcome == 'failure'
         run: grep -E "error:" build-mac.log | sort -u | head -80 || true

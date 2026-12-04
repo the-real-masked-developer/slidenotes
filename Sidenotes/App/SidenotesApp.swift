@@ -6,6 +6,12 @@ struct SidenotesApp: App {
     @State private var store = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        #if targetEnvironment(macCatalyst)
+        MacSelfTest.runIfRequested()     // seulement pour la vérification automatique sur GitHub
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             LibraryView()

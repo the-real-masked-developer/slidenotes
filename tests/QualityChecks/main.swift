@@ -289,7 +289,13 @@ require(!CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad"
 require(!CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow, now: reqNow, alreadyHandled: true), "demande déjà traitée : plus proposée")
 require(CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow.addingTimeInterval(30), now: reqNow, alreadyHandled: false), "horloges un peu décalées : proposée quand même")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests")
+// Trousseau indisponible (Mac sans compte développeur) : jamais un secret sur le disque.
+require(SecretPlacement.choose(keychainAvailable: true, secret: true) == .keychain, "trousseau disponible : secret dans le trousseau")
+require(SecretPlacement.choose(keychainAvailable: true, secret: false) == .keychain, "trousseau disponible : signet dans le trousseau")
+require(SecretPlacement.choose(keychainAvailable: false, secret: true) == .memory, "sans trousseau : secret en mémoire seulement")
+require(SecretPlacement.choose(keychainAvailable: false, secret: false) == .preferences, "sans trousseau : signet du dossier dans les préférences")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

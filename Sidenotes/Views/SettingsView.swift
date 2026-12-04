@@ -195,6 +195,14 @@ struct SettingsView: View {
                     }
                 }
 
+                if !Keychain.isAvailable {
+                    Section {
+                        Label("Sur ce Mac, tes clés restent en mémoire jusqu'à la fermeture de l'app", systemImage: "key.slash")
+                    } footer: {
+                        Text("Le trousseau du Mac n'est pas accessible à une app installée sans compte développeur Apple. Tes clés ne sont jamais écrites sur le disque : ressaisis-les après chaque lancement. Tes carnets et ton dossier iCloud, eux, sont bien retenus.")
+                    }
+                }
+
                 if provider == AIProvider.github.rawValue {
                     Section {
                         if hasGithub {

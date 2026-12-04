@@ -45,6 +45,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
 | AUTO-14 | Photo demandée par le Mac : proposée à l'iPhone / l'iPad, jamais à l'appareil qui la demande, oubliée après 3 min ou une fois traitée, horloges un peu décalées tolérées. |
+| AUTO-15 | Trousseau indisponible (Mac sans compte développeur) : un secret (clé, jeton) reste en mémoire, jamais dans les préférences ; seul le signet du dossier de la bibliothèque va dans les préférences. Trousseau disponible : tout reste dans le trousseau. |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -446,6 +447,9 @@ Nécessite une clé IA (Réglages › IA).
 | MAC-06 | P2 | Bandeau de l'iPad : ✕ (plus tard) ; puis fermer la fenêtre du Mac sans photo ; puis attendre 3 min sans répondre. | ✕ : le bandeau disparaît. Fenêtre fermée : la demande est annulée (plus de bandeau). Après 3 min : la demande est oubliée. |
 | MAC-07 | P2 | Mac : Mode cours. | Pas de « Cet appareil filme les diapos » sur le Mac ; « J'écris, les diapos arrivent » explique de filmer avec l'iPhone ; les diapos de l'iPhone arrivent sur le Mac. |
 | MAC-05 | P3 | Exporter en PDF, compagnon, figures. | Comme sur l'iPad. |
+| MAC-08 | P1 | Mac : choisir le dossier iCloud Drive de la bibliothèque, quitter l'app (⌘Q), la relancer. | Les carnets sont là tout de suite, sans « Retrouve ta bibliothèque ». Si macOS demande l'accès à iCloud Drive : Autoriser, puis plus rien. |
+| MAC-09 | P2 | Mac : Réglages › Assistant IA. Saisir une clé Gemini, tester ; quitter et relancer l'app. | Bandeau « Sur ce Mac, tes clés restent en mémoire… » ; la clé fonctionne pendant la session ; après relance, elle est à ressaisir (jamais écrite sur le disque). Sur iPad : pas de bandeau, la clé reste. |
+| MAC-10 | P2 | Mac : Réglages › Sauvegardes › choisir un dossier, puis sauvegarder un carnet. | Le dossier est accepté et la sauvegarde y apparaît (pas de « Choisis à nouveau le dossier »). |
 
 ## Journal des campagnes
 
@@ -461,6 +465,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
 | 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
 | 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |

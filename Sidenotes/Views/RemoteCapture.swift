@@ -1,17 +1,5 @@
 import SwiftUI
 
-/// Sur quel appareil tourne l'app.
-enum Platform {
-    /// Version Mac (Mac Catalyst) : pas de caméra utilisée, les photos viennent de l'iPhone ou de l'iPad.
-    static let isMac: Bool = {
-        #if targetEnvironment(macCatalyst)
-        return true
-        #else
-        return false
-        #endif
-    }()
-}
-
 /// Mac : « Prends la photo avec ton iPhone ou ton iPad ». La demande part tout de suite (synchro du carnet) ;
 /// la fenêtre se ferme toute seule quand la photo arrive sur la page affichée.
 struct RemoteCaptureSheet: View {
