@@ -285,3 +285,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - CI : builds intermédiaires `baf1dbdf` et `7ecf7690` réussis. Les builds `341d87d1` et `6238cc57` ont échoué sur la complexité d'inférence SwiftUI dans NotebookEditorView. Décomposition du body en sous-vues typées, sans changement de comportement ; nouveau build intégral obligatoire.
 
 - 04/12/2026 — PR #41 bf7da574 : IPA et intégrité réussies (47230673356), raster surligneur RG-24 échoué (47230673355, alpha central nul). Hypothèse de lecture raster 1×1, non confirmée ; diagnostic sur branche avec lecture du raster complet et assertions de type/alpha/géométrie. Aucun changement de moteur ni seuil affaibli. Attendre nouvelle CI, aucune fusion.
+
+- 04/12/2026 — Livraison #41 autorisée. Tête 917d62f5 : aucun run Actions (modification InkTests + docs exclue des filtres push). Correction des filtres des deux workflows pour inclure InkTests, UITests et tests purs selon le workflow. Aucun seuil ni test supprimé. Nouvelle tête à vérifier avant fusion ; main inchangée.

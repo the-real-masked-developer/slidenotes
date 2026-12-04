@@ -140,3 +140,5 @@
 - **#40 — calques objets :** rang optionnel sur chaque objet Codable (pas de changement PKDrawing), tri stable, réordonnancement des objets sélectionnés par quatre actions, calque partagé statique et export. Sélection temporaire restaurée dans l'ordre initial, migration tolérante. Goodnotes bêta aplatit les pages à ordre personnalisé car son encodeur ne représente pas encore l'ordre cross-type ; les traits restent éditables. Éditeurs actifs de texte/tableaux restent au-dessus pour interaction. À vérifier sur appareil, duplication, synchro et export.
 
 - Les marges clavier sont des insets horizontaux par page, distincts des retraits de styles. Ancien carnet sans champ = 0 pt supplémentaire. Persistance groupée avec le texte redistribué, champ optionnel et fusion indépendante, historique des marges. La page voisine conserve son réglage.
+
+- **04/12/2026 — CI sur modifications de tests** : inclure InkTests et UITests dans le déclenchement du build, InkTests et tests purs dans celui des tests iPad. Un changement de tests doit produire des contrôles sur la nouvelle tête, sans affaiblir les assertions ni contourner les checks.

@@ -475,3 +475,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 
 - 04/12/2026 — RG-24 : run 47230673355 en échec (alpha central nul pour un et deux gestes). Mesure sur raster RGBA complet plutôt que contexte 1×1 translaté ; assertions supplémentaires sur le type canonique, alpha et couverture géométrique. Seuils de visibilité et cumul inchangés. Nouveau résultat CI requis.
+
+- 04/12/2026 — CI : modifications des suites InkTests déclenchent désormais compilation et tests iPad ; vérifier les deux résultats sur la tête courante avant livraison.
