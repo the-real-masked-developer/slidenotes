@@ -88,6 +88,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var photos: [SlidePhoto] = []  // photos de diapo posées sur la page (rognées, avec leur texte)
     // Champs optionnels (lecture tolérante : absents des anciens fichiers).
     var landscape: Bool?           // page en paysage
+    var keyboardMargin: CGFloat?   // marge horizontale supplémentaire propre à la page
     var richText: Data?            // page « écriture clavier » : texte mis en forme (JSON)
     var pdfAspect: CGFloat?        // page importée d'un PDF (hauteur / largeur) ; fichier « <id>-page.pdf »
     var bookmarked: Bool?          // page marquée (marque-page)
@@ -130,6 +131,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var showNotes = true
     var diagram: DiagramSpec?           // schéma refait à neuf (structure + texte exact de la diapo)
     var rotation: Double?               // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     /// Taille choisie à la main pour le texte de la diapo / les notes de l'IA (pt), indépendante de la photo.
     /// nil = automatique (suit la photo et s'ajuste pour tenir sur la page).
     var textSize: CGFloat?
@@ -485,6 +487,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     var fontSize: CGFloat = 14
     var colorHex = "#1C1C1E"
     var rotation: Double?          // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     /// Police ajustée à la page : `fontSize` est la taille souhaitée, réduite si la zone dépasserait le bas de la page.
     var autoFit: Bool?
     /// Zone écrite par l'IA (notes d'une photo, réponses de l'assistant) : gras en **…**, fond léger.
@@ -494,6 +497,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     /// Hauteur choisie à la main (poignées du haut / du bas), marges comprises. nil = la hauteur du texte.
     /// Jamais plus petite que le texte : rien n'est caché.
     var boxHeight: CGFloat?
+    var linkURL: String?           // URL facultative, anciens fichiers compatibles
 }
 
 extension TextBox {
@@ -543,6 +547,7 @@ struct PageTable: Codable, Identifiable, Equatable {
     var colorHex = "#544575"          // bordure
     var headerHex: String?            // couleur de l'en-tête (sinon celle de la bordure)
     var rotation: Double?             // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
 
     static let padding: CGFloat = 6
     static let minRow: CGFloat = 26
@@ -581,6 +586,7 @@ struct PageImage: Codable, Identifiable, Equatable {
     var width: CGFloat
     var aspect: CGFloat            // largeur / hauteur
     var rotation: Double?          // radians (pivoter)
+    var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
     var height: CGFloat { width / max(aspect, 0.01) }
     var frame: CGRect { CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height) }
 }

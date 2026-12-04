@@ -75,9 +75,18 @@ final class PDFTileView: UIView {
 
 /// Ordre des traits : surligneurs d'abord, puis l'écriture (affichage, gomme et export restent propres).
 enum InkOrder {
-    /// Trait de surligneur : encre « marqueur » de PencilKit, ou encre régulière transparente (moteur maison).
+    /// Les stylos Sidenotes sont opaques ; le surligneur GPen T utilise
+    /// une encre translucide. PencilKit peut convertir monoline en pen lors
+    /// d'un aller-retour PKDrawing (observé en CI sur iPad simulé).
+    /// Reconnaître les deux représentations sans réécrire les carnets.
+    static func isGPenMarker(_ s: PKStroke) -> Bool {
+        let type = s.ink.inkType
+        return (type == .monoline || type == .pen) && s.ink.color.cgColor.alpha < 0.9
+    }
+
+    /// Surligneur natif ou GPen T, avant comme après sérialisation.
     static func isHighlight(_ s: PKStroke) -> Bool {
-        s.ink.inkType == .marker || (s.ink.inkType == .monoline && s.ink.color.cgColor.alpha < 0.9)
+        s.ink.inkType == .marker || isGPenMarker(s)
     }
     /// Surligneurs d'abord (dessous), puis l'écriture, chacun dans son ordre.
     static func layered(_ strokes: [PKStroke]) -> [PKStroke] {
@@ -223,6 +232,9 @@ struct NotebookCanvas: UIViewRepresentable {
     let model: NotebookEditorModel
     var topInset: CGFloat
     var blocksInk: Bool = false
+    var toolOptionsOpen = false
+    var onDismissToolOptions: (() -> Void)?
+    var onAddLink: ((UUID, CGPoint) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -248,15 +260,15 @@ struct NotebookCanvas: UIViewRepresentable {
 
         c.scroll = scroll
         c.blocksInk = blocksInk
+        c.toolOptionsOpen = toolOptionsOpen
+        c.onDismissToolOptions = onDismissToolOptions
+        c.onAddLink = onAddLink
         c.container = container
         c.defaultPanTypes = scroll.panGestureRecognizer.allowedTouchTypes
         // Tracé stabilisé en temps réel (stabilisation > 0 %) : un seul geste pour tout le carnet,
         // le trait est rendu puis ajouté à la toile de la page touchée.
-        scroll.addGestureRecognizer(c.engine.gesture)
-        c.engine.config = { [weak c] in c?.engineConfig() }
-        c.engine.target = { [weak c] touch in c?.engineTarget(under: touch) }
-        c.engine.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
         scroll.addGestureRecognizer(c.gpen.gesture)
+        c.gpen.beforeBegin = { [weak c] touch in c?.prepareInkContact(touch) ?? false }
         c.gpen.configuration = { [weak c] in c?.gpenConfig() }
         c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
         c.gpen.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
@@ -273,6 +285,17 @@ struct NotebookCanvas: UIViewRepresentable {
         tap.delegate = c
         scroll.addGestureRecognizer(tap)
         c.fingerTap = tap
+        let editMenu = UIEditMenuInteraction(delegate: c)
+        scroll.addInteraction(editMenu)
+        c.pageMenu = editMenu
+        let press = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.pageLongPress(_:)))
+        press.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        press.minimumPressDuration = 0.55
+        press.allowableMovement = 8
+        press.numberOfTouchesRequired = 1
+        press.delegate = c
+        scroll.addGestureRecognizer(press)
+        c.pagePress = press
         // Deux tapes à deux doigts : annuler ; à trois doigts : rétablir (désactivable dans le menu ⋯).
         for (fingers, action) in [(2, #selector(Coordinator.undoTap(_:))), (3, #selector(Coordinator.redoTap(_:)))] {
             let t = UITapGestureRecognizer(target: c, action: action)
@@ -302,6 +325,9 @@ struct NotebookCanvas: UIViewRepresentable {
         let c = context.coordinator
         c.topInset = topInset
         c.blocksInk = blocksInk
+        c.toolOptionsOpen = toolOptionsOpen
+        c.onDismissToolOptions = onDismissToolOptions
+        c.onAddLink = onAddLink
         c.applyTool()
         if c.drawingRevision != model.drawingRevision {
             c.drawingRevision = model.drawingRevision
@@ -326,16 +352,21 @@ struct NotebookCanvas: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         let model: NotebookEditorModel
         weak var scroll: NotebookScrollView?
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
-        let engine = InkEngine()
         let gpen = GPenTEngine()
         let hold = HoldObserverGesture()
         let inkDelegate = InkDelegate()
         weak var fingerTap: UITapGestureRecognizer?
+        weak var pagePress: UILongPressGestureRecognizer?
+        weak var pageMenu: UIEditMenuInteraction?
+        var menuPage: (UUID, CGPoint)?
+        var toolOptionsOpen = false
+        var onDismissToolOptions: (() -> Void)?
+        var onAddLink: ((UUID, CGPoint) -> Void)?
         var defaultPanTypes: [NSNumber] = []
         var suppress = false
         var drawingRevision: Int
@@ -372,7 +403,7 @@ struct NotebookCanvas: UIViewRepresentable {
             guard let scroll else { return }
             let draw = drawMode, isLive = liveMode
             let tool = model.pkTool
-            let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
+            let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing && !toolOptionsOpen ? .anyInput : .pencilOnly
             for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
             // N.B. : ne jamais réassigner un réglage identique pendant un trait (cela peut interrompre le geste
             // en cours, et le trait disparaît) : chaque réglage n'est écrit que s'il change.
@@ -383,20 +414,17 @@ struct NotebookCanvas: UIViewRepresentable {
             }
             // Sécurité : sans objet tenu, le défilement est toujours actif.
             if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
-            let engineOn = isLive && model.selection == nil && model.captionEdit == nil
-            let gpOn = engineOn && model.usesGPenT
-            let legacyOn = engineOn && !gpOn
-            if engine.gesture.isEnabled != legacyOn { engine.gesture.isEnabled = legacyOn }
+            let gpOn = isLive && (model.selection == nil || model.objectMode) && model.captionEdit == nil
             if gpen.gesture.isEnabled != gpOn { gpen.gesture.isEnabled = gpOn }
             if gpOn, model.tool == .pen, let type = model.engineInk?.type {
                 gpen.prepareCalibration(type: type)
             }
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
-            if engine.gesture.allowedTouchTypes != types { engine.gesture.allowedTouchTypes = types }
             if gpen.gesture.allowedTouchTypes != types { gpen.gesture.allowedTouchTypes = types }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
-            let pencilScrolls = !(draw || model.tool == .lasso)
+            // Un panneau bloque l'encre mais ne transforme pas le Pencil en doigt.
+            let pencilScrolls = !([.pen, .highlighter, .eraser, .lasso].contains(model.tool))
             let panTypes = pencilScrolls ? defaultPanTypes : [NSNumber(value: UITouch.TouchType.direct.rawValue)]
             if scroll.panGestureRecognizer.allowedTouchTypes != panTypes { scroll.panGestureRecognizer.allowedTouchTypes = panTypes }
             // Lasso, ou doigt qui écrit : on défile à deux doigts. Naviguer : un doigt.
@@ -421,9 +449,9 @@ struct NotebookCanvas: UIViewRepresentable {
             let previewZ: CGFloat = model.tool == .highlighter ? 9.5 : 11
             if capture.layer.zPosition != previewZ { capture.layer.zPosition = previewZ }
             if cell.gpenOverlay.layer.zPosition != previewZ { cell.gpenOverlay.layer.zPosition = previewZ }
-            let pencilPreview = draw && live && (!model.usesGPenT || model.tool == .pen)
+            let pencilPreview = draw && live && model.tool == .pen
             if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
-            let vectorPreview = draw && live && model.usesGPenT && model.tool == .highlighter
+            let vectorPreview = draw && live && model.tool == .highlighter
             if cell.gpenOverlay.isHidden == vectorPreview { cell.gpenOverlay.isHidden = !vectorPreview }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
@@ -531,30 +559,20 @@ struct NotebookCanvas: UIViewRepresentable {
             return scroll.convert(scroll.bounds, to: canvas).intersection(canvas.bounds)
         }
 
-        /// Outil, couleur et épaisseur du trait stabilisé (mêmes valeurs que l'outil PencilKit).
-        /// Réglages du moteur maison pour le trait qui commence.
-        func engineConfig() -> InkEngine.Config? {
-            guard let ink = model.engineInk else { return nil }
-            let nib: InkEngine.Nib
-            switch (model.tool, model.penStyle) {
-            case (.highlighter, _): nib = .highlighter
-            case (_, .ballpoint): nib = .ballpoint
-            case (_, .fountain): nib = .fountain
-            case (_, .brush): nib = .brush
+        /// Ne pas désactiver le recognizer pendant la transition objet → encre.
+        /// Le même geste Pencil peut ainsi commencer sur la toile qu'il vient de libérer.
+        func prepareInkContact(_ touch: UITouch) -> Bool {
+            guard !blocksInk, cells.values.contains(where: { $0.bounds.contains(touch.location(in: $0)) }) else { return false }
+            if toolOptionsOpen {
+                toolOptionsOpen = false
+                onDismissToolOptions?()
+                if touch.type != .pencil { return false }
             }
-            return InkEngine.Config(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
-                                    smoothing: model.engineSmoothing, straight: model.engineStraight,
-                                    shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
-                                    tilt: NotebookEditorModel.tiltOn, highlighter: model.tool == .highlighter)
-        }
-
-        /// Toile de la page sous le stylet, et sa toile d'aperçu.
-        func engineTarget(under touch: UITouch) -> InkEngine.Target? {
-            for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return InkEngine.Target(ink: cell.ink, host: cell, preview: cell.capture, zoom: zoom,
-                                        multiply: false)
+            if model.objectMode {
+                guard touch.type == .pencil else { return false }
+                model.dismissSelection()
             }
-            return nil
+            return model.selection == nil && model.captionEdit == nil
         }
 
         func gpenConfig() -> GPenTEngine.Configuration? {
@@ -821,13 +839,66 @@ struct NotebookCanvas: UIViewRepresentable {
 
         /// Actif quand le doigt n'écrit pas (stylo au Pencil) et en mode Naviguer.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            if g === pagePress {
+                // Ne pas voler les appuis longs de sélection de texte ou les objets.
+                guard !blocksInk, !toolOptionsOpen, model.selection == nil, model.captionEdit == nil,
+                      model.tool != .lasso,
+                      !model.fingerDrawing || !drawMode || liveMode else { return false }
+                for (id, cell) in cells {
+                    let p = g.location(in: cell)
+                    if cell.bounds.contains(p) {
+                        let q = CGPoint(x: p.x / zoom, y: p.y / zoom)
+                        return !model.hasObject(at: q, on: id)
+                    }
+                }
+                return false
+            }
             guard g === fingerTap else { return true }
-            return model.selection == nil && ((drawMode && !model.fingerDrawing) || model.tool == .hand)
+            return toolOptionsOpen || (model.selection != nil && model.objectMode)
+                || ((drawMode && !model.fingerDrawing) || model.tool == .hand)
+                || (model.tool == .text && model.currentIsKeyboard)
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            g === fingerTap || g is PencilSeenGesture || g is HoldObserverGesture
+            g === fingerTap || g === pagePress && other === gpen.gesture
+                || g is PencilSeenGesture || g is HoldObserverGesture
                 || ((g as? UITapGestureRecognizer)?.numberOfTouchesRequired ?? 1) > 1
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if g === pagePress {
+                var view = touch.view
+                while let v = view {
+                    if v is UITextView || v is UITextField || v is UIControl { return false }
+                    view = v.superview
+                }
+            }
+            return true
+        }
+
+        @objc func pageLongPress(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let scroll else { return }
+            for (id, cell) in cells {
+                let p = g.location(in: cell)
+                guard cell.bounds.contains(p) else { continue }
+                gpen.gesture.cancelFingerGesture()
+                menuPage = (id, CGPoint(x: p.x / zoom, y: p.y / zoom))
+                pageMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: g.location(in: scroll)))
+                return
+            }
+        }
+
+        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                                 suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard let (page, point) = menuPage else { return nil }
+            return UIMenu(children: [
+                UIAction(title: "Coller", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+                    self?.model.paste(on: page, at: point)
+                },
+                UIAction(title: "Ajouter un lien", image: UIImage(systemName: "link")) { [weak self] _ in
+                    self?.onAddLink?(page, point)
+                }
+            ])
         }
 
         @objc func undoTap(_ g: UITapGestureRecognizer) {
@@ -844,18 +915,44 @@ struct NotebookCanvas: UIViewRepresentable {
 
         @objc func fingerTap(_ g: UITapGestureRecognizer) {
             guard g.state == .ended else { return }
+            if toolOptionsOpen {
+                toolOptionsOpen = false
+                onDismissToolOptions?()
+                return
+            }
             for (id, cell) in cells {
                 let p = g.location(in: cell)
                 guard cell.bounds.contains(p) else { continue }
+                if let selection = model.selection, model.objectMode {
+                    if selection.pageID != id { model.dismissSelection() }
+                    return
+                }
                 let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
-                model.touchPhoto(at: pagePoint, on: id)
+                if model.tool == .text && model.slide(id)?.isKeyboard == true {
+                    if model.hasPhotoOrImage(at: pagePoint, on: id)
+                        || (model.textBoxes[id] ?? []).contains(where: {
+                            NotebookEditorModel.frame(of: $0, pageHeight: model.slide(id)?.pageMinHeight ?? PageMetrics.minHeight).contains(pagePoint)
+                        }) {
+                        model.activeTextView?.resignFirstResponder()
+                        model.touchPhoto(at: pagePoint, on: id)
+                    }
+                } else {
+                    model.touchPhoto(at: pagePoint, on: id)
+                }
                 return
             }
         }
 
         // MARK: Apple Pencil (double-tap)
 
-        func pencilDetected() { if !model.pencilSeen { model.pencilSeen = true } }
+        func pencilDetected() {
+            if !model.pencilSeen { model.pencilSeen = true }
+            // Les outils natifs ne passent pas par prepareInkContact.
+            if !liveMode, !blocksInk, [.pen, .highlighter, .eraser].contains(model.tool) {
+                if toolOptionsOpen { toolOptionsOpen = false; onDismissToolOptions?() }
+                if model.objectMode { model.dismissSelection(); applyTool() }
+            }
+        }
 
         func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
             switch UIPencilInteraction.preferredTapAction {
@@ -877,8 +974,11 @@ struct EditorPageView: View {
 
     private var pageContent: PageContent {
         var c = model.content(for: pageID)
-        if typing { c.richText = nil }          // la zone d'écriture prend le relais
-        if model.tool == .text && !isKeyboard { c.editingTables = true }   // tableaux modifiables
+        if typing {
+            c.richText = nil                    // la zone d'écriture prend le relais
+            c.images = []; c.photos = []       // dessinés au-dessus du UITextView
+        }
+        if model.tool == .text { c.editingTables = true }   // tableaux modifiables sur toutes les pages
         c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
         c.pdfDrawnBelow = true                        // à l'écran, la page PDF est dessinée en tuiles nettes sous le contenu
         c.coverDrawnBelow = model.coverDocument(pageID) != nil   // la couverture aussi (titre net à tous les zooms)
@@ -887,11 +987,13 @@ struct EditorPageView: View {
 
     var body: some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
-                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight)
-        PageContentView(content: pageContent)
+                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
+                                     pageMargin: model.pageMargin(pageID))
+        PageContentView(content: pageContent,
+                        textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []))
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
-                if typing, let indent = model.marginGuide {
+                if typing, model.marginPageID == pageID, let indent = model.marginGuide {
                     GeometryReader { g in
                         let m = PageMetrics.margin
                         let left = m + indent, right = g.size.width - m - indent
@@ -915,7 +1017,15 @@ struct EditorPageView: View {
                 if typing {
                     RichTextEditor(model: model, pageID: pageID)
                         .frame(width: size.width, height: size.height)
-                        .padding(PageMetrics.margin)
+                        .padding(.horizontal, PageMetrics.margin + model.pageMargin(pageID))
+                        .padding(.vertical, PageMetrics.margin)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if typing {
+                    var c = model.content(for: pageID)
+                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
+                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [])
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -937,6 +1047,7 @@ struct EditorPageView: View {
                 }
             }
             .overlay {
+                if model.tool == .text && !isKeyboard {
                 TextBoxesLayer(boxes: model.boxesBinding(pageID),
                                selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
                                focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
@@ -947,11 +1058,12 @@ struct EditorPageView: View {
                                onCommit: { model.commit() },
                                pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                handleScale: 1 / max(model.viewZoom, 0.05))
-                    .allowsHitTesting(model.tool == .text && !isKeyboard)
+                    .allowsHitTesting(model.selection?.pageID != pageID)
+                }
             }
             .overlay(alignment: .topLeading) {
                 // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
-                if model.tool == .text && !isKeyboard {
+                if model.tool == .text && model.selection?.pageID != pageID {
                     TableEditorLayer(model: model, pageID: pageID)
                 }
             }

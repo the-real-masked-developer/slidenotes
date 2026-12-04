@@ -68,13 +68,10 @@ struct PageRenderView: View {
     var footer: String? = nil
 
     var body: some View {
-        PageContentView(content: page.content)
+        PageContentView(content: page.content, textBoxes: page.textBoxes)
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     Color.clear
-                    ForEach(page.textBoxes) { box in
-                        TextBoxStaticView(box: box, pageHeight: page.content.minHeight)
-                    }
                     // Comme dans le carnet : source-over sur le papier, puis encre au-dessus.
                     if let d = drawingImage(highlights: true) {
                         Image(uiImage: d.image).resizable()

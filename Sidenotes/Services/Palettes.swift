@@ -67,7 +67,18 @@ final class PaletteStore {
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!, name: "Terre & nature", colors: Swatches.earth, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!, name: "Pastels calmes", colors: Swatches.pastels, builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A4")!, name: "Vif moderne", colors: Swatches.vivid, builtIn: true),
-        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A5")!, name: "Nuit", colors: Swatches.night, builtIn: true)
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A5")!, name: "Nuit", colors: Swatches.night, builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B0")!, name: "Lagune", colors: ["#173E4A","#215B67","#127A75","#3C7762","#597332","#4D668F","#69518E","#9B5363"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!, name: "Minéral", colors: ["#363B43","#536175","#416B75","#527456","#776B3C","#945538","#855363","#65538C"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!, name: "Pierres précieuses", colors: ["#203E80","#176D66","#315F3D","#7652A2","#853A78","#A6324E","#A45225","#896821"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B3")!, name: "Herbier", colors: ["#304A32","#496B43","#4E7462","#637434","#946235","#A34F42","#775C79","#3D6884"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B4")!, name: "Crépuscule", colors: ["#403451","#66529C","#795A92","#A04B72","#8B4055","#496293","#3F7181","#775F52"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B5")!, name: "Épices", colors: ["#543A30","#90502E","#A25922","#836B18","#9C3F36","#843951","#67543B","#596D49"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B6")!, name: "Spectre", colors: ["#C32D49","#B05317","#866A00","#467A28","#007A71","#295DC4","#7543BE","#A52A88"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B7")!, name: "Encre architecte", colors: ["#202631","#3D4756","#535F6C","#67666E","#574D49","#435F60","#3B4D72","#594963"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B8")!, name: "Jardin japonais", colors: ["#41564B","#617343","#28736E","#436B89","#75629D","#A3546D","#9F5C42","#685349"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B9")!, name: "Boréal", colors: ["#253C5A","#365A82","#436D98","#316F86","#217871","#527465","#57628F","#6C547F"], builtIn: true),
+        UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000BA")!, name: "Encres Nuit claire", colors: ["#E9E7F5","#A9CBF5","#8FE0DC","#A4DBA8","#EAD393","#F0B39C","#F1A7C6","#C7B4F1"], builtIn: true)
     ]
 
     private(set) var custom: [UserPalette] = []

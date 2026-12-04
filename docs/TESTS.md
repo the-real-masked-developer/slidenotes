@@ -139,7 +139,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options du stylo › Moteur).
+Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vérifier aussi la migration de l'ancien choix vers GPen T.
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -147,7 +147,7 @@ Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options 
 | STY-02 | P1 | [Pencil] Écrire vite un long mot. | Aucun retard visible : la pointe du trait reste sous le stylet. |
 | STY-03 | P1 | [Pencil] Zoomer fort, écrire. | Trait **net pendant** l'écriture (pas de crénelage), identique après le lever. |
 | STY-04 | P1 | Écrire avec chaque pastille d'épaisseur, en bille, plume et pinceau. | Même épaisseur pendant et après le lever ; la pastille 3 (1,2 pt) est une écriture normale ; même échelle pour les 3 stylos. |
-| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,6–12 pt bille/plume, 0,6–16 pt pinceau (plages proposées) ; autres moteurs : plage précédente. |
+| STY-05 | P1 | Curseur d'épaisseur : tout à gauche, tout à droite. | GPen T : 0,6–300 pt (environ demi-page A4), taille optique à vérifier ; natif : plage précédente. |
 | STY-06 | P2 | Lissage 0 %, puis 100 % : tracer un cercle à main levée. | 0 % : tracé brut ; 100 % : cercle bien arrondi ; aucun retard dans les deux cas. |
 | STY-07 | P2 | Stylo plume : traits horizontaux et verticaux. | Épaisseur différente selon le sens (bec biseauté), début du trait adouci. |
 | STY-08 | P2 | Stylo pinceau : appuyer plus ou moins. | S'épaissit en appuyant. |
@@ -167,7 +167,7 @@ Faire ces tests avec **GPen T**, **Claude (PenEngineV3)** et **Natif** (options 
 |---|---|---|---|
 | SUR-01 | P1 | Écrire un mot en noir, le surligner en jaune fluo. | Le papier autour devient jaune vif ; le mot reste **noir et net**, sans altération de couleur. |
 | SUR-02 | P2 | Surligner un mot écrit en bleu, et le texte d'une diapo photographiée. | Encre manuscrite bleue conservée ; texte de photo toujours lisible. |
-| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : la zone recouverte s'intensifie également ; aucun point sombre dû à la fréquence d'échantillonnage. |
+| SUR-03 | P1 | Un passage, puis un deuxième passage après levée ; vérifier les bords et la superposition. | Extrémités rondes, passage uniforme, zone commune plus saturée. Repasser sans lever et croiser son propre tracé : opacité uniforme ; uniquement les gestes distincts se cumulent. |
 | SUR-04 | P2 | Gomme sur un surlignage. | Il s'efface (pendant la gomme, le surlignage passe sous l'écriture). |
 | SUR-05 | P3 | Page papier Nuit : surligner. | Visible, sous l'écriture. |
 | SUR-06 | P2 | Exporter la page en PDF. | Même rendu qu'à l'écran. |
@@ -411,11 +411,21 @@ Nécessite une clé IA (Réglages › IA).
 
 ---
 
-| RG-20 | P1 | GPen T #36 | Cinq mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
+| RG-20 | P1 | GPen T #36 | Quatre mines, balayage du curseur, dessiner et lever à pression stable, plusieurs zooms, points et traits longs. | Taille minimale visible, aucune réduction globale à la levée ; comparaison raster automatisée avant/après sérialisation, validation visuelle et latence sur iPad. |
 
 | RG-21 | P1 | GPen T, lissage | Écrire courbes lentes, lettres anguleuses, accents et traits rapides à différents niveaux de stabilisation ; varier l'appui et relever. | Courbes stables, angles préservés, pas de saut de pression ni modification du préfixe ; tests purs 60/240 Hz et raster de préfixe. |
 
 | RG-22 | P1 | GPen T, calibration et aperçu | Changer type, zoom et largeur ; déplacer rapidement le curseur ; écrire un trait long puis relever entre deux rafraîchissements. | Aperçu nominal à l'échelle (réduction indiquée), trait continu et largeur calibrée ; dernier point préservé, pas de changement global à la levée. Tests purs inversion et raster 2x/4x, latence sur iPad. |
+
+| RG-23 | P1 | Retrait moteur historique #40 | Installer sur préférences anciennes ; choisir Natif puis fonctions personnalisées ; ouvrir le panneau surligneur et déplacer le Pencil sur la page. | Ancien choix migré vers GPen T ; anciens dessins intacts ; aucun défilement Pencil ni trait parasite quand le panneau bloque l'encre. Reprise immédiate à vérifier séparément. |
+
+| RG-24 | P1 | #40, surligneur et formes | Repasser/croiser sans lever, puis lever et repasser ; régler opacité, tracer triangle, carré et plume large ; ouvrir volet et toucher une autre page en mode objet. | Un geste uniforme, plusieurs gestes cumulés, largeur stable, opacité conservée, coins nets, pas de pâté, barre accessible, sélection quittée. Tests purs et raster sur simulateur, appareil requis. |
+
+| RG-25 | P1 | #40, mines et palettes | Installer sur préférences 5 mines, changer type, balayer jusqu'à 300 pt, ouvrir collections et déplacer une couleur. | 4 mines, sélection et extrêmes conservés, grandes largeurs optiques, palettes personnelles intactes, animation des voisins. Tests purs migration et raster grandes tailles. |
+
+| RG-26 | P1 | #40, interactions | Ouvrir options puis écrire au Pencil ; sélectionner objet puis écrire ; photo page clavier ; tableau actif et maintien ; appui long doigt sur page et déplacer pages. | Options fermées sans scroll/trait doigt, reprise GPen T, photo accessible, sélection texte intacte, coller au point/lien ouvrable, voisins animés. Vérification physique requise. |
+
+| RG-27 | P1 | #40, calques | Superposer tableau, photo, image et texte ; chaque action d'ordre, sélectionner/désélectionner, annuler/rétablir, fermer et rouvrir ; exporter. | Ordre cohérent au repos et PDF/PNG, objet supérieur sélectionné, pas de réordre à la simple sélection. Goodnotes garde le visuel en fond, encre éditable. Tests purs des 4 actions. |
 
 ## Journal des campagnes
 
@@ -448,3 +458,26 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | 03/12/2026 | RG-21 : fenêtre adaptative, pression temporelle et raster du préfixe variable. |
 
 | 03/12/2026 | RG-22 : calibration optique multi-tailles, aperçu et coalescence du rendu, tests raster 2x/4x. |
+
+| #40 | RG-23 : migration moteur, fallback GPen T et blocage du défilement Pencil pendant les options. |
+
+| #40 | RG-24 : règle de composition inversée selon retour utilisateur, tests raster alpha et stockage, polygones, attaque plume, volet et sortie objet. |
+
+| #40 | RG-25 : migration quatre mines, max 300 pt, palettes et animation couleur, tests de grandes largeurs. |
+
+| #40 | RG-26 : panneau non modal, reprise objet, presse-papiers/lien, tableau et photo clavier, animation volet. |
+
+| #40 | RG-27 : rangs d'objets optionnels, quatre actions, historique et rendu partagé. |
+
+### RG-28 — Marges de page clavier
+- [ ] Régler la marge sur une page vide puis écrire, quitter et rouvrir ; la marge doit rester identique. Vérifier deux pages avec des valeurs différentes, paragraphes de citation/listes, débordement sans perte de texte, annuler/rétablir, export PDF/PNG et fusion de synchronisation.
+- Automatique : `KeyboardPageMarginTests` (largeur, hauteur, bornes et valeurs non finies).
+
+
+- 04/12/2026 — RG-24 : run 47230673355 en échec (alpha central nul pour un et deux gestes). Mesure sur raster RGBA complet plutôt que contexte 1×1 translaté ; assertions supplémentaires sur le type canonique, alpha et couverture géométrique. Seuils de visibilité et cumul inchangés. Nouveau résultat CI requis.
+
+- 04/12/2026 — CI : modifications des suites InkTests déclenchent désormais compilation et tests iPad ; vérifier les deux résultats sur la tête courante avant livraison.
+
+- RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.
+
+- RG-24 (04/12/2026, CI 47241823838) : le trait canonique est `com.apple.ink.pen`, alpha 0,5, masque nil, plage complète 0...40. Cause confirmée : conversion `.monoline` → `.pen`, pas le masque. Classification commune testée avant/après stockage aux opacités 10/50/85 %, distinction des stylos opaques, ordre sous encre et maintien de l'effacement. Seuils raster 0,50/0,75 inchangés. Nouveau build et suites obligatoires.

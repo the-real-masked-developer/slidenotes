@@ -42,3 +42,17 @@
 - RG-21 (#36) : vérifier que les deux derniers points seuls restent provisoires, angle et pointe préservés, pression indépendante du taux d'échantillonnage, préfixe raster à pression variable stable après ajout de la fin et stockage ; lissage/latence à vérifier sur Apple Pencil.
 
 - RG-22 (#36) : vérifier inversion monotone, repli, largeur optique raster à 2x/4x, aperçu nominal au zoom courant et limitation indiquée. Comparer les longues écritures sur appareil, première mine après changement de type et fréquence de rendu ; vérifier absence de perte du dernier point lors de la levée avant le prochain rafraîchissement.
+
+- RG-23 (#40) : ancien réglage du moteur inconnu → GPen T, choix Natif maintenu, fallback personnalisé GPen T ; rouvrir anciens carnets sans réécriture des traits, vérifier formes/lasso/gomme. Avec options feutre ouvertes, le Pencil ne doit pas faire défiler ni créer un trait parasite ; reprise de l'écriture à tester physiquement.
+
+- RG-24 : même trait surligneur recroisé/repassé = même alpha ; deux traits = cumul ; contrôler largeur à la levée, opacité persistante, couche sur images/sous encre, export et gomme. Triangles/carrés dans les deux sens et départ au milieu d'un côté, plume >5,9 pt sans pâté ; onglet et volet, sortie de sélection sur page différente.
+
+- RG-26 : options non modales, tap doigt ferme sans encre, Pencil GPen T ferme et écrit dans même geste ; objet sur même/autre page puis Pencil, photo clavier, tableau cellule active et maintien hors édition, menu long press et URL sûre, animation voisinage pages. Vérifier clavier, sélection, lasso/gomme, annuler, persistance et exports.
+
+- RG-27 : ordres entre types, 4 actions, sélectionner/désélectionner sans changer ordre, annuler/rétablir, copie et synchronisation, export PDF/PNG et Goodnotes avec fond fidèle ; éditeurs actifs et encre gardent leurs couches dédiées.
+
+- RG-28 : marge de page clavier vide/pleine, deux pages distinctes, styles préservés, pas de perte de texte lors de redistribution, annuler/rétablir, réouverture et export.
+
+- RG-24 : vérifier classification du trait après stockage, respect d'un masque partiel et réouverture sans résurrection de pixels effacés ; opacité attendue 0,50 par geste et 0,75 pour deux gestes à 50 %. Tests raster avant UI, pas de fusion si une suite échoue.
+
+- RG-24 : vérifier que les deux types pen et monoline à 10/50/85 % restent surligneurs avant/après sérialisation, que les stylos opaques ne le deviennent pas et que le marqueur reste sous l'écriture. Les masques partiels doivent préserver le segment visible et l'effacement après réouverture.

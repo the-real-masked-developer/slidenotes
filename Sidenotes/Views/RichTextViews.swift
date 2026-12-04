@@ -324,14 +324,11 @@ struct RichTextToolbar: View {
                     .accessibilityLabel("Marges")
                     .help("Marges")
                     .popover(isPresented: $showMargins) {
-                        ValueSliderPanel(title: "Marges du paragraphe", icon: "rectangle.leadingthird.inset.filled",
-                                         value: Binding(get: { Double(model.typingStyle.indent) },
-                                                        set: { v in
-                                                            model.applyRichStyle(paragraph: true) { $0.indent = CGFloat(v) }
-                                                            model.marginGuide = CGFloat(v)
-                                                        }),
+                        ValueSliderPanel(title: "Marges de la page", icon: "rectangle.leadingthird.inset.filled",
+                                         value: Binding(get: { Double(model.selectedPageMargin) },
+                                                        set: { model.setPageMargin(CGFloat($0)) }),
                                          range: 0...120, step: 2, format: { "\(Int($0)) pt" })
-                            .onAppear { model.marginGuide = model.typingStyle.indent }
+                            .onAppear { model.marginGuide = model.selectedPageMargin }
                             .onDisappear { model.marginGuide = nil }
                             .presentationCompactAdaptation(.popover)
                             .lavenderPanel()

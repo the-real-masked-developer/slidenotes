@@ -194,6 +194,23 @@ struct PagesSidebar: View {
 
     // MARK: Une page
 
+    /// Déplace seulement l'affichage des voisins, les cadres de référence et le
+    /// recognizer de la page tenue restent stables jusqu'au dépôt.
+    private func neighborOffset(_ id: UUID) -> CGSize {
+        guard let moving = dragID, moving != id,
+              let gap = dropGap(at: dragPoint, moving: moving) else { return .zero }
+        let ids = shown.map(\.id)
+        guard let source = ids.firstIndex(of: moving), let current = ids.firstIndex(of: id) else { return .zero }
+        let visibleGap = model.pageIDs.prefix(gap).filter { ids.contains($0) }.count
+        guard let destination = ReorderMath.destination(from: source, gap: visibleGap) else { return .zero }
+        let target: Int
+        if destination > source && current > source && current <= destination { target = current - 1 }
+        else if destination < source && current >= destination && current < source { target = current + 1 }
+        else { return .zero }
+        guard ids.indices.contains(target), let a = frames[id], let b = frames[ids[target]] else { return .zero }
+        return CGSize(width: b.midX - a.midX, height: b.midY - a.midY)
+    }
+
     private func cell(index: Int, id: UUID) -> some View {
         let isOn = selected.contains(id)
         let slide = model.slide(id)
@@ -251,6 +268,9 @@ struct PagesSidebar: View {
             }
             .accessibilityLabel("Page \(index + 1), options")
         }
+        .offset(neighborOffset(id))
+        .animation(Motion.snappy, value: dropTarget()?.id)
+        .animation(Motion.snappy, value: dropTarget()?.after)
     }
 
     @ViewBuilder

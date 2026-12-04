@@ -4,6 +4,7 @@ import SwiftUI
 struct PageContentView: View {
     let content: PageContent
     var exportHiddenPhotoImages: Set<UUID> = []
+    var textBoxes: [TextBox] = []
 
     var body: some View {
         if let cover = content.cover {
@@ -16,12 +17,8 @@ struct PageContentView: View {
                     CoverPageView(cover: cover, tone: content.tone)
                 }
             }
-                .overlay(alignment: .topLeading) { if !content.editingTables { TablesLayer(tables: content.tables) } }
-                .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
                 .overlay(alignment: .topLeading) {
-                    PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
-                                pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption,
-                                exportHiddenImages: exportHiddenPhotoImages)
+                    PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages)
                 }
         } else {
             page
@@ -63,19 +60,14 @@ struct PageContentView: View {
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
         .overlay(alignment: .topLeading) {
             if let rich = content.richText, rich.length > 0 {
-                RichTextStaticView(text: rich, width: content.width - 2 * PageMetrics.margin)
-                    .padding(PageMetrics.margin)
+                RichTextStaticView(text: rich, width: max(1, content.width - 2 * (PageMetrics.margin + content.keyboardMargin)))
+                    .padding(.horizontal, PageMetrics.margin + content.keyboardMargin)
+                    .padding(.vertical, PageMetrics.margin)
                     .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .topLeading) {
-            if !content.editingTables { TablesLayer(tables: content.tables) }
-        }
-        .overlay(alignment: .topLeading) { FreeImagesView(images: content.images, files: content.imageFiles) }
-        .overlay(alignment: .topLeading) {
-            PhotosLayer(photos: content.photos, files: content.photoFiles, pending: content.pendingOCR,
-                        pendingNotes: content.pendingNotes, hiddenCaption: content.hiddenCaption,
-                                exportHiddenImages: exportHiddenPhotoImages)
+            PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages)
         }
         .background {                                  // …le reste de la page porte le papier choisi
             if let pdf = content.pdfPage {
@@ -110,6 +102,58 @@ struct PageContentView: View {
     }
 }
 
+
+/// Calque commun aux objets, à l'écran et à l'export. Le surligneur et
+/// l'encre manuscrite sont des couches distinctes, au-dessus des objets.
+struct PageObjectsLayer: View {
+    let content: PageContent
+    var boxes: [TextBox] = []
+    var hiddenPhotoImages: Set<UUID> = []
+
+    var body: some View {
+        let entries = content.tables.map { ($0.id, $0.layerOrder) }
+            + content.images.map { ($0.id, $0.layerOrder) }
+            + content.photos.map { ($0.id, $0.layerOrder) }
+            + boxes.map { ($0.id, $0.layerOrder) }
+        let order = ObjectLayerOrder.sorted(entries)
+        let ranks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, Double($0.offset + 1)) })
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if !content.editingTables {
+                ForEach(content.tables) { t in
+                    TablesLayer.single(t).rotationEffect(.radians(t.rotation ?? 0))
+                        .position(x: t.frame.midX, y: t.frame.midY)
+                        .zIndex(ranks[t.id] ?? 0)
+                }
+            }
+            ForEach(content.images) { img in
+                if let ui = content.imageFiles[img.id] {
+                    Image(uiImage: ui).resizable().frame(width: img.width, height: img.height)
+                        .rotationEffect(.radians(img.rotation ?? 0)).position(img.center)
+                        .zIndex(ranks[img.id] ?? 0)
+                }
+            }
+            ForEach(content.photos) { photo in
+                PhotoElementView(photo: photo, image: content.photoFiles[photo.id],
+                                 recognizing: content.pendingOCR.contains(photo.id),
+                                 writingNotes: content.pendingNotes.contains(photo.id),
+                                 captionHidden: content.hiddenCaption == photo.id,
+                                 exportImageHidden: hiddenPhotoImages.contains(photo.id))
+                    .rotationEffect(.radians(photo.rotation ?? 0))
+                    .position(x: photo.frame.midX, y: photo.frame.midY)
+                    .zIndex(ranks[photo.id] ?? 0)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+            ForEach(boxes) { box in
+                TextBoxStaticView(box: box, pageHeight: content.minHeight)
+                    .zIndex(ranks[box.id] ?? 0)
+            }
+        }
+        .animation(Motion.bouncy, value: content.photos.map(\.id))
+        .animation(Motion.gentle, value: content.photos.map(\.showText))
+        .allowsHitTesting(false)
+    }
+}
 
 /// Photos de diapo posées sur la page (image + texte reconnu).
 struct PhotosLayer: View {

@@ -267,6 +267,9 @@ private struct EditorScreen: View {
     @State private var chromeHeight: CGFloat = 120
     @State private var headerHeight: CGFloat = 90
     @State private var showToolOptions = false
+    @State private var linkLocation: (UUID, CGPoint)?
+    @State private var linkURL = ""
+    @State private var linkTitle = ""
     @State private var showAddPanel = false
     @State private var showMorePanel = false
     @State private var showQuickColors = false
@@ -284,11 +287,16 @@ private struct EditorScreen: View {
     private var title: String { model.document?.title ?? "" }
     private var compact: Bool { hSize == .compact }
 
-    var body: some View {
+    private var editorSurface: some View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
             NotebookCanvas(model: model, topInset: chromeHeight + 10,
-                           blocksInk: showMorePanel || showToolOptions || showAddPanel || showQuickColors || showTablePicker)
+                           blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
+                           toolOptionsOpen: showToolOptions,
+                           onDismissToolOptions: { showToolOptions = false },
+                           onAddLink: { page, point in
+                               linkURL = ""; linkTitle = ""; linkLocation = (page, point)
+                           })
                 .ignoresSafeArea()
             // Bouclier sous les barres du haut : aucun toucher (doigt ou Pencil) ne traverse jusqu'à la page.
             Color.white.opacity(0.001)
@@ -314,6 +322,34 @@ private struct EditorScreen: View {
         // Barre flottante masquée : la place reste réservée (les pages ne sautent pas).
         .onPreferenceChange(ChromeHeightKey.self) { h in if showBar || h > chromeHeight { chromeHeight = h } }
         .onPreferenceChange(HeaderHeightKey.self) { headerHeight = $0 }
+        .onChange(of: model.tool) { _, _ in showToolOptions = false }
+        .overlay(alignment: .top) {
+            if showToolOptions {
+                ScrollView {
+                    ToolOptionsView(model: model)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxHeight: 540)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.ink.opacity(0.13), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 16, y: 5)
+                .environment(\.colorScheme, .light)
+                .padding(.top, chromeHeight + 8)
+                .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.snappy, value: showToolOptions)
+        .alert("Ajouter un lien", isPresented: Binding(get: { linkLocation != nil }, set: { if !$0 { linkLocation = nil } })) {
+            TextField("Adresse HTTPS", text: $linkURL).textInputAutocapitalization(.never).keyboardType(.URL)
+            TextField("Texte du lien (facultatif)", text: $linkTitle)
+            Button("Annuler", role: .cancel) { linkLocation = nil }
+            Button("Ajouter") {
+                if let (page, point) = linkLocation {
+                    model.insertLink(linkURL, title: linkTitle, on: page, at: point)
+                }
+                linkLocation = nil
+            }
+        } message: { Text("Le lien sera placé à l'endroit touché.") }
         .overlay(alignment: .top) {
             if let t = model.toast {
                 Text(t).font(.footnote.weight(.semibold))
@@ -328,6 +364,10 @@ private struct EditorScreen: View {
             }
         }
         .animation(.snappy, value: model.toast)
+    }
+
+    private var editorWithPhotoSheets: some View {
+        editorSurface
         .fullScreenCover(isPresented: $showPhotoCamera) {
             CaptureView(docID: model.docID, onCapture: { data, chosen in model.insertCapturedPhoto(data, chosen: chosen) }).environment(store)
         }
@@ -365,6 +405,10 @@ private struct EditorScreen: View {
                                editing = nil
                            })
         }
+    }
+
+    private var editorWithSidebars: some View {
+        editorWithPhotoSheets
         .overlay(alignment: .topLeading) {
             // Volet des pages, à gauche, sous la barre fixe.
             if showPages {
@@ -384,8 +428,8 @@ private struct EditorScreen: View {
                              },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
                     .environment(store)
-                    .padding(.top, headerHeight)
-                    .ignoresSafeArea()
+                    .padding(.top, chromeHeight + 8)
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .transition(.move(edge: .leading))
             }
         }
@@ -443,6 +487,10 @@ private struct EditorScreen: View {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
         }
         .animation(Motion.snappy, value: model.pullProgress > 0)
+    }
+
+    private var editorWithPresentations: some View {
+        editorWithSidebars
         .sheet(isPresented: $showSearch) {
             NotebookSearchView(model: model) { index in
                 showSearch = false
@@ -496,6 +544,10 @@ private struct EditorScreen: View {
                 if let id = model.currentPageID { model.deletePage(id) }
             }
         }
+    }
+
+    var body: some View {
+        editorWithPresentations
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
         .onAppear { store.openNotebookID = model.docID }
         .onDisappear {
@@ -577,7 +629,7 @@ private struct EditorScreen: View {
             Text(doc?.title ?? "Carnet")
                 .font(.subheadline.weight(on ? .semibold : .regular))
                 .lineLimit(1)
-                .frame(maxWidth: compact ? 120 : 200, alignment: .leading)
+                .frame(minWidth: compact ? 100 : 150, maxWidth: compact ? 160 : 260, alignment: .leading)
             if on {
                 if !model.othersEditing.isEmpty {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 10, weight: .bold))
@@ -899,7 +951,7 @@ private struct EditorScreen: View {
 
     /// Icône de l'outil, à gauche des couleurs : ouvre ses options (type d'écriture, stabilisation…).
     private func toolOptionsButton(kind: ToolIconKind, hex: String, label: String) -> some View {
-        Button { showToolOptions = true } label: {
+        Button { showToolOptions.toggle() } label: {
             toolIconTile(kind, hex: hex, on: true)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(Theme.ink)
@@ -908,11 +960,7 @@ private struct EditorScreen: View {
         }
         .accessibilityLabel("Options : \(label)")
         .tip(label, "Touche pour changer le type d'écriture et la stabilisation du trait.", icon: model.penStyle.icon)
-        .popover(isPresented: $showToolOptions) {
-            ToolOptionsView(model: model)
-                .presentationCompactAdaptation(.popover)
-                .lavenderPanel()
-        }
+
     }
 
     /// Icône d'outil dessinée (stylo bille, plume, pinceau, surligneur) : toutes à la même taille.
@@ -939,7 +987,7 @@ private struct EditorScreen: View {
         let on = model.tool == .highlighter
         let icon = toolIconTile(.highlighter, hex: model.highlighterColors[model.highlighterColorIndex], on: on)
         if on {
-            Button { showToolOptions = true } label: {
+            Button { showToolOptions.toggle() } label: {
                 icon.overlay(alignment: .bottomTrailing) {
                     Image(systemName: "chevron.down").font(.system(size: 7, weight: .heavy)).foregroundStyle(Theme.ink)
                         .padding(3)
@@ -948,11 +996,7 @@ private struct EditorScreen: View {
             .accessibilityLabel("Options : Surligneur")
             .accessibilityIdentifier("editor.highlighter")
             .tip("Surligneur", "Touche encore pour ses options : stabilisation, lignes droites.", icon: "highlighter")
-            .popover(isPresented: $showToolOptions) {
-                ToolOptionsView(model: model)
-                    .presentationCompactAdaptation(.popover)
-                    .lavenderPanel()
-            }
+
         } else {
             Button { withAnimation(Motion.snappy) { model.tool = .highlighter } } label: { icon }
                 .accessibilityLabel("Surligneur")
@@ -1014,7 +1058,13 @@ private struct EditorScreen: View {
                         .overlay(Circle().stroke(Color.primary, lineWidth: selected.wrappedValue == i ? 2 : 0).padding(-3))
                         .scaleEffect(lifted ? 1.25 : (selected.wrappedValue == i ? 1.06 : 1))
                         .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 4, y: 2)
-                        .offset(x: lifted ? (drag?.dx ?? 0) : 0)
+                        .offset(x: lifted ? (drag?.dx ?? 0) : {
+                            guard let d = drag, let g = gap else { return CGFloat.zero }
+                            if g > d.from, i > d.from, i < g { return -slot }
+                            if g <= d.from, i >= g, i < d.from { return slot }
+                            return CGFloat.zero
+                        }())
+                        .animation(Motion.snappy, value: gap)
                         .zIndex(lifted ? 1 : 0)
                         .animation(Motion.bouncy, value: selected.wrappedValue)
                         .frame(width: slot, height: 34)
@@ -1431,6 +1481,13 @@ private struct ToolOptionsView: View {
                 .pickerStyle(.segmented)
                 Text("Pointe ronde et transparente. Les passages superposés intensifient la couleur. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
                     .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Label("Opacité", systemImage: "drop.halffull")
+                    Spacer()
+                    Text("\(Int((model.highlighterOpacity * 100).rounded())) %").monospacedDigit()
+                }.font(.subheadline)
+                Slider(value: $model.highlighterOpacity, in: 0.1...0.85, step: 0.01)
+                    .accessibilityLabel("Opacité du surligneur")
                 Toggle(isOn: $model.highlighterStraight) {
                     Label("Lignes droites", systemImage: "line.diagonal")
                 }
@@ -1472,9 +1529,8 @@ private struct ToolOptionsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text(model.penEngine == .gpenT ? "GPen T : aperçu vectoriel indépendant, stabilisation locale et pointe directe."
-                         : model.penEngine == .claude ? "PenEngineV3 : moteur Claude."
-                         : "Tracé PencilKit ; fonctions personnalisées selon les réglages.")
+                    Text(model.penEngine == .gpenT ? "GPen T : rendu partagé, stabilisation locale et pointe directe."
+                         : "Tracé PencilKit ; GPen T prend le relais pour les réglages personnalisés incompatibles.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()

@@ -33,6 +33,7 @@ struct PageContent {
     var pendingNotes: Set<UUID> = []
     var width: CGFloat = PageMetrics.width          // paysage : 842
     var minHeight: CGFloat = PageMetrics.minHeight
+    var keyboardMargin: CGFloat = 0
     var richText: NSAttributedString? = nil          // page « écriture clavier »
     var pdfPage: CGPDFPage? = nil                    // page importée d'un PDF (dessinée en vectoriel)
     var pdfDrawnBelow = false                         // à l'écran : la page PDF est dessinée par la page (tuiles), pas ici

@@ -285,12 +285,44 @@ require(InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(
 require(!InkHitGeometry.polygonsOverlap(gpLasso, InkHitGeometry.rectangle(CGRect(x: 13, y: 13, width: 8, height: 8), rotation: .pi / 4)), "lasso ne prend pas objet éloigné")
 print("PASS: GPen T geometry, stabilization, nib response, shape snap, lasso intersections")
 
-let markerStraight = (0...100).map { CGPoint(x: $0, y: 0) }
-require(MarkerPassTracker.split(markerStraight, width: 10).count == 1, "surligneur uniforme en ligne droite")
-let markerReturn = markerStraight + (0..<100).reversed().map { CGPoint(x: $0, y: 0) }
-require(MarkerPassTracker.split(markerReturn, width: 10).count >= 2, "surligneur retour sans lever : couches cumulées")
-let markerCross = [CGPoint(x: 0, y: 0), CGPoint(x: 80, y: 80), CGPoint(x: 0, y: 80), CGPoint(x: 80, y: 0)]
-require(MarkerPassTracker.split(markerCross, width: 8).count >= 2, "surligneur croisement non local")
-let markerSmall = (0...100).map { CGPoint(x: CGFloat($0) * 0.6, y: CGFloat($0 % 2) * 0.05) }
-require(MarkerPassTracker.split(markerSmall, width: 10).count == 1, "pas de couches artificielles entre échantillons")
-print("PASS: marker pass accumulation")
+// Migration des quatre mines : préserve la sélection et les extrêmes.
+for active in 0...4 {
+    let old: [CGFloat] = [0.6, 1, 2, 3, 8]
+    let removed = GPenTMath.removedPresetIndex(active: active)
+    let migrated = GPenTMath.fourPresets(old, removing: removed)
+    require(migrated.count == 4 && migrated.first == old.first && migrated.last == old.last, "4 mines : extrêmes conservés")
+    require(migrated[active - (active > removed ? 1 : 0)] == old[active], "4 mines : sélection conservée")
+}
+require(GPenTMath.nominalRange(.ball).upperBound == 300, "grande largeur de page")
+require(WidthScale.value(at: 1, in: GPenTMath.nominalRange(.ball)) == 300, "maximum du curseur")
+// Régression #40 : attaque plume limitée seulement pour les grandes mines.
+require(GPenTMath.fountainAttack(width: 4, nominal: 5.9, distance: 0) == 4, "petite plume inchangée")
+require(GPenTMath.fountainAttack(width: 10, nominal: 10, distance: 0) < 5, "attaque large sans pâté")
+require(GPenTMath.fountainAttack(width: 10, nominal: 10, distance: 8) == 10, "largeur atteinte")
+func polygonSamples(_ vertices: [CGPoint]) -> [CGPoint] {
+    var points: [CGPoint] = []
+    let closed = vertices + [vertices[0]]
+    for (a,b) in zip(closed, closed.dropFirst()) {
+        for j in 0..<12 {
+            let t = CGFloat(j) / 12
+            points.append(CGPoint(x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t))
+        }
+    }
+    return points + [vertices[0]]
+}
+let triangle = polygonSamples([CGPoint(x: 0, y: 60), CGPoint(x: 35, y: 0), CGPoint(x: 78, y: 60)])
+require(GPenTMath.snap(triangle, zoom: 1)?.points.count == 4, "triangle reconnu")
+let rectangle = polygonSamples([CGPoint(x: 10, y: 10), CGPoint(x: 70, y: 12), CGPoint(x: 72, y: 69), CGPoint(x: 9, y: 70)])
+require(GPenTMath.snap(rectangle, zoom: 1)?.points.count == 5, "carré reconnu")
+print("PASS: GPen T large fountain attack and polygon recognition")
+
+// Ordre des objets : les deux extrêmes et les déplacements d'un rang.
+let layerIDs = (0..<5).map { _ in UUID() }
+let layerOrder = ObjectLayerOrder.sorted([(layerIDs[0], nil), (layerIDs[1], 2), (layerIDs[2], 0), (layerIDs[3], 1), (layerIDs[4], nil)])
+require(layerOrder == [layerIDs[2], layerIDs[3], layerIDs[1], layerIDs[0], layerIDs[4]], "ordre stable des objets")
+let pickedLayers: Set<UUID> = [layerIDs[3], layerIDs[1]]
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .front) == [layerIDs[2], layerIDs[0], layerIDs[4], layerIDs[3], layerIDs[1]], "premier plan")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .back) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "arrière-plan")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .forward) == [layerIDs[2], layerIDs[0], layerIDs[3], layerIDs[1], layerIDs[4]], "avancer d'un rang")
+require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .backward) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "reculer d'un rang")
+print("PASS: object layer ordering")

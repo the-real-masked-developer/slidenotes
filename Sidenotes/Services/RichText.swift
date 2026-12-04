@@ -138,8 +138,14 @@ enum RichText {
     }
 
     /// Zone d'écriture d'une page (dans les marges).
-    static func textSize(pageWidth: CGFloat, pageHeight: CGFloat) -> CGSize {
-        CGSize(width: pageWidth - 2 * PageMetrics.margin, height: pageHeight - 2 * PageMetrics.margin)
+    static func pageMargin(_ value: CGFloat?) -> CGFloat {
+        guard let value, value.isFinite else { return 0 }
+        return max(0, min(120, value))
+    }
+
+    static func textSize(pageWidth: CGFloat, pageHeight: CGFloat, pageMargin: CGFloat = 0) -> CGSize {
+        CGSize(width: max(1, pageWidth - 2 * (PageMetrics.margin + Self.pageMargin(pageMargin))),
+               height: max(1, pageHeight - 2 * PageMetrics.margin))
     }
 
     /// Ce qui tient sur la page, et le reste (pour la page suivante). On mesure ligne par ligne sur une hauteur

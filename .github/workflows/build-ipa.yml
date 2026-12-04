@@ -3,7 +3,7 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main, 'chatgpt/**', 'claude/**']
-    paths: ['Sidenotes/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
+    paths: ['Sidenotes/**', 'InkTests/**', 'UITests/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
   workflow_dispatch:
 
 permissions:
