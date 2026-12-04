@@ -204,7 +204,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 
 Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, et tu écris tes notes **juste à côté**, alignées sur elle.
 
-- **Dès la création** : *Nouveau carnet › Type de carnet › **Cours avec diapos***, choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
+- **Dès la création, depuis la bibliothèque** : **＋ › Nouveau cours avec diapos** (ou appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier*, ou *Nouveau carnet › Type de carnet › Cours avec diapos*). Choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
 - **Ou plus tard** : dans le carnet, **⋯ › Carnet › Mode cours…** (c'est aussi là qu'on choisit le rôle de l'appareil au début du cours).
 - **Sur l'iPhone qui photographie : Mode photo.** Sur l'accueil, touche **📷 Mode photo** : la caméra du cours démarre sur ton dernier cours (ou choisis-en un autre, ou crée un nouveau cours). Encore plus rapide : **appui long sur l'icône Sidenotes › Mode photo**. Aussi : appui long sur un carnet de cours › *Mode photo sur ce cours*. « Terminer » te ramène dans le carnet.
 

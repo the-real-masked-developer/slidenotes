@@ -92,6 +92,7 @@ struct FolderContentView: View {
     @State private var showImporter = false
     @State private var importIsPDF = false      // type du fichier attendu par le sélecteur (gardé après sa fermeture)
     @State private var newNotebookIn: LibraryFolder?
+    @State private var newNotebookAsCourse = false      // « Nouveau cours avec diapos » : fenêtre préréglée en mode cours
     @State private var showFlashcardsHub = false
     // Sélection multiple (appui long)
     @State private var selecting = false
@@ -216,7 +217,7 @@ struct FolderContentView: View {
                         .glassCapsule(tint: Theme.ink, interactive: true)
                         .accessibilityIdentifier("library.photoMode")
                     }
-                    Button { showNewNotebook = true } label: {
+                    Button { newNotebookAsCourse = false; showNewNotebook = true } label: {
                         Label("Nouveau carnet", systemImage: "plus")
                             .font(.headline).foregroundStyle(.white)
                             .padding(.horizontal, 28).padding(.vertical, 16)
@@ -240,9 +241,11 @@ struct FolderContentView: View {
                 Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
                     .accessibilityLabel("Flashcards")
                 Menu {
-                    Button("Nouveau carnet", systemImage: "book.closed") { showNewNotebook = true }
+                    Button("Nouveau carnet", systemImage: "book.closed") { newNotebookAsCourse = false; showNewNotebook = true }
+                    Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; showNewNotebook = true }
                     Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
+                .accessibilityLabel("Ajouter")
                 if folderID == nil {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")
@@ -258,7 +261,7 @@ struct FolderContentView: View {
             }
         }
         .sheet(isPresented: $showNewNotebook) {
-            NewNotebookSheet(folderID: folderID) { id in
+            NewNotebookSheet(folderID: folderID, startAsLecture: newNotebookAsCourse) { id in
                 showNewNotebook = false
                 path.append(.notebook(id))
             }
@@ -273,7 +276,7 @@ struct FolderContentView: View {
             .environment(store)
         }
         .sheet(item: $newNotebookIn) { f in
-            NewNotebookSheet(folderID: f.id) { id in
+            NewNotebookSheet(folderID: f.id, startAsLecture: newNotebookAsCourse) { id in
                 newNotebookIn = nil
                 path.append(.folder(f.id))
                 path.append(.notebook(id))
@@ -526,7 +529,8 @@ struct FolderContentView: View {
                systemImage: f.favorite == true ? "heart.slash" : "heart") {
             store.setFolderFavorite(!(f.favorite ?? false), for: f.id)
         }
-        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookIn = f }
+        Button("Nouveau carnet dans ce dossier", systemImage: "book.closed") { newNotebookAsCourse = false; newNotebookIn = f }
+        Button("Nouveau cours avec diapos dans ce dossier", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; newNotebookIn = f }
         Button("Nouveau sous-dossier", systemImage: "folder.badge.plus") {
             editingFolder = LibraryFolder(name: "", parentID: f.id)
         }
@@ -597,6 +601,8 @@ struct FolderContentView: View {
             Text("Aucun carnet").font(.title3.bold())
             Text("Crée un carnet par cours, puis scanne\nles diapos et écris directement dessus.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookAsCourse = true; showNewNotebook = true }
+                .font(.subheadline.weight(.semibold))
             Button("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise.icloud") { importIsPDF = false; showImporter = true }
                 .font(.subheadline)
         }

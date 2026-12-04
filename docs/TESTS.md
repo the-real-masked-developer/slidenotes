@@ -84,7 +84,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-20, COURS-21, COURS-23 (rôles, page à cadres, diapos d'exemple dans les cadres), IA-05, IA-08 |
-| testLectureNotebookAtCreation | COURS-32 (carnet « Cours avec diapos », première page à cadres, modèle repris, diapos d'exemple), COURS-33 (Mode photo depuis l'accueil) |
+| testLectureNotebookAtCreation | COURS-32 (＋ › Nouveau cours avec diapos, première page à cadres, modèle repris, diapos d'exemple), COURS-33 (Mode photo depuis l'accueil) |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
 ## 1. Installation et mise à jour (INS)
@@ -308,7 +308,7 @@ Nécessite une clé IA (Réglages › IA).
 | COURS-29 | P2 | Notes Clavier : outil Texte, toucher la zone de notes de la 2e diapo, taper. | La zone de texte se cale dans la zone de notes (sa largeur), alignée sur la diapo. |
 | COURS-30 | P2 | Mode cours… › Arrêter le mode cours, puis 📷. | Les photos sont de nouveau libres (placement habituel). Les pages à cadres restent. |
 | COURS-31 | P2 | Exporter en PDF un carnet avec des pages à cadres. | Zones de notes légères visibles, pas de pointillés ni « Diapo suivante ». |
-| COURS-32 | P1 | Nouveau carnet › **Cours avec diapos** : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
+| COURS-32 | P1 | Bibliothèque › **＋ › Nouveau cours avec diapos** (aussi : appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier* ; bibliothèque vide › *Nouveau cours avec diapos* ; ou Nouveau carnet › Type : **Cours avec diapos**) : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
 | COURS-33 | P1 | [iPhone] Accueil › **📷 Mode photo** ; puis appui long sur l'icône Sidenotes › Mode photo ; puis appui long sur un carnet de cours › Mode photo sur ce cours. | La fenêtre propose le dernier cours en premier (« Photographier »), les autres cours et « Nouveau cours avec diapos ». Un toucher : le carnet s'ouvre et la caméra du cours démarre. Depuis l'icône : directement la caméra du dernier cours (ou le choix, s'il n'y en a pas). « Terminer » ramène dans le carnet. Pas de Mode photo sur Mac. |
 
 ## 15. PDF (PDF)

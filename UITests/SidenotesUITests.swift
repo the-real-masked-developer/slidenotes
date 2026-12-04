@@ -429,7 +429,11 @@ final class SidenotesUITests: XCTestCase {
     /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
     /// COURS-33 : Mode photo depuis l'accueil.
     func testLectureNotebookAtCreation() {
-        app.buttons["Nouveau carnet"].firstMatch.tap()
+        // Directement depuis la bibliothèque : ＋ › Nouveau cours avec diapos (fenêtre préréglée en mode cours).
+        app.buttons["Ajouter"].firstMatch.tap()
+        let direct = app.buttons["Nouveau cours avec diapos"].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 5), "COURS-32 : entrée « Nouveau cours avec diapos »")
+        direct.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
         field.tap()
@@ -438,7 +442,7 @@ final class SidenotesUITests: XCTestCase {
         if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
         let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
         XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
-        kind.tap()
+        XCTAssertTrue(kind.isSelected, "COURS-32 : déjà choisi depuis l'entrée directe")
         app.buttons["lecture.landscape"].firstMatch.tap()
         app.buttons["lecture.count.2"].firstMatch.tap()
         shot("nouveau-carnet-cours")
