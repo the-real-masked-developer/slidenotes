@@ -10,6 +10,9 @@ if (args.Length >= 1 && args[0] == "--browse")
 {
     var devices = await MdnsBrowser.BrowseAsync(TimeSpan.FromSeconds(3), CancellationToken.None, log: m => Console.WriteLine("MDNS · " + m));
     foreach (var d in devices) Console.WriteLine($"Trouvé : « {d.Name} » ({d.Kind}) {d.Endpoint} id={d.Id}");
+    // « --browse <nom> » : échec si cet appareil n'est pas trouvé (CI : annonce Avahi).
+    if (args.Length >= 2 && !devices.Any(d => d.Name == args[1])) { Console.Error.WriteLine($"FAIL: « {args[1]} » non trouvé"); Environment.Exit(1); }
+    if (args.Length >= 2) Console.WriteLine($"PASS: découverte réelle de « {args[1]} » (Bonjour)");
     return;
 }
 if (args.Length >= 2 && args[0] == "--live")

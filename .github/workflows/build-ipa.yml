@@ -254,6 +254,37 @@ jobs:
           archive: true
           if-no-files-found: error
 
+  # Découverte des appareils contre un vrai service Bonjour (Avahi) : les runners macOS bloquent le multicast.
+  pc-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Annoncer un faux iPad avec Avahi
+        run: |
+          sudo apt-get install -y -q avahi-daemon > /dev/null
+          sudo tee /etc/avahi/services/sidenotes-test.service > /dev/null <<'XML'
+          <?xml version="1.0" standalone='no'?>
+          <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+          <service-group>
+            <name>iPad de Léa</name>
+            <service>
+              <type>_sidenotes._tcp</type>
+              <port>51234</port>
+              <txt-record>id=device-avahi-test</txt-record>
+              <txt-record>kind=iPad</txt-record>
+            </service>
+          </service-group>
+          XML
+          sudo systemctl restart avahi-daemon
+          sleep 3
+          systemctl is-active avahi-daemon
+      - name: Le client PC trouve l'appareil
+        run: dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --browse "iPad de Léa"
+
   verify-artifact:
     needs: build
     runs-on: ubuntu-latest
