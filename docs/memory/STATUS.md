@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Compilations séparées — 04/12/2026 (Claude, branche `claude/ci-mac-pc-a-part`) ⏳
+- `build-ipa.yml` : iPad seul ; `build-mac.yml` : à la demande ; `build-pc.yml` : si l'app PC change. Releases Mac / PC séparées, jamais « latest ».
+
 ## Mac et PC — 04/12/2026 (Claude, branche `claude/mac-catalyst`) ⏳
 - Demande : porter l'app sur PC, découvrir les appareils Apple du même réseau pour récupérer leurs documents automatiquement ; l'app doit aussi marcher sur Mac.
 - Plan (questions de cadrage restées sans réponse → choix par défaut annoncés) : 1) Mac = la même app via **Mac Catalyst** (étape en cours) ; 2) partage sur le Wi-Fi local : l'app (iPad/iPhone/Mac) s'annonce en Bonjour seulement si l'option est activée et quand elle est ouverte, jumelage par code, transfert des carnets en PDF + `.sidenotes` ; 3) app **Windows** séparée (lecture/archivage des PDF, découverte et récupération automatiques). L'encre PencilKit n'est pas lisible sous Windows → PDF.
