@@ -1,0 +1,170 @@
+name: Compiler l'app Mac
+
+# La version Mac (Mac Catalyst) n'est compilée que quand on la demande (Actions › Compiler l'app Mac › Run workflow) :
+# une modification faite seulement pour l'iPad / l'iPhone ne recompile pas le Mac. Publiée dans sa propre release
+# « Sidenotes pour Mac », jamais marquée « latest » (la mise à jour de l'iPad lit la dernière release iPad).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version (celle de la dernière version iPad)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LATEST=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || echo v1.0.0)
+          echo "VERSION=${LATEST#v}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${LATEST##*.}" >> "$GITHUB_ENV"
+          echo "Version Mac : ${LATEST#v}"
+
+      - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then
+            echo "Xcode 26 introuvable"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Générer le projet Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compiler pour Mac (Mac Catalyst)
+        id: mac
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Sidenotes.xcodeproj \
+            -scheme Sidenotes \
+            -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build-mac \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            | tee build-mac.log
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Sidenotes-Mac.zip
+          ls -la Sidenotes-Mac.zip
+
+      # Vérifie que l'app Mac se lance vraiment : auto-test (trousseau, signet de dossier), puis 25 s
+      # d'ouverture normale avec une capture d'écran. Ne bloque jamais l'IPA.
+      - name: Lancer l'app Mac (vérification)
+        if: steps.mac.outcome == 'success'
+        continue-on-error: true
+        run: |
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          "$BIN" -SidenotesSelfTest > selftest.log 2>&1 &
+          P=$!
+          for i in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill $P 2>/dev/null || true
+          grep SELFTEST selftest.log || { echo "Auto-test sans réponse :"; tail -30 selftest.log; }
+          OK=0; grep -q "SELFTEST OK" selftest.log || OK=1
+
+          "$BIN" > run.log 2>&1 &
+          P=$!
+          sleep 25
+          if kill -0 $P 2>/dev/null; then
+            echo "OUVERTE : l'app Mac tourne toujours après 25 s"
+            screencapture -x mac-launch.png || true
+            kill $P
+          else
+            echo "FERMÉE : l'app Mac s'est arrêtée au lancement"
+            tail -40 run.log
+            for f in ~/Library/Logs/DiagnosticReports/Sidenotes*; do [ -f "$f" ] && head -c 8000 "$f"; done
+            OK=1
+          fi
+          if [ -s mac-launch.png ]; then
+            sips -Z 1400 -s format jpeg mac-launch.png --out mac-launch.jpg >/dev/null
+            python3 - <<'PY'
+          import base64
+          data = base64.b64encode(open("mac-launch.jpg", "rb").read()).decode()
+          print("CAPTURE-BEGIN mac-launch")
+          for i in range(0, len(data), 900):
+              print("B64 " + data[i:i + 900])
+          print("CAPTURE-END")
+          PY
+          fi
+          exit $OK
+
+      # Partage avec le PC, pour de vrai : l'app Mac compilée sert un carnet de test au client PC (.NET).
+      - name: Partage avec le PC (app Mac réelle et client PC)
+        if: steps.mac.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set +e
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          PORTFILE="$RUNNER_TEMP/sidenotes-share-port"
+          rm -f "$PORTFILE"
+          "$BIN" -SidenotesShareTest "$PORTFILE" > share-app.log 2>&1 &
+          P=$!
+          dotnet --list-sdks | tail -3
+          for i in $(seq 60); do [ -s "$PORTFILE" ] && break; sleep 1; done
+          # Diagnostic Bonjour : l'annonce est-elle visible par le système (dns-sd) et par une requête ponctuelle (dig) ?
+          dns-sd -B _sidenotes._tcp local. > dnssd.log 2>&1 &
+          D=$!; sleep 4; kill $D 2>/dev/null
+          echo "dns-sd :"; head -8 dnssd.log
+          echo "dig :"; dig @224.0.0.251 -p 5353 _sidenotes._tcp.local PTR +time=2 +tries=1 2>&1 | grep -E "ANSWER|PTR|timed out|status" | head -6
+          dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --live "$PORTFILE"
+          CODE=$?
+          kill $P 2>/dev/null
+          if [ $CODE -ne 0 ]; then echo "Journal de l'app Mac :"; tail -40 share-app.log; fi
+          exit $CODE
+
+      - name: Erreurs de compilation Mac
+        if: failure() && steps.mac.outcome == 'failure'
+        run: grep -E "error:" build-mac.log | sort -u | head -80 || true
+
+      - name: Conserver l'app Mac
+        if: steps.mac.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sidenotes-mac
+          path: Sidenotes-Mac.zip
+          retention-days: 30
+          archive: true
+          if-no-files-found: error
+
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Sidenotes-mac
+          digest-mismatch: error
+      - name: Publier « Sidenotes pour Mac » (jamais « latest »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s Sidenotes-Mac.zip
+          LATEST=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          TAG="mac-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" Sidenotes-Mac.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Sidenotes pour Mac (${LATEST#v})" \
+            --notes "La même app que l'iPad, version ${LATEST#v}, pour Mac. Décompresse Sidenotes-Mac.zip, glisse Sidenotes dans Applications, puis clic droit › Ouvrir."

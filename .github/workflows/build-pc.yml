@@ -1,0 +1,120 @@
+name: Compiler l'app PC
+
+# Sidenotes pour PC n'est compilé que quand son code change (pc/, vecteurs du protocole) : une modification
+# faite seulement pour l'iPad / l'iPhone ne recompile pas le PC. Publié dans sa propre release
+# « Sidenotes pour PC », jamais marquée « latest » (la mise à jour de l'iPad lit la dernière release iPad).
+on:
+  push:
+    branches: [main, 'chatgpt/**', 'claude/**']
+    paths: ['pc/**', 'tests/vectors/**', 'scripts/pc/**', 'docs/design/PARTAGE_PC.md', '.github/workflows/build-pc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pc:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: .NET disponible
+        run: dotnet --list-sdks
+      - name: Tester la logique (vecteurs communs, mDNS, jumelage, copie)
+        run: dotnet run -c Release --project pc/Sidenotes.Core.Checks
+      - name: Compiler Sidenotes pour PC
+        shell: pwsh
+        run: |
+          dotnet publish pc/Sidenotes.PC/Sidenotes.PC.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -p:Version=1.0.${{ github.run_number }} -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path publish/Sidenotes.exe -DestinationPath Sidenotes-PC.zip
+          Get-Item Sidenotes-PC.zip | Format-List Name, Length
+      - name: Lancer l'app PC (vérification)
+        shell: pwsh
+        run: |
+          $p = Start-Process publish/Sidenotes.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { Write-Host "FERMÉE : l'app PC s'est arrêtée (code $($p.ExitCode))"; exit 1 }
+          Write-Host "OUVERTE : l'app PC tourne toujours après 20 s"
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("pc-launch.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes("pc-launch.png"))
+            Write-Host "CAPTURE-BEGIN pc-launch"
+            for ($i = 0; $i -lt $data.Length; $i += 900) { Write-Host ("B64 " + $data.Substring($i, [Math]::Min(900, $data.Length - $i))) }
+            Write-Host "CAPTURE-END"
+          } catch { Write-Host "Capture d'écran impossible : $_" }
+          Stop-Process -Id $p.Id -Force
+      - name: Conserver l'app PC
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sidenotes-pc
+          path: Sidenotes-PC.zip
+          retention-days: 30
+          archive: true
+          if-no-files-found: error
+
+  # Découverte des appareils contre un vrai service Bonjour (Avahi) : les runners macOS bloquent le multicast.
+  pc-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Annoncer un faux iPad avec Avahi
+        run: |
+          sudo apt-get install -y -q avahi-daemon > /dev/null
+          sudo tee /etc/avahi/services/sidenotes-test.service > /dev/null <<'XML'
+          <?xml version="1.0" standalone='no'?>
+          <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+          <service-group>
+            <name>iPad de Léa</name>
+            <service>
+              <type>_sidenotes._tcp</type>
+              <port>51234</port>
+              <txt-record>id=device-avahi-test</txt-record>
+              <txt-record>kind=iPad</txt-record>
+            </service>
+          </service-group>
+          XML
+          sudo systemctl restart avahi-daemon
+          sleep 3
+          systemctl is-active avahi-daemon
+      - name: Le client PC trouve l'appareil
+        run: dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --browse "iPad de Léa"
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: pc
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Sidenotes-pc
+          digest-mismatch: error
+      - name: Publier « Sidenotes pour PC » (jamais « latest »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s Sidenotes-PC.zip
+          TAG="pc-v1.0.$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" Sidenotes-PC.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Sidenotes pour PC 1.0.$GITHUB_RUN_NUMBER" \
+            --notes "App Windows 10/11 : copie automatique de tes carnets (PDF et .sidenotes) depuis ton iPad, iPhone ou Mac, sur le même Wi-Fi. Extrais Sidenotes-PC.zip, lance Sidenotes.exe (Informations complémentaires › Exécuter quand même)."

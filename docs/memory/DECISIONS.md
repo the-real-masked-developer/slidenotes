@@ -170,3 +170,7 @@
 - **Le PC ne supprime jamais rien** : remplacement seulement après téléchargement complet et vérifié (`.part` + SHA-256), ancienne copie dans `.versions` (5 dernières), carnet supprimé sur l'iPad gardé.
 - **Lancement avec Windows coché d'office** (la demande est « récupérer automatiquement ») ; décochable dans la fenêtre.
 
+
+## 2026-12-04 — Compilations séparées (Claude, demande utilisateur)
+- « Pas envie de recompiler Mac + PC pour une modif iPad/iPhone » : `build-ipa.yml` = iPad seul (release `v1.0.N`, « latest », lue par AppUpdater). `build-mac.yml` = à la demande (workflow_dispatch ; Claude le lance quand une modification touche le Mac ou sur demande), release `mac-N` « Sidenotes pour Mac (1.0.X) », version = dernière version iPad. `build-pc.yml` = seulement si `pc/`, `tests/vectors/`, `scripts/pc/`, `docs/design/PARTAGE_PC.md` changent, release `pc-v1.0.N`. Releases Mac / PC toujours `--latest=false`.
+- Conséquence : un Mac peut rester sur une version plus ancienne que l'iPad → garde de version des carnets (lecture seule si le carnet vient d'une version plus récente), voir STATUS.

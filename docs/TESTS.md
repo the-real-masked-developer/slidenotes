@@ -442,7 +442,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| MAC-01 | P1 | Page de la version : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
+| MAC-01 | P1 | Page des versions, release « Sidenotes pour Mac » : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
 | MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
 | MAC-03 | P2 | Premier carnet sur le Mac : écrire à la souris / au trackpad sans rien régler, défiler à la molette, taper sur une page clavier, coller une image. | La souris écrit directement (*Dessiner avec le doigt* activé d'office sur Mac) ; la molette défile ; le reste comme sur l'iPad. |
 | MAC-04 | P1 | Mac et iPad (ou iPhone) ouverts sur le même carnet. Sur le Mac, page 3 affichée : 📷. | Mac : fenêtre « Prends la photo avec ton iPhone ou ton iPad », « En attente… », appareils où le carnet est ouvert. iPad : bandeau « Ton Mac attend une photo · Prendre la photo » en quelques secondes ; photo prise → elle arrive sur la **page 3 du Mac**, la fenêtre du Mac se ferme (« Photo reçue ✓ »). La caméra du Mac n'est jamais ouverte. |
@@ -459,7 +459,7 @@ Matériel : un PC Windows 10/11 et un iPad (ou iPhone, Mac) sur le **même Wi-Fi
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| PC-01 | P1 | Page de la version : `Sidenotes-PC.zip` ; extraire, lancer `Sidenotes.exe` (SmartScreen : Informations complémentaires › Exécuter quand même). | La fenêtre « Sidenotes pour PC » s'ouvre avec le logo, « Tes appareils » (aide en 3 étapes), « Tes carnets copiés » vide, le dossier `Documents\Sidenotes`, « Lancer avec Windows » coché. |
+| PC-01 | P1 | Page des versions, release « Sidenotes pour PC » : `Sidenotes-PC.zip` ; extraire, lancer `Sidenotes.exe` (SmartScreen : Informations complémentaires › Exécuter quand même). | La fenêtre « Sidenotes pour PC » s'ouvre avec le logo, « Tes appareils » (aide en 3 étapes), « Tes carnets copiés » vide, le dossier `Documents\Sidenotes`, « Lancer avec Windows » coché. |
 | PC-02 | P1 | iPad : Réglages › Données › Partage avec ton PC : activer. | Demande d'accès au réseau local (Autoriser) ; « Visible sur ton Wi-Fi sous le nom « iPad » » en vert. Sur le PC, en 10 s : « iPad · En ligne · pas encore jumelé » + **Jumeler**. |
 | PC-03 | P1 | PC : Jumeler. iPad : vérifier le code, « Le code est le même ». | Même code à 6 chiffres sur les deux écrans. PC : « Jumelé ✓ », puis la copie démarre ; iPad : le PC apparaît dans la liste (« Jumelé le … »). |
 | PC-04 | P1 | Après la copie : ouvrir le dossier, double-cliquer un carnet. | Un sous-dossier « iPad » avec un `.pdf` et un `.sidenotes` par carnet (hors corbeille) ; le PDF s'ouvre et ressemble à l'export PDF de l'iPad ; le `.sidenotes` se réimporte sur l'iPad (Mes carnets › Importer). |
@@ -487,6 +487,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Compilations séparées : MAC-01 et PC-01 pointent vers les releases « Sidenotes pour Mac » et « Sidenotes pour PC ». À chaque version iPad, vérifier qu'elle reste la release « latest » (mise à jour de l'app). |
 | 04/12/2026 | Section 26 « Partage avec le PC » (PC-01 à PC-13), AUTO-16 (Swift) et AUTO-17 (C#, faux iPad de bout en bout). |
 | 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
 | 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
