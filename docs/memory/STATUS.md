@@ -320,3 +320,6 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - 04/12/2026 — #45 : à la demande de l'utilisateur, intégration complète du commit Claude `e46617998420070a111639b3d4d7e10bc3fe0eac` (figures compagnon), sans réécriture de sa branche, résolution des journaux communs et conservation de ses tests. Le connecteur ne permet pas l'annulation des workflows Claude ; validation commune sur nouvelle tête. PR #43 reste séparée, aucune fusion main ni publication.
 
 - 04/12/2026 — Livraison groupée explicitement autorisée : #43 (énergie) + #45 (éditeur et compagnon Claude). Les deux workflows de #43 sur `0a83d96387896de5bbb5862932aeb39a374713d7` ont réussi (47252644747 et 47252644823). Intégration par merge à deux parents sur #45, conservation des tests et documents des deux branches. CI commune obligatoire avant merge main et release stable ; validation sur iPad et mesures énergétiques encore nécessaires.
+
+
+- 04/12/2026 — PR #45 : correctif RG-30 en cours sur branche intégrée. CI précédente IPA verte, UI rouge (-10,5 pt). Ancre SwiftUI du chrome fixe résolue dans le GeometryReader du volet ; aucune compensation constante. Nouvelle CI et validation physique requises.

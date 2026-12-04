@@ -762,3 +762,6 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **Correction du zoom de couverture (#44)** : les tuiles PDF sont liées à la taille consolidée de la page, et renouvelées après un changement de zoom. Le pincement ne modifie pas le format du papier. Vérification sur iPad encore nécessaire.
 
 - **Survol (#44, rendu validé)** : disque plein sans bordure, couleur exacte sélectionnée (stylo opaque, surligneur teinté avec minimum visuel de 35 % ; gomme grise à 55 %). Diamètre au zoom, repère minimal 2 pt pour les mines subpixel. L'opacité du trait enregistré ne change pas.
+
+
+- 04/12/2026 — Volet Pages : joint directement à la barre fixe, sans espace ni chevauchement, indépendamment de la barre flottante ; validation iPad en attente.

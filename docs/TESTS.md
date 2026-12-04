@@ -503,3 +503,6 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - Validation commune #45 : COMP-09/10/11 et AUTO-11 de Claude conservés en plus de RG-30/31. Rejouer les deux suites sur le commit intégré.
 
 - Validation groupée #43/#45 : exécuter QualityChecks, InkTests, UITests et vérification IPA sur la même tête intégrée ; RG-29, RG-30, RG-31 et COMP-09/10/11, AUTO-11 restent exigés. CI #43 isolée réussie (47252644747/47252644823), ne vaut pas validation intégrée.
+
+
+- RG-30 — Conserver les assertions UI existantes ; vérifier aussi portrait, paysage et Split View : jonction exacte, sans espace ni chevauchement. CI précédente : -10,5 pt, échec ; nouvelle CI requise.

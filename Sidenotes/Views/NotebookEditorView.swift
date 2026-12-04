@@ -217,6 +217,13 @@ private struct ChromeHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+private struct FixedHeaderBoundsKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 private struct HeaderHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 90
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
@@ -412,9 +419,9 @@ private struct EditorScreen: View {
 
     private var editorWithSidebars: some View {
         editorWithPhotoSheets
-        .overlay(alignment: .topLeading) {
-            // Volet des pages, à gauche, sous la barre fixe.
-            if showPages {
+        .overlayPreferenceValue(FixedHeaderBoundsKey.self) { bounds in
+            // Résoudre l'ancre dans le repère du volet, sans conversion globale ni état différé.
+            if showPages, let bounds {
                 GeometryReader { g in
                     PagesSidebar(model: model,
                              onSelect: { index in
@@ -432,9 +439,8 @@ private struct EditorScreen: View {
                              },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
                     .environment(store)
-                    // headerHeight est une coordonnée globale ; convertir dans le
-                    // repère de cet overlay pour ne compter la safe area qu'une fois.
-                    .padding(.top, max(0, headerHeight - g.frame(in: .global).minY))
+                    // Le bord supérieur du volet coïncide avec le bord inférieur du chrome fixe.
+                    .padding(.top, max(0, g[bounds].maxY))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
@@ -599,6 +605,7 @@ private struct EditorScreen: View {
         .background(GeometryReader { g in
             Color.clear.preference(key: HeaderHeightKey.self, value: g.frame(in: .global).maxY)
         })
+        .anchorPreference(key: FixedHeaderBoundsKey.self, value: .bounds) { $0 }
     }
 
     /// Accueil, onglets façon navigateur, puis ajout de page, export PDF et options.

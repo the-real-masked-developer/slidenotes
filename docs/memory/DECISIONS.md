@@ -156,3 +156,6 @@
 - #44 — Le contour double proposé précédemment est remplacé par le disque plein validé. Un calque au lieu de deux, teinte stylo opaque, surligneur opacité active avec plancher visuel 35 %, gomme 55 % gris ; aucun changement d'encre.
 
 - 04/12/2026 — Livraison groupée #43/#45 : intégrer les branches à deux parents, tester l'ensemble avant main, ne pas publier de versions intermédiaires. Les changements de Claude restent intacts ; l'énergie concerne EN-01 seulement.
+
+
+- 04/12/2026 — RG-30 : utiliser une Anchor<CGRect> du chrome fixe résolue dans le repère local du volet, sans état de mesure différé ni correction empirique ; conserver les autres usages de headerHeight.

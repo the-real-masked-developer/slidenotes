@@ -60,3 +60,6 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - #44 complément confirmé : fort pincement dézoom puis zoom sur la couverture ne doit jamais agrandir ou rogner son contenu indépendamment de la page ; préserver le format, netteté PDF et fluidité du pincement.
 
 - #44 — Préférence validée : curseur plein, sans bordure, couleur de l'outil active, gomme gris translucide.
+
+
+- 04/12/2026 — Volet Pages : jonction 0 pt avec le bas de la barre fixe, responsive, sans dépendance à la barre flottante.

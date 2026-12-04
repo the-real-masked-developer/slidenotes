@@ -64,3 +64,6 @@
 - RG-31 : grand dézoom / rezoom couverture et PDF importé, 5 cycles, vérification titre/bords/annotations, zoom min/max et navigation. Générations de tuiles indépendantes ; raster de test et validation physique nécessaires. Vérifier aucune modification des fichiers ni du format de papier et absence de flash prolongé au changement d'échelle.
 
 - RG-30 : disque de survol plein, sans contour, couleur de mine actualisée, gomme gris translucide ; vérifier lisibilité en papier clair/sombre et absence de doublon natif.
+
+
+- RG-30 : vérifier la jonction exacte du volet au chrome fixe en portrait, paysage, Split View et après bascule de la barre flottante ; ne pas relâcher les assertions UI existantes.
