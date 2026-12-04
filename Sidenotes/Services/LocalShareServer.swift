@@ -212,7 +212,7 @@ final class LocalShareServer {
     // MARK: Carnets
 
     func notebookList() -> [[String: Any]] {
-        (store?.documents ?? []).filter { $0.deletedAt == nil }.map { doc in
+        (store?.documents ?? []).filter { $0.deletedAt == nil }.map { doc -> [String: Any] in
             ["id": doc.id.uuidString, "title": doc.title, "updated": doc.updatedAt.timeIntervalSince1970, "pages": doc.slides.count]
         }
     }
