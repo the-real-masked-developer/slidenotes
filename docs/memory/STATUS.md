@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Audit énergétique — #42 (ChatGPT, `chatgpt/energy-audit`)
+- Demande confirmée : minimiser la batterie de l'iPad pendant les cours. Audit statique sur main `ec0e7833e102f48e9228cd390948feca89ca5b49` ; PR #41 déjà fusionnée. Voir [ENERGY_AUDIT.md](ENERGY_AUDIT.md) pour les 14 constats, preuves, priorités et protocole de mesures.
+- Audit uniquement : aucune modification applicative ni gain d'autonomie mesuré. Les sauvegardes, GPen T, OCR, intégrité des carnets et fluidité ne doivent pas être sacrifiés. Les évolutions d'architecture de sauvegarde/sync restent à valider avant implémentation.
+
 ## Retours iPad après validation GPen T — #40 (ChatGPT, `chatgpt/ink-followup-40`)
 - Retour explicite utilisateur : « GPen T fonctionne a MERVEILLE. » Version exacte de son installation non précisée ; main inspectée `c2e22a7b4ecfbd8074d53c56189a7b8569e227fd`, v1.0.104 dernière release, aucune PR ouverte à la consultation. Préserver son comportement et les anciens dessins.
 - 18 demandes confirmées recensées dans issue #40 : moteur retiré, attaque plume >5,9 pt, palettes 2026, options feutre/Pencil, sortie mode objet toutes pages et reprise écriture, volet, largeur surligneur, calques/opacité, quatre mines, grandes tailles, menu contextuel coller/lien, onglets, animations de déplacement, tableau sélection texte, photo page clavier, ordre des objets, marge page persistante.
