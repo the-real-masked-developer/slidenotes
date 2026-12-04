@@ -84,6 +84,32 @@ Une app iPhone se compile forcément sur un Mac. On utilise donc un **Mac prêt�
 
 Pour tester une branche, prends le ZIP **Sidenotes-ipa** de sa compilation verte dans Actions ; décompresse-le et sélectionne l'IPA dans Sideloadly. Les artefacts de test expirent après 30 jours.
 
+### 💻 Sur Mac (la même app)
+
+Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonctions, même bibliothèque iCloud Drive), dans une fenêtre. Pas besoin de Sideloadly ni de compte Apple.
+
+| Il te faut | |
+|---|---|
+| Un Mac | macOS 14 (Sonoma) ou plus récent, puce Apple ou Intel |
+| Le fichier | `Sidenotes-Mac.zip`, sur la page de la version (à côté de `Sidenotes.ipa`) |
+
+1. Télécharge `Sidenotes-Mac.zip` et double-clique dessus : l'app **Sidenotes** apparaît.
+2. Glisse-la dans le dossier **Applications**.
+3. **Première ouverture** : l'app n'est pas vendue sur l'App Store, donc macOS demande confirmation. Fais un **clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**. Si macOS refuse, va dans **Réglages Système › Confidentialité et sécurité**, puis **Ouvrir quand même**.
+4. Au premier lancement, choisis le **même dossier de bibliothèque** que sur l'iPad (iCloud Drive › Sidenotes) : tes carnets sont là.
+
+Sur Mac, la souris ou le trackpad écrit comme un doigt (active *⋯ › Dessiner avec le doigt*) ; l'appareil photo est celui du Mac, ou ton iPhone posé à côté (Continuité). Pour mettre à jour : télécharge le nouveau `Sidenotes-Mac.zip` et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
+
+<details>
+<summary><b>macOS dit que l'app « est endommagée »</b></summary>
+
+C'est la protection des apps téléchargées. Ouvre l'app **Terminal**, colle cette ligne, puis Entrée :
+
+`xattr -dr com.apple.quarantine /Applications/Sidenotes.app`
+
+Puis ouvre Sidenotes normalement.
+</details>
+
 ### ⚠️ À savoir avec un compte Apple gratuit
 - L'app **expire au bout de 7 jours** avec un compte gratuit si sa signature n'est pas renouvelée. Active le renouvellement automatique de Sideloadly et laisse son daemon actif sur ton PC ; l'appareil doit être détectable en Wi-Fi ou USB.
 - Même si l'app expire ou est réinstallée, **tes carnets restent accessibles s'ils sont stockés hors de l'app** (voir [Tes données](#-tes-données--synchro-et-sécurité)).
@@ -685,6 +711,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (5) | **Sidenotes sur Mac** : la même app, compilée aussi pour Mac (`Sidenotes-Mac.zip` sur la page de la version, à côté de l'IPA). Même bibliothèque iCloud Drive que l'iPad. |
 | 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |
 | 04/12/2026 (3) | **Figures du compagnon plus élaborées** : danse **disco** avec une mini boule disco qui descend et tourne, et ses petits bras qui pointent en rythme ; la **chenille** déroule vraiment son fil à plat sur le sol, rampe, puis se réenroule en trombone. |
 | 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |

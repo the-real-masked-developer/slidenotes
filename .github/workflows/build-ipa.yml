@@ -80,6 +80,41 @@ jobs:
           export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
+      # Même app pour Mac (Mac Catalyst). Ne bloque jamais l'IPA : en cas d'échec, la version iPad sort quand même.
+      - name: Compiler pour Mac (Mac Catalyst)
+        id: mac
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Sidenotes.xcodeproj \
+            -scheme Sidenotes \
+            -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build-mac \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            | tee build-mac.log
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Sidenotes-Mac.zip
+          ls -la Sidenotes-Mac.zip
+
+      - name: Erreurs de compilation Mac
+        if: steps.mac.outcome == 'failure'
+        run: grep -E "error:" build-mac.log | sort -u | head -80 || true
+
+      - name: Conserver l'app Mac
+        if: steps.mac.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sidenotes-mac
+          path: Sidenotes-Mac.zip
+          retention-days: 30
+          archive: true
+          if-no-files-found: error
+
       - name: Conserver l'IPA et les métadonnées
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -132,6 +167,12 @@ jobs:
         with:
           name: Sidenotes-ipa
           digest-mismatch: error
+      - name: Récupérer l'app Mac (si elle a été compilée)
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Sidenotes-mac
+          digest-mismatch: error
       - name: Publier une release stable complète
         env:
           GH_TOKEN: ${{ github.token }}
@@ -152,4 +193,7 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sidenotes $VERSION" --generate-notes
           fi
           gh release upload "$TAG" Sidenotes.ipa update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -s Sidenotes-Mac.zip ]; then
+            gh release upload "$TAG" Sidenotes-Mac.zip --repo "$GITHUB_REPOSITORY" --clobber
+          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
