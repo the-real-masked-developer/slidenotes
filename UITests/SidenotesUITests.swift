@@ -332,6 +332,24 @@ final class SidenotesUITests: XCTestCase {
                       "SUR-08 : retour au stylo")
     }
 
+    /// COMP-09, COMP-10 : « Fais une figure ! » : danse, yoga puis chenille, sans plantage
+    /// (nommé pour passer avant testCompanionMenu, qui masque le compagnon).
+    func testCompanionDance() {
+        XCTAssertTrue(createNotebook(unique("Figures")))
+        let buddy = app.descendants(matching: .any)["Compagnon"].firstMatch
+        XCTAssertTrue(buddy.waitForExistence(timeout: 5), "Le compagnon est affiché")
+        for (name, wait) in [("compagnon-danse", 1.0), ("compagnon-yoga", 2.2), ("compagnon-chenille", 2.4)] {
+            buddy.tap()
+            let trick = app.buttons["Fais une figure !"].firstMatch
+            XCTAssertTrue(trick.waitForExistence(timeout: 5), "COMP-10 : « Fais une figure ! » dans ses options")
+            trick.tap()
+            Thread.sleep(forTimeInterval: wait)
+            shot(name)
+            Thread.sleep(forTimeInterval: 3)
+            XCTAssertTrue(buddy.exists, "COMP-09 : le compagnon est toujours là après la figure")
+        }
+    }
+
     /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
     func testCompanionMenu() {
         XCTAssertTrue(createNotebook(unique("Compagnon")))
@@ -390,10 +408,29 @@ final class SidenotesUITests: XCTestCase {
     /// CAR-05 : volet des pages ; captures des réglages.
     func testPagesPanelAndSettingsScreens() {
         XCTAssertTrue(createNotebook(unique("Volet")))
-        app.buttons["Pages"].firstMatch.tap()
+        let pages = app.buttons["Pages"].firstMatch
+        pages.tap()
         XCTAssertTrue(app.staticTexts["Pages"].waitForExistence(timeout: 5), "CAR-05 : volet des pages")
+        let close = app.buttons["Fermer le volet des pages"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        // Le bouton de fermeture est inset dans l'en-tête du volet.
+        // Mesurer sa position par rapport au bouton de la barre fixe,
+        // indépendamment de la safe area ou de la barre flottante.
+        func checkAlignment() {
+            let gap = close.frame.minY - pages.frame.maxY
+            XCTAssertGreaterThanOrEqual(gap, -2, "RG-30 : volet sous la barre fixe")
+            XCTAssertLessThan(gap, 32, "RG-30 : pas de réservation de la barre flottante")
+        }
+        checkAlignment()
         shot("volet-pages")
-        app.buttons["Fermer le volet des pages"].tap()
+        let pen = app.buttons["Stylo"].firstMatch
+        if !pen.isSelected { pen.tap() }
+        pen.tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        checkAlignment()
+        shot("volet-pages-barre-basculee")
+        pen.tap()
+        close.tap()
         goHome()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Réglages'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Données"].waitForExistence(timeout: 8))

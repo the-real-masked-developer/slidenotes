@@ -44,6 +44,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
 | AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
 | AUTO-08 | Métadonnées de distribution (Sideloadly / mises à jour) : version, bundle, lien, empreintes SHA-256, absence de catalogue. (`scripts/test_*.py`) |
@@ -70,6 +71,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
+| testCompanionDance | COMP-09, COMP-10 (captures danse, yoga, chenille) |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
@@ -335,7 +337,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 5 s, forcer la fermeture de l'app (balayer), rouvrir. | Tout est là (enregistrement automatique 3 s après la dernière modification). |
+| SYN-01 | P1 | Écrire, attendre 10 s après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -387,6 +389,9 @@ Nécessite une clé IA (Réglages › IA).
 | COMP-06 | P1 | Réglages › App › Compagnon (en haut) : Afficher le compagnon off/on ; ⋯ › Carnet › Compagnon off/on ; options du trombone › Masquer. | Il disparaît et revient ; les trois réglages n'en font qu'un. |
 | COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
 | COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
+| COMP-09 | P2 | Laisser un carnet ouvert 15 minutes (figures activées). | De temps en temps (pas plus d'une fois toutes les 4 minutes environ), une figure de quelques secondes : danse, yoga ou chenille. Jamais pendant une bulle ou son menu. Il revient toujours à sa place. |
+| COMP-10 | P2 | Le toucher › « Fais une figure ! » trois fois. | Danse (notes), puis yoga (tapis, yeux fermés, « ommm… »), puis chenille (se déplie, 3 pas vers le milieu de l'écran, demi-tour, se replie). |
+| COMP-11 | P2 | Options › « Petites figures » off ; puis Réglages › App › Compagnon ; puis « Réduire les animations » (iPad). | Off : plus aucune figure (le bouton reste). Réduire les animations : aucune figure, bouton masqué. |
 
 ## 23. Galerie (GAL)
 
@@ -441,6 +446,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |
 | 03/12/2026 | Section 24 « Barre flottante et icônes » (BAR-01 à BAR-04), SUR-08 revu ; test testFloatingBarToggle. |
 | 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
 | 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
@@ -481,3 +487,22 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.
 
 - RG-24 (04/12/2026, CI 47241823838) : le trait canonique est `com.apple.ink.pen`, alpha 0,5, masque nil, plage complète 0...40. Cause confirmée : conversion `.monoline` → `.pen`, pas le masque. Classification commune testée avant/après stockage aux opacités 10/50/85 %, distinction des stylos opaques, ordre sous encre et maintien de l'effacement. Seuils raster 0,50/0,75 inchangés. Nouveau build et suites obligatoires.
+
+- **RG-29 (04/12/2026, #42)** : tester 29 puis 30 opérations validées, écriture continue >10 s (échéance non repoussée), geste en cours (ne pas interrompre), inactivité → background sans double archive, carnet intact sans archive, deux carnets, modification pendant l'archivage, erreur de dossier, fermeture forcée avant archive puis reprise, sauvegarde manuelle et avant mise à jour, restauration des deux générations. Clavier/tableaux conservent leurs délais 1 s/0,8 s. Calculs purs SaveBatch et BackupRevisions dans QualityChecks. Aucun gain énergétique mesuré.
+
+- 04/12/2026 : extrait des deux politiques Foundation compilé/testé avec Swift 6.2.1 Linux, assertions RG-29 réussies ; la suite QualityChecks complète et les tests iOS doivent encore être exécutés sur CI. Vérifier aussi l'entrée arrière-plan pendant un backup manuel/pré-mise à jour et reprise après expiration.
+
+- **RG-30 (04/12/2026, #44)** : volet Pages sans intervalle sous barre fixe (barre flottante ouverte/fermée, rotation, Split View, safe area) ; pas de recouvrement du bouton Pages ni de régression sélection/déplacement. Plume 2/9/12 pt : V aigus, zigzags, retours dans les deux sens, courbes, droite, pression/inclinaison, avant/après levée et réouverture ; contrôle des autres stylos et export. Survol compatible : bille/plume/pinceau/surligneur/gomme bitmap et objet, largeur au zoom 0,5/1/2/5, papier clair/sombre, disparition au contact/fin survol, hors page, menu, scroll/zoom et scène inactive ; aucun trait, historique, écriture disque ni minuterie. Tests purs jonction/diamètre et raster angle, validation physique requise.
+
+- **RG-31 (#44)** : depuis la couverture, pincer jusqu'au zoom minimum (~0,22× de la taille ajustée), agrandir jusqu'au maximum (5×), répéter 5 fois, dézoomer jusqu'à voir plusieurs pages et revenir à la couverture. Le titre, les quatre bords et les objets restent alignés sur le papier sans rognage ni changement de format. Tester aussi PDF importé, page annotée, navigation horizontale et rotation. Test PDFZoomTests : géométries distinctes 100→22→500→100, couleurs des deux bords au raster, ancienne génération non réutilisée. Le compositeur et les pincements physiques restent à valider.
+
+- Test UI CAR-05/RG-30 renforcé : mesure de la distance entre bouton Pages de la barre fixe et bouton de fermeture du volet, avant/après bascule de la barre flottante, captures associées. RG-31 vérifie séparément le chemin raster ; le pincement réel du compositeur reste manuel.
+
+- RG-30 complément : curseur plein sans bordure, couleur active immédiatement mise à jour, gomme gris translucide, surligneur d'opacité visuelle min. 35 % sans changer l'encre. PencilHoverCursorTests vérifie calque unique, couleur, géométrie, absence de contour et interaction passive.
+
+- Validation commune #45 : COMP-09/10/11 et AUTO-11 de Claude conservés en plus de RG-30/31. Rejouer les deux suites sur le commit intégré.
+
+- Validation groupée #43/#45 : exécuter QualityChecks, InkTests, UITests et vérification IPA sur la même tête intégrée ; RG-29, RG-30, RG-31 et COMP-09/10/11, AUTO-11 restent exigés. CI #43 isolée réussie (47252644747/47252644823), ne vaut pas validation intégrée.
+
+
+- RG-30 — Conserver les assertions UI existantes ; vérifier aussi portrait, paysage et Split View : jonction exacte, sans espace ni chevauchement. CI précédente : -10,5 pt, échec ; nouvelle CI requise.

@@ -204,6 +204,63 @@ final class GPenTRasterTests: XCTestCase {
         }
     }
 
+    /// Comparer le raster d'une jonction aiguë sans changer les branches.
+    /// Ce test emploie la même règle de largeur que penDot ; les gestes
+    /// physiques et la pression réelle restent à valider sur iPad.
+    @MainActor
+    func testFountainAcuteJoinRaster() throws {
+        let points = (0...20).map { i in CGPoint(x: 20 + 2 * CGFloat(i), y: 28 + 0.6 * CGFloat(i)) }
+            + (1...20).map { i in CGPoint(x: 60 - 2 * CGFloat(i), y: 40 + 0.6 * CGFloat(i)) }
+        let rect = CGRect(x: 0, y: 0, width: 90, height: 80)
+        for nominal in [CGFloat(2), 9, 12] {
+            let original: [(CGPoint, TimeInterval, CGFloat)] = points.enumerated().map { i, p in
+                let a = points[max(0, i - 1)], c = points[min(points.count - 1, i + 1)]
+                let width = GPenTMath.width(.fountain, nominal: nominal, pressure: 0.5,
+                    direction: atan2(c.y - a.y, c.x - a.x), azimuth: nil, altitude: nil,
+                    pressureEnabled: true, tiltEnabled: false)
+                return (p, Double(i) / 120, width)
+            }
+            var corrected = original
+            for i in 1..<(points.count - 1) {
+                let width = GPenTMath.fountainJoinWidth(width: original[i].2, nominal: nominal, pressure: 0.5,
+                    a: points[i-1], b: points[i], c: points[i+1],
+                    outerLeft: i >= 2 ? points[i-2] : nil,
+                    outerRight: i+2 < points.count ? points[i+2] : nil,
+                    azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+                corrected[i].2 = width
+            }
+            XCTAssertLessThan(corrected[20].2, original[20].2, "Sommet \(nominal)")
+            XCTAssertEqual(corrected[10].2, original[10].2, "Branche entrante")
+            XCTAssertEqual(corrected[30].2, original[30].2, "Branche sortante")
+            let date = Date()
+            let before = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black, samples: original, created: date)])
+            let after = PKDrawing(strokes: [GPenTEngine.makeStroke(type: .pen, color: .black, samples: corrected, created: date)])
+            let restored = try PKDrawing(data: after.dataRepresentation())
+            let a = try alphaCoverage(before.image(from: rect, scale: 4))
+            let b = try alphaCoverage(after.image(from: rect, scale: 4))
+            let c = try alphaCoverage(restored.image(from: rect, scale: 4))
+            XCTAssertGreaterThan(b, 0)
+            XCTAssertLessThanOrEqual(b, a + 0.5, "Pas de surépaisseur globale au sommet")
+            XCTAssertLessThanOrEqual(abs(b-c), max(1, b * 0.05), "Géométrie après stockage")
+        }
+    }
+
+    private func alphaCoverage(_ image: UIImage) throws -> CGFloat {
+        let cg = try XCTUnwrap(image.cgImage)
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return try pixels.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let bytes = raw.bindMemory(to: UInt8.self)
+            var sum: CGFloat = 0
+            for i in stride(from: 3, to: bytes.count, by: 4) { sum += CGFloat(bytes[i]) / 255 }
+            return sum / (image.scale * image.scale)
+        }
+    }
+
     private func alphaAtCenter(_ image: UIImage) throws -> CGFloat {
         let cg = try XCTUnwrap(image.cgImage)
         let w = cg.width, h = cg.height
@@ -239,6 +296,85 @@ final class GPenTRasterTests: XCTestCase {
                 for y in 0..<h { coverage += CGFloat(bytes[(y * w + x) * 4 + 3]) / 255 }
             }
             return coverage / (9 * scale)
+        }
+    }
+}
+
+final class PencilHoverCursorTests: XCTestCase {
+    @MainActor
+    func testBorderlessDiskTracksColorAndDiameter() throws {
+        let cursor = PencilHoverCursorView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        XCTAssertTrue(cursor.isHidden)
+        XCTAssertFalse(cursor.isUserInteractionEnabled)
+        for (color, diameter) in [(UIColor.red, CGFloat(12)),
+                                  (UIColor.blue.withAlphaComponent(0.6), 28),
+                                  (UIColor.systemGray.withAlphaComponent(0.55), 40)] {
+            cursor.display(at: CGPoint(x: 80, y: 90), diameter: diameter, tint: color)
+            let layers = try XCTUnwrap(cursor.layer.sublayers)
+            XCTAssertEqual(layers.count, 1)
+            let disk = try XCTUnwrap(layers.first as? CAShapeLayer)
+            XCTAssertNil(disk.strokeColor)
+            XCTAssertEqual(disk.lineWidth, 0)
+            XCTAssertEqual(disk.fillColor, color.cgColor)
+            let rect = try XCTUnwrap(disk.path).boundingBox
+            XCTAssertEqual(rect.width, diameter, accuracy: 0.01)
+            XCTAssertEqual(rect.midX, 80, accuracy: 0.01)
+            XCTAssertEqual(rect.midY, 90, accuracy: 0.01)
+            XCTAssertFalse(cursor.isHidden)
+        }
+    }
+}
+
+final class PDFZoomTests: XCTestCase {
+    @MainActor
+    func testTileGenerationsKeepTheirOwnGeometry() throws {
+        // PDF simple, rouge à gauche, bleu à droite. Les deux couleurs
+        // doivent couvrir la page entière à chaque taille, sans zone rognée.
+        let data = NSMutableData()
+        let consumer = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData))
+        var media = CGRect(x: 0, y: 0, width: 100, height: 140)
+        let pdf = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &media, nil))
+        pdf.beginPDFPage(nil)
+        pdf.setFillColor(UIColor.red.cgColor)
+        pdf.fill(CGRect(x: 0, y: 0, width: 50, height: 140))
+        pdf.setFillColor(UIColor.blue.cgColor)
+        pdf.fill(CGRect(x: 50, y: 0, width: 50, height: 140))
+        pdf.endPDFPage()
+        pdf.closePDF()
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        let sizes = [CGSize(width: 100, height: 140), CGSize(width: 22, height: 30.8),
+                     CGSize(width: 500, height: 700), CGSize(width: 100, height: 140)]
+        var previous: PDFTileView?
+        for size in sizes {
+            let tile = PDFTileView(frame: CGRect(origin: .zero, size: size), document: document)
+            XCTAssertTrue(tile.matches(document: document, size: size))
+            if let previous {
+                XCTAssertFalse(previous.matches(document: document, size: size))
+                XCTAssertNotEqual(previous.renderBounds.size, tile.renderBounds.size)
+            }
+            // Appeler le même chemin de dessin que CATiledLayer dans un
+            // contexte déterministe. Le compositeur asynchrone nécessite un iPad.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+                tile.draw(tile.layer, in: ctx.cgContext)
+            }
+            let cg = try XCTUnwrap(image.cgImage)
+            for (fraction, expectedRed) in [(0.1, true), (0.9, false)] {
+                let px = CGFloat(cg.width) * CGFloat(fraction)
+                let sample = try XCTUnwrap(cg.cropping(to: CGRect(x: floor(px), y: CGFloat(cg.height / 2), width: 1, height: 1)))
+                var bytes = [UInt8](repeating: 0, count: 4)
+                try bytes.withUnsafeMutableBytes { raw in
+                    let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1,
+                        bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    ctx.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                XCTAssertGreaterThan(bytes[expectedRed ? 0 : 2], 180)
+                XCTAssertLessThan(bytes[expectedRed ? 2 : 0], 70)
+            }
+            previous = tile
         }
     }
 }

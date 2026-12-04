@@ -462,9 +462,11 @@ Un **petit trombone avec des yeux** (sans fond), dans tes carnets : par défaut 
 | Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
 | Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
 | Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
+| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il **danse** (des notes s'envolent), fait du **yoga** sur son tapis (« ommm… ») ou **se déplie en chenille** pour faire quelques pas et revenir. Pour en voir une tout de suite : touche-le › **Fais une figure !** |
+| Plus de figures | Coupe *Petites figures de temps en temps* dans ses options, ou dans *Réglages › App › Compagnon*. Si « Réduire les animations » est activé sur l'iPad, il n'en fait jamais. |
 | L'afficher ou le cacher | **Réglages › App › Compagnon** (en haut) : *Afficher le compagnon*. Aussi dans un carnet : *⋯ › Carnet › Compagnon*, ou dans ses options : *Masquer le compagnon*. |
 
-Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
+Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps, une figure de quelques secondes de temps en temps, et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
 
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
@@ -571,11 +573,13 @@ Ce qu'il faut savoir :
 | **Page protégée** | Une page supprimée d'un côté pendant que l'autre la modifie est **conservée**. |
 | **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
-| **Sauvegardes `.sidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+| **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 2 minutes ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
 **Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque le partage du lien de mise à jour dans l'app en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une installation lancée directement depuis Sideloadly contourne cette sauvegarde préalable : fais une sauvegarde dans l'app avant.
+
+**Enregistrement courant** : l'encre et les modifications d'objets sont enregistrées par lots de 30 opérations validées ou après 10 secondes à partir du premier changement (un geste en cours peut différer l'échéance). Le clavier et les tableaux gardent leur enregistrement rapide. Quitter le carnet ou passer en inactivité sécurise les modifications ; l'archive complète est séparée. Une fermeture forcée ou un crash peuvent interrompre l'enregistrement. Les archives en attente reprennent à la réouverture ; les sauvegardes manuelles et avant mise à jour restent disponibles.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
@@ -681,6 +685,9 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |
+| 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
+| 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |
 | 04/12/2026 | Contrôle du surligneur avant livraison : mesure du pixel central sur le raster complet et vérification de la géométrie et de l'opacité après stockage. Aucun changement de rendu dans cette étape de diagnostic. |
 | 03/12/2026 (20) | **Nouvelles icônes** pour le stylo bille, la plume, le pinceau et le surligneur (d'après tes modèles), toutes à la même taille et **à la couleur choisie**, dans la barre flottante. **Barre flottante masquable** : touche l'outil actif de la barre du haut pour la faire remonter ou redescendre, avec une animation. |
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
@@ -749,3 +756,12 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **Correctif du surligneur (en cours, #41)** : le moteur vectoriel conserve la règle d'opacité même quand PencilKit fournit un masque après stockage. Les portions gommées restent masquées. À vérifier en CI puis sur appareil.
 
 - **04/12/2026 — Surligneur #41 :** conserver l'identification du surligneur lorsque PencilKit transforme son type interne à l'enregistrement. Les stylos opaques gardent leur rendu ; la règle d'opacité du surligneur reste identique après réouverture. Validation CI et iPad nécessaire.
+
+- **Survol Apple Pencil** : sur les iPad/Pencil compatibles et lorsque l'aperçu du système est activé, le cercle suit la pointe avant contact. Il indique la largeur nominale des stylos/surligneur et de la gomme bitmap au zoom courant ; la plume et le pinceau dépendent aussi du geste, la gomme objet a un repère indicatif. Aucun tracé ni enregistrement au survol.
+
+- **Correction du zoom de couverture (#44)** : les tuiles PDF sont liées à la taille consolidée de la page, et renouvelées après un changement de zoom. Le pincement ne modifie pas le format du papier. Vérification sur iPad encore nécessaire.
+
+- **Survol (#44, rendu validé)** : disque plein sans bordure, couleur exacte sélectionnée (stylo opaque, surligneur teinté avec minimum visuel de 35 % ; gomme grise à 55 %). Diamètre au zoom, repère minimal 2 pt pour les mines subpixel. L'opacité du trait enregistré ne change pas.
+
+
+- 04/12/2026 — Volet Pages : joint directement à la barre fixe, sans espace ni chevauchement, indépendamment de la barre flottante ; validation iPad en attente.

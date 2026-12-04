@@ -119,6 +119,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Sauvegarde automatique (.sidenotes)", isOn: $autoBackup)
                         .disabled(chooseDataFolder == nil)
+                        .onChange(of: autoBackup) { _, _ in backup.resumePending() }
                     if autoBackup {
                         LabeledContent("Dossier", value: backup.folderDescription)
                         Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {
@@ -619,6 +620,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 private struct CompanionSection: View {
     @AppStorage(CompanionSettings.enabledKey) private var enabled = true
     @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
+    @AppStorage(CompanionSettings.tricksKey) private var tricks = true
 
     var body: some View {
         Section {
@@ -630,6 +632,8 @@ private struct CompanionSection: View {
                 }
             }
             Toggle("Bulles de temps en temps", isOn: $bubbles)
+                .disabled(!enabled)
+            Toggle("Petites figures de temps en temps (danse, yoga, chenille)", isOn: $tricks)
                 .disabled(!enabled)
         } header: {
             Text("Compagnon")

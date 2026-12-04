@@ -20,6 +20,59 @@ enum TextChunks {
     }
 }
 
+/// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
+struct SaveBatch {
+    static let maxDelay: TimeInterval = 10
+    static let maxCommits = 30
+    private(set) var firstChange: TimeInterval?
+    private(set) var commits = 0
+
+    var isDirty: Bool { firstChange != nil }
+
+    /// Renvoie true uniquement lors du franchissement du seuil.
+    @discardableResult
+    mutating func record(at now: TimeInterval, committed: Bool) -> Bool {
+        if firstChange == nil { firstChange = now }
+        let wasDue = commits >= Self.maxCommits
+        if committed { commits = min(Self.maxCommits, commits + 1) }
+        return !wasDue && commits >= Self.maxCommits
+    }
+
+    func delay(at now: TimeInterval) -> TimeInterval? {
+        guard let firstChange else { return nil }
+        return commits >= Self.maxCommits ? 0 : max(0, Self.maxDelay - (now - firstChange))
+    }
+
+    mutating func markSaved() {
+        firstChange = nil
+        commits = 0
+    }
+}
+
+/// Une archive réussie ne valide que la génération réellement capturée.
+/// Les changements survenus pendant son écriture restent à sauvegarder.
+struct BackupRevisions {
+    static let interval: TimeInterval = 120
+    private(set) var dirty: [UUID: UInt64] = [:]
+    private var revision: UInt64 = 0
+
+    init(pending: [UUID] = []) {
+        for id in pending { markChanged(id) }
+    }
+
+    mutating func markChanged(_ id: UUID) {
+        revision &+= 1
+        dirty[id] = revision
+    }
+
+    @discardableResult
+    mutating func markSaved(_ id: UUID, revision captured: UInt64?) -> Bool {
+        guard dirty[id] == captured else { return false }
+        dirty.removeValue(forKey: id)
+        return true
+    }
+}
+
 /// Le sous-dossier évite de mélanger les archives et les documents actifs.
 enum BackupDestination {
     static func resolve(_ selected: URL, library: URL) -> URL {
@@ -346,6 +399,59 @@ enum GPenTMath {
         return min(width, max(minimumPenWidth, cap))
     }
 
+    /// Jonction de plume : ne pas utiliser la seule direction de la corde
+    /// au sommet d'un angle aigu. Les deux branches donnent une borne locale.
+    /// Les courbes à rotation progressive, les segments et les mines fines
+    /// restent inchangés. Fenêtre bornée (deux points de chaque côté).
+    static func fountainJoinWidth(width: CGFloat, nominal: CGFloat, pressure: CGFloat,
+                                  a: CGPoint, b: CGPoint, c: CGPoint,
+                                  outerLeft: CGPoint?, outerRight: CGPoint?,
+                                  azimuth: CGFloat?, altitude: CGFloat?,
+                                  pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        guard nominal > 1.5 else { return width }
+        let u = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let v = CGPoint(x: c.x - b.x, y: c.y - b.y)
+        let du = hypot(u.x, u.y), dv = hypot(v.x, v.y)
+        guard du > 0.0001, dv > 0.0001 else { return width }
+        func cosine(_ x: CGPoint, _ y: CGPoint) -> CGFloat {
+            let d = hypot(x.x, x.y) * hypot(y.x, y.y)
+            return d > 0.000001 ? min(1, max(-1, (x.x * y.x + x.y * y.y) / d)) : 1
+        }
+        let central = cosine(u, v)
+        guard central < 0.25 else { return width }
+        // Un angle local se distingue d'un arc grossièrement échantillonné
+        // par la direction plus stable sur les branches voisines.
+        var neighbor = CGFloat(1)
+        if let left = outerLeft {
+            neighbor = min(neighbor, cosine(CGPoint(x: a.x - left.x, y: a.y - left.y), u))
+        }
+        if let right = outerRight {
+            neighbor = min(neighbor, cosine(v, CGPoint(x: right.x - c.x, y: right.y - c.y)))
+        }
+        let sharpness = min(max((0.25 - central) / 0.9, 0), 1)
+        let locality = min(max((neighbor - central) / 0.55, 0), 1)
+        let scale = min(max((nominal - 1.5) / 2, 0), 1)
+        let strength = sharpness * locality * scale
+        guard strength > 0 else { return width }
+        let incoming = Self.width(.fountain, nominal: nominal, pressure: pressure,
+                                  direction: atan2(u.y, u.x), azimuth: azimuth, altitude: altitude,
+                                  pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+        let outgoing = Self.width(.fountain, nominal: nominal, pressure: pressure,
+                                  direction: atan2(v.y, v.x), azimuth: azimuth, altitude: altitude,
+                                  pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - 0.25 * strength))
+        return width - max(0, width - cap) * strength
+    }
+
+    /// Diamètre de la mine en points écran ; aucune limite arbitraire pour
+    /// les grandes mines. Le marqueur de position des très petites mines
+    /// est un élément UI distinct de cette mesure.
+    static func hoverDiameter(width: CGFloat, zoom: CGFloat) -> CGFloat? {
+        guard width.isFinite, zoom.isFinite, width > 0, zoom > 0 else { return nil }
+        let diameter = width * zoom
+        return diameter.isFinite ? diameter : nil
+    }
+
     static func nominalRange(_ nib: Nib) -> ClosedRange<CGFloat> {
         switch nib {
         case .ball, .fountain, .brush: return minimumPenWidth...300
@@ -633,5 +739,46 @@ enum ObjectLayerOrder {
             }
         }
         return result
+    }
+}
+
+/// Compagnon : la marche « chenille arpenteuse » du trombone déplié (règles testées en CI).
+/// Un pas : la queue avance (le corps fait une bosse), puis la tête avance (le corps se remet à plat).
+/// `steps` pas à l'aller, puis demi-tour et autant au retour : il revient exactement à sa place.
+enum InchwormMath {
+    private static func ease(_ q: Double) -> Double { q * q * (3 - 2 * q) }
+
+    /// Queue et tête (abscisses) pendant l'aller, après `t` pas (corps de longueur `length`, pas de `step`).
+    static func forward(_ t: Double, length: Double, step: Double) -> (tail: Double, head: Double) {
+        let tt: Double = max(t, 0)
+        let k: Double = floor(tt)
+        let p: Double = tt - k
+        if p < 0.5 {
+            let span: Double = length - step * ease(p / 0.5)
+            let head: Double = k * step + length / 2
+            return (head - span, head)
+        }
+        let span: Double = length - step + step * ease((p - 0.5) / 0.5)
+        let tail: Double = k * step + step - length / 2
+        return (tail, tail + span)
+    }
+
+    /// Position complète : aller (t de 0 à steps), puis retour (t de steps à 2 × steps), et hauteur de la bosse.
+    static func pose(t: Double, length: Double, step: Double, steps: Int) -> (tail: Double, head: Double, hump: Double) {
+        let n: Double = Double(steps)
+        let tt: Double = min(max(t, 0), 2 * n)
+        var tail: Double
+        var head: Double
+        if tt <= n {
+            let f = forward(tt, length: length, step: step)
+            tail = f.tail; head = f.head
+        } else {
+            // Demi-tour : même marche, en miroir ; la tête est maintenant à gauche.
+            let f = forward(tt - n, length: length, step: step)
+            tail = n * step - f.tail; head = n * step - f.head
+        }
+        let span: Double = abs(head - tail)
+        let hump: Double = 0.5 * max(length * length - span * span, 0).squareRoot()
+        return (tail, head, hump)
     }
 }

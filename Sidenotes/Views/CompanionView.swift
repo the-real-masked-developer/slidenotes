@@ -14,6 +14,136 @@ enum CompanionSettings {
     static let bubbleCooldown: TimeInterval = 120
     /// Une bulle disparaît toute seule après ce délai.
     static let bubbleDuration: Double = 8
+    /// Petites figures (danse, yoga, chenille) de temps en temps : désactivables.
+    static let tricksKey = "companion.tricks"
+    /// Pas souvent : une figure toutes les 4 à 8 minutes environ (et jamais pendant une bulle ou un menu).
+    static let trickInterval: ClosedRange<Double> = 240...480
+}
+
+/// Les figures du compagnon.
+enum CompanionTrick: CaseIterable { case dance, yoga, walk }
+
+/// Pose du trombone à un instant d'une figure (valeurs animées par images clés ; repos = valeurs par défaut).
+struct BuddyPose {
+    var rotation: Double = 0          // degrés, autour du pied
+    var offsetY: CGFloat = 0
+    var scaleX: CGFloat = 1
+    var scaleY: CGFloat = 1
+    var look: CGFloat = 0             // regard (ajouté au regard habituel)
+    var eyesClosed: CGFloat = 0       // yoga : yeux fermés
+    var unfold: CGFloat = 0           // 0 trombone, 1 déplié en chenille
+    var walk: CGFloat = 0             // pas de la chenille (0 → 6 : 3 à l'aller, 3 au retour)
+    var notes: CGFloat = 0            // danse : notes de musique qui montent (0 → 1)
+    var om: CGFloat = 0               // yoga : « ommm… »
+    var mat: CGFloat = 0              // yoga : tapis
+
+    /// Trois figures superposées (une seule joue à la fois ; les autres sont au repos).
+    func combined(_ o: BuddyPose) -> BuddyPose {
+        var r = self
+        r.rotation += o.rotation; r.offsetY += o.offsetY
+        r.scaleX *= o.scaleX; r.scaleY *= o.scaleY; r.look += o.look
+        r.eyesClosed = max(eyesClosed, o.eyesClosed); r.unfold = max(unfold, o.unfold); r.walk += o.walk
+        r.notes = max(notes, o.notes); r.om = max(om, o.om); r.mat = max(mat, o.mat)
+        return r
+    }
+}
+
+/// Le trombone dans une pose : trombone (danse, yoga) ou chenille (marche), avec notes, tapis, « ommm ».
+struct BuddyBody: View {
+    let pose: BuddyPose
+    let blink: Bool
+    let look: CGFloat
+    let smiling: Bool
+    /// Sens de la marche : vers le milieu de l'écran (1 = vers la droite).
+    let walkDir: CGFloat
+
+    var body: some View {
+        ZStack {
+            if pose.mat > 0.01 {
+                Capsule().fill(Theme.lavenderDeep.opacity(0.75))
+                    .frame(width: 46 * pose.mat, height: 5)
+                    .offset(y: 35)
+            }
+            PaperclipBuddy(blink: blink || pose.eyesClosed > 0.5, look: max(min(look + pose.look, 1), -1),
+                           smiling: smiling || pose.notes > 0.01 || pose.om > 0.01)
+                .frame(width: 31, height: 66)
+                .scaleEffect(x: pose.scaleX * (1 - 0.6 * pose.unfold), y: pose.scaleY * (1 - 0.8 * pose.unfold), anchor: .bottom)
+                .rotationEffect(.degrees(pose.rotation), anchor: .bottom)
+                .opacity(Double(1 - pose.unfold))
+            if pose.unfold > 0.01 {
+                InchwormView(walk: pose.walk, dir: walkDir)
+                    .scaleEffect(x: 0.4 + 0.6 * pose.unfold, y: 1, anchor: .bottom)
+                    .opacity(Double(pose.unfold))
+            }
+            if pose.notes > 0.01 {
+                let rise = 26 * pose.notes
+                let fade = Double(sin(Double.pi * Double(pose.notes)))
+                Text("♪").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.lavenderDeep)
+                    .offset(x: -16, y: -36 - rise).opacity(fade)
+                Text("♫").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink.opacity(0.7))
+                    .offset(x: 17, y: -30 - rise * 1.2).opacity(fade)
+            }
+            if pose.om > 0.01 {
+                Text("ommm…").font(.system(size: 11, weight: .semibold).italic()).foregroundStyle(Theme.ink.opacity(0.75))
+                    .fixedSize()
+                    .offset(y: -50)
+                    .opacity(Double(pose.om))
+            }
+        }
+        .offset(y: pose.offsetY)
+    }
+}
+
+/// Le trombone déplié en chenille arpenteuse : un fil qui fait une bosse puis se remet à plat, les yeux devant.
+struct InchwormView: View {
+    let walk: CGFloat
+    let dir: CGFloat
+    static let length: Double = 46, step: Double = 16, steps = 3
+
+    var body: some View {
+        let p = InchwormMath.pose(t: Double(walk), length: Self.length, step: Self.step, steps: Self.steps)
+        let tail = CGFloat(p.tail) * dir, head = CGFloat(p.head) * dir, hump = CGFloat(p.hump)
+        let facing: CGFloat = head >= tail ? 1 : -1
+        ZStack {
+            InchwormShape(tail: tail, head: head, hump: hump)
+                .stroke(Theme.ink, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+            InchwormShape(tail: tail, head: head, hump: hump)
+                .stroke(Color.white.opacity(0.45), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+                .offset(x: -0.5, y: -0.5)
+            HStack(spacing: 1) { wormEye(facing); wormEye(facing) }
+                .offset(x: head - facing * 2, y: InchwormShape.baseline - 7)
+        }
+        .frame(width: 54, height: 90)
+    }
+
+    private func wormEye(_ facing: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(.white)
+            Circle().stroke(Theme.ink, lineWidth: 0.9)
+            Circle().fill(Theme.ink).frame(width: 2.6, height: 2.6).offset(x: facing * 0.9)
+        }
+        .frame(width: 6.5, height: 6.5)
+    }
+}
+
+/// Corps de la chenille : courbe de la queue à la tête, posée sur une ligne (pas de découpe : il peut sortir du cadre).
+struct InchwormShape: Shape {
+    let tail: CGFloat
+    let head: CGFloat
+    let hump: CGFloat
+    /// Ligne du sol, par rapport au centre du cadre.
+    static let baseline: CGFloat = 33
+
+    func path(in r: CGRect) -> Path {
+        let oy = r.midY + Self.baseline, ox = r.midX
+        let span = head - tail
+        var p = Path()
+        p.move(to: CGPoint(x: ox + tail, y: oy))
+        p.addCurve(to: CGPoint(x: ox + head, y: oy),
+                   control1: CGPoint(x: ox + tail + span * 0.12, y: oy - hump * 1.33),
+                   control2: CGPoint(x: ox + head - span * 0.12, y: oy - hump * 1.33))
+        return p
+    }
 }
 
 /// Le fil du trombone : boucles d'un trombone de bureau, dessinées dans une boîte de 28 × 60.
@@ -104,6 +234,13 @@ struct CompanionOverlay: View {
     @State private var hop = false
     @State private var showMenu = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(CompanionSettings.tricksKey) private var tricks = true
+    // Figures : chaque changement de jeton joue la figure une fois.
+    @State private var danceToken = 0
+    @State private var yogaToken = 0
+    @State private var walkToken = 0
+    @State private var lastTrick: CompanionTrick?
 
     private let size = CGSize(width: 54, height: 90)
     private let bubbleWidth: CGFloat = 214
@@ -171,7 +308,41 @@ struct CompanionOverlay: View {
                     withAnimation(.easeInOut(duration: 0.12)) { blink = false }
                 }
             }
+            .task {
+                // De temps en temps, pas souvent : une petite figure toutes les 4 à 8 minutes (désactivable).
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(Double.random(in: CompanionSettings.trickInterval)))
+                    guard !Task.isCancelled else { break }
+                    if tricks, !reduceMotion, scenePhase == .active, !dragging, !showMenu, model.companionNudge == nil {
+                        perform(nil)
+                    }
+                }
+            }
         }
+    }
+
+    /// Joue une figure (au hasard, jamais deux fois la même de suite ; ou la suivante pour « Fais une figure ! »).
+    private func perform(_ trick: CompanionTrick?) {
+        let all = CompanionTrick.allCases
+        let next: CompanionTrick
+        if let trick {
+            next = trick
+        } else {
+            next = all.filter { $0 != lastTrick }.randomElement() ?? .dance
+        }
+        lastTrick = next
+        switch next {
+        case .dance: danceToken += 1
+        case .yoga: yogaToken += 1
+        case .walk: walkToken += 1
+        }
+    }
+
+    /// Figure suivante dans l'ordre danse → yoga → chenille (bouton « Fais une figure ! »).
+    private func performNext() {
+        let all = CompanionTrick.allCases
+        let i = lastTrick.flatMap { all.firstIndex(of: $0) }.map { ($0 + 1) % all.count } ?? 0
+        perform(all[i])
     }
 
     /// Position retenue, sinon par défaut : à gauche, au milieu du vide entre le bord de l'écran et la page
@@ -194,8 +365,106 @@ struct CompanionOverlay: View {
 
     private var buddy: some View {
         // Sans fond : juste le trombone (une ombre légère le détache de la page, même sur papier Nuit).
-        PaperclipBuddy(blink: blink, look: onRight ? -1 : 1, smiling: model.companionNudge != nil || showMenu)
-            .frame(width: 31, height: 66)
+        KeyframeAnimator(initialValue: BuddyPose(), trigger: danceToken) { dance in
+            KeyframeAnimator(initialValue: BuddyPose(), trigger: yogaToken) { yoga in
+                KeyframeAnimator(initialValue: BuddyPose(), trigger: walkToken) { walk in
+                    BuddyBody(pose: dance.combined(yoga).combined(walk), blink: blink, look: onRight ? -1 : 1,
+                              smiling: model.companionNudge != nil || showMenu, walkDir: onRight ? -1 : 1)
+                } keyframes: { _ in
+                    // Chenille : il se déplie, fait 3 pas vers le milieu de l'écran, demi-tour, 3 pas, se replie.
+                    KeyframeTrack(\.unfold) {
+                        CubicKeyframe(1, duration: 0.45)
+                        LinearKeyframe(1, duration: 3.6)
+                        CubicKeyframe(0, duration: 0.45)
+                    }
+                    KeyframeTrack(\.walk) {
+                        LinearKeyframe(0, duration: 0.45)
+                        LinearKeyframe(6, duration: 3.6)
+                        LinearKeyframe(6, duration: 0.45)
+                        MoveKeyframe(0)
+                    }
+                }
+            } keyframes: { _ in
+                // Yoga : yeux fermés, tapis, il s'étire vers le haut, puis se penche d'un côté et de l'autre.
+                KeyframeTrack(\.eyesClosed) {
+                    MoveKeyframe(1)
+                    LinearKeyframe(1, duration: 4.2)
+                    MoveKeyframe(0)
+                }
+                KeyframeTrack(\.mat) {
+                    CubicKeyframe(1, duration: 0.35)
+                    LinearKeyframe(1, duration: 3.6)
+                    CubicKeyframe(0, duration: 0.35)
+                }
+                KeyframeTrack(\.scaleY) {
+                    CubicKeyframe(1.22, duration: 0.7)
+                    LinearKeyframe(1.22, duration: 0.5)
+                    CubicKeyframe(1, duration: 0.5)
+                    LinearKeyframe(1, duration: 2.1)
+                    SpringKeyframe(1, duration: 0.4)
+                }
+                KeyframeTrack(\.scaleX) {
+                    CubicKeyframe(0.88, duration: 0.7)
+                    LinearKeyframe(0.88, duration: 0.5)
+                    CubicKeyframe(1, duration: 0.5)
+                }
+                KeyframeTrack(\.rotation) {
+                    LinearKeyframe(0, duration: 1.7)
+                    CubicKeyframe(24, duration: 0.6)
+                    LinearKeyframe(24, duration: 0.5)
+                    CubicKeyframe(-24, duration: 0.8)
+                    LinearKeyframe(-24, duration: 0.5)
+                    SpringKeyframe(0, duration: 0.5)
+                }
+                KeyframeTrack(\.om) {
+                    LinearKeyframe(0, duration: 0.6)
+                    LinearKeyframe(1, duration: 0.6)
+                    LinearKeyframe(1, duration: 2.4)
+                    LinearKeyframe(0, duration: 0.5)
+                }
+            }
+        } keyframes: { _ in
+            // Danse : il se dandine en rythme, saute, regarde à gauche et à droite, des notes s'envolent.
+            KeyframeTrack(\.rotation) {
+                CubicKeyframe(-14, duration: 0.2)
+                CubicKeyframe(14, duration: 0.3)
+                CubicKeyframe(-14, duration: 0.3)
+                CubicKeyframe(14, duration: 0.3)
+                CubicKeyframe(-10, duration: 0.3)
+                SpringKeyframe(0, duration: 0.5)
+            }
+            KeyframeTrack(\.offsetY) {
+                CubicKeyframe(-10, duration: 0.15)
+                CubicKeyframe(0, duration: 0.15)
+                CubicKeyframe(-10, duration: 0.15)
+                CubicKeyframe(0, duration: 0.15)
+                CubicKeyframe(-12, duration: 0.15)
+                CubicKeyframe(0, duration: 0.15)
+                CubicKeyframe(-8, duration: 0.15)
+                CubicKeyframe(0, duration: 0.15)
+                SpringKeyframe(0, duration: 0.4)
+            }
+            KeyframeTrack(\.scaleY) {
+                CubicKeyframe(1.06, duration: 0.15)
+                CubicKeyframe(0.9, duration: 0.15)
+                CubicKeyframe(1.06, duration: 0.15)
+                CubicKeyframe(0.9, duration: 0.15)
+                CubicKeyframe(1.06, duration: 0.15)
+                CubicKeyframe(0.9, duration: 0.15)
+                SpringKeyframe(1, duration: 0.5)
+            }
+            KeyframeTrack(\.look) {
+                LinearKeyframe(-1, duration: 0.3)
+                LinearKeyframe(1, duration: 0.6)
+                LinearKeyframe(-1, duration: 0.6)
+                LinearKeyframe(0, duration: 0.4)
+            }
+            KeyframeTrack(\.notes) {
+                LinearKeyframe(0, duration: 0.1)
+                LinearKeyframe(1, duration: 2.0)
+                MoveKeyframe(0)
+            }
+        }
             .shadow(color: .white.opacity(0.9), radius: 1)
             .shadow(color: .black.opacity(dragging ? 0.3 : 0.18), radius: dragging ? 6 : 2.5, y: dragging ? 3 : 1)
             .frame(width: size.width, height: size.height)
@@ -205,7 +474,7 @@ struct CompanionOverlay: View {
             .onTapGesture { openMenu() }
             // Flèche du côté du trombone : le menu s'ouvre vers le milieu de l'écran (jamais hors de l'écran).
             .popover(isPresented: $showMenu, arrowEdge: onRight ? .trailing : .leading) {
-                CompanionMenu(model: model, onCamera: onCamera) { showMenu = false }
+                CompanionMenu(model: model, onCamera: onCamera, onTrick: { performNext() }) { showMenu = false }
                     .presentationCompactAdaptation(.popover)
                     .lavenderPanel()
             }
@@ -268,9 +537,12 @@ struct BubbleShape: Shape {
 struct CompanionMenu: View {
     let model: NotebookEditorModel
     let onCamera: () -> Void
+    let onTrick: () -> Void
     let close: () -> Void
     @AppStorage(CompanionSettings.enabledKey) private var enabled = true
     @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
+    @AppStorage(CompanionSettings.tricksKey) private var tricks = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -313,6 +585,15 @@ struct CompanionMenu: View {
             }
             .tint(Theme.lavenderDeep)
             .padding(.horizontal, 8)
+            Toggle(isOn: $tricks) {
+                Label("Petites figures de temps en temps", systemImage: "figure.dance")
+                    .font(.subheadline.weight(.medium))
+            }
+            .tint(Theme.lavenderDeep)
+            .padding(.horizontal, 8)
+            if !reduceMotion {
+                row("Fais une figure !", detail: "Danse, yoga ou chenille, chacun son tour", icon: "sparkles") { onTrick() }
+            }
             row("Masquer le compagnon", icon: "eye.slash") {
                 enabled = false
                 model.toast = "Compagnon masqué · Réglages › App pour le revoir"

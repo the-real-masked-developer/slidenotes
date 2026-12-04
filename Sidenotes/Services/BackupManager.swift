@@ -10,13 +10,20 @@ final class BackupManager {
     static let shared = BackupManager()
     static let enabledKey = "autoBackupEnabled"
     private static let bookmarkKey = "backupFolderBookmark"
-    private static let delay: Duration = .seconds(8)
+    private static let pendingKey = "backup.pendingDocuments"
 
     @ObservationIgnored weak var store: LibraryStore?
     private(set) var lastBackup: Date?
     private(set) var lastError: String?
     private(set) var isRunning = false
     @ObservationIgnored private var pending: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var revisions = BackupRevisions(
+        pending: (UserDefaults.standard.stringArray(forKey: BackupManager.pendingKey) ?? []).compactMap(UUID.init(uuidString:))
+    )
+    @ObservationIgnored private var foreground = true
+    @ObservationIgnored private var flushRequested = false
+    @ObservationIgnored private var flushTask: Task<Void, Never>?
+    @ObservationIgnored private var backgroundID: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var updateSnapshotRunning = false
     private var folderVersion = 0   // force le rafraîchissement de l'affichage du dossier
 
@@ -76,39 +83,108 @@ final class BackupManager {
 
     // MARK: Planification
 
+    /// La file persistante survit à la suspension ou à la fermeture forcée.
+    /// Les générations, elles, sont locales au processus.
+    private func persistPendingIDs() {
+        UserDefaults.standard.set(revisions.dirty.keys.map(\.uuidString).sorted(), forKey: Self.pendingKey)
+    }
+
     func schedule(_ docID: UUID) {
         guard isEnabled else { return }
-        pending[docID]?.cancel()
+        let wasClean = revisions.dirty[docID] == nil
+        revisions.markChanged(docID)
+        if wasClean { persistPendingIDs() }
+        // Une seule échéance par carnet, à partir de la première modification.
+        arm(docID)
+    }
+
+    private func arm(_ docID: UUID, after delay: TimeInterval = BackupRevisions.interval) {
+        guard isEnabled, foreground, revisions.dirty[docID] != nil,
+              pending[docID] == nil, store?.document(docID) != nil else { return }
         pending[docID] = Task { [weak self] in
-            try? await Task.sleep(for: Self.delay)
-            guard !Task.isCancelled else { return }
-            await self?.backup(docID)
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.pending[docID] = nil
+            await self.backup(docID)
         }
     }
 
-    /// À l'entrée en arrière-plan : on écrit tout de suite ce qui attendait.
-    func flush() {
-        let ids = Array(pending.keys)
+    func resumePending() {
+        foreground = true
+        if isEnabled {
+            for id in revisions.dirty.keys { arm(id) }
+        } else {
+            cancelTimers()
+        }
+    }
+
+    private func cancelTimers() {
         pending.values.forEach { $0.cancel() }
         pending.removeAll()
-        guard !ids.isEmpty else { return }
-        let bg = UIApplication.shared.beginBackgroundTask(withName: "Sidenotes backup")
-        Task {
-            for id in ids { await backup(id) }
-            UIApplication.shared.endBackgroundTask(bg)
+    }
+
+    /// Appelé après la persistance du carnet, et par la scène racine.
+    /// Les deux appels partagent une seule tâche et un seul bail système.
+    func flush() {
+        foreground = false
+        cancelTimers()
+        guard isEnabled, !revisions.dirty.isEmpty, !flushRequested, flushTask == nil else { return }
+        flushRequested = true
+        backgroundID = UIApplication.shared.beginBackgroundTask(withName: "Sidenotes backup") { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.flushRequested = false
+                self.flushTask?.cancel()
+                self.endBackgroundLease()
+            }
+        }
+        guard backgroundID != .invalid else {
+            flushRequested = false
+            return
+        }
+        startFlushIfPossible()
+    }
+
+    private func endBackgroundLease() {
+        guard backgroundID != .invalid else { return }
+        let id = backgroundID
+        backgroundID = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func startFlushIfPossible() {
+        guard flushRequested, flushTask == nil, !isRunning, !updateSnapshotRunning else { return }
+        isRunning = true
+        flushTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isRunning = false
+                self.flushRequested = false
+                self.flushTask = nil
+                self.endBackgroundLease()
+                if self.foreground { self.resumePending() }
+            }
+            // Lire la file ici : le callback de la scène du carnet peut avoir
+            // ajouté ses dernières modifications après le callback racine.
+            for id in Array(self.revisions.dirty.keys) {
+                guard !Task.isCancelled, self.isEnabled else { break }
+                self.pending[id]?.cancel()
+                self.pending[id] = nil
+                await self.runBackup(id)
+            }
         }
     }
 
     func backupAll() async {
         guard let store, !isRunning, !updateSnapshotRunning else { return }
         isRunning = true
-        defer { isRunning = false }
+        defer { isRunning = false; startFlushIfPossible() }
         var failures: [String] = []
         let ids = store.documents.map(\.id)
         for id in ids {
             pending[id]?.cancel()
             pending[id] = nil
-            await performBackup(id)
+            await runBackup(id, manual: true)
             if let lastError { failures.append(lastError) }
         }
         if !failures.isEmpty { lastError = failures.joined(separator: "\n") }
@@ -123,7 +199,7 @@ final class BackupManager {
             throw NSError(domain: "Sidenotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
         }
         updateSnapshotRunning = true
-        defer { updateSnapshotRunning = false }
+        defer { updateSnapshotRunning = false; startFlushIfPossible() }
         guard let external = externalFolder, external.startAccessingSecurityScopedResource() else {
             throw NSError(domain: "Sidenotes.Update", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
@@ -225,18 +301,42 @@ final class BackupManager {
     // MARK: Écriture
 
     func backup(_ docID: UUID) async {
-        pending[docID] = nil
-        guard isEnabled else { return }
-        if isRunning || updateSnapshotRunning { schedule(docID); return }
+        guard isEnabled, revisions.dirty[docID] != nil else { return }
+        if isRunning || updateSnapshotRunning { arm(docID, after: 5); return }
         isRunning = true
-        defer { isRunning = false }
-        await performBackup(docID)
+        defer { isRunning = false; startFlushIfPossible() }
+        await runBackup(docID)
     }
 
-    private func performBackup(_ docID: UUID) async {
-        guard let store, let doc = store.document(docID) else { return }
+    private func runBackup(_ docID: UUID, manual: Bool = false) async {
+        guard store?.document(docID) != nil else { return }
+        let captured = revisions.dirty[docID]
+        if await performBackup(docID, revision: captured) {
+            if revisions.markSaved(docID, revision: captured), captured != nil {
+                persistPendingIDs()
+                pending[docID]?.cancel()
+                pending[docID] = nil
+            }
+        } else if manual, lastError == nil {
+            lastError = "Le carnet a changé pendant la sauvegarde. Réessaie."
+        }
+        // Les erreurs et générations plus récentes restent en file ; aucun
+        // réessai incessant, même si le dossier de sauvegarde est indisponible.
+        arm(docID)
+    }
+
+    private func performBackup(_ docID: UUID, revision: UInt64?) async -> Bool {
+        guard let store, let doc = store.document(docID) else { return false }
         do {
+            try Task.checkCancellation()
             let data = try await store.archiveData(docID)
+            try Task.checkCancellation()
+            // Ne pas remplacer une archive valide par un assemblage de
+            // fichiers lus pendant une nouvelle persistance.
+            guard revisions.dirty[docID] == revision, !store.hasPendingWrites(for: docID) else {
+                lastError = nil
+                return false
+            }
             let external = externalFolder
             if UserDefaults.standard.data(forKey: Self.bookmarkKey) != nil, external == nil { throw CocoaError(.fileReadNoPermission) }
             let folder = external.map(backupDestination) ?? internalFolder
@@ -253,8 +353,12 @@ final class BackupManager {
             }.value
             lastBackup = .now
             lastError = nil
+            return true
+        } catch is CancellationError {
+            return false
         } catch {
             lastError = "Sauvegarde impossible : \(error.localizedDescription). Choisis à nouveau le dossier dans Réglages."
+            return false
         }
     }
 

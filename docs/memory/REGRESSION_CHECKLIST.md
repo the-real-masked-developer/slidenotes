@@ -56,3 +56,14 @@
 - RG-24 : vérifier classification du trait après stockage, respect d'un masque partiel et réouverture sans résurrection de pixels effacés ; opacité attendue 0,50 par geste et 0,75 pour deux gestes à 50 %. Tests raster avant UI, pas de fusion si une suite échoue.
 
 - RG-24 : vérifier que les deux types pen et monoline à 10/50/85 % restent surligneurs avant/après sérialisation, que les stylos opaques ne le deviennent pas et que le marqueur reste sous l'écriture. Les masques partiels doivent préserver le segment visible et l'effacement après réouverture.
+
+- RG-29 (#42) : 10 s depuis premier changement et 30 opérations validées, pas de délai repoussé, pas d'interruption Pencil, scènes successives, archive uniquement dirty après 120 s ou background, génération concurrente conservée et reprise après relance, deux versions restaurables, erreurs iCloud/stockage et backup manuel/pré-mise à jour. Mesures sur appareil requises.
+
+- RG-30 : volet joint au bas des outils fixes sans recouvrement des commandes, quelles que soient safe area et barre flottante ; plume angle aigu corrigé à 2/9/12 pt, courbes et autres mines inchangées, comparer raster et stockage ; hover Pencil uniquement et passif, diamètre au zoom, disparition au contact/fin/scroll/zoom/scene/menu, pas de doublon natif ni nouvelle persistance, tester matériel compatible.
+
+- RG-31 : grand dézoom / rezoom couverture et PDF importé, 5 cycles, vérification titre/bords/annotations, zoom min/max et navigation. Générations de tuiles indépendantes ; raster de test et validation physique nécessaires. Vérifier aucune modification des fichiers ni du format de papier et absence de flash prolongé au changement d'échelle.
+
+- RG-30 : disque de survol plein, sans contour, couleur de mine actualisée, gomme gris translucide ; vérifier lisibilité en papier clair/sombre et absence de doublon natif.
+
+
+- RG-30 : vérifier la jonction exacte du volet au chrome fixe en portrait, paysage, Split View et après bascule de la barre flottante ; ne pas relâcher les assertions UI existantes.
