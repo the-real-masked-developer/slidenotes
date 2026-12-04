@@ -60,3 +60,5 @@
 - RG-30 : volet joint au bas des outils fixes sans recouvrement des commandes, quelles que soient safe area et barre flottante ; plume angle aigu corrigé à 2/9/12 pt, courbes et autres mines inchangées, comparer raster et stockage ; hover Pencil uniquement et passif, diamètre au zoom, disparition au contact/fin/scroll/zoom/scene/menu, pas de doublon natif ni nouvelle persistance, tester matériel compatible.
 
 - RG-31 : grand dézoom / rezoom couverture et PDF importé, 5 cycles, vérification titre/bords/annotations, zoom min/max et navigation. Générations de tuiles indépendantes ; raster de test et validation physique nécessaires. Vérifier aucune modification des fichiers ni du format de papier et absence de flash prolongé au changement d'échelle.
+
+- RG-30 : disque de survol plein, sans contour, couleur de mine actualisée, gomme gris translucide ; vérifier lisibilité en papier clair/sombre et absence de doublon natif.

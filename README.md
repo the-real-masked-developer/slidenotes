@@ -754,3 +754,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **Survol Apple Pencil** : sur les iPad/Pencil compatibles et lorsque l'aperçu du système est activé, le cercle suit la pointe avant contact. Il indique la largeur nominale des stylos/surligneur et de la gomme bitmap au zoom courant ; la plume et le pinceau dépendent aussi du geste, la gomme objet a un repère indicatif. Aucun tracé ni enregistrement au survol.
 
 - **Correction du zoom de couverture (#44)** : les tuiles PDF sont liées à la taille consolidée de la page, et renouvelées après un changement de zoom. Le pincement ne modifie pas le format du papier. Vérification sur iPad encore nécessaire.
+
+- **Survol (#44, rendu validé)** : disque plein sans bordure, couleur exacte sélectionnée (stylo opaque, surligneur teinté avec minimum visuel de 35 % ; gomme grise à 55 %). Diamètre au zoom, repère minimal 2 pt pour les mines subpixel. L'opacité du trait enregistré ne change pas.

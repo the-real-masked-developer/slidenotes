@@ -239,11 +239,10 @@ final class PageCell: UIView {
 }
 
 /// Un seul curseur réutilisé pour le carnet, sans capture des touchers,
-/// ni mutation du modèle. La bordure double reste lisible sur tout papier.
+/// ni mutation du modèle. Disque plein de la teinte active, sans contour.
 @MainActor
-private final class PencilHoverCursorView: UIView {
-    private let outline = CAShapeLayer()
-    private let inner = CAShapeLayer()
+final class PencilHoverCursorView: UIView {
+    private let disk = CAShapeLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -252,22 +251,17 @@ private final class PencilHoverCursorView: UIView {
         isAccessibilityElement = false
         clipsToBounds = true
         layer.zPosition = 50
-        outline.strokeColor = UIColor.white.withAlphaComponent(0.9).cgColor
-        outline.fillColor = UIColor.clear.cgColor
-        outline.lineWidth = 2.4
-        inner.strokeColor = UIColor.black.withAlphaComponent(0.8).cgColor
-        inner.fillColor = UIColor.clear.cgColor
-        inner.lineWidth = 1
-        for ring in [outline, inner] {
-            ring.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "fillColor": NSNull(), "opacity": NSNull()]
-            layer.addSublayer(ring)
-        }
+        disk.strokeColor = nil
+        disk.lineWidth = 0
+        disk.fillColor = UIColor.clear.cgColor
+        disk.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "fillColor": NSNull(), "opacity": NSNull()]
+        layer.addSublayer(disk)
         isHidden = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func display(at point: CGPoint, diameter: CGFloat, tint: UIColor?) {
+    func display(at point: CGPoint, diameter: CGFloat, tint: UIColor) {
         // En dessous de 2 pt écran, un repère de position lisible plutôt
         // qu'un cercle subpixel invisible. Le diamètre réel reste inchangé
         // pour toutes les autres mines, même à fort zoom.
@@ -276,9 +270,8 @@ private final class PencilHoverCursorView: UIView {
         let path = UIBezierPath(ovalIn: rect).cgPath
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        outline.path = path
-        inner.path = path
-        inner.fillColor = tint?.withAlphaComponent(0.10).cgColor ?? UIColor.clear.cgColor
+        disk.path = path
+        disk.fillColor = tint.cgColor
         isHidden = false
         CATransaction.commit()
     }
@@ -563,9 +556,10 @@ struct NotebookCanvas: UIViewRepresentable {
                 hideHover(); return
             }
             let width: CGFloat
-            var tint: UIColor?
+            let tint: UIColor
             switch model.tool {
             case .pen:
+                tint = UIColor(Color(hex: model.penColors[model.penColorIndex]))
                 // Pour la plume et le pinceau, il s'agit de la mine nominale :
                 // pression et direction de contact ne sont pas encore connues.
                 if !liveMode, let tool = model.pkTool as? PKInkingTool {
@@ -575,12 +569,16 @@ struct NotebookCanvas: UIViewRepresentable {
                 }
             case .highlighter:
                 width = model.highlighterWidths[model.highlighterWidthIndex]
+                // La couleur est celle de la mine ; seul l'aperçu a un
+                // minimum d'opacité pour rester visible avant contact.
                 tint = UIColor(Color(hex: model.highlighterColors[model.highlighterColorIndex]))
+                    .withAlphaComponent(max(0.35, CGFloat(model.highlighterOpacity)))
             case .eraser:
                 // La gomme objet efface un trait entier, pas une surface.
                 // Son cercle est un repère de position ; la gomme bitmap
                 // indique le diamètre paramétré.
                 width = model.eraserPartial ? model.eraserWidths[model.eraserWidthIndex] : 8
+                tint = UIColor.systemGray.withAlphaComponent(0.55)
             default: hideHover(); return
             }
             guard let diameter = GPenTMath.hoverDiameter(width: width, zoom: zoom) else {

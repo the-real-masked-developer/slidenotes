@@ -300,6 +300,31 @@ final class GPenTRasterTests: XCTestCase {
     }
 }
 
+final class PencilHoverCursorTests: XCTestCase {
+    @MainActor
+    func testBorderlessDiskTracksColorAndDiameter() throws {
+        let cursor = PencilHoverCursorView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        XCTAssertTrue(cursor.isHidden)
+        XCTAssertFalse(cursor.isUserInteractionEnabled)
+        for (color, diameter) in [(UIColor.red, CGFloat(12)),
+                                  (UIColor.blue.withAlphaComponent(0.6), 28),
+                                  (UIColor.systemGray.withAlphaComponent(0.55), 40)] {
+            cursor.display(at: CGPoint(x: 80, y: 90), diameter: diameter, tint: color)
+            let layers = try XCTUnwrap(cursor.layer.sublayers)
+            XCTAssertEqual(layers.count, 1)
+            let disk = try XCTUnwrap(layers.first as? CAShapeLayer)
+            XCTAssertNil(disk.strokeColor)
+            XCTAssertEqual(disk.lineWidth, 0)
+            XCTAssertEqual(disk.fillColor, color.cgColor)
+            let rect = try XCTUnwrap(disk.path).boundingBox
+            XCTAssertEqual(rect.width, diameter, accuracy: 0.01)
+            XCTAssertEqual(rect.midX, 80, accuracy: 0.01)
+            XCTAssertEqual(rect.midY, 90, accuracy: 0.01)
+            XCTAssertFalse(cursor.isHidden)
+        }
+    }
+}
+
 final class PDFZoomTests: XCTestCase {
     @MainActor
     func testTileGenerationsKeepTheirOwnGeometry() throws {
