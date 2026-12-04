@@ -225,7 +225,39 @@ for i in 1...600 {
 require(wormOK, "chenille : jamais étirée ni écrasée, aucun saut (demi-tour compris)")
 require(InchwormMath.pose(t: 99, length: wormL, step: wormD, steps: 3).hump < 1e-9, "chenille : au-delà de la fin, elle reste à plat")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk")
+// Compagnon : le trombone se déplie pour de vrai (bascule, se déroule à plat), puis se replie à l'identique.
+require(abs(PaperclipGeometry.totalLength - 187.544) < 0.01, "fil du trombone : longueur attendue")
+let clipPts: [CGPoint] = PaperclipGeometry.points(count: 90)
+require(clipPts.count == 91, "fil : 91 points")
+require(abs(clipPts[0].x - 11) < 1e-9 && abs(clipPts[0].y - 42) < 1e-9, "fil : commence au bout intérieur A")
+require(abs(clipPts[90].x - 24) < 1e-9 && abs(clipPts[90].y - 36) < 1e-9, "fil : finit au bout extérieur B")
+let clipBase: [CGPoint] = clipPts.map { CGPoint(x: ($0.x - 14) * 1.1, y: ($0.y - 30) * 1.1) }
+let clipGround: Double = Double(clipBase.map { $0.y }.max() ?? 0)
+let u0: [CGPoint] = WireUnfold.chain(clipBase, u: 0, flatLength: 140, startX: -15)
+var unfoldSame = true
+for (a, b) in zip(u0, clipBase) where abs(Double(a.x - b.x)) > 1e-6 || abs(Double(a.y - b.y)) > 1e-6 { unfoldSame = false }
+require(unfoldSame, "dépliage : au départ, exactement le trombone")
+let u1: [CGPoint] = WireUnfold.chain(clipBase, u: 1, flatLength: 140, startX: -15)
+var flatOK = true
+for p in u1 where abs(Double(p.y) - clipGround) > 1e-6 { flatOK = false }
+require(flatOK, "dépliage : à la fin, tout à plat sur le sol")
+require(abs(Double(u1[90].x) + 15) < 1e-6 && abs(Double(u1[0].x) - 125) < 1e-6, "dépliage : bout B à gauche, bout A (la tête) à droite, 140 de long")
+var unfoldPrev: [CGPoint] = u0
+var unfoldOK = true
+for step in 1...200 {
+    let u: Double = Double(step) / 200
+    let c: [CGPoint] = WireUnfold.chain(clipBase, u: u, flatLength: 140, startX: -15)
+    let lowest: Double = Double(c.map { $0.y }.max() ?? 0)
+    if abs(lowest - clipGround) > 1e-6 { unfoldOK = false }                       // jamais sous le sol
+    for (a, b) in zip(c, unfoldPrev) {
+        let dx: Double = Double(a.x - b.x), dy: Double = Double(a.y - b.y)
+        if (dx * dx + dy * dy).squareRoot() > 6 { unfoldOK = false }               // aucun saut
+    }
+    unfoldPrev = c
+}
+require(unfoldOK, "dépliage : toujours posé sur le sol, sans saut")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

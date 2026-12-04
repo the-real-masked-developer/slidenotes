@@ -676,3 +676,117 @@ enum InchwormMath {
         return (tail, head, hump)
     }
 }
+
+/// Le fil du trombone (boîte 28 × 60, comme `PaperclipWire`) : lignes et quarts de cercle, du bout intérieur A
+/// au bout extérieur B. Sert à le déplier pour de vrai (figure « chenille »).
+enum PaperclipGeometry {
+    private enum Piece {
+        case line(CGPoint, CGPoint)
+        case arc(CGPoint, Double, Double, Double)      // centre, rayon, angle de départ, angle d'arrivée (y vers le bas)
+    }
+    private static let pieces: [Piece] = [
+        .line(CGPoint(x: 11, y: 42), CGPoint(x: 11, y: 17)),
+        .arc(CGPoint(x: 15, y: 17), 4, Double.pi, 1.5 * Double.pi),
+        .arc(CGPoint(x: 15, y: 17), 4, 1.5 * Double.pi, 2 * Double.pi),
+        .line(CGPoint(x: 19, y: 17), CGPoint(x: 19, y: 50)),
+        .arc(CGPoint(x: 11.5, y: 50), 7.5, 0, 0.5 * Double.pi),
+        .arc(CGPoint(x: 11.5, y: 50), 7.5, 0.5 * Double.pi, Double.pi),
+        .line(CGPoint(x: 4, y: 50), CGPoint(x: 4, y: 12)),
+        .arc(CGPoint(x: 14, y: 12), 10, Double.pi, 1.5 * Double.pi),
+        .arc(CGPoint(x: 14, y: 12), 10, 1.5 * Double.pi, 2 * Double.pi),
+        .line(CGPoint(x: 24, y: 12), CGPoint(x: 24, y: 36))
+    ]
+
+    private static func length(_ p: Piece) -> Double {
+        switch p {
+        case .line(let a, let b):
+            let dx = Double(b.x - a.x), dy = Double(b.y - a.y)
+            return (dx * dx + dy * dy).squareRoot()
+        case .arc(_, let r, let a0, let a1):
+            return r * abs(a1 - a0)
+        }
+    }
+
+    private static func point(_ p: Piece, _ f: Double) -> CGPoint {
+        switch p {
+        case .line(let a, let b):
+            return CGPoint(x: Double(a.x) + Double(b.x - a.x) * f, y: Double(a.y) + Double(b.y - a.y) * f)
+        case .arc(let c, let r, let a0, let a1):
+            let a: Double = a0 + (a1 - a0) * f
+            return CGPoint(x: Double(c.x) + r * cos(a), y: Double(c.y) + r * sin(a))
+        }
+    }
+
+    /// Longueur totale du fil (unités de la boîte).
+    static var totalLength: Double { pieces.reduce(0) { $0 + length($1) } }
+
+    /// `count + 1` points également espacés le long du fil, de A à B.
+    static func points(count: Int) -> [CGPoint] {
+        let lengths: [Double] = pieces.map { length($0) }
+        let total: Double = lengths.reduce(0, +)
+        var out: [CGPoint] = []
+        for k in 0...max(count, 1) {
+            var d: Double = total * Double(k) / Double(max(count, 1))
+            var i = 0
+            while i < pieces.count - 1 && d > lengths[i] { d -= lengths[i]; i += 1 }
+            out.append(point(pieces[i], min(d / lengths[i], 1)))
+        }
+        return out
+    }
+}
+
+/// Le trombone se déplie : il bascule sur le côté (le bout B se pose au sol), puis se déroule depuis B, à plat le long
+/// du sol, comme un tapis. Les longueurs entre les points sont gardées (le fil ne s'étire pas), à l'échelle près.
+enum WireUnfold {
+    private static func smooth(_ q: Double) -> Double {
+        let x: Double = min(max(q, 0), 1)
+        return x * x * (3 - 2 * x)
+    }
+    private static func wrap(_ a: Double) -> Double {
+        var x: Double = a
+        while x > Double.pi { x -= 2 * Double.pi }
+        while x < -Double.pi { x += 2 * Double.pi }
+        return x
+    }
+
+    /// Fil au temps `u` (0 = trombone d'origine, 1 = à plat au sol), points de A à B.
+    /// - base : le trombone (points de A à B, y vers le bas), posé sur le sol (son point le plus bas).
+    /// - flatLength : longueur une fois à plat ; startX : abscisse du bout B une fois à plat (A est à droite).
+    static func chain(_ base: [CGPoint], u: Double, flatLength: Double, startX: Double) -> [CGPoint] {
+        guard base.count >= 3 else { return base }
+        let rev: [CGPoint] = Array(base.reversed())          // on part du bout B
+        let m: Int = rev.count - 1
+        var lengths: [Double] = []
+        var angles: [Double] = []
+        for i in 0..<m {
+            let dx: Double = Double(rev[i + 1].x - rev[i].x), dy: Double = Double(rev[i + 1].y - rev[i].y)
+            lengths.append((dx * dx + dy * dy).squareRoot())
+            angles.append(atan2(dy, dx))
+        }
+        let total: Double = lengths.reduce(0, +)
+        let e: Double = smooth(u)
+        let k: Double = 1 + (flatLength / max(total, 1e-9) - 1) * e
+        let tip: Double = 0.3, spread: Double = 0.7
+        // 1. Il bascule vers la droite : le premier morceau (depuis B) devient horizontal, posé au sol.
+        let start: Double = angles[0] + wrap(0 - angles[0]) * smooth(u / tip)
+        // 2. Il se déroule depuis B : chaque pli se défait l'un après l'autre.
+        let u2: Double = min(max((u - tip * 0.8) / (1 - tip * 0.8), 0), 1)
+        var dirs: [Double] = [start]
+        for i in 1..<m {
+            let w: Double = Double(i) / Double(m)
+            let a: Double = smooth(u2 * (1 + spread) - spread * w)
+            dirs.append(dirs[i - 1] + wrap(angles[i] - angles[i - 1]) * (1 - a))
+        }
+        var q: [CGPoint] = [CGPoint(x: 0, y: 0)]
+        for i in 0..<m {
+            let p = q[i]
+            q.append(CGPoint(x: Double(p.x) + lengths[i] * k * cos(dirs[i]), y: Double(p.y) + lengths[i] * k * sin(dirs[i])))
+        }
+        // Toujours posé sur le sol ; le bout B glisse jusqu'à sa place.
+        let ground: Double = Double(base.map { $0.y }.max() ?? 0)
+        let lowest: Double = Double(q.map { $0.y }.max() ?? 0)
+        let tx: Double = Double(rev[0].x) + (startX - Double(rev[0].x)) * e
+        let ty: Double = ground - lowest
+        return Array(q.map { CGPoint(x: Double($0.x) + tx, y: Double($0.y) + ty) }.reversed())
+    }
+}

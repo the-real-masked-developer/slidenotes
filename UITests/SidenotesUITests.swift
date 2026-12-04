@@ -338,13 +338,21 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(unique("Figures")))
         let buddy = app.descendants(matching: .any)["Compagnon"].firstMatch
         XCTAssertTrue(buddy.waitForExistence(timeout: 5), "Le compagnon est affiché")
-        for (name, wait) in [("compagnon-danse", 1.0), ("compagnon-yoga", 2.2), ("compagnon-chenille", 2.4)] {
+        // Danse disco, yoga, chenille (dépliage, reptation, réenroulement) : captures pendant chaque étape.
+        let figures: [[(String, Double)]] = [
+            [("compagnon-disco", 2.2)],
+            [("compagnon-yoga", 2.2)],
+            [("compagnon-chenille-depli", 1.0), ("compagnon-chenille-rampe", 2.4), ("compagnon-chenille-repli", 3.4)]
+        ]
+        for shots in figures {
             buddy.tap()
             let trick = app.buttons["Fais une figure !"].firstMatch
             XCTAssertTrue(trick.waitForExistence(timeout: 5), "COMP-10 : « Fais une figure ! » dans ses options")
             trick.tap()
-            Thread.sleep(forTimeInterval: wait)
-            shot(name)
+            for (name, wait) in shots {
+                Thread.sleep(forTimeInterval: wait)
+                shot(name)
+            }
             Thread.sleep(forTimeInterval: 3)
             XCTAssertTrue(buddy.exists, "COMP-09 : le compagnon est toujours là après la figure")
         }
