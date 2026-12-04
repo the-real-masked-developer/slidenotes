@@ -6,8 +6,10 @@ import QuartzCore
 @MainActor
 enum GPenMarkerRenderer {
     static func supports(_ stroke: PKStroke) -> Bool {
-        // Les masques créés par la gomme bitmap restent rendus par PencilKit.
-        stroke.ink.inkType == .monoline && InkOrder.isHighlight(stroke) && stroke.mask == nil
+        // Un masque PencilKit n'est pas un type d'encre : après sérialisation
+        // il peut être présent même pour un marqueur ordinaire. Ne pas
+        // basculer vers un autre rendu à cause de sa seule présence.
+        stroke.ink.inkType == .monoline && InkOrder.isHighlight(stroke)
     }
 
     static func roundPath(_ points: [CGPoint], width: CGFloat) -> CGPath {
@@ -29,7 +31,27 @@ enum GPenMarkerRenderer {
         var transform = stroke.transform
         // Une seule couverture par geste, même si le chemin repasse sur lui-même.
         // Deux PKStroke distincts restent composés séparément en source-over.
-        guard let path = roundPath(pts.map(\.location), width: width).copy(using: &transform) else { return [] }
+        let coverage = roundPath(pts.map(\.location), width: width)
+        let visible: CGPath
+        if let mask = stroke.mask {
+            // Le masque PencilKit est exprimé AVANT la transformation du
+            // trait. Intersecter les surfaces, pas uniquement l'axe du trait :
+            // une gomme peut enlever le bord sans toucher le centre.
+            if mask.isEmpty {
+                // Un masque vide n'est équivalent à l'absence de masque que
+                // si PencilKit confirme explicitement que tout l'axe est visible.
+                let ranges = stroke.maskedPathRanges
+                guard ranges.count == 1, let range = ranges.first,
+                      range.lowerBound <= 0, range.upperBound >= CGFloat(pts.count - 1) else { return [] }
+                visible = coverage
+            } else {
+                let clip = mask.cgPath.normalized(using: mask.usesEvenOddFillRule ? .evenOdd : .winding)
+                visible = coverage.intersection(clip, using: .winding)
+            }
+        } else {
+            visible = coverage
+        }
+        guard !visible.isEmpty, let path = visible.copy(using: &transform) else { return [] }
         return [path]
     }
 
@@ -94,7 +116,9 @@ final class GPenMarkerView: UIView {
         guard PKDrawing(strokes: lastStrokes).dataRepresentation() != PKDrawing(strokes: strokes).dataRepresentation()
               || paths.isEmpty && !strokes.isEmpty else { return }
         lastStrokes = strokes
-        paths = strokes.flatMap { s in GPenMarkerRenderer.geometry(s).map { ($0, s.ink.color.cgColor) } }
+        paths = strokes.filter(GPenMarkerRenderer.supports).flatMap { s in
+            GPenMarkerRenderer.geometry(s).map { ($0, s.ink.color.cgColor) }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         content.sublayers?.forEach { $0.removeFromSuperlayer() }

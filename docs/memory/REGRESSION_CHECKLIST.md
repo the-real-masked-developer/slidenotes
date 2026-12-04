@@ -52,3 +52,5 @@
 - RG-27 : ordres entre types, 4 actions, sélectionner/désélectionner sans changer ordre, annuler/rétablir, copie et synchronisation, export PDF/PNG et Goodnotes avec fond fidèle ; éditeurs actifs et encre gardent leurs couches dédiées.
 
 - RG-28 : marge de page clavier vide/pleine, deux pages distinctes, styles préservés, pas de perte de texte lors de redistribution, annuler/rétablir, réouverture et export.
+
+- RG-24 : vérifier classification du trait après stockage, respect d'un masque partiel et réouverture sans résurrection de pixels effacés ; opacité attendue 0,50 par geste et 0,75 pour deux gestes à 50 %. Tests raster avant UI, pas de fusion si une suite échoue.

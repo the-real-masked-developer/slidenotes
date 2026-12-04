@@ -477,3 +477,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - 04/12/2026 — RG-24 : run 47230673355 en échec (alpha central nul pour un et deux gestes). Mesure sur raster RGBA complet plutôt que contexte 1×1 translaté ; assertions supplémentaires sur le type canonique, alpha et couverture géométrique. Seuils de visibilité et cumul inchangés. Nouveau résultat CI requis.
 
 - 04/12/2026 — CI : modifications des suites InkTests déclenchent désormais compilation et tests iPad ; vérifier les deux résultats sur la tête courante avant livraison.
+
+- RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.

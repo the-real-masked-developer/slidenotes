@@ -60,7 +60,9 @@ jobs:
           PY
           cat "$GITHUB_ENV"
 
-      - name: Lancer les tests de l'interface
+      # Exécuter d'abord les tests d'encre : ne pas attendre la campagne
+      # UI complète pour découvrir un échec raster. Les deux restent requis.
+      - name: Tester l'encre et les marges
         run: |
           xcrun simctl boot "$SIM_UDID" || true
           set +e
@@ -69,6 +71,21 @@ jobs:
             -scheme Sidenotes \
             -destination "id=$SIM_UDID" \
             -derivedDataPath build-tests \
+            -only-testing:SidenotesInkTests \
+            -resultBundlePath ink-tests.xcresult > ink-tests.log 2>&1
+          STATUS=$?
+          grep -E "Test Case .*(passed|failed)|error:|: error|XCTAssert" ink-tests.log | tail -120
+          exit $STATUS
+
+      - name: Lancer les tests de l'interface
+        run: |
+          set +e
+          xcodebuild test \
+            -project Sidenotes.xcodeproj \
+            -scheme Sidenotes \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build-tests \
+            -only-testing:SidenotesUITests \
             -resultBundlePath ui-tests.xcresult > ui-tests.log 2>&1
           STATUS=$?
           grep -E "Test Case .*(passed|failed)|error:|: error|XCTAssert" ui-tests.log | tail -120
@@ -112,4 +129,5 @@ jobs:
           path: |
             captures
             ui-tests.log
+            ink-tests.log
           retention-days: 14

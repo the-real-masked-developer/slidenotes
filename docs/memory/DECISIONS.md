@@ -142,3 +142,5 @@
 - Les marges clavier sont des insets horizontaux par page, distincts des retraits de styles. Ancien carnet sans champ = 0 pt supplémentaire. Persistance groupée avec le texte redistribué, champ optionnel et fusion indépendante, historique des marges. La page voisine conserve son réglage.
 
 - **04/12/2026 — CI sur modifications de tests** : inclure InkTests et UITests dans le déclenchement du build, InkTests et tests purs dans celui des tests iPad. Un changement de tests doit produire des contrôles sur la nouvelle tête, sans affaiblir les assertions ni contourner les checks.
+
+- **04/12/2026 — Masques du surligneur #41** : un masque ne définit pas le type de trait ; traiter les monolines translucides avec le rendu vectoriel partagé et appliquer la découpe géométrique prétransformée (API Apple PKStroke.mask et CGPath.intersection). Ne jamais simplement ignorer les masques d'effacement. Masque vide interprété avec prudence à partir des plages visibles. Conserver fallback pour marqueur natif, stylos opaques non concernés. Hypothèse de rejet du marqueur canonique à vérifier sur CI ; RG-24 renforcé.

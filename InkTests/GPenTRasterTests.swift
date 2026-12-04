@@ -109,22 +109,57 @@ final class GPenTRasterTests: XCTestCase {
         let first = marker(line)
         let returning = marker(line + Array(line.reversed()))
         let rect = CGRect(x: 0, y: 0, width: 120, height: 60)
-        XCTAssertTrue(GPenMarkerRenderer.supports(first), "Marqueur canonique : type, alpha et masque")
+        let diagnostic = "type=\(first.ink.inkType.rawValue), alpha=\(first.ink.color.cgColor.alpha), masque=\(String(describing: first.mask?.bounds)), vide=\(String(describing: first.mask?.isEmpty)), ranges=\(first.maskedPathRanges)"
+        XCTAssertEqual(first.ink.inkType, .monoline, diagnostic)
+        XCTAssertTrue(InkOrder.isHighlight(first), diagnostic)
+        XCTAssertTrue(GPenMarkerRenderer.supports(first), diagnostic)
         XCTAssertEqual(first.ink.color.cgColor.alpha, 0.5, accuracy: 0.02)
         let path = try XCTUnwrap(GPenMarkerRenderer.geometry(first).first)
         XCTAssertTrue(path.contains(CGPoint(x: 60, y: 30)), "Le centre du trait doit être couvert")
         let single = try alphaAtCenter(GPenMarkerRenderer.render([first], rect: rect, scale: 4))
         let sameGesture = try alphaAtCenter(GPenMarkerRenderer.render([returning], rect: rect, scale: 4))
         let separate = try alphaAtCenter(GPenMarkerRenderer.render([first, marker(line)], rect: rect, scale: 4))
-        XCTAssertGreaterThan(single, 0.25)
+        XCTAssertGreaterThan(single, 0.25, diagnostic)
+        XCTAssertEqual(single, 0.5, accuracy: 0.04, diagnostic)
         XCTAssertLessThan(abs(sameGesture - single), 0.04, "Un geste : alpha uniforme")
         XCTAssertGreaterThan(separate, single + 0.1, "Deux gestes : alpha cumulé")
+        XCTAssertEqual(separate, 0.75, accuracy: 0.05, "Composition source-over")
         let reloaded = try XCTUnwrap(PKDrawing(data: PKDrawing(strokes: [returning]).dataRepresentation()).strokes.first)
         XCTAssertEqual(GPenMarkerRenderer.geometry(returning).count, 1)
         XCTAssertEqual(GPenMarkerRenderer.geometry(reloaded).count, 1)
         let a = try XCTUnwrap(GPenMarkerRenderer.geometry(returning).first).boundingBoxOfPath
         let b = try XCTUnwrap(GPenMarkerRenderer.geometry(reloaded).first).boundingBoxOfPath
         XCTAssertLessThan(abs(a.height - b.height), 0.125, "Largeur après stockage")
+        XCTAssertEqual(try alphaAtCenter(GPenMarkerRenderer.render([reloaded], rect: rect, scale: 4)),
+                       single, accuracy: 0.04, "Opacité après réouverture")
+    }
+
+    @MainActor
+    func testMarkerClippingDoesNotRestoreErasedInk() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 3)
+        }
+        let raw = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                        samples: samples, created: Date(), calibrate: false)
+        XCTAssertTrue(GPenMarkerRenderer.supports(raw))
+        let mask = UIBezierPath(rect: CGRect(x: 0, y: 0, width: 45, height: 60))
+        let masked = PKStroke(ink: raw.ink, path: raw.path, transform: .identity, mask: mask)
+        let path = try XCTUnwrap(GPenMarkerRenderer.geometry(masked).first)
+        XCTAssertTrue(path.contains(CGPoint(x: 30, y: 30)), "Portion non effacée")
+        XCTAssertFalse(path.contains(CGPoint(x: 60, y: 30)), "Portion effacée")
+        let rect = CGRect(x: 0, y: 0, width: 120, height: 60)
+        let image = GPenMarkerRenderer.render([masked], rect: rect, scale: 4)
+        XCTAssertLessThan(try alphaAtCenter(image), 0.01, "Pas de réapparition après effacement")
+        let restored = try XCTUnwrap(PKDrawing(data: PKDrawing(strokes: [masked]).dataRepresentation()).strokes.first)
+        let restoredPath = try XCTUnwrap(GPenMarkerRenderer.geometry(restored).first)
+        XCTAssertTrue(restoredPath.contains(CGPoint(x: 30, y: 30)))
+        XCTAssertFalse(restoredPath.contains(CGPoint(x: 60, y: 30)))
+        let native = GPenTEngine.makeStroke(type: .marker, color: .yellow, samples: samples,
+                                           created: Date(), calibrate: false)
+        XCTAssertFalse(GPenMarkerRenderer.supports(native), "Le marqueur natif garde son rendu")
+        let pen = GPenTEngine.makeStroke(type: .monoline, color: .black, samples: samples,
+                                        created: Date(), calibrate: false)
+        XCTAssertFalse(GPenMarkerRenderer.supports(pen), "La bille opaque garde son rendu")
     }
 
     private func alphaAtCenter(_ image: UIImage) throws -> CGFloat {
