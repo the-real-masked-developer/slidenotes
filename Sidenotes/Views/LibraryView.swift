@@ -261,7 +261,7 @@ struct FolderContentView: View {
         }
         // Un seul sélecteur de fichiers pour cet écran (deux sélecteurs sur la même vue se gênent) :
         // PDF ou carnet .sidenotes selon le bouton touché.
-        .fileImporter(isPresented: Binding(get: { showImporter || showPDFImporter },
+        .nativeFileImporter(isPresented: Binding(get: { showImporter || showPDFImporter },
                                            set: { if !$0 { showImporter = false; showPDFImporter = false } }),
                       allowedContentTypes: importIsPDF ? [.pdf] : [.sidenotes]) { result in
             let pdf = importIsPDF

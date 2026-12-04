@@ -69,3 +69,5 @@
 - RG-30 : vérifier la jonction exacte du volet au chrome fixe en portrait, paysage, Split View et après bascule de la barre flottante ; ne pas relâcher les assertions UI existantes.
 
 - RG-32/33 (#46) : aucun ajout via zoom ou inertie, geste volontaire au-delà de la fin légale uniquement ; déplacement groupé ordonné avec IndexSet en une opération et aucun mouvement sur simple appui. Tester gestes réels, filtre et rotation.
+
+- RG-34 : même sélecteur natif public pour fichiers et dossiers ; annulation ne change aucun accès. Emplacements à valider physiquement (service iOS hors contrôle de l'app) ; ne jamais changer le bundle ID ou supprimer les bookmarks pour corriger l'affichage.
