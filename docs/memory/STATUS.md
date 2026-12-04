@@ -5,7 +5,7 @@
 
 ## Audit énergétique — #42 (ChatGPT, `chatgpt/energy-audit`)
 - Demande confirmée : minimiser la batterie de l'iPad pendant les cours. Audit statique sur main `ec0e7833e102f48e9228cd390948feca89ca5b49` ; PR #41 déjà fusionnée. Voir [ENERGY_AUDIT.md](ENERGY_AUDIT.md) pour les 14 constats, preuves, priorités et protocole de mesures.
-- Audit uniquement : aucune modification applicative ni gain d'autonomie mesuré. Les sauvegardes, GPen T, OCR, intégrité des carnets et fluidité ne doivent pas être sacrifiés. Les évolutions d'architecture de sauvegarde/sync restent à valider avant implémentation.
+- Politique de sauvegarde hybride validée par l'utilisateur le 04/12 : 10 s maximum / 30 modifications validées / changement de scène pour la persistance ; archives intégrales après 2 min ou arrière-plan, uniquement si données modifiées. Implémentation EN-01 en cours sur cette branche (pas de changement de format ni de moteur d'encre). Aucun gain d'autonomie mesuré. Les sauvegardes, GPen T, OCR, intégrité des carnets et fluidité ne doivent pas être sacrifiés. Les évolutions d'architecture de sauvegarde/sync restent à valider avant implémentation.
 
 ## Retours iPad après validation GPen T — #40 (ChatGPT, `chatgpt/ink-followup-40`)
 - Retour explicite utilisateur : « GPen T fonctionne a MERVEILLE. » Version exacte de son installation non précisée ; main inspectée `c2e22a7b4ecfbd8074d53c56189a7b8569e227fd`, v1.0.104 dernière release, aucune PR ouverte à la consultation. Préserver son comportement et les anciens dessins.
