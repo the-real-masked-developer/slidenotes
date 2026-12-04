@@ -752,3 +752,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **04/12/2026 — Surligneur #41 :** conserver l'identification du surligneur lorsque PencilKit transforme son type interne à l'enregistrement. Les stylos opaques gardent leur rendu ; la règle d'opacité du surligneur reste identique après réouverture. Validation CI et iPad nécessaire.
 
 - **Survol Apple Pencil** : sur les iPad/Pencil compatibles et lorsque l'aperçu du système est activé, le cercle suit la pointe avant contact. Il indique la largeur nominale des stylos/surligneur et de la gomme bitmap au zoom courant ; la plume et le pinceau dépendent aussi du geste, la gomme objet a un repère indicatif. Aucun tracé ni enregistrement au survol.
+
+- **Correction du zoom de couverture (#44)** : les tuiles PDF sont liées à la taille consolidée de la page, et renouvelées après un changement de zoom. Le pincement ne modifie pas le format du papier. Vérification sur iPad encore nécessaire.

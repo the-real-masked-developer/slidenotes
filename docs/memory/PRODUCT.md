@@ -52,3 +52,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - #40 complément : poursuite des modifications validée. Nouvelle règle explicite du surligneur (remplace l'ancienne) : même geste sans lever = opacité uniforme, gestes distincts = cumul. Triangles, carrés et rectangles reconnus et corrigés au maintien ; lignes et cercles préservés.
 
 - 04/12/2026 — #44 : volet Pages collé à la barre fixe contenant son bouton, indépendamment de la barre flottante ; plume GPen T : éliminer pâtés aux angles aigus (2, 9, 12 pt) sans changer courbes ; afficher curseur de survol Pencil pour bille, plume, pinceau, surligneur et gomme, taille à l'échelle, aucun tracé au survol. Matériel compatible requis. Maquette de principe présentée.
+
+- #44 complément confirmé : fort pincement dézoom puis zoom sur la couverture ne doit jamais agrandir ou rogner son contenu indépendamment de la page ; préserver le format, netteté PDF et fluidité du pincement.

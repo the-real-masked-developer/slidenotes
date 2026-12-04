@@ -300,6 +300,60 @@ final class GPenTRasterTests: XCTestCase {
     }
 }
 
+final class PDFZoomTests: XCTestCase {
+    @MainActor
+    func testTileGenerationsKeepTheirOwnGeometry() throws {
+        // PDF simple, rouge à gauche, bleu à droite. Les deux couleurs
+        // doivent couvrir la page entière à chaque taille, sans zone rognée.
+        let data = NSMutableData()
+        let consumer = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData))
+        var media = CGRect(x: 0, y: 0, width: 100, height: 140)
+        let pdf = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &media, nil))
+        pdf.beginPDFPage(nil)
+        pdf.setFillColor(UIColor.red.cgColor)
+        pdf.fill(CGRect(x: 0, y: 0, width: 50, height: 140))
+        pdf.setFillColor(UIColor.blue.cgColor)
+        pdf.fill(CGRect(x: 50, y: 0, width: 50, height: 140))
+        pdf.endPDFPage()
+        pdf.closePDF()
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        let sizes = [CGSize(width: 100, height: 140), CGSize(width: 22, height: 30.8),
+                     CGSize(width: 500, height: 700), CGSize(width: 100, height: 140)]
+        var previous: PDFTileView?
+        for size in sizes {
+            let tile = PDFTileView(frame: CGRect(origin: .zero, size: size), document: document)
+            XCTAssertTrue(tile.matches(document: document, size: size))
+            if let previous {
+                XCTAssertFalse(previous.matches(document: document, size: size))
+                XCTAssertNotEqual(previous.renderBounds.size, tile.renderBounds.size)
+            }
+            // Appeler le même chemin de dessin que CATiledLayer dans un
+            // contexte déterministe. Le compositeur asynchrone nécessite un iPad.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+                tile.draw(tile.layer, in: ctx.cgContext)
+            }
+            let cg = try XCTUnwrap(image.cgImage)
+            for (fraction, expectedRed) in [(0.1, true), (0.9, false)] {
+                let px = CGFloat(cg.width) * fraction
+                let sample = try XCTUnwrap(cg.cropping(to: CGRect(x: floor(px), y: cg.height / 2, width: 1, height: 1)))
+                var bytes = [UInt8](repeating: 0, count: 4)
+                try bytes.withUnsafeMutableBytes { raw in
+                    let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1,
+                        bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    ctx.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                XCTAssertGreaterThan(bytes[expectedRed ? 0 : 2], 180)
+                XCTAssertLessThan(bytes[expectedRed ? 2 : 0], 70)
+            }
+            previous = tile
+        }
+    }
+}
+
 final class KeyboardPageMarginTests: XCTestCase {
     func testMarginChangesWidthNotHeightAndClampsInvalidValues() {
         let normal = RichText.textSize(pageWidth: 595, pageHeight: 842)

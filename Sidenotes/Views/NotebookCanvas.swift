@@ -29,20 +29,20 @@ final class PDFTileView: UIView {
         override class func fadeDuration() -> CFTimeInterval { 0.08 }
     }
     override class var layerClass: AnyClass { Tiled.self }
-    /// Document d'une page à dessiner (lu par les tuiles, qui se dessinent hors du fil principal).
-    /// On garde le document entier : une page PDF ne vit pas sans son document.
-    private let lock = NSLock()
-    private var _document: CGPDFDocument?
-    var document: CGPDFDocument? {
-        get { lock.lock(); defer { lock.unlock() }; return _document }
-        set { lock.lock(); _document = newValue; lock.unlock(); setNeedsDisplay() }
-    }
+    /// Une génération de tuiles possède une géométrie et un document fixes.
+    /// CATiledLayer dessine hors du fil principal : ne jamais relire les
+    /// bounds UIKit mutables ni réutiliser ses tuiles après un zoom consolidé.
+    let document: CGPDFDocument
+    let renderBounds: CGRect
 
-    override init(frame: CGRect) {
+    init(frame: CGRect, document: CGPDFDocument) {
+        self.document = document
+        self.renderBounds = CGRect(origin: .zero, size: frame.size)
         super.init(frame: frame)
         isOpaque = true
         backgroundColor = .white
         isUserInteractionEnabled = false
+        clipsToBounds = true
         if let t = layer as? CATiledLayer {
             t.tileSize = CGSize(width: 512, height: 512)
             t.levelsOfDetail = 4
@@ -51,11 +51,15 @@ final class PDFTileView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    func matches(document: CGPDFDocument, size: CGSize) -> Bool {
+        self.document === document && renderBounds.size == size
+    }
+
     override func draw(_ layer: CALayer, in ctx: CGContext) {
-        let bounds = layer.bounds
+        let bounds = renderBounds
         ctx.setFillColor(UIColor.white.cgColor)
         ctx.fill(ctx.boundingBoxOfClipPath)
-        guard let doc = document, let page = doc.page(at: 1), bounds.width > 0, bounds.height > 0 else { return }
+        guard let page = document.page(at: 1), bounds.width > 0, bounds.height > 0 else { return }
         let box = page.getBoxRect(.cropBox)
         let rotated = ((page.rotationAngle % 360) + 360) % 180 != 0
         let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
@@ -106,6 +110,7 @@ final class PageCell: UIView {
 
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
+    private var pdfDocument: CGPDFDocument?
 
     /// Couverture : redessinée (en vectoriel) quand son titre, sa couleur, son style ou son étiquette changent.
     private weak var model: NotebookEditorModel?
@@ -117,17 +122,9 @@ final class PageCell: UIView {
         self.model = model
         self.pageID = pageID
         isCover = model.slide(pageID)?.isCover ?? false
+        pdfDocument = model.pdfDocument(pageID) ?? model.coverDocument(pageID)
         super.init(frame: .zero)
-        if let doc = model.pdfDocument(pageID) ?? model.coverDocument(pageID) {
-            let v = PDFTileView(frame: .zero)
-            v.document = doc
-            v.layer.zPosition = -1
-            addSubview(v)
-            pdfView = v
-            host.view.backgroundColor = .clear       // le contenu (photos, tableaux…) se pose sur la page PDF
-        } else {
-            host.view.backgroundColor = .white
-        }
+        host.view.backgroundColor = pdfDocument == nil ? .white : .clear
         host.safeAreaRegions = []
         addSubview(host.view)
 
@@ -199,11 +196,25 @@ final class PageCell: UIView {
             host.view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
         host.view.center = CGPoint(x: f.width / 2, y: f.height / 2)
-        if let pdfView, pdfView.frame != CGRect(origin: .zero, size: f.size) {
-            pdfView.frame = CGRect(origin: .zero, size: f.size)   // nouvelle taille → tuiles redessinées à la bonne finesse
+        // Pendant le pincement, le conteneur entier est transformé : aucune
+        // nouvelle génération de tuiles. Ici seulement, à la taille consolidée,
+        // remplacer la vue si sa géométrie ou son document change. Une tâche
+        // de rendu ancienne ne peut alors plus peindre sur le nouveau calque.
+        if isCover, let doc = model?.coverDocument(pageID) {
+            pdfDocument = doc
+        } else if pdfDocument == nil {
+            pdfDocument = model?.pdfDocument(pageID)
         }
-        if isCover, let pdfView, let doc = model?.coverDocument(pageID), doc !== pdfView.document {
-            pdfView.document = doc                                // couverture modifiée (titre, style, étiquette…)
+        if let doc = pdfDocument, f.width > 0, f.height > 0,
+           pdfView?.matches(document: doc, size: f.size) != true {
+            let next = PDFTileView(frame: CGRect(origin: .zero, size: f.size), document: doc)
+            next.layer.zPosition = -1
+            let previous = pdfView
+            addSubview(next)
+            pdfView = next
+            host.view.backgroundColor = .clear
+            previous?.removeFromSuperview()
+            next.setNeedsDisplay()
         }
         if gpenOverlay.frame != bounds { gpenOverlay.frame = bounds }
         if vectorMarks.frame != bounds { vectorMarks.frame = bounds }
@@ -533,8 +544,11 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func refreshHover() {
-            guard hoverEnabled, UIPencilInteraction.prefersHoverToolPreview,
-                  drawMode, !toolOptionsOpen, model.selection == nil, model.captionEdit == nil,
+            if #available(iOS 17.5, *), !UIPencilInteraction.prefersHoverToolPreview {
+                hideHover()
+                return
+            }
+            guard hoverEnabled, drawMode, !toolOptionsOpen, model.selection == nil, model.captionEdit == nil,
                   let hover = pencilHover, hover.state == .began || hover.state == .changed,
                   let scroll, !scroll.isZooming, !scroll.isDragging, !scroll.isDecelerating,
                   gpen.gesture.state != .began, gpen.gesture.state != .changed,
@@ -944,6 +958,10 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             hideHover()
+            // UIScrollView peut appeler son délégué synchroniquement lors
+            // du retour à zoomScale = 1. Ne pas replacer les pages au milieu
+            // de la transaction de consolidation.
+            guard !baking else { return }
             updateVisiblePages(placeCells: abs(scrollView.zoomScale - 1) < 0.0001)
             let p = scrollView.isDragging && !scrollView.isZooming ? min(max(overscroll(scrollView) / Self.pullDistance, 0), 1) : 0
             if abs(p - model.pullProgress) > 0.02 || (p == 0) != (model.pullProgress == 0) {
