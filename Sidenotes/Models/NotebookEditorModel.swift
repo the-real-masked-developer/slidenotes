@@ -296,7 +296,7 @@ final class NotebookEditorModel {
         self.docID = docID
         self.store = store
         let d = UserDefaults.standard
-        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
+        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone || Platform.isMac)   // Mac : la souris écrit
         loadPrefs()
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }

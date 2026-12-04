@@ -103,7 +103,7 @@ Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonction
 | Les **clés d'IA** (Gemini, GitHub, OpenAI) restent **en mémoire** jusqu'à la fermeture de l'app : ressaisis-les après chaque lancement. | Le trousseau du Mac est réservé aux apps signées avec un compte développeur Apple (payant). Les clés ne sont jamais écrites sur le disque. |
 | Après une mise à jour, macOS peut redemander l'accès à iCloud Drive. | Chaque nouvelle version est une nouvelle app pour macOS. |
 
-Sur Mac, la souris ou le trackpad écrit comme un doigt (active *⋯ › Dessiner avec le doigt*).
+Sur Mac, la souris ou le trackpad **écrit directement** (*⋯ › Dessiner avec le doigt*, activé d'office sur Mac). La molette, ou deux doigts sur le trackpad, fait défiler.
 
 **Photos de diapos sur Mac : prises avec ton iPhone ou ton iPad** (la caméra du Mac n'est pas utilisée) :
 
@@ -741,7 +741,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
+| 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. La souris écrit directement (« Dessiner avec le doigt » activé d'office sur Mac). Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
 | 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |
 | 04/12/2026 (5) | **Sidenotes sur Mac** : la même app, compilée aussi pour Mac (`Sidenotes-Mac.zip` sur la page de la version, à côté de l'IPA). Même bibliothèque iCloud Drive que l'iPad. |
 | 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |

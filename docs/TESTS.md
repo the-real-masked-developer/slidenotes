@@ -442,7 +442,7 @@ Nécessite une clé IA (Réglages › IA).
 |---|---|---|---|
 | MAC-01 | P1 | Page de la version : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
 | MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
-| MAC-03 | P2 | Écrire à la souris / au trackpad (*Dessiner avec le doigt*), taper sur une page clavier, coller une image. | Fonctionne comme sur l'iPad. |
+| MAC-03 | P2 | Premier carnet sur le Mac : écrire à la souris / au trackpad sans rien régler, défiler à la molette, taper sur une page clavier, coller une image. | La souris écrit directement (*Dessiner avec le doigt* activé d'office sur Mac) ; la molette défile ; le reste comme sur l'iPad. |
 | MAC-04 | P1 | Mac et iPad (ou iPhone) ouverts sur le même carnet. Sur le Mac, page 3 affichée : 📷. | Mac : fenêtre « Prends la photo avec ton iPhone ou ton iPad », « En attente… », appareils où le carnet est ouvert. iPad : bandeau « Ton Mac attend une photo · Prendre la photo » en quelques secondes ; photo prise → elle arrive sur la **page 3 du Mac**, la fenêtre du Mac se ferme (« Photo reçue ✓ »). La caméra du Mac n'est jamais ouverte. |
 | MAC-06 | P2 | Bandeau de l'iPad : ✕ (plus tard) ; puis fermer la fenêtre du Mac sans photo ; puis attendre 3 min sans répondre. | ✕ : le bandeau disparaît. Fenêtre fermée : la demande est annulée (plus de bandeau). Après 3 min : la demande est oubliée. |
 | MAC-07 | P2 | Mac : Mode cours. | Pas de « Cet appareil filme les diapos » sur le Mac ; « J'écris, les diapos arrivent » explique de filmer avec l'iPhone ; les diapos de l'iPhone arrivent sur le Mac. |
@@ -465,7 +465,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
-| 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
+| 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
 | 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
 | 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
