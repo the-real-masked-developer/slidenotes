@@ -11,7 +11,6 @@ final class BackupManager {
     static let enabledKey = "autoBackupEnabled"
     private static let bookmarkKey = "backupFolderBookmark"
     private static let pendingKey = "backup.pendingDocuments"
-    private static let delay = BackupRevisions.interval
 
     @ObservationIgnored weak var store: LibraryStore?
     private(set) var lastBackup: Date?
@@ -155,9 +154,9 @@ final class BackupManager {
 
     private func startFlushIfPossible() {
         guard flushRequested, flushTask == nil, !isRunning, !updateSnapshotRunning else { return }
+        isRunning = true
         flushTask = Task { [weak self] in
             guard let self else { return }
-            self.isRunning = true
             defer {
                 self.isRunning = false
                 self.flushRequested = false
@@ -200,7 +199,7 @@ final class BackupManager {
             throw NSError(domain: "Sidenotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
         }
         updateSnapshotRunning = true
-        defer { updateSnapshotRunning = false }
+        defer { updateSnapshotRunning = false; startFlushIfPossible() }
         guard let external = externalFolder, external.startAccessingSecurityScopedResource() else {
             throw NSError(domain: "Sidenotes.Update", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."

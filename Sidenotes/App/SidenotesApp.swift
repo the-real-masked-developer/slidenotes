@@ -39,9 +39,9 @@ struct SidenotesApp: App {
                         BackupManager.shared.flush()
                         SettingsMirror.save()
                     case .active:
-                        BackupManager.shared.resumePending()
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
+                        BackupManager.shared.resumePending()
                         Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }

@@ -1254,8 +1254,9 @@ final class NotebookEditorModel {
     func commit() {
         // Rien n'a changé depuis le dernier pas : pas de pas d'historique vide (sinon « Annuler » semble ne rien faire).
         if isSameAsCurrent() {
-            // Les éléments temporairement sortis de la page peuvent être sélectionnés.
-            if selection != nil { scheduleSave() }
+            // La comparaison d'historique est approximative ; ne pas
+            // supprimer une demande de persistance sur sa seule foi.
+            scheduleSave()
             return
         }
         undoStack.append(current)
