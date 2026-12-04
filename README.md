@@ -573,11 +573,13 @@ Ce qu'il faut savoir :
 | **Page protégée** | Une page supprimée d'un côté pendant que l'autre la modifie est **conservée**. |
 | **Conflits iCloud** | Deux appareils modifiés hors ligne : les versions sont détectées et fusionnées. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
-| **Sauvegardes `.sidenotes`** | Chaque carnet est sauvegardé automatiquement, avec sa **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+| **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 2 minutes ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
 **Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque le partage du lien de mise à jour dans l'app en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une installation lancée directement depuis Sideloadly contourne cette sauvegarde préalable : fais une sauvegarde dans l'app avant.
+
+**Enregistrement courant** : l'encre et les modifications d'objets sont enregistrées par lots de 30 opérations validées ou après 10 secondes à partir du premier changement (un geste en cours peut différer l'échéance). Le clavier et les tableaux gardent leur enregistrement rapide. Quitter le carnet ou passer en inactivité sécurise les modifications ; l'archive complète est séparée. Une fermeture forcée ou un crash peuvent interrompre l'enregistrement. Les archives en attente reprennent à la réouverture ; les sauvegardes manuelles et avant mise à jour restent disponibles.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
@@ -683,6 +685,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |
 | 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
 | 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |
 | 04/12/2026 | Contrôle du surligneur avant livraison : mesure du pixel central sur le raster complet et vérification de la géométrie et de l'opacité après stockage. Aucun changement de rendu dans cette étape de diagnostic. |

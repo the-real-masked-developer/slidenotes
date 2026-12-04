@@ -20,6 +20,59 @@ enum TextChunks {
     }
 }
 
+/// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
+struct SaveBatch {
+    static let maxDelay: TimeInterval = 10
+    static let maxCommits = 30
+    private(set) var firstChange: TimeInterval?
+    private(set) var commits = 0
+
+    var isDirty: Bool { firstChange != nil }
+
+    /// Renvoie true uniquement lors du franchissement du seuil.
+    @discardableResult
+    mutating func record(at now: TimeInterval, committed: Bool) -> Bool {
+        if firstChange == nil { firstChange = now }
+        let wasDue = commits >= Self.maxCommits
+        if committed { commits = min(Self.maxCommits, commits + 1) }
+        return !wasDue && commits >= Self.maxCommits
+    }
+
+    func delay(at now: TimeInterval) -> TimeInterval? {
+        guard let firstChange else { return nil }
+        return commits >= Self.maxCommits ? 0 : max(0, Self.maxDelay - (now - firstChange))
+    }
+
+    mutating func markSaved() {
+        firstChange = nil
+        commits = 0
+    }
+}
+
+/// Une archive réussie ne valide que la génération réellement capturée.
+/// Les changements survenus pendant son écriture restent à sauvegarder.
+struct BackupRevisions {
+    static let interval: TimeInterval = 120
+    private(set) var dirty: [UUID: UInt64] = [:]
+    private var revision: UInt64 = 0
+
+    init(pending: [UUID] = []) {
+        for id in pending { markChanged(id) }
+    }
+
+    mutating func markChanged(_ id: UUID) {
+        revision &+= 1
+        dirty[id] = revision
+    }
+
+    @discardableResult
+    mutating func markSaved(_ id: UUID, revision captured: UInt64?) -> Bool {
+        guard dirty[id] == captured else { return false }
+        dirty.removeValue(forKey: id)
+        return true
+    }
+}
+
 /// Le sous-dossier évite de mélanger les archives et les documents actifs.
 enum BackupDestination {
     static func resolve(_ selected: URL, library: URL) -> URL {

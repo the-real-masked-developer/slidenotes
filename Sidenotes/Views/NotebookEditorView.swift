@@ -556,7 +556,12 @@ private struct EditorScreen: View {
 
     var body: some View {
         editorWithPresentations
-        .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.flushForSceneChange() }
+            // L'ordre des callbacks parent/enfant n'est pas garanti.
+            // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
+            if phase == .background { BackupManager.shared.flush() }
+        }
         .onAppear { store.openNotebookID = model.docID }
         .onDisappear {
             model.leave()

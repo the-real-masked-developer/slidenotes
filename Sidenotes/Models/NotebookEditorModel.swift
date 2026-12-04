@@ -287,6 +287,9 @@ final class NotebookEditorModel {
     @ObservationIgnored private var images: [String: UIImage] = [:]
     @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var saveBatch = SaveBatch()
+    @ObservationIgnored private var saveRetryNotBefore: TimeInterval = 0
+    @ObservationIgnored var inkGestureActive: (() -> Bool)?
     @ObservationIgnored private var scrollToken = 0
 
     init(docID: UUID, store: LibraryStore) {
@@ -1250,14 +1253,19 @@ final class NotebookEditorModel {
 
     func commit() {
         // Rien n'a changé depuis le dernier pas : pas de pas d'historique vide (sinon « Annuler » semble ne rien faire).
-        if isSameAsCurrent() { scheduleSave(); return }
+        if isSameAsCurrent() {
+            // La comparaison d'historique est approximative ; ne pas
+            // supprimer une demande de persistance sur sa seule foi.
+            scheduleSave()
+            return
+        }
         undoStack.append(current)
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
         current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
                            tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
         historyVersion += 1
-        scheduleSave()
+        scheduleSave(committed: true)
     }
 
     private func isSameAsCurrent() -> Bool {
@@ -1309,20 +1317,41 @@ final class NotebookEditorModel {
         drawingRevision += 1
         inkVersion += 1
         historyVersion += 1
-        scheduleSave()
+        scheduleSave(committed: true)
     }
 
     // MARK: Enregistrement
 
-    func scheduleSave() {
+    func scheduleSave(committed: Bool = false) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let crossed = saveBatch.record(at: now, committed: committed)
+        // Le premier changement arme l'échéance ; les suivants ne repoussent
+        // jamais le délai, même lorsque le Pencil écrit sans interruption.
+        guard saveTask == nil || crossed else { return }
+        armSave(after: max(saveBatch.delay(at: now) ?? 0, saveRetryNotBefore - now))
+    }
+
+    private func armSave(after delay: TimeInterval) {
         saveTask?.cancel()
-        // Enregistrement automatique (comme GoodNotes) : quelques secondes après la dernière modification,
-        // et toujours en quittant le carnet ou l'app. Moins d'écritures = moins de batterie.
         saveTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            self?.saveNow()
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled, let self else { return }
+            self.saveTask = nil
+            // Ne pas provoquer de rechargement de fusion pendant un geste.
+            // Le délai de 10 s est une échéance, pas une interruption du Pencil.
+            if self.inkGestureActive?() == true || self.objectDragging {
+                self.armSave(after: 0.25)
+                return
+            }
+            self.saveNow()
         }
+    }
+
+    func flushForSceneChange() {
+        flushPendingRichEdit?()
+        guard saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
+              !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) else { return }
+        saveNow()
     }
 
     /// Autres appareils ayant ce carnet ouvert en ce moment.
@@ -1391,6 +1420,7 @@ final class NotebookEditorModel {
         saveTask = nil
         let ink = splitDrawing()
         var notes: [UUID: PageNotes] = [:]
+        var nextInkPrint: [UUID: Int] = [:]
         for id in pageIDs {
             var boxes = textBoxes[id] ?? []
             var images = pageImages[id] ?? []
@@ -1405,9 +1435,19 @@ final class NotebookEditorModel {
             let print = Self.inkPrint(drawingPage)
             let dirty = savedInkPrint[id] != print
             notes[id] = PageNotes(drawing: drawingPage, boxes: boxes, images: images, photos: photos, inkDirty: dirty)
-            savedInkPrint[id] = print
+            nextInkPrint[id] = print
         }
         let merged = store.saveNotes(docID, notes)
+        if store.hasPendingWrites(for: docID) {
+            // Les données et les empreintes antérieures restent disponibles.
+            // Pas de boucle de réessai agressive en cas de stockage indisponible.
+            saveBatch.record(at: ProcessInfo.processInfo.systemUptime, committed: false)
+            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.maxDelay
+        } else {
+            savedInkPrint = nextInkPrint
+            saveBatch.markSaved()
+            saveRetryNotBefore = 0
+        }
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
         if reloadOnMerge, !merged.isEmpty, selection == nil {
             store.refresh(docID)
