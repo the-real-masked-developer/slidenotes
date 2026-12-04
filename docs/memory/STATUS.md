@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Retours v1.0.125 — #46 (ChatGPT, `chatgpt/ipad-feedback-125`)
+- Base main `46bf3c4714efcfc0317e044ae5c2135bd6c1f740`, version publiée v1.0.125, aucune PR ouverte à la consultation. Dix demandes utilisateur consignées dans #46. Étape 1 : RG-32 (geste d'ajout armé sur pan, invalidé par pincement, fin légale bornée et déplacement directionnel), RG-33 (déplacement groupé des miniatures en une transaction, ordre et animation projetés). Calculs purs ajoutés, CI et validation iPad à effectuer. Aucun changement de format.
+- Restent calques texte/surligneur/images/mini-barres et exports ; lasso Pencil avec exception doigt sur pages clavier à confirmer via maquette ; accès opacité (curseur existant), diamètre optique et transition de survol, scintillement de couverture. Pas de modification majeure sans maquette validée. Ne pas considérer les dix demandes comme terminées.
+
 ## Figures du compagnon — 04/12/2026 (Claude, branche `claude/compagnon-figures`) ⏳
 - Demande : de temps en temps (pas souvent, désactivable), le trombone danse, fait du yoga, se déplie pour marcher comme une chenille.
 - `CompanionView` : `BuddyPose` + trois `KeyframeAnimator` imbriqués (un par figure, jeton = déclencheur), `BuddyBody` (trombone ou chenille, notes, tapis, « ommm »), `InchwormView`/`InchwormShape` ; marche calculée par `InchwormMath` (QualitySupport, testé : AUTO-11). Tirage toutes les 4–8 min (`trickInterval`), jamais si bulle, menu, glissé, app en arrière-plan ou « Réduire les animations ». Réglage `companion.tricks` (options du trombone, Réglages › App). « Fais une figure ! » : danse → yoga → chenille. Test d'interface `testCompanionDance` (captures).

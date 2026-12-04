@@ -685,6 +685,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Retours v1.0.125 (#46, étape 1)** : dézoom sans création de page parasite ; maintien-glisser déplace le groupe de pages sélectionnées dans son ordre. À compiler et vérifier sur iPad. |
 | 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |
 | 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
 | 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |

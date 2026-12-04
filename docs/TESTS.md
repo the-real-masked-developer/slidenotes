@@ -506,3 +506,6 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 
 - RG-30 — Conserver les assertions UI existantes ; vérifier aussi portrait, paysage et Split View : jonction exacte, sans espace ni chevauchement. CI précédente : -10,5 pt, échec ; nouvelle CI requise.
+
+- **RG-32 (#46)** : carnet 1/2 pages, pincer à fond et relâcher dix fois (portrait/paysage/horizontal), aucun ajout ni vibration ; un véritable tirage au-delà du bord ajoute une seule page ; tirage incomplet, diagonal, annulé, inertie : aucun ajout. Tester aussi carnet long. Calcul pur testé dans QualityChecks ; geste UIKit à vérifier sur appareil.
+- **RG-33 (#46)** : sélectionner plusieurs miniatures contiguës et non contiguës, maintenir puis glisser vers début/fin/milieu ; conserver ordre relatif, contenu, identifiants, marques, et sélection ; filtre marque-pages, appui sans déplacement, simple tap et glisser seul hors sélection. Calcul d'ordre testé ; validation iPad nécessaire.

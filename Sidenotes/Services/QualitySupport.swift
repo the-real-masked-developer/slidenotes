@@ -184,6 +184,32 @@ enum ReorderMath {
         guard gap != from, gap != from + 1 else { return nil }
         return gap > from ? gap - 1 : gap
     }
+
+    /// Même sémantique que Array.move : le gap est exprimé avant retrait.
+    static func moving<T>(_ values: [T], sources: IndexSet, gap: Int) -> [T] {
+        let bounded = min(max(gap, 0), values.count)
+        let indices = sources.filter { values.indices.contains($0) }
+        let moving = indices.map { values[$0] }
+        let removed = Set(indices)
+        var result = values.indices.filter { !removed.contains($0) }.map { values[$0] }
+        let destination = bounded - indices.filter { $0 < bounded }.count
+        result.insert(contentsOf: moving, at: destination)
+        return result
+    }
+}
+
+enum PagePullMath {
+    static func overscroll(offset: CGFloat, viewport: CGFloat, content: CGFloat,
+                           leading: CGFloat, trailing: CGFloat) -> CGFloat {
+        let end = max(-leading, content - viewport + trailing)
+        return max(0, offset - end)
+    }
+
+    static func progress(armed: Bool, overscroll: CGFloat, forward: CGFloat,
+                         cross: CGFloat, threshold: CGFloat) -> CGFloat {
+        guard armed, threshold > 0, forward > abs(cross) else { return 0 }
+        return min(1, max(0, min(overscroll, forward) / threshold))
+    }
 }
 
 /// Mode cours : la diapo visée est-elle une NOUVELLE diapo (et pas celle déjà prise) ?

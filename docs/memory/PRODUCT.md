@@ -63,3 +63,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 
 - 04/12/2026 — Volet Pages : jonction 0 pt avec le bas de la barre fixe, responsive, sans dépendance à la barre flottante.
+
+- 04/12/2026 — Retours v1.0.125 (#46) : voir les dix exigences R125-01 à R125-10. Aucun ajout automatique pendant dézoom ; déplacement des pages sélectionnées ensemble ; surligneur sous texte clavier ; images nouvelles devant le texte mais ordre modifiable ; mini-barre toujours accessible ; lasso Pencil avec exception à préciser sur pages clavier ; opacité accessible ; curseur fidèle au début de trait et sans scintillement ; couverture stable au zoom. Les autres comportements validés restent inchangés.

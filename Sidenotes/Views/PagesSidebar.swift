@@ -22,6 +22,10 @@ struct PagesSidebar: View {
     @GestureState private var lift: (id: UUID, point: CGPoint)?
     private var dragID: UUID? { lift?.id }
     private var dragPoint: CGPoint { lift?.point ?? .zero }
+    private func movingIDs(_ id: UUID) -> Set<UUID> {
+        selecting && selected.contains(id) ? selected.intersection(Set(model.pageIDs)) : [id]
+    }
+    private var liftedIDs: Set<UUID> { dragID.map(movingIDs) ?? [] }
     @State private var frames: [UUID: CGRect] = [:]
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -101,11 +105,15 @@ struct PagesSidebar: View {
                 state = (id, drag?.location ?? state?.point ?? start)
             }
             .onEnded { value in
-                guard case .second(true, let drag?) = value, let src = model.pageIDs.firstIndex(of: id),
+                guard case .second(true, let drag?) = value,
+                      hypot(drag.translation.width, drag.translation.height) >= 8,
                       let gap = dropGap(at: drag.location, moving: id) else { return }
-                guard gap != src && gap != src + 1 else { return }
+                let ids = model.pageIDs
+                let moving = movingIDs(id)
+                let sources = IndexSet(ids.indices.filter { moving.contains(ids[$0]) })
+                guard !sources.isEmpty, ReorderMath.moving(ids, sources: sources, gap: gap) != ids else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(Motion.snappy) { model.movePages(fromOffsets: IndexSet(integer: src), toOffset: gap) }
+                withAnimation(Motion.snappy) { model.movePages(fromOffsets: sources, toOffset: gap) }
             }
     }
 
@@ -197,17 +205,16 @@ struct PagesSidebar: View {
     /// Déplace seulement l'affichage des voisins, les cadres de référence et le
     /// recognizer de la page tenue restent stables jusqu'au dépôt.
     private func neighborOffset(_ id: UUID) -> CGSize {
-        guard let moving = dragID, moving != id,
+        guard let moving = dragID, !liftedIDs.contains(id),
               let gap = dropGap(at: dragPoint, moving: moving) else { return .zero }
+        let all = model.pageIDs
+        let movingSet = liftedIDs
+        let sources = IndexSet(all.indices.filter { movingSet.contains(all[$0]) })
         let ids = shown.map(\.id)
-        guard let source = ids.firstIndex(of: moving), let current = ids.firstIndex(of: id) else { return .zero }
-        let visibleGap = model.pageIDs.prefix(gap).filter { ids.contains($0) }.count
-        guard let destination = ReorderMath.destination(from: source, gap: visibleGap) else { return .zero }
-        let target: Int
-        if destination > source && current > source && current <= destination { target = current - 1 }
-        else if destination < source && current >= destination && current < source { target = current + 1 }
-        else { return .zero }
-        guard ids.indices.contains(target), let a = frames[id], let b = frames[ids[target]] else { return .zero }
+        let visible = Set(ids)
+        let projected = ReorderMath.moving(all, sources: sources, gap: gap).filter { visible.contains($0) }
+        guard let target = projected.firstIndex(of: id), ids.indices.contains(target),
+              let a = frames[id], let b = frames[ids[target]] else { return .zero }
         return CGSize(width: b.midX - a.midX, height: b.midY - a.midY)
     }
 
@@ -250,13 +257,13 @@ struct PagesSidebar: View {
                         onSelect(index)
                     }
                 }
-                .opacity(dragID == id ? 0.35 : 1)
-                .scaleEffect(dragID == id ? 0.94 : 1)
+                .opacity(liftedIDs.contains(id) ? 0.35 : 1)
+                .scaleEffect(liftedIDs.contains(id) ? 0.94 : 1)
                 .background(GeometryReader { g in
                     Color.clear.preference(key: ThumbFramesKey.self, value: [id: g.frame(in: .named("pagesGrid"))])
                 })
                 // Maintenir puis glisser : réorganiser (un trait montre où la page sera déposée).
-                .gesture(reorderGesture(id), including: selecting ? .subviews : .all)
+                .gesture(reorderGesture(id), including: .all)
             // Numéro et options de la page.
             Menu { pageMenu(id: id, landscape: landscape) } label: {
                 HStack(spacing: 3) {

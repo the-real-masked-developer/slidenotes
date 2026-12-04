@@ -146,6 +146,18 @@ require(ReorderMath.destination(from: 0, gap: ReorderMath.gap(from: 0, dx: 90, s
 require(ReorderMath.destination(from: 5, gap: ReorderMath.gap(from: 5, dx: -180, slot: 30, count: 8)) == 0, "glisser jusqu'au début")
 require(ReorderMath.destination(from: 6, gap: ReorderMath.gap(from: 6, dx: 900, slot: 30, count: 8)) == 7, "glisser au-delà de la fin")
 
+// RG-32 : un carnet plus court que l'écran n'est pas déjà en dépassement.
+require(PagePullMath.overscroll(offset: -60, viewport: 900, content: 240, leading: 60, trailing: 90) == 0, "carnet court au repos")
+require(PagePullMath.overscroll(offset: 55, viewport: 900, content: 240, leading: 60, trailing: 90) == 115, "vrai dépassement carnet court")
+require(PagePullMath.progress(armed: false, overscroll: 400, forward: 400, cross: 0, threshold: 110) == 0, "zoom invalide le swipe")
+require(PagePullMath.progress(armed: true, overscroll: 400, forward: 5, cross: 0, threshold: 110) < 1, "pas d'ajout sans déplacement volontaire")
+require(PagePullMath.progress(armed: true, overscroll: 140, forward: 150, cross: 10, threshold: 110) == 1, "tirage volontaire")
+require(PagePullMath.progress(armed: true, overscroll: 140, forward: 120, cross: 160, threshold: 110) == 0, "geste transversal exclu")
+// RG-33 : déplacement multiple, y compris non contigu, ordre relatif conservé.
+require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 5) == [0, 2, 4, 1, 3], "groupe vers la fin")
+require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 0) == [1, 3, 0, 2, 4], "groupe vers le début")
+require(ReorderMath.moving([0, 1, 2, 3], sources: IndexSet([1, 2]), gap: 2) == [0, 1, 2, 3], "groupe déjà à destination")
+
 // MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
 var slideA = [UInt8](repeating: 230, count: 24 * 16)
 for i in stride(from: 30, to: 120, by: 3) { slideA[i] = 40 }                 // quelques lignes de texte

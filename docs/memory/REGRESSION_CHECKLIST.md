@@ -67,3 +67,5 @@
 
 
 - RG-30 : vérifier la jonction exacte du volet au chrome fixe en portrait, paysage, Split View et après bascule de la barre flottante ; ne pas relâcher les assertions UI existantes.
+
+- RG-32/33 (#46) : aucun ajout via zoom ou inertie, geste volontaire au-delà de la fin légale uniquement ; déplacement groupé ordonné avec IndexSet en une opération et aucun mouvement sur simple appui. Tester gestes réels, filtre et rotation.
