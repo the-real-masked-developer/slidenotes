@@ -31,6 +31,9 @@ struct SidenotesApp: App {
                     BackupManager.shared.store = store
                     LocalShareServer.shared.store = store       // partage avec le PC (si activé, app ouverte)
                     LocalShareServer.shared.setForeground(scenePhase == .active)
+                    #if targetEnvironment(macCatalyst)
+                    MacSelfTest.startShareTestIfRequested(store: store)   // seulement pour la vérification sur GitHub
+                    #endif
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
                     BackupManager.shared.resumePending()
                     AppUpdater.shared.verifyAfterUpdate()

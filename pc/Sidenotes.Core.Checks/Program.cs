@@ -4,6 +4,13 @@ using Sidenotes.Core;
 using Sidenotes.Core.Checks;
 
 // Vérifications de Sidenotes pour PC : vecteurs communs avec Swift, mDNS, jumelage et copie de bout en bout.
+// « --live <fichier> » : test contre la vraie app Mac (CI macOS), voir LiveCheck.
+if (args.Length >= 2 && args[0] == "--live")
+{
+    await LiveCheck.RunAsync(args[1]);
+    return;
+}
+
 static void Require(bool condition, string message)
 {
     if (condition) return;

@@ -67,5 +67,23 @@ enum MacSelfTest {
         fflush(stdout)
         exit(failures.isEmpty ? 0 : 1)
     }
+
+    /// Test de bout en bout du partage avec le PC (CI) : `-SidenotesShareTest <fichier>` rend ce Mac visible
+    /// sous le nom « Mac de test », accepte le jumelage sans question, crée un carnet de test et écrit le port
+    /// d'écoute dans <fichier>. Le client PC (`pc/Sidenotes.Core.Checks --live`) fait le reste.
+    @MainActor static func startShareTestIfRequested(store: LibraryStore) {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-SidenotesShareTest"), i + 1 < args.count else { return }
+        let file = args[i + 1]
+        if !store.documents.contains(where: { $0.title == "Carnet de test PC" }) {
+            _ = store.createDocument(title: "Carnet de test PC", cover: true)
+        }
+        let share = LocalShareServer.shared
+        share.acceptPairingWithoutAsking = true
+        share.onReady = { port in try? String(port).write(toFile: file, atomically: true, encoding: .utf8) }
+        share.rename("Mac de test")
+        share.setEnabled(true)
+        share.setForeground(true)
+    }
 }
 #endif

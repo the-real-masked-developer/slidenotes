@@ -35,6 +35,9 @@ final class LocalShareServer {
     @ObservationIgnored private var sessions: [ObjectIdentifier: ShareSession] = [:]
     @ObservationIgnored private var foreground = false
     @ObservationIgnored private var promptAlert: UIAlertController?
+    /// Vérification automatique (CI, app Mac lancée avec `-SidenotesShareTest`) : port prêt, jumelage accepté sans question.
+    @ObservationIgnored var onReady: ((UInt16) -> Void)?
+    @ObservationIgnored var acceptPairingWithoutAsking = false
 
     private init() {
         let d = UserDefaults.standard
@@ -111,6 +114,7 @@ final class LocalShareServer {
         switch state {
         case .ready:
             status = .visible
+            if let port = listener?.port?.rawValue { onReady?(port) }
         case .waiting(let error), .failed(let error):
             if case .dns(let code) = error, code == -65570 {   // kDNSServiceErr_PolicyDenied : réseau local refusé
                 status = .failed("autorise « Réseau local » pour Sidenotes dans les Réglages de l'appareil")
@@ -149,6 +153,7 @@ final class LocalShareServer {
 
     /// Demande à l'utilisateur. Faux si une demande est déjà affichée (une seule à la fois).
     func askPairing(pcName: String, code: String, answer: @escaping (Bool) -> Void) -> Bool {
+        if acceptPairingWithoutAsking { answer(true); return true }
         guard promptAlert == nil, let top = Self.topController() else { return false }
         let alert = UIAlertController(
             title: "Jumeler « \(pcName) » ?",

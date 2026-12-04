@@ -144,6 +144,25 @@ jobs:
           fi
           exit $OK
 
+      # Partage avec le PC, pour de vrai : l'app Mac compilée sert un carnet de test au client PC (.NET).
+      - name: Partage avec le PC (app Mac réelle et client PC)
+        if: steps.mac.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set +e
+          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          PORTFILE="$RUNNER_TEMP/sidenotes-share-port"
+          rm -f "$PORTFILE"
+          "$BIN" -SidenotesShareTest "$PORTFILE" > share-app.log 2>&1 &
+          P=$!
+          dotnet --list-sdks | tail -3
+          dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --live "$PORTFILE"
+          CODE=$?
+          kill $P 2>/dev/null
+          if [ $CODE -ne 0 ]; then echo "Journal de l'app Mac :"; tail -40 share-app.log; fi
+          exit $CODE
+
       - name: Erreurs de compilation Mac
         if: steps.mac.outcome == 'failure'
         run: grep -E "error:" build-mac.log | sort -u | head -80 || true
@@ -208,6 +227,17 @@ jobs:
           Start-Sleep -Seconds 20
           if ($p.HasExited) { Write-Host "FERMÉE : l'app PC s'est arrêtée (code $($p.ExitCode))"; exit 1 }
           Write-Host "OUVERTE : l'app PC tourne toujours après 20 s"
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("pc-launch.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes("pc-launch.png"))
+            Write-Host "CAPTURE-BEGIN pc-launch"
+            for ($i = 0; $i -lt $data.Length; $i += 900) { Write-Host ("B64 " + $data.Substring($i, [Math]::Min(900, $data.Length - $i))) }
+            Write-Host "CAPTURE-END"
+          } catch { Write-Host "Capture d'écran impossible : $_" }
           Stop-Process -Id $p.Id -Force
       - name: Conserver l'app PC
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
