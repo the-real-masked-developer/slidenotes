@@ -3,7 +3,7 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main, 'chatgpt/**', 'claude/**']
-    paths: ['Sidenotes/**', 'InkTests/**', 'UITests/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**', 'pc/**']
+    paths: ['Sidenotes/**', 'InkTests/**', 'UITests/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
   workflow_dispatch:
 
 permissions:
@@ -82,107 +82,6 @@ jobs:
           export RELEASE_DESCRIPTION="$(git log -1 --format=%s)"
           python3 scripts/release_metadata.py "$VERSION" "$BUILD_NUMBER"
 
-      # Même app pour Mac (Mac Catalyst). Ne bloque jamais l'IPA : en cas d'échec, la version iPad sort quand même.
-      - name: Compiler pour Mac (Mac Catalyst)
-        id: mac
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project Sidenotes.xcodeproj \
-            -scheme Sidenotes \
-            -configuration Release \
-            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
-            -derivedDataPath build-mac \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
-            | tee build-mac.log
-          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
-          codesign --force --deep --sign - "$APP"
-          codesign --verify --deep --strict "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" Sidenotes-Mac.zip
-          ls -la Sidenotes-Mac.zip
-
-      # Vérifie que l'app Mac se lance vraiment : auto-test (trousseau, signet de dossier), puis 25 s
-      # d'ouverture normale avec une capture d'écran. Ne bloque jamais l'IPA.
-      - name: Lancer l'app Mac (vérification)
-        if: steps.mac.outcome == 'success'
-        continue-on-error: true
-        run: |
-          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
-          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
-          "$BIN" -SidenotesSelfTest > selftest.log 2>&1 &
-          P=$!
-          for i in $(seq 60); do kill -0 $P 2>/dev/null || break; sleep 1; done
-          kill $P 2>/dev/null || true
-          grep SELFTEST selftest.log || { echo "Auto-test sans réponse :"; tail -30 selftest.log; }
-          OK=0; grep -q "SELFTEST OK" selftest.log || OK=1
-
-          "$BIN" > run.log 2>&1 &
-          P=$!
-          sleep 25
-          if kill -0 $P 2>/dev/null; then
-            echo "OUVERTE : l'app Mac tourne toujours après 25 s"
-            screencapture -x mac-launch.png || true
-            kill $P
-          else
-            echo "FERMÉE : l'app Mac s'est arrêtée au lancement"
-            tail -40 run.log
-            for f in ~/Library/Logs/DiagnosticReports/Sidenotes*; do [ -f "$f" ] && head -c 8000 "$f"; done
-            OK=1
-          fi
-          if [ -s mac-launch.png ]; then
-            sips -Z 1400 -s format jpeg mac-launch.png --out mac-launch.jpg >/dev/null
-            python3 - <<'PY'
-          import base64
-          data = base64.b64encode(open("mac-launch.jpg", "rb").read()).decode()
-          print("CAPTURE-BEGIN mac-launch")
-          for i in range(0, len(data), 900):
-              print("B64 " + data[i:i + 900])
-          print("CAPTURE-END")
-          PY
-          fi
-          exit $OK
-
-      # Partage avec le PC, pour de vrai : l'app Mac compilée sert un carnet de test au client PC (.NET).
-      - name: Partage avec le PC (app Mac réelle et client PC)
-        if: steps.mac.outcome == 'success'
-        continue-on-error: true
-        run: |
-          set +e
-          APP=$(ls -d build-mac/Build/Products/Release-maccatalyst/*.app | head -1)
-          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
-          PORTFILE="$RUNNER_TEMP/sidenotes-share-port"
-          rm -f "$PORTFILE"
-          "$BIN" -SidenotesShareTest "$PORTFILE" > share-app.log 2>&1 &
-          P=$!
-          dotnet --list-sdks | tail -3
-          for i in $(seq 60); do [ -s "$PORTFILE" ] && break; sleep 1; done
-          # Diagnostic Bonjour : l'annonce est-elle visible par le système (dns-sd) et par une requête ponctuelle (dig) ?
-          dns-sd -B _sidenotes._tcp local. > dnssd.log 2>&1 &
-          D=$!; sleep 4; kill $D 2>/dev/null
-          echo "dns-sd :"; head -8 dnssd.log
-          echo "dig :"; dig @224.0.0.251 -p 5353 _sidenotes._tcp.local PTR +time=2 +tries=1 2>&1 | grep -E "ANSWER|PTR|timed out|status" | head -6
-          dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --live "$PORTFILE"
-          CODE=$?
-          kill $P 2>/dev/null
-          if [ $CODE -ne 0 ]; then echo "Journal de l'app Mac :"; tail -40 share-app.log; fi
-          exit $CODE
-
-      - name: Erreurs de compilation Mac
-        if: steps.mac.outcome == 'failure'
-        run: grep -E "error:" build-mac.log | sort -u | head -80 || true
-
-      - name: Conserver l'app Mac
-        if: steps.mac.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Sidenotes-mac
-          path: Sidenotes-Mac.zip
-          retention-days: 30
-          archive: true
-          if-no-files-found: error
-
       - name: Conserver l'IPA et les métadonnées
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -204,87 +103,6 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
-  # Sidenotes pour PC (Windows) : logique testée, puis exe autonome. Ne bloque jamais l'IPA.
-  pc:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: .NET disponible
-        run: dotnet --list-sdks
-      - name: Tester la logique (vecteurs communs, mDNS, jumelage, copie)
-        run: dotnet run -c Release --project pc/Sidenotes.Core.Checks
-      - name: Compiler Sidenotes pour PC
-        shell: pwsh
-        run: |
-          dotnet publish pc/Sidenotes.PC/Sidenotes.PC.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-            -p:Version=1.0.${{ github.run_number }} -o publish
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -Path publish/Sidenotes.exe -DestinationPath Sidenotes-PC.zip
-          Get-Item Sidenotes-PC.zip | Format-List Name, Length
-      - name: Lancer l'app PC (vérification)
-        shell: pwsh
-        run: |
-          $p = Start-Process publish/Sidenotes.exe -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited) { Write-Host "FERMÉE : l'app PC s'est arrêtée (code $($p.ExitCode))"; exit 1 }
-          Write-Host "OUVERTE : l'app PC tourne toujours après 20 s"
-          try {
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("pc-launch.png", [System.Drawing.Imaging.ImageFormat]::Png)
-            $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes("pc-launch.png"))
-            Write-Host "CAPTURE-BEGIN pc-launch"
-            for ($i = 0; $i -lt $data.Length; $i += 900) { Write-Host ("B64 " + $data.Substring($i, [Math]::Min(900, $data.Length - $i))) }
-            Write-Host "CAPTURE-END"
-          } catch { Write-Host "Capture d'écran impossible : $_" }
-          Stop-Process -Id $p.Id -Force
-      - name: Conserver l'app PC
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Sidenotes-pc
-          path: Sidenotes-PC.zip
-          retention-days: 30
-          archive: true
-          if-no-files-found: error
-
-  # Découverte des appareils contre un vrai service Bonjour (Avahi) : les runners macOS bloquent le multicast.
-  pc-discovery:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Annoncer un faux iPad avec Avahi
-        run: |
-          sudo apt-get install -y -q avahi-daemon > /dev/null
-          sudo tee /etc/avahi/services/sidenotes-test.service > /dev/null <<'XML'
-          <?xml version="1.0" standalone='no'?>
-          <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
-          <service-group>
-            <name>iPad de Léa</name>
-            <service>
-              <type>_sidenotes._tcp</type>
-              <port>51234</port>
-              <txt-record>id=device-avahi-test</txt-record>
-              <txt-record>kind=iPad</txt-record>
-            </service>
-          </service-group>
-          XML
-          sudo systemctl restart avahi-daemon
-          sleep 3
-          systemctl is-active avahi-daemon
-      - name: Le client PC trouve l'appareil
-        run: dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --browse "iPad de Léa"
-
   verify-artifact:
     needs: build
     runs-on: ubuntu-latest
@@ -305,9 +123,8 @@ jobs:
           done
 
   release:
-    # L'app PC est attendue mais facultative : la version iPad sort même si elle échoue.
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.verify-artifact.result == 'success'
-    needs: [build, verify-artifact, pc]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, verify-artifact]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -316,18 +133,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Sidenotes-ipa
-          digest-mismatch: error
-      - name: Récupérer l'app Mac (si elle a été compilée)
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Sidenotes-mac
-          digest-mismatch: error
-      - name: Récupérer l'app PC (si elle a été compilée)
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Sidenotes-pc
           digest-mismatch: error
       - name: Publier une release stable complète
         env:
@@ -349,10 +154,4 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sidenotes $VERSION" --generate-notes
           fi
           gh release upload "$TAG" Sidenotes.ipa update.json SHA256SUMS AppIcon.png --repo "$GITHUB_REPOSITORY" --clobber
-          if [ -s Sidenotes-Mac.zip ]; then
-            gh release upload "$TAG" Sidenotes-Mac.zip --repo "$GITHUB_REPOSITORY" --clobber
-          fi
-          if [ -s Sidenotes-PC.zip ]; then
-            gh release upload "$TAG" Sidenotes-PC.zip --repo "$GITHUB_REPOSITORY" --clobber
-          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

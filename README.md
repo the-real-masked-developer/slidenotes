@@ -91,7 +91,7 @@ Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonction
 | Il te faut | |
 |---|---|
 | Un Mac | macOS 14 (Sonoma) ou plus récent, puce Apple ou Intel |
-| Le fichier | `Sidenotes-Mac.zip`, sur la page de la version (à côté de `Sidenotes.ipa`) |
+| Le fichier | `Sidenotes-Mac.zip`, dans la dernière release **« Sidenotes pour Mac »** de la [page des versions](https://github.com/the-real-masked-developer/slidenotes/releases) |
 
 1. Télécharge `Sidenotes-Mac.zip` et double-clique dessus : l'app **Sidenotes** apparaît.
 2. Glisse-la dans le dossier **Applications**.
@@ -112,7 +112,7 @@ Sur Mac, la souris ou le trackpad **écrit directement** (*⋯ › Dessiner avec
 | Une photo sur la page affichée du Mac | Sur le Mac, touche **📷** : une fenêtre « Prends la photo avec ton iPhone ou ton iPad » s'ouvre. Sur l'iPhone ou l'iPad, **ouvre le même carnet** : un bandeau **« Ton Mac attend une photo · Prendre la photo »** apparaît. Prends la photo : elle arrive sur la page affichée du Mac (rognée, avec son texte), et la fenêtre du Mac se ferme toute seule. |
 | Toutes les diapos d'un cours | Sur l'iPhone : **Mode cours › Cet appareil filme les diapos**. Garde le carnet ouvert sur le Mac : chaque diapo y arrive au fil du cours. |
 
-Ça passe par la bibliothèque iCloud Drive commune : les deux appareils doivent avoir **Sidenotes ouvert sur le même carnet**. Compte quelques secondes. Une demande sans réponse est oubliée après 3 minutes. Pour mettre à jour : télécharge le nouveau `Sidenotes-Mac.zip` et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
+Ça passe par la bibliothèque iCloud Drive commune : les deux appareils doivent avoir **Sidenotes ouvert sur le même carnet**. Compte quelques secondes. Une demande sans réponse est oubliée après 3 minutes. **Mises à jour du Mac** : la version Mac n'est refaite que quand c'est utile (pas à chaque version de l'iPad). Pour mettre à jour : télécharge le `Sidenotes-Mac.zip` de la dernière release « Sidenotes pour Mac » et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
 
 <details>
 <summary><b>macOS dit que l'app « est endommagée »</b></summary>
@@ -131,7 +131,7 @@ Sur ton PC, **Sidenotes pour PC** récupère tout seul les carnets de ton iPad, 
 | Il te faut | |
 |---|---|
 | Un PC | Windows 10 ou 11 (64 bits) |
-| Le fichier | `Sidenotes-PC.zip`, sur la page de la version (à côté de `Sidenotes.ipa`) |
+| Le fichier | `Sidenotes-PC.zip`, dans la dernière release **« Sidenotes pour PC »** de la [page des versions](https://github.com/the-real-masked-developer/slidenotes/releases). Elle n'est refaite que quand l'app PC change : pas besoin de la remplacer à chaque version de l'iPad. |
 | Le même Wi-Fi | Celui de la maison, ou le partage de connexion de ton téléphone. ⚠️ Les Wi-Fi d'école, d'université (eduroam) et publics **isolent les appareils** : ça n'y marche pas. |
 
 1. Télécharge `Sidenotes-PC.zip`, fais **clic droit › Extraire tout…**, puis range `Sidenotes.exe` où tu veux (par exemple dans Documents).
@@ -804,7 +804,7 @@ Sidenotes/
 
 **Organisation du projet** : l'app est développée à deux IA (Claude et ChatGPT), qui suivent les mêmes règles ([`AGENTS.md`](AGENTS.md)) et partagent une mémoire commune dans [`docs/memory/`](docs/memory) (vision et préférences, décisions, travaux en cours).
 
-**Compiler** : `.github/workflows/build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. Sideloadly signe et installe ensuite l'IPA avec ton identifiant Apple depuis ton PC. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
+**Compiler** : trois compilations séparées. `build-ipa.yml` : l'app iPhone / iPad, à chaque modification de l'app (release « Sidenotes 1.0.N », celle que lit la mise à jour de l'app). `build-mac.yml` : la version Mac, seulement à la demande (*Actions › Compiler l'app Mac › Run workflow*), release « Sidenotes pour Mac ». `build-pc.yml` : l'app PC, seulement quand `pc/` ou le protocole change, release « Sidenotes pour PC ». Les releases Mac et PC ne sont jamais marquées « latest » : la mise à jour de l'iPad ne les voit pas. Pour l'iPad, `build-ipa.yml`. Un Mac GitHub génère le projet avec [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`project.yml`), puis compile sans signature. Un runner Linux récupère et vérifie l'archive et ses empreintes SHA-256 avant la publication depuis `main`. Sideloadly signe et installe ensuite l'IPA avec ton identifiant Apple depuis ton PC. Les actions de compilation utilisent Node.js 24 et sont épinglées à des commits précis ; Dependabot propose les mises à jour chaque semaine, sans fusion automatique. Node.js ne fait pas partie de l'app iOS.
 
 ---
 
@@ -812,7 +812,8 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 04/12/2026 (9) | **Mode cours repensé : les pages à cadres.** Dès la création (*Nouveau carnet › Cours avec diapos*) ou plus tard. **Mode photo** sur l'accueil (et appui long sur l'icône) : l'iPhone qui photographie démarre la caméra du cours en un geste. Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. **Sécurité** : un appareil pas à jour (le Mac, par exemple) ouvre ces carnets en lecture seule au lieu d'effacer ce qu'il ne connaît pas. |
+| 04/12/2026 (10) | **Mode cours repensé : les pages à cadres.** Dès la création (*Nouveau carnet › Cours avec diapos*) ou plus tard. **Mode photo** sur l'accueil (et appui long sur l'icône) : l'iPhone qui photographie démarre la caméra du cours en un geste. Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. **Sécurité** : un appareil pas à jour (le Mac, par exemple) ouvre ces carnets en lecture seule au lieu d'effacer ce qu'il ne connaît pas. |
+| 04/12/2026 (9) | **Compilations séparées** : une modification de l'app iPhone / iPad ne recompile plus le Mac ni le PC. La version Mac est refaite à la demande, l'app PC seulement quand elle change ; chacune a sa propre release (« Sidenotes pour Mac », « Sidenotes pour PC »), sans toucher aux mises à jour de l'iPad. |
 | 04/12/2026 (8) | **Sidenotes pour PC (Windows)** : une app pour ton PC qui trouve tout seul ton iPad, iPhone ou Mac sur le même Wi-Fi et y copie chaque carnet en PDF et en `.sidenotes`, avec les anciennes versions. Sur l'iPad : *Réglages › Données › Partage avec ton PC* (coupé par défaut), jumelage par un code à comparer, tout est chiffré. `Sidenotes-PC.zip` sur la page de la version. |
 | 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. La souris écrit directement (« Dessiner avec le doigt » activé d'office sur Mac). Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
 | 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |
