@@ -39,7 +39,12 @@ struct BuddyPose {
     var arms: CGFloat = 0             // danse : petits bras visibles
     var point: CGFloat = 0            // danse : bras pointé en haut (1) ou en bas (-1), le geste disco
     var om: CGFloat = 0               // yoga : « ommm… »
-    var mat: CGFloat = 0              // yoga : tapis
+    var mat: CGFloat = 0              // yoga : tapis déroulé (0 roulé, 1 à plat)
+    var offsetX: CGFloat = 0          // yoga : saute sur son tapis (vers le milieu de l'écran)
+    var yoga: CGFloat = 0             // yoga : étape du salut au soleil (voir `YogaPoses`)
+    var yogaOn: CGFloat = 0           // yoga : petits bras et tapis présents
+    var roll: CGFloat = 0             // yoga : tapis roulé tenu dans les mains (1) ou posé au sol (0)
+    var sun: CGFloat = 0              // yoga : le soleil se lève devant lui
 
     /// Trois figures superposées (une seule joue à la fois ; les autres sont au repos).
     func combined(_ o: BuddyPose) -> BuddyPose {
@@ -50,6 +55,8 @@ struct BuddyPose {
         r.notes = max(notes, o.notes); r.disco = max(disco, o.disco); r.spin += o.spin
         r.arms = max(arms, o.arms); r.point += o.point
         r.om = max(om, o.om); r.mat = max(mat, o.mat)
+        r.offsetX += o.offsetX; r.yoga += o.yoga; r.yogaOn = max(yogaOn, o.yogaOn)
+        r.roll = max(roll, o.roll); r.sun = max(sun, o.sun)
         return r
     }
 }
@@ -65,6 +72,10 @@ struct BuddyBody: View {
     let walkDir: CGFloat
 
     var body: some View {
+        let yogaOn = pose.yogaOn > 0.001
+        let yf = YogaPoses.frame(at: Double(pose.yoga))
+        let rotation = pose.rotation + (yogaOn ? yf.rotation : 0)
+        let stretch = pose.scaleY * (yogaOn ? CGFloat(yf.stretch) : 1)
         ZStack {
             if pose.disco > 0.01 {
                 DiscoLights(spin: pose.spin).opacity(Double(pose.disco))
@@ -72,10 +83,15 @@ struct BuddyBody: View {
                     .offset(y: -122 + 66 * pose.disco)
                     .opacity(Double(min(pose.disco * 2, 1)))
             }
-            if pose.mat > 0.01 {
-                Capsule().fill(Theme.lavenderDeep.opacity(0.75))
-                    .frame(width: 46 * pose.mat, height: 5)
-                    .offset(y: 35)
+            if yogaOn {
+                // Derrière lui : le soleil qui se lève et le tapis (retournés s'il est à droite de l'écran).
+                ZStack {
+                    YogaSun(spin: pose.spin).offset(x: 54, y: 26 - 80 * pose.sun).opacity(Double(pose.sun))
+                    YogaMat(progress: pose.mat)
+                }
+                .frame(width: 54, height: 90)
+                .scaleEffect(x: walkDir, y: 1)
+                .opacity(Double(min(pose.yogaOn * 3, 1)))
             }
             if pose.unfold > 0.001 {
                 // Chenille : le fil se déplie à plat, rampe, puis se réenroule (dessin du fil lui-même).
@@ -90,10 +106,21 @@ struct BuddyBody: View {
                     if pose.arms > 0.01 {
                         DiscoArms(point: pose.point).opacity(Double(pose.arms))
                     }
+                    if yogaOn {
+                        YogaArms(step: pose.yoga).opacity(Double(min(pose.yogaOn * 3, 1)))
+                    }
                 }
                 .frame(width: 31, height: 66)
-                .scaleEffect(x: pose.scaleX * walkDir, y: pose.scaleY, anchor: .bottom)
-                .rotationEffect(.degrees(pose.rotation * Double(walkDir)), anchor: .bottom)
+                .scaleEffect(x: pose.scaleX * walkDir, y: stretch, anchor: .bottom)
+                .rotationEffect(.degrees(rotation * Double(walkDir)), anchor: .bottom)
+                .offset(x: pose.offsetX * walkDir, y: pose.offsetY)
+            }
+            if yogaOn, pose.mat < 0.999 || pose.roll > 0.001 {
+                // Le tapis roulé : dans ses mains, puis posé au sol où il se déroule (ou se réenroule à la fin).
+                YogaRoll(pose: pose, rotation: rotation, stretch: stretch)
+                    .frame(width: 54, height: 90)
+                    .scaleEffect(x: walkDir, y: 1)
+                    .opacity(Double(min(pose.yogaOn * 3, 1)))
             }
             if pose.notes > 0.01 {
                 let rise = 26 * pose.notes
@@ -106,11 +133,112 @@ struct BuddyBody: View {
             if pose.om > 0.01 {
                 Text("ommm…").font(.system(size: 11, weight: .semibold).italic()).foregroundStyle(Theme.ink.opacity(0.75))
                     .fixedSize()
-                    .offset(x: 6 * walkDir, y: -50)
+                    .offset(x: (pose.offsetX + 4) * walkDir, y: -52)
                     .opacity(Double(pose.om))
             }
         }
-        .offset(y: pose.offsetY)
+    }
+}
+
+/// Yoga : petits bras (épaules sur le fil extérieur), dans le cadre du trombone (31 × 66).
+struct YogaArms: View {
+    let step: CGFloat
+
+    var body: some View {
+        let h = YogaPoses.hands(at: Double(step))
+        let l = YogaPoses.leftShoulder, r = YogaPoses.rightShoulder
+        ZStack {
+            Path { p in
+                p.move(to: l); p.addLine(to: h.left)
+                p.move(to: r); p.addLine(to: h.right)
+            }
+            .stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            YogaGlove().position(h.left)
+            YogaGlove().position(h.right)
+        }
+        .frame(width: 31, height: 66)
+    }
+}
+
+struct YogaGlove: View {
+    var body: some View {
+        Circle().fill(.white).overlay(Circle().stroke(Theme.ink, lineWidth: 1.2)).frame(width: 6, height: 6)
+    }
+}
+
+/// Mesures du tapis de yoga (repère du cadre 54 × 90, centré ; départ vers la droite ; sol à y = 33).
+enum YogaMatLayout {
+    static let start: CGFloat = 8            // bord du tapis, juste devant ses pieds
+    static let length: CGFloat = 50
+    static let thickness: CGFloat = 3.5
+    static let ground: CGFloat = 33
+    static func rollRadius(_ progress: CGFloat) -> CGFloat { 6.5 - 4 * progress }
+}
+
+/// Le tapis à plat, déroulé jusqu'à `progress`.
+struct YogaMat: View {
+    let progress: CGFloat
+
+    var body: some View {
+        let w = max(YogaMatLayout.length * progress, 0.1)
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 1.5).fill(Theme.lavenderDeep.opacity(0.9))
+            Rectangle().fill(Color.white.opacity(0.35)).frame(height: 0.8).offset(y: -0.6)
+        }
+        .frame(width: w, height: YogaMatLayout.thickness)
+        .offset(x: YogaMatLayout.start + w / 2, y: YogaMatLayout.ground + YogaMatLayout.thickness / 2)
+        .opacity(progress > 0.01 ? 1 : 0)
+    }
+}
+
+/// Le tapis roulé : tenu dans ses mains (suit ses bras et son corps penché), puis posé au sol au bout du tapis.
+struct YogaRoll: View {
+    let pose: BuddyPose
+    let rotation: Double
+    let stretch: CGFloat
+
+    var body: some View {
+        // Mains (repère du trombone 31 × 66) → repère du cadre : pied en (0, 33), corps penché et étiré autour du pied.
+        let h = YogaPoses.hands(at: Double(pose.yoga))
+        let mx = (h.left.x + h.right.x) / 2 - 15.5, my = (h.left.y + h.right.y) / 2 - 66
+        let a = rotation * Double.pi / 180
+        let sx = mx * pose.scaleX, sy = my * stretch
+        let held = CGPoint(x: sx * CGFloat(cos(a)) - sy * CGFloat(sin(a)) + pose.offsetX,
+                           y: sx * CGFloat(sin(a)) + sy * CGFloat(cos(a)) + YogaMatLayout.ground + pose.offsetY)
+        let radius = YogaMatLayout.rollRadius(pose.mat)
+        let onGround = CGPoint(x: YogaMatLayout.start + YogaMatLayout.length * pose.mat,
+                               y: YogaMatLayout.ground + YogaMatLayout.thickness - radius)
+        let t = pose.roll
+        let c = CGPoint(x: onGround.x + (held.x - onGround.x) * t, y: onGround.y + (held.y - onGround.y) * t)
+        ZStack {
+            Circle().fill(Theme.lavenderDeep).frame(width: 2 * radius, height: 2 * radius)
+            Circle().trim(from: 0.1, to: 0.75)
+                .stroke(Color.white.opacity(0.5), lineWidth: 0.8)
+                .frame(width: radius, height: radius)
+                .rotationEffect(.degrees(Double(-pose.mat) * 720))
+            Circle().stroke(Theme.ink.opacity(0.6), lineWidth: 0.8).frame(width: 2 * radius, height: 2 * radius)
+        }
+        .offset(x: c.x, y: c.y)
+    }
+}
+
+/// Le soleil qui se lève pendant le salut au soleil : disque doré, rayons qui tournent doucement.
+struct YogaSun: View {
+    let spin: CGFloat
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<8, id: \.self) { k in
+                Capsule().fill(Color.orange.opacity(0.75))
+                    .frame(width: 2, height: 5)
+                    .offset(y: -13)
+                    .rotationEffect(.degrees(Double(k) * 45 + Double(spin) * 90))
+            }
+            Circle()
+                .fill(LinearGradient(colors: [Color.yellow, Color.orange], startPoint: .top, endPoint: .bottom))
+                .frame(width: 16, height: 16)
+                .shadow(color: .orange.opacity(0.6), radius: 5)
+        }
     }
 }
 
@@ -564,42 +692,82 @@ struct CompanionOverlay: View {
                     }
                 }
             } keyframes: { _ in
-                // Yoga : yeux fermés, tapis, il s'étire vers le haut, puis se penche d'un côté et de l'autre.
-                KeyframeTrack(\.eyesClosed) {
-                    MoveKeyframe(1)
-                    LinearKeyframe(1, duration: 4.2)
+                // Yoga : il déroule son tapis avec ses petits bras, saute dessus, fait le salut au soleil
+                // (mains jointes, bras vers le ciel, pince avant, dos plat…), puis le tapis se réenroule.
+                KeyframeTrack(\.yogaOn) {
+                    LinearKeyframe(1, duration: 0.2)
+                    LinearKeyframe(1, duration: 8.9)
+                    LinearKeyframe(0, duration: 0.3)
+                }
+                KeyframeTrack(\.yoga) {
+                    LinearKeyframe(0, duration: 0.2)
+                    CubicKeyframe(1, duration: 0.5)      // il se penche pour poser le tapis
+                    CubicKeyframe(2, duration: 0.5)      // il le pousse : le tapis se déroule
+                    LinearKeyframe(2, duration: 0.8)     // saute dessus
+                    CubicKeyframe(3, duration: 0.5)      // mains jointes
+                    CubicKeyframe(4, duration: 0.8)      // bras vers le soleil
+                    CubicKeyframe(5, duration: 0.9)      // pince avant
+                    CubicKeyframe(6, duration: 0.6)      // dos plat
+                    CubicKeyframe(7, duration: 0.6)      // pince avant
+                    CubicKeyframe(8, duration: 0.8)      // bras vers le soleil
+                    CubicKeyframe(9, duration: 0.6)      // mains jointes
+                    CubicKeyframe(10, duration: 0.4)     // petit salut
+                    CubicKeyframe(11, duration: 0.4)
+                    CubicKeyframe(12, duration: 0.4)     // bras relâchés
+                    LinearKeyframe(12, duration: 0.9)
                     MoveKeyframe(0)
                 }
+                KeyframeTrack(\.roll) {
+                    MoveKeyframe(1)
+                    LinearKeyframe(1, duration: 0.6)
+                    CubicKeyframe(0, duration: 0.45)    // posé au sol
+                    LinearKeyframe(0, duration: 8.3)
+                }
                 KeyframeTrack(\.mat) {
-                    CubicKeyframe(1, duration: 0.35)
-                    LinearKeyframe(1, duration: 3.6)
-                    CubicKeyframe(0, duration: 0.35)
+                    LinearKeyframe(0, duration: 1.1)
+                    CubicKeyframe(1, duration: 0.7)     // il roule et se déroule
+                    LinearKeyframe(1, duration: 6.6)
+                    CubicKeyframe(0, duration: 0.8)     // il se réenroule à la fin
                 }
-                KeyframeTrack(\.scaleY) {
-                    CubicKeyframe(1.22, duration: 0.7)
-                    LinearKeyframe(1.22, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                    LinearKeyframe(1, duration: 2.1)
-                    SpringKeyframe(1, duration: 0.4)
+                KeyframeTrack(\.offsetX) {
+                    LinearKeyframe(0, duration: 1.8)
+                    CubicKeyframe(26, duration: 0.4)    // hop, sur le tapis
+                    LinearKeyframe(26, duration: 5.9)
+                    CubicKeyframe(0, duration: 0.4)     // hop, à côté
                 }
-                KeyframeTrack(\.scaleX) {
-                    CubicKeyframe(0.88, duration: 0.7)
-                    LinearKeyframe(0.88, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
+                KeyframeTrack(\.offsetY) {
+                    LinearKeyframe(0, duration: 1.8)
+                    CubicKeyframe(-10, duration: 0.2)
+                    CubicKeyframe(0, duration: 0.2)
+                    LinearKeyframe(0, duration: 5.9)
+                    CubicKeyframe(-10, duration: 0.2)
+                    CubicKeyframe(0, duration: 0.2)
                 }
-                KeyframeTrack(\.rotation) {
-                    LinearKeyframe(0, duration: 1.7)
-                    CubicKeyframe(24, duration: 0.6)
-                    LinearKeyframe(24, duration: 0.5)
-                    CubicKeyframe(-24, duration: 0.8)
-                    LinearKeyframe(-24, duration: 0.5)
-                    SpringKeyframe(0, duration: 0.5)
+                KeyframeTrack(\.eyesClosed) {
+                    LinearKeyframe(0, duration: 2.3)
+                    MoveKeyframe(1)
+                    LinearKeyframe(1, duration: 5.4)
+                    MoveKeyframe(0)
+                }
+                KeyframeTrack(\.sun) {
+                    LinearKeyframe(0, duration: 2.5)
+                    CubicKeyframe(1, duration: 1.0)     // le soleil se lève quand il lève les bras
+                    LinearKeyframe(1, duration: 4.4)
+                    CubicKeyframe(0, duration: 1.0)
+                }
+                KeyframeTrack(\.spin) {
+                    LinearKeyframe(2, duration: 9.4)
+                    MoveKeyframe(0)
                 }
                 KeyframeTrack(\.om) {
-                    LinearKeyframe(0, duration: 0.6)
+                    LinearKeyframe(0, duration: 2.4)
+                    LinearKeyframe(1, duration: 0.3)
+                    LinearKeyframe(1, duration: 0.5)
+                    LinearKeyframe(0, duration: 0.3)
+                    LinearKeyframe(0, duration: 3.3)
+                    LinearKeyframe(1, duration: 0.3)
                     LinearKeyframe(1, duration: 0.6)
-                    LinearKeyframe(1, duration: 2.4)
-                    LinearKeyframe(0, duration: 0.5)
+                    LinearKeyframe(0, duration: 0.3)
                 }
             }
         } keyframes: { _ in

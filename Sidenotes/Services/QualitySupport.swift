@@ -790,3 +790,61 @@ enum WireUnfold {
         return Array(q.map { CGPoint(x: Double($0.x) + tx, y: Double($0.y) + ty) }.reversed())
     }
 }
+
+/// Compagnon, figure « yoga » (salut au soleil) : pose du corps et des petits bras à chaque étape, interpolées entre
+/// les étapes (règles testées en CI). Repère du trombone dessiné (31 × 66), y vers le bas ; angles en degrés.
+/// Angles « déroulés » (au-delà de ±180°) : entre deux poses, les bras passent par les côtés, comme un vrai salut.
+enum YogaPoses {
+    struct Frame {
+        let rotation: Double        // inclinaison du corps (degrés, vers l'avant si positif)
+        let stretch: Double         // étirement vers le haut
+        let leftAngle: Double, leftLength: Double
+        let rightAngle: Double, rightLength: Double
+    }
+    static let leftShoulder = CGPoint(x: 4.5, y: 22)
+    static let rightShoulder = CGPoint(x: 26.5, y: 22)
+
+    /// 0 tapis roulé dans les mains · 1 penché pour le poser · 2 il le pousse · 3 mains jointes · 4 bras vers le ciel ·
+    /// 5 pince avant · 6 dos plat · 7 pince avant · 8 bras vers le ciel · 9 mains jointes · 10 petit salut ·
+    /// 11 mains jointes · 12 bras relâchés.
+    static let frames: [Frame] = [
+        Frame(rotation: 0, stretch: 1, leftAngle: 65.4, leftLength: 26.4, rightAngle: 114.6, rightLength: 26.4),
+        Frame(rotation: 35, stretch: 1, leftAngle: 65.4, leftLength: 26.4, rightAngle: 114.6, rightLength: 26.4),
+        Frame(rotation: 0, stretch: 1, leftAngle: 61.2, leftLength: 22.8, rightAngle: 118.8, rightLength: 22.8),
+        Frame(rotation: 0, stretch: 1, leftAngle: 39.3, leftLength: 14.2, rightAngle: 140.7, rightLength: 14.2),
+        Frame(rotation: -10, stretch: 1.08, leftAngle: -69.9, leftLength: 32, rightAngle: 249.9, rightLength: 32),
+        Frame(rotation: 70, stretch: 1, leftAngle: -265, leftLength: 26, rightAngle: 445, rightLength: 26),
+        Frame(rotation: 40, stretch: 1, leftAngle: -280, leftLength: 20, rightAngle: 460, rightLength: 20),
+        Frame(rotation: 70, stretch: 1, leftAngle: -265, leftLength: 26, rightAngle: 445, rightLength: 26),
+        Frame(rotation: -10, stretch: 1.08, leftAngle: -69.9, leftLength: 32, rightAngle: 249.9, rightLength: 32),
+        Frame(rotation: 0, stretch: 1, leftAngle: 39.3, leftLength: 14.2, rightAngle: 140.7, rightLength: 14.2),
+        Frame(rotation: 14, stretch: 1, leftAngle: 39.3, leftLength: 14.2, rightAngle: 140.7, rightLength: 14.2),
+        Frame(rotation: 0, stretch: 1, leftAngle: 39.3, leftLength: 14.2, rightAngle: 140.7, rightLength: 14.2),
+        Frame(rotation: 0, stretch: 1, leftAngle: 100, leftLength: 14, rightAngle: 80, rightLength: 14)
+    ]
+
+    /// Pose à l'étape `step` (fractionnaire : entre deux étapes), bornée aux étapes existantes.
+    static func frame(at step: Double) -> Frame {
+        let last: Double = Double(frames.count - 1)
+        let s: Double = min(max(step, 0), last)
+        let i: Int = min(Int(s.rounded(.down)), frames.count - 2)
+        let t: Double = s - Double(i)
+        let a = frames[i], b = frames[i + 1]
+        func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * t }
+        return Frame(rotation: mix(a.rotation, b.rotation), stretch: mix(a.stretch, b.stretch),
+                     leftAngle: mix(a.leftAngle, b.leftAngle), leftLength: mix(a.leftLength, b.leftLength),
+                     rightAngle: mix(a.rightAngle, b.rightAngle), rightLength: mix(a.rightLength, b.rightLength))
+    }
+
+    static func reach(from shoulder: CGPoint, angle: Double, length: Double) -> CGPoint {
+        let r: Double = angle * Double.pi / 180
+        return CGPoint(x: Double(shoulder.x) + length * cos(r), y: Double(shoulder.y) + length * sin(r))
+    }
+
+    /// Mains gauche et droite à l'étape `step`.
+    static func hands(at step: Double) -> (left: CGPoint, right: CGPoint) {
+        let f = frame(at: step)
+        return (reach(from: leftShoulder, angle: f.leftAngle, length: f.leftLength),
+                reach(from: rightShoulder, angle: f.rightAngle, length: f.rightLength))
+    }
+}

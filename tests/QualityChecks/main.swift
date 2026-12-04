@@ -257,7 +257,31 @@ for step in 1...200 {
 }
 require(unfoldOK, "dépliage : toujours posé sur le sol, sans saut")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold")
+// Compagnon, yoga : mains jointes quand il faut (tapis tenu, prière, bras vers le soleil), bras écartés en pince avant,
+// aucun saut entre deux poses.
+func handGap(_ step: Double) -> Double {
+    let h = YogaPoses.hands(at: step)
+    let dx: Double = Double(h.left.x - h.right.x), dy: Double = Double(h.left.y - h.right.y)
+    return (dx * dx + dy * dy).squareRoot()
+}
+for step in [0.0, 1, 2, 3, 4, 8, 9, 10, 11] {
+    require(handGap(step) < 1, "yoga : mains jointes à l'étape \(step)")
+}
+require(Double(YogaPoses.hands(at: 4).left.y) < 0 && Double(YogaPoses.hands(at: 8).left.y) < 0, "yoga : bras levés au-dessus de la tête vers le soleil")
+require(Double(YogaPoses.hands(at: 5).left.y) > 40 && Double(YogaPoses.hands(at: 7).right.y) > 40, "yoga : en pince avant, les mains descendent vers le sol")
+require(YogaPoses.frame(at: -3).rotation == YogaPoses.frames[0].rotation && YogaPoses.frame(at: 99).leftAngle == YogaPoses.frames[12].leftAngle, "yoga : étapes bornées")
+var yogaPrev = YogaPoses.hands(at: 0)
+var yogaSmooth = true
+for k in 1...240 {
+    let h = YogaPoses.hands(at: Double(k) * 0.05)
+    let dl: Double = Double(hypot(h.left.x - yogaPrev.left.x, h.left.y - yogaPrev.left.y))
+    let dr: Double = Double(hypot(h.right.x - yogaPrev.right.x, h.right.y - yogaPrev.right.y))
+    if dl > 7 || dr > 7 { yogaSmooth = false }
+    yogaPrev = h
+}
+require(yogaSmooth, "yoga : les mains ne sautent jamais d'une pose à l'autre")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)
