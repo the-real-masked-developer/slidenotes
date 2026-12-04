@@ -643,6 +643,17 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var showSlideText: Bool?       // texte lu affiché sous la photo (nil = réglage général)
     var schemaText: Bool?          // garder le texte des schémas (nil = réglage général)
     var coverLabel: String?        // étiquette du titre de la couverture (CoverLabel) ; nil = celle du style
+    var captureRequest: CaptureRequest?   // photo demandée par un appareil (le Mac) à un autre (iPhone, iPad)
+}
+
+/// Photo demandée par un appareil sans caméra utile (le Mac) : l'iPhone ou l'iPad qui a ce carnet ouvert la prend,
+/// et elle arrive sur la page affichée par l'appareil qui l'a demandée.
+struct CaptureRequest: Codable, Equatable {
+    var id: UUID
+    var page: UUID?          // page affichée sur l'appareil qui demande
+    var from: String         // « Mac », « iPad »…
+    var device: String       // appareil qui demande (on ne se répond pas à soi-même)
+    var date: Date
 }
 
 /// Message du volet IA d'une page : question de l'étudiant ou réponse de l'IA.

@@ -104,13 +104,7 @@ final class CameraService: NSObject, ObservableObject {
         let discovery = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
             mediaType: .video, position: .back)
-        #if targetEnvironment(macCatalyst)
-        // Sur Mac : pas de caméra arrière ; la caméra du Mac ou un iPhone en Continuité.
-        let found = discovery.devices.first ?? AVCaptureDevice.default(for: .video)
-        #else
-        let found = discovery.devices.first
-        #endif
-        guard let device = found,
+        guard let device = discovery.devices.first,
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
             session.commitConfiguration()

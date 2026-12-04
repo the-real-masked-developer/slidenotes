@@ -239,7 +239,7 @@ final class LibraryStore {
                                coverStyle: meta.coverStyle, aiNotes: meta.aiNotes,
                                lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel,
                                showSlideText: meta.showSlideText, schemaText: meta.schemaText,
-                               coverLabel: meta.coverLabel)
+                               coverLabel: meta.coverLabel, captureRequest: meta.captureRequest)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -1076,6 +1076,13 @@ final class LibraryStore {
     func setCoverStyle(_ style: String, for docID: UUID) {
         guard let i = index(docID) else { return }
         documents[i].coverStyle = style
+        persist(i)
+    }
+
+    /// Photo demandée à un autre appareil (nil : aucune ou traitée). Enregistrée tout de suite, pour qu'elle parte vite.
+    func setCaptureRequest(_ request: CaptureRequest?, for docID: UUID) {
+        guard let i = index(docID), documents[i].captureRequest != request else { return }
+        documents[i].captureRequest = request
         persist(i)
     }
 

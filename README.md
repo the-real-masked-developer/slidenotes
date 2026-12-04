@@ -98,7 +98,16 @@ Sidenotes fonctionne aussi sur **Mac** : c'est la même app (toutes les fonction
 3. **Première ouverture** : l'app n'est pas vendue sur l'App Store, donc macOS demande confirmation. Fais un **clic droit sur Sidenotes › Ouvrir**, puis **Ouvrir**. Si macOS refuse, va dans **Réglages Système › Confidentialité et sécurité**, puis **Ouvrir quand même**.
 4. Au premier lancement, choisis le **même dossier de bibliothèque** que sur l'iPad (iCloud Drive › Sidenotes) : tes carnets sont là.
 
-Sur Mac, la souris ou le trackpad écrit comme un doigt (active *⋯ › Dessiner avec le doigt*) ; l'appareil photo est celui du Mac, ou ton iPhone posé à côté (Continuité). Pour mettre à jour : télécharge le nouveau `Sidenotes-Mac.zip` et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
+Sur Mac, la souris ou le trackpad écrit comme un doigt (active *⋯ › Dessiner avec le doigt*).
+
+**Photos de diapos sur Mac : prises avec ton iPhone ou ton iPad** (la caméra du Mac n'est pas utilisée) :
+
+| Tu veux… | Tu fais… |
+|---|---|
+| Une photo sur la page affichée du Mac | Sur le Mac, touche **📷** : une fenêtre « Prends la photo avec ton iPhone ou ton iPad » s'ouvre. Sur l'iPhone ou l'iPad, **ouvre le même carnet** : un bandeau **« Ton Mac attend une photo · Prendre la photo »** apparaît. Prends la photo : elle arrive sur la page affichée du Mac (rognée, avec son texte), et la fenêtre du Mac se ferme toute seule. |
+| Toutes les diapos d'un cours | Sur l'iPhone : **Mode cours › Cet appareil filme les diapos**. Garde le carnet ouvert sur le Mac : chaque diapo y arrive au fil du cours. |
+
+Ça passe par la bibliothèque iCloud Drive commune : les deux appareils doivent avoir **Sidenotes ouvert sur le même carnet**. Compte quelques secondes. Une demande sans réponse est oubliée après 3 minutes. Pour mettre à jour : télécharge le nouveau `Sidenotes-Mac.zip` et remplace l'app dans Applications (tes carnets restent dans la bibliothèque).
 
 <details>
 <summary><b>macOS dit que l'app « est endommagée »</b></summary>
@@ -711,6 +720,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |
 | 04/12/2026 (5) | **Sidenotes sur Mac** : la même app, compilée aussi pour Mac (`Sidenotes-Mac.zip` sur la page de la version, à côté de l'IPA). Même bibliothèque iCloud Drive que l'iPad. |
 | 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |
 | 04/12/2026 (3) | **Figures du compagnon plus élaborées** : danse **disco** avec une mini boule disco qui descend et tourne, et ses petits bras qui pointent en rythme ; la **chenille** déroule vraiment son fil à plat sur le sol, rampe, puis se réenroule en trombone. |

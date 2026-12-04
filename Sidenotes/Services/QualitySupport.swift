@@ -954,3 +954,14 @@ enum YogaPoses {
                 reach(from: rightShoulder, angle: f.rightAngle, length: f.rightLength))
     }
 }
+
+/// Photo demandée par un autre appareil (le Mac demande, l'iPhone ou l'iPad la prend) : faut-il proposer d'y répondre ?
+enum CaptureRequestRules {
+    /// Une demande vaut 3 minutes : plus tard, elle est oubliée (rien ne s'affiche des heures après).
+    static let lifetime: TimeInterval = 180
+
+    static func shouldAnswer(requestDevice: String, myDevice: String, requestDate: Date, now: Date, alreadyHandled: Bool) -> Bool {
+        let age: TimeInterval = now.timeIntervalSince(requestDate)
+        return !alreadyHandled && requestDevice != myDevice && age < lifetime && age > -60
+    }
+}

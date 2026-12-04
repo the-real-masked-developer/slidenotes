@@ -44,6 +44,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-14 | Photo demandée par le Mac : proposée à l'iPhone / l'iPad, jamais à l'appareil qui la demande, oubliée après 3 min ou une fois traitée, horloges un peu décalées tolérées. |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -441,7 +442,9 @@ Nécessite une clé IA (Réglages › IA).
 | MAC-01 | P1 | Page de la version : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
 | MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
 | MAC-03 | P2 | Écrire à la souris / au trackpad (*Dessiner avec le doigt*), taper sur une page clavier, coller une image. | Fonctionne comme sur l'iPad. |
-| MAC-04 | P2 | 📷 avec la caméra du Mac, puis avec un iPhone en Continuité. | La caméra s'ouvre ; la photo arrive sur la page. |
+| MAC-04 | P1 | Mac et iPad (ou iPhone) ouverts sur le même carnet. Sur le Mac, page 3 affichée : 📷. | Mac : fenêtre « Prends la photo avec ton iPhone ou ton iPad », « En attente… », appareils où le carnet est ouvert. iPad : bandeau « Ton Mac attend une photo · Prendre la photo » en quelques secondes ; photo prise → elle arrive sur la **page 3 du Mac**, la fenêtre du Mac se ferme (« Photo reçue ✓ »). La caméra du Mac n'est jamais ouverte. |
+| MAC-06 | P2 | Bandeau de l'iPad : ✕ (plus tard) ; puis fermer la fenêtre du Mac sans photo ; puis attendre 3 min sans répondre. | ✕ : le bandeau disparaît. Fenêtre fermée : la demande est annulée (plus de bandeau). Après 3 min : la demande est oubliée. |
+| MAC-07 | P2 | Mac : Mode cours. | Pas de « Cet appareil filme les diapos » sur le Mac ; « J'écris, les diapos arrivent » explique de filmer avec l'iPhone ; les diapos de l'iPhone arrivent sur le Mac. |
 | MAC-05 | P3 | Exporter en PDF, compagnon, figures. | Comme sur l'iPad. |
 
 ## Journal des campagnes
@@ -458,6 +461,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
 | 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
 | 04/12/2026 | Figures élaborées : COMP-10 revu (disco, dépliage réel), AUTO-12 (dépliage du fil), captures supplémentaires dans testCompanionDance. |
