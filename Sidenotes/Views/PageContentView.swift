@@ -543,7 +543,7 @@ enum PaperGrain {
 /// Styles de page de garde.
 enum CoverStyle: String, CaseIterable, Identifiable {
     case classic, minimal, band, framed, gradient, notebook
-    case folio, orbital, facets, weave
+    case edition, silence, colophon, intervalle
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -553,10 +553,10 @@ enum CoverStyle: String, CaseIterable, Identifiable {
         case .framed: return "Encadré"
         case .gradient: return "Dégradé"
         case .notebook: return "Carnet à élastique"
-        case .folio: return "Folio"
-        case .orbital: return "Orbital"
-        case .facets: return "Facettes"
-        case .weave: return "Trame"
+        case .edition: return "Édition"
+        case .silence: return "Silence"
+        case .colophon: return "Colophon"
+        case .intervalle: return "Intervalle"
         }
     }
 }
@@ -564,7 +564,7 @@ enum CoverStyle: String, CaseIterable, Identifiable {
 /// Étiquette du titre de la couverture (choisie à part du style ; « Auto » = celle du style).
 enum CoverLabel: String, CaseIterable, Identifiable {
     case card, capsule, tag, ribbon, outline
-    case bracket, index, ticket, glass
+    case cartouche, finePill
     case noLabel = "none"                 // pas d'étiquette : le titre seul
     var id: String { rawValue }
     var label: String {
@@ -574,10 +574,8 @@ enum CoverLabel: String, CaseIterable, Identifiable {
         case .tag: return "Étiquette"
         case .ribbon: return "Ruban"
         case .outline: return "Cadre"
-        case .bracket: return "Crochets"
-        case .index: return "Index"
-        case .ticket: return "Découpe"
-        case .glass: return "Verre dépoli"
+        case .cartouche: return "Cartouche"
+        case .finePill: return "Pastille fine"
         case .noLabel: return "Aucune"
         }
     }
@@ -600,7 +598,9 @@ struct CoverPageView: View {
     }
 
     var body: some View {
-        if let label = chosenLabel ?? newStyleLabel {
+        if isStudio {
+            studioCover
+        } else if let label = chosenLabel {
             ZStack {
                 styleBackground
                 labeledTitle(label)
@@ -613,11 +613,144 @@ struct CoverPageView: View {
         }
     }
 
-    private var newStyleLabel: CoverLabel? {
+    private var isStudio: Bool {
         switch style {
-        case .folio, .orbital, .facets: return .noLabel
-        case .weave: return .card
-        default: return nil
+        case .edition, .silence, .colophon, .intervalle: return true
+        default: return false
+        }
+    }
+
+    private var studioInk: Color {
+        switch style {
+        case .edition: return Color(hex: "#282D28")
+        case .intervalle: return Color(hex: "#252923")
+        default: return studioOnColor
+        }
+    }
+
+    private var studioOnColor: Color {
+        Color(hex: CoverLayout.studioLightText(cover.colorHex) ? "#F6F3EB" : "#222720")
+    }
+
+    private func studioFont(_ size: CGFloat) -> Font {
+        NoteFonts.font(cover.font ?? "system-serif", size: size)
+    }
+
+    private var studioTitleSize: CGFloat {
+        switch style {
+        case .edition: return 0.104
+        case .colophon: return 0.086
+        default: return 0.096
+        }
+    }
+
+    /// Proportions de la maquette Studio validée le 04/12.
+    private var studioCover: some View {
+        let w = PageMetrics.width, h = PageMetrics.minHeight
+        let color = Color(hex: cover.colorHex)
+        let label = chosenLabel ?? .noLabel
+        let inset = w * ((style == .edition || style == .silence) ? 0.13 : 0.11)
+        let centered = style == .silence
+        return ZStack(alignment: .topLeading) {
+            styleBackground
+            Text("Carnet · " + cover.date.formatted(.dateTime.year()))
+                .font(.system(size: w * 0.03, weight: style == .edition ? .semibold : .regular))
+                .tracking(w * 0.0051)
+                .textCase(.uppercase)
+                .foregroundStyle(style == .edition ? color : studioOnColor)
+                .opacity(style == .edition ? 1 : 0.8)
+                .frame(width: w - inset * 2, alignment: centered ? .center : .leading)
+                .position(x: w / 2, y: (style == .edition || style == .silence) ? h * 0.91 : h * 0.092)
+            Group {
+                if label == .noLabel || label == .cartouche || label == .finePill {
+                    studioTitle(label, width: w, centered: centered)
+                } else {
+                    // Les cinq étiquettes historiques gardent leurs propres formes.
+                    studioHistoricalLabel(label, width: w, centered: centered)
+                }
+            }
+            .frame(width: w - 2 * inset)
+            .frame(maxHeight: h * 0.32, alignment: .center)
+            .position(x: w / 2, y: studioTitleCenter(label, height: h))
+        }
+        .frame(width: w, height: h)
+        .clipped()
+        .environment(\.colorScheme, .light)
+    }
+
+    private func studioTitleCenter(_ label: CoverLabel, height: CGFloat) -> CGFloat {
+        // Les titres bas sont légèrement remontés si une étiquette les encadre.
+        switch style {
+        case .edition: return height * 0.36
+        case .silence: return height * 0.45
+        case .colophon: return height * (label == .noLabel ? 0.72 : 0.70)
+        case .intervalle: return height * (label == .noLabel ? 0.62 : 0.64)
+        default: return height * 0.45
+        }
+    }
+
+    private func studioText(width w: CGFloat, size: CGFloat, centered: Bool, ink: Color, divider: Bool = false) -> some View {
+        VStack(alignment: centered ? .center : .leading, spacing: w * 0.033) {
+            Text(cover.title)
+                .font(studioFont(w * size))
+                .tracking(-w * size * 0.045)
+                .multilineTextAlignment(centered ? .center : .leading)
+                .lineLimit(4)
+                .minimumScaleFactor(0.35)
+            if divider {
+                Rectangle().fill(ink.opacity(0.65)).frame(height: w / 240)
+            }
+            Text(date.uppercased())
+                .font(.system(size: w * 0.033))
+                .tracking(w * 0.0046)
+                .opacity(0.76)
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+    }
+
+    @ViewBuilder
+    private func studioTitle(_ label: CoverLabel, width w: CGFloat, centered: Bool) -> some View {
+        switch label {
+        case .cartouche:
+            studioText(width: w, size: 0.084, centered: centered, ink: Color(hex: "#282D27"))
+                .padding(.horizontal, w * 0.05)
+                .padding(.vertical, w * 0.055)
+                .background(Color(hex: "#EEEAE0"),
+                            in: RoundedRectangle(cornerRadius: CoverLayout.studioCartoucheRadius(width: w)))
+        case .finePill:
+            studioText(width: w, size: 0.077, centered: true, ink: studioInk)
+                .padding(.horizontal, w * 0.05)
+                .padding(.vertical, w * 0.04)
+                .overlay {
+                    RoundedRectangle(cornerRadius: w * 0.08)
+                        .stroke(studioInk, lineWidth: w / 190)
+                }
+        default:
+            studioText(width: w, size: studioTitleSize, centered: centered, ink: studioInk,
+                       divider: style == .colophon)
+        }
+    }
+
+    @ViewBuilder
+    private func studioHistoricalLabel(_ label: CoverLabel, width w: CGFloat, centered: Bool) -> some View {
+        let paper = Color(hex: tone.hex)
+        let ink: Color = tone == .night ? .white : .black.opacity(0.82)
+        let title = studioText(width: w, size: 0.075, centered: true,
+                               ink: label == .outline ? studioInk : ink)
+            .padding(.horizontal, w * 0.045).padding(.vertical, w * 0.04)
+        switch label {
+        case .card: title.background(paper, in: RoundedRectangle(cornerRadius: 10))
+        case .capsule: title.background(paper, in: Capsule())
+        case .tag:
+            title.padding(.leading, w * 0.05)
+                .background(CoverTagShape().fill(paper))
+                .overlay(alignment: .leading) {
+                    Circle().fill(Color(hex: cover.colorHex)).frame(width: 14, height: 14).padding(.leading, 24)
+                }
+        case .ribbon: title.background(paper)
+        case .outline: title.overlay(RoundedRectangle(cornerRadius: 10).stroke(studioInk, lineWidth: 2))
+        default: studioTitle(label, width: w, centered: centered)
         }
     }
 
@@ -652,43 +785,31 @@ struct CoverPageView: View {
         case .notebook:
             color
             HStack(spacing: 0) { Spacer(); Rectangle().fill(.black.opacity(0.55)).frame(width: 14); Spacer().frame(width: 70) }
-        case .folio:
-            Color(hex: tone.hex)
-            Rectangle().stroke(color, lineWidth: 2).padding(48)
-            HStack(spacing: 0) { color.frame(width: 28); Spacer() }
-        case .orbital:
-            LinearGradient(colors: [color, Color(hex: "#211D37")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            ForEach(0..<4) { i in
-                Circle().stroke(.white.opacity(i == 0 ? 0.32 : 0.10), lineWidth: 2)
-                    .frame(width: 730 + CGFloat(i) * 90, height: 730 + CGFloat(i) * 90)
-                    .offset(x: -270, y: -300)
-            }
-        case .facets:
-            Color(hex: tone.hex)
-            Path { p in
-                p.move(to: .zero); p.addLine(to: CGPoint(x: PageMetrics.width, y: 0))
-                p.addLine(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.45))
-                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.66)); p.closeSubpath()
-            }.fill(color)
-            Path { p in
-                p.move(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.24))
-                p.addLine(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.68))
-                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.43))
-                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.34)); p.closeSubpath()
-            }.fill(color.opacity(0.48))
-        case .weave:
+        case .edition:
+            Color(hex: "#F1EEE5")
+            HStack(spacing: 0) { color.frame(width: PageMetrics.width * 0.04); Spacer(minLength: 0) }
+        case .silence:
             color
-            Canvas { ctx, size in
-                var a = Path(), b = Path()
-                var x: CGFloat = -size.height
-                while x < size.width {
-                    a.move(to: CGPoint(x: x, y: 0)); a.addLine(to: CGPoint(x: x + size.height, y: size.height))
-                    b.move(to: CGPoint(x: x + size.height, y: 0)); b.addLine(to: CGPoint(x: x, y: size.height))
-                    x += 16
-                }
-                ctx.stroke(a, with: .color(.white.opacity(0.10)), lineWidth: 1)
-                ctx.stroke(b, with: .color(.black.opacity(0.10)), lineWidth: 1)
+            Rectangle().fill(studioOnColor.opacity(0.65))
+                .frame(width: PageMetrics.width * 0.10, height: PageMetrics.width / 240)
+                .position(x: PageMetrics.width * 0.5, y: PageMetrics.minHeight * 0.20)
+        case .colophon:
+            color
+            Path { path in
+                let w = PageMetrics.width, h = PageMetrics.minHeight
+                path.move(to: CGPoint(x: w * 0.74, y: h * 0.24))
+                path.addLine(to: CGPoint(x: w * 0.74, y: h * 0.07))
+                path.addLine(to: CGPoint(x: w * 0.91, y: h * 0.07))
+            }.stroke(studioOnColor.opacity(0.5), lineWidth: PageMetrics.width / 240)
+        case .intervalle:
+            Color(hex: "#E8E5DC")
+            VStack(spacing: 0) {
+                color.frame(height: PageMetrics.minHeight * 0.45)
+                Spacer(minLength: 0)
             }
+            Rectangle().fill(studioOnColor.opacity(0.65))
+                .frame(width: PageMetrics.width * 0.13, height: PageMetrics.width / 240)
+                .position(x: PageMetrics.width * 0.175, y: PageMetrics.minHeight * 0.414)
         }
     }
 
@@ -696,7 +817,7 @@ struct CoverPageView: View {
     private func labeledTitle(_ label: CoverLabel) -> some View {
         let color = Color(hex: cover.colorHex)
         let light = CoverLayout.lightText(style: style.rawValue, label: label.rawValue, darkPaper: tone == .night)
-        let ink: Color = label == .glass ? Color(hex: "#242137") : (light ? .white : .black.opacity(0.82))
+        let ink: Color = label == .cartouche ? Color(hex: "#282D27") : (light ? .white : .black.opacity(0.82))
         let paper = Color(hex: tone.hex)
         let text = VStack(spacing: 12) {
             Text(cover.title).font(titleFont(label == .capsule ? 26 : 30)).multilineTextAlignment(.center)
@@ -734,32 +855,18 @@ struct CoverPageView: View {
                 text.padding(.horizontal, 34).padding(.vertical, 30)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(ink.opacity(0.85), lineWidth: 2))
                     .padding(.horizontal, 70)
-            case .bracket:
-                text.padding(.horizontal, 28).padding(.vertical, 24)
-                    .overlay(alignment: .leading) { Rectangle().fill(ink).frame(width: 3) }
-                    .overlay(alignment: .trailing) { Rectangle().fill(ink).frame(width: 3) }
-                    .padding(.horizontal, 70)
-            case .index:
-                text.padding(.horizontal, 38).padding(.vertical, 25)
-                    .frame(maxWidth: 430, alignment: .leading)
-                    .background(paper)
-                    .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 9) }
-                    .padding(.horizontal, 60)
-            case .ticket:
-                text.padding(.horizontal, 38).padding(.vertical, 30)
-                    .background(paper, in: UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 24,
-                                                                bottomTrailingRadius: 2, topTrailingRadius: 24))
-                    .overlay(alignment: .bottom) {
-                        Rectangle().stroke(ink.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            .frame(height: 1).padding(12)
-                    }
-                    .padding(.horizontal, 60)
-            case .glass:
-                text.padding(.horizontal, 40).padding(.vertical, 30)
-                    .background(.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.9), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                    .padding(.horizontal, 60)
+            case .cartouche:
+                studioText(width: PageMetrics.width, size: 0.084, centered: true, ink: Color(hex: "#282D27"))
+                    .padding(.horizontal, PageMetrics.width * 0.05)
+                    .padding(.vertical, PageMetrics.width * 0.055)
+                    .background(Color(hex: "#EEEAE0"), in: RoundedRectangle(cornerRadius: CoverLayout.studioCartoucheRadius(width: PageMetrics.width)))
+                    .padding(.horizontal, PageMetrics.width * 0.12)
+            case .finePill:
+                studioText(width: PageMetrics.width, size: 0.077, centered: true, ink: ink)
+                    .padding(.horizontal, PageMetrics.width * 0.05)
+                    .padding(.vertical, PageMetrics.width * 0.04)
+                    .overlay(RoundedRectangle(cornerRadius: PageMetrics.width * 0.08).stroke(ink, lineWidth: PageMetrics.width / 190))
+                    .padding(.horizontal, PageMetrics.width * 0.10)
             case .noLabel:
                 text.padding(.horizontal, 60)
             }
@@ -772,14 +879,14 @@ struct CoverPageView: View {
     /// Où le titre se pose selon le style : au centre, en bas (Minimal), dans le bandeau (Bandeau).
     private var anchor: Alignment {
         switch style {
-        case .minimal, .folio, .orbital, .facets: return .bottom
+        case .minimal: return .bottom
         case .band: return .top
         default: return .center
         }
     }
     private var anchorPadding: CGFloat {
         switch style {
-        case .minimal, .folio, .orbital, .facets: return 70
+        case .minimal: return 70
         case .band: return PageMetrics.minHeight * 0.19 - 70     // à peu près au milieu du bandeau
         default: return 0
         }
@@ -870,9 +977,8 @@ struct CoverPageView: View {
                 .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.black.opacity(0.12), lineWidth: 1))
                 .offset(x: -20, y: -140)
-            case .folio, .orbital, .facets, .weave:
-                styleBackground
-                labeledTitle(newStyleLabel ?? .noLabel)
+            case .edition, .silence, .colophon, .intervalle:
+                studioCover
             }
         }
         .frame(width: PageMetrics.width, height: PageMetrics.minHeight)

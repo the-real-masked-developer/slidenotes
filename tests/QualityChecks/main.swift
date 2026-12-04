@@ -202,7 +202,7 @@ require(CoverLayout.label(style: "gradient", chosen: "inconnue") == "none", "val
 for st in CoverLayout.styles {
     for lb in CoverLayout.labels {
         require(CoverLayout.label(style: st, chosen: lb) == lb, "toute combinaison style × étiquette est possible")
-        let filled: Bool = lb != "none" && lb != "outline" && lb != "bracket"
+        let filled: Bool = lb != "none" && lb != "outline" && lb != "finePill"
         if filled { require(!CoverLayout.titleOnColor(style: st, label: lb), "étiquette pleine : texte sur le papier") }
     }
 }
@@ -425,9 +425,13 @@ require(ObjectLayerOrder.move(planes, selected: [frontID], action: .back) == [fr
 require(ObjectLayerOrder.move(planes, selected: [behindID], action: .front) == [ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID, behindID], "image devant texte et encre")
 require(ObjectLayerOrder.move(planes, selected: [frontID], action: .backward) == [behindID, ObjectLayerOrder.keyboardBoundary, middleID, frontID, ObjectLayerOrder.inkBoundary], "reculer franchit l'encre")
 require(ObjectLayerOrder.moveWithinPlanes(planes, selected: [frontID, middleID], action: .back) == planes, "sélection mixte garde ses plans")
-require(CoverLayout.label(style: "folio", chosen: nil) == "none", "folio auto")
-require(CoverLayout.label(style: "weave", chosen: nil) == "card", "trame auto")
-require(!CoverLayout.lightText(style: "orbital", label: "glass", darkPaper: true), "verre clair : texte foncé")
+require(CoverLayout.styles.suffix(4) == ["edition", "silence", "colophon", "intervalle"], "collection approuvée uniquement")
+require(CoverLayout.labels.suffix(2) == ["cartouche", "finePill"], "deux étiquettes approuvées")
+require(CoverLayout.studioCartoucheRadius(width: 190) == 5, "cartouche 5 px à la taille de référence")
+require(CoverLayout.studioCartoucheRadius(width: 380) == 10, "proportions conservées")
+require(CoverLayout.studioLightText("#34433e") && !CoverLayout.studioLightText("#eeeeee"), "contraste Studio")
+require(!CoverLayout.lightText(style: "silence", label: "cartouche", darkPaper: true), "cartouche ivoire : texte foncé")
+require(CoverLayout.label(style: "edition", chosen: "glass") == "none", "choix refusé : repli Auto")
 print("PASS: object layer ordering and new cover variants")
 
 // MARK: RG-29 — Politique hybride de sauvegarde (horloge simulée)

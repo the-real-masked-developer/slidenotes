@@ -73,3 +73,5 @@
 - RG-34 : même sélecteur natif public pour fichiers et dossiers ; annulation ne change aucun accès. Emplacements à valider physiquement (service iOS hors contrôle de l'app) ; ne jamais changer le bundle ID ou supprimer les bookmarks pour corriger l'affichage.
 
 - RG-35 à RG-42 : 40 % par défaut sans réécriture des anciens traits ; filtrer lasso selon type de toucher réel et page ; curseur estimé au survol, pression réelle au contact ; pas de double alpha sur PNG, masques/rotations/exports ; commandes indépendantes des objets ; couverture stable et cache borné ; polices/variantes optionnelles décodables ; tests physiques et CI sur tête intégrée obligatoires.
+
+- RG-42 (révision Studio) : seuls 4 nouveaux styles et 2 nouvelles étiquettes approuvés ; conserver les six styles et six choix explicites historiques (Auto en sus). Rayon du Cartouche 5 px sur largeur 190 px, échelle proportionnelle. Vérifier les combinaisons, le rendu des couleurs et le repli des identifiants non reconnus ; aucun changement d'un ancien carnet.
