@@ -40,6 +40,7 @@ struct StoredNotebook: Codable, Equatable {
     var schemaText: Bool?
     var coverLabel: String?
     var captureRequest: CaptureRequest?
+    var lectureTemplate: LectureTemplate?
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
@@ -54,12 +55,13 @@ struct StoredNotebook: Codable, Equatable {
         schemaText = d.schemaText
         coverLabel = d.coverLabel
         captureRequest = d.captureRequest
+        lectureTemplate = d.lectureTemplate
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate
     }
 
     init(from decoder: Decoder) throws {
@@ -90,6 +92,7 @@ struct StoredNotebook: Codable, Equatable {
         schemaText = try c.decodeIfPresent(Bool.self, forKey: .schemaText)
         coverLabel = try c.decodeIfPresent(String.self, forKey: .coverLabel)
         captureRequest = try? c.decodeIfPresent(CaptureRequest.self, forKey: .captureRequest)
+        lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
     }
 
     func apply(to d: inout ScanDocument) {
@@ -104,6 +107,7 @@ struct StoredNotebook: Codable, Equatable {
         d.schemaText = schemaText
         d.coverLabel = coverLabel
         d.captureRequest = captureRequest
+        d.lectureTemplate = lectureTemplate
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -154,6 +158,7 @@ enum Merge {
         pick(\Slide.keyboardMargin, base: base, ours: ours, into: &r)
         pick(\Slide.pdfAspect, base: base, ours: ours, into: &r)
         pick(\Slide.bookmarked, base: base, ours: ours, into: &r)
+        pick(\Slide.lecture, base: base, ours: ours, into: &r)
         r.tables = list(base: base.tables ?? [], ours: ours.tables ?? [], theirs: theirs.tables ?? [])
         if r.tables?.isEmpty == true && theirs.tables == nil && ours.tables == nil { r.tables = nil }
         r.aiChat = list(base: base.aiChat ?? [], ours: ours.aiChat ?? [], theirs: theirs.aiChat ?? [])
@@ -184,6 +189,7 @@ enum Merge {
         pick(\StoredNotebook.aiInPanel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.showSlideText, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.coverLabel, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)

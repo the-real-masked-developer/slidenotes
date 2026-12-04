@@ -10,7 +10,7 @@ final class SidenotesUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
         app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
         passSetup()
     }
@@ -390,7 +390,8 @@ final class SidenotesUITests: XCTestCase {
 
     // MARK: Mode cours et volet IA
 
-    /// COURS-07/08 (réglages), IA-05/IA-08 (volet) : réglages du mode cours, puis volet IA.
+    /// COURS-07/08 (réglages), COURS-20 à 23 (pages à cadres), IA-05/IA-08 (volet) : réglages du mode cours,
+    /// diapos d'exemple dans les cadres, puis volet IA.
     func testLectureModeAndAIPanel() {
         XCTAssertTrue(createNotebook(unique("Cours")))
         openMore()
@@ -398,17 +399,31 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(lecture.waitForExistence(timeout: 5))
         lecture.tap()
         XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8) || app.staticTexts["Mode cours"].exists)
-        app.buttons["Photo à gauche"].firstMatch.tap()
+        let notesRole = app.buttons["lecture.role.notes"].firstMatch
+        XCTAssertTrue(notesRole.waitForExistence(timeout: 5), "COURS-20 : les trois rôles")
+        XCTAssertTrue(app.buttons["lecture.role.camera"].exists && app.buttons["lecture.role.both"].exists)
+        notesRole.tap()
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.4"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["lecture.count.4"].firstMatch.isSelected, "COURS-21 : 4 diapos par page")
+        shot("mode-cours-reglages-paysage-4")
+        app.buttons["lecture.portrait"].firstMatch.tap()
+        app.buttons["lecture.count.3"].firstMatch.tap()
         app.buttons["Dans le volet"].firstMatch.tap()
         shot("mode-cours-reglages")
-        app.buttons["OK"].firstMatch.tap()
+        app.buttons["lecture.start"].firstMatch.tap()
+        // Diapos d'exemple (le simulateur n'a pas de caméra) : elles remplissent les cadres dans l'ordre.
+        Thread.sleep(forTimeInterval: 5)
+        shot("mode-cours-page-cadres")
         let panelButton = app.buttons["Volet IA"].firstMatch
         XCTAssertTrue(panelButton.waitForExistence(timeout: 8), "Bouton ✨ Volet IA dans la barre")
         panelButton.tap()
-        XCTAssertTrue(app.staticTexts["IA · page 1"].waitForExistence(timeout: 5), "IA-08 : volet de la page 1")
+        // Le cours commence sur une nouvelle page à cadres (après la première page du carnet).
+        let panelTitle = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "IA · page")).firstMatch
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 5), "IA-08 : volet de la page affichée")
         shot("volet-ia")
         app.buttons["Fermer le volet IA"].tap()
-        XCTAssertFalse(app.staticTexts["IA · page 1"].waitForExistence(timeout: 2), "Le volet se ferme")
+        XCTAssertFalse(panelTitle.waitForExistence(timeout: 2), "Le volet se ferme")
     }
 
     // MARK: Volet des pages, réglages (captures)

@@ -202,33 +202,48 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 
 ## 🎓 Mode cours (diapos automatiques + tes notes)
 
-Pendant le cours, chaque diapo arrive **toute seule** dans ton carnet, avec son texte, et tu écris tes notes à côté. Ouvre le carnet du cours, puis **⋯ › Carnet › Mode cours…**.
+Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, et tu écris tes notes **juste à côté**, alignées sur elle. Ouvre le carnet du cours, puis **⋯ › Carnet › Mode cours…**.
 
-| Tu as… | Tu fais… |
+**1. Comment tu travailles ?** (choix propre à chaque appareil)
+
+| Rôle | Pour qui |
 |---|---|
-| **Un iPhone + l'iPad** (conseillé) | Sur l'iPhone : *Mode cours › Cet appareil filme les diapos*, et pose-le sur un support face à l'écran. Sur l'iPad : ouvre le même carnet et écris. Chaque diapo arrive à la fin du carnet ; le bouton **« Nouvelle diapo reçue · Voir »** t'y emmène quand tu veux, sans interrompre ton écriture. |
-| **Seulement l'iPad** | *Mode cours › Cet appareil filme les diapos* avec l'iPad posé sur un support ; écris entre deux diapos. |
-| **Le PDF du prof** | *Mode cours › J'ai le PDF du prof* : chaque page du PDF devient une page avec son texte. |
+| **Je photographie seulement** | L'iPhone posé sur un support, face à l'écran : il envoie chaque diapo au carnet ouvert sur ton iPad. |
+| **Je photographie et j'écris** | Un seul appareil : touche **📷** pour chaque diapo, elle va dans le cadre suivant. |
+| **J'écris, les diapos arrivent** | L'iPad (ou le Mac) : les diapos de ton autre appareil remplissent tes cadres, l'une après l'autre. |
 
-**Sur l'appareil qui filme** :
+**2. Ta page** (l'aperçu montre la page à chaque choix) :
+
+| Choix | Ce que tu obtiens |
+|---|---|
+| **Portrait** | Diapos **à gauche**, en colonne ; tes notes **à droite**, rangée par rangée. |
+| **Paysage** | Diapos **en haut**, en rangée ; tes notes **en dessous**, colonne par colonne. |
+| **1 à 4 diapos par page** | Les cadres remplissent la page, marges réduites au minimum : les diapos sont aussi grandes que possible. Zoome pour lire : la photo est gardée en pleine résolution, elle reste nette. |
+| **Format** : 16:9, 4:3 ou Portrait | La forme des cadres. Une photo d'une autre forme s'y ajuste sans être coupée. |
+| **Une seule diapo** | **Grande** : la diapo prend la moitié haute de la page, tes notes la moitié basse. **Compacte** : un cadre en haut à gauche, plus de place pour écrire. |
+| **Notes : Stylet ou Clavier** | Clavier (proposé d'office si un clavier est branché) : outil **Texte**, touche la zone de notes d'une diapo, le texte s'y cale. Le stylet marche partout. |
+
+**Pendant le cours** :
+- Chaque photo (📷, caméra du cours, autre appareil, galerie « comme diapos ») va dans le **cadre suivant** ; page pleine → une nouvelle page à cadres. Le texte de la diapo est lu (pour la recherche et l'IA) sans encombrer le cadre.
+- **Glisse une diapo sur un autre cadre** : elles s'échangent. Lâchée ailleurs, elle revient dans son cadre.
+- **Touche une diapo** : rogner (elle se réajuste au cadre), IA, **Sortir du cadre** (elle devient une photo libre) ; une photo libre d'une page à cadres peut **revenir dans un cadre**.
+- Tu peux écrire et surligner sur les diapos.
+- **Arrêter le mode cours** (même fenêtre) : les photos redeviennent libres ; les pages à cadres restent.
+
+**Sur l'appareil qui photographie** :
 - **Continu** : chaque **nouvelle** diapo est prise toute seule (une diapo déjà prise n'est jamais reprise). Après 20 s sans toucher, l'écran s'assombrit pour la batterie (la caméra continue) ; touche pour le rallumer. **Pause** pendant les pauses du cours.
-- **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le carnet et sur l'iPad.
+- **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le cadre suivant.
 - **Rogner** (activé ou non) : seule la diapo est gardée, ou la photo entière (tableau blanc, schéma au tableau…).
 - L'appareil ne se verrouille pas pendant le mode cours.
 
-**Chaque diapo devient une fiche**, au choix (*Mise en page des fiches*) :
+**Notes de l'IA** (*Dans le volet* / *Désactivées*) : le bouton **✨ Volet IA** de la barre ouvre, à droite, le volet de la page affichée :
+- les notes de l'IA des diapos (ou *Générer les notes de cette diapo*) ;
+- une **conversation** : pose une question, l'IA répond en s'appuyant sur le texte des diapos ; tout est enregistré avec la page ;
+- **⋯ du volet** : *Copier tout le volet*, *Exporter le texte…*, *Poser les notes dans la page*, *Effacer la conversation*.
 
-| Mise en page | Ce que tu obtiens |
-|---|---|
-| **Photo au-dessus** | Page en portrait : la diapo en haut, son texte dessous (touche-le pour le corriger), tes notes ensuite. |
-| **Photo à gauche** | Page en paysage : la diapo à gauche, son texte à droite dans une **zone de texte modifiable** (outil Texte : corriger, compléter, réorganiser), tes notes autour. |
+**J'ai le PDF du prof** (même fenêtre) : chaque page du PDF devient une page avec son texte, et le volet IA marche aussi.
 
-**Notes de l'IA** (*Dans le volet* / *Sur la page* / *Désactivées*) : **dans le volet**, elles ne prennent aucune place sur la page. Le bouton **✨ Volet IA** de la barre ouvre, à droite, le volet de la page affichée :
-- les notes de l'IA de la diapo (ou *Générer les notes de cette diapo*) ;
-- une **conversation** : pose une question sur la diapo, l'IA répond en s'appuyant sur son texte (diapo, PDF, tes zones de texte) ; tout est enregistré avec la page ;
-- **⋯ du volet** : *Copier tout le volet*, *Exporter le texte…*, *Poser les notes dans la page*, *Effacer la conversation* ; appui long sur une réponse : *Copier* ou *Poser dans la page*.
-
-Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad.
+Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad. Les anciens carnets gardent leurs fiches « photo au-dessus » / « photo à gauche » telles quelles.
 
 ## 🧰 Toutes les fonctions
 
@@ -792,6 +807,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (9) | **Mode cours repensé : les pages à cadres.** Tu choisis le rôle de l'appareil (photographier, photographier et écrire, écrire), puis ta page avec un aperçu : portrait (diapos à gauche, notes à droite) ou paysage (diapos en haut, notes dessous), 1 à 4 diapos, format 16:9, 4:3 ou portrait, grande ou compacte. Chaque diapo va dans le cadre suivant, marges réduites pour qu'elle soit aussi grande que possible ; on l'échange avec une autre en la glissant, on peut la rogner, écrire dessus, la sortir du cadre. |
 | 04/12/2026 (8) | **Sidenotes pour PC (Windows)** : une app pour ton PC qui trouve tout seul ton iPad, iPhone ou Mac sur le même Wi-Fi et y copie chaque carnet en PDF et en `.sidenotes`, avec les anciennes versions. Sur l'iPad : *Réglages › Données › Partage avec ton PC* (coupé par défaut), jumelage par un code à comparer, tout est chiffré. `Sidenotes-PC.zip` sur la page de la version. |
 | 04/12/2026 (7) | **Mac : bibliothèque retenue d'un lancement à l'autre.** Le Mac retrouve ton dossier iCloud Drive sans le redemander. La souris écrit directement (« Dessiner avec le doigt » activé d'office sur Mac). Les clés d'IA y restent en mémoire seulement : le trousseau du Mac est réservé aux apps signées par un compte développeur Apple. La compilation vérifie aussi que l'app Mac s'ouvre bien. |
 | 04/12/2026 (6) | **Sur Mac, photos prises avec l'iPhone ou l'iPad** : 📷 sur le Mac envoie une demande ; un bandeau « Prendre la photo » apparaît sur l'iPhone / l'iPad ouvert sur le même carnet, et la photo arrive sur la page affichée du Mac. La caméra du Mac n'est pas utilisée. |

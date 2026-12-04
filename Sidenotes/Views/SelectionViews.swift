@@ -272,11 +272,27 @@ struct SelectionLayer: View {
             // Une seule photo de diapo sélectionnée : actions dédiées, minimalistes.
             if let sel = model.selection, sel.photos.count == 1, sel.strokes.isEmpty, sel.boxes.isEmpty, sel.images.isEmpty {
                 let photo = sel.photos[0]
-                Button { model.togglePhotoText(photo.id) } label: {
-                    Image(systemName: photo.showText ? "text.below.photo.fill" : "text.below.photo")
-                        .frame(width: 38, height: 34)
+                if photo.slot != nil {
+                    // Diapo dans son cadre (mode cours) : elle n'en sort que sur demande.
+                    Button { model.finalizeSelection(); model.releaseFromSlot(photo.id) } label: {
+                        Image(systemName: "rectangle.portrait.and.arrow.forward").frame(width: 38, height: 34)
+                    }
+                    .accessibilityLabel("Sortir du cadre")
+                    .accessibilityIdentifier("photo.releaseSlot")
+                } else {
+                    if model.isOnLecturePage(photo.id) {
+                        Button { model.finalizeSelection(); model.putInSlot(photo.id) } label: {
+                            Image(systemName: "rectangle.dashed.and.paperclip").frame(width: 38, height: 34)
+                        }
+                        .accessibilityLabel("Mettre dans un cadre")
+                        .accessibilityIdentifier("photo.putInSlot")
+                    }
+                    Button { model.togglePhotoText(photo.id) } label: {
+                        Image(systemName: photo.showText ? "text.below.photo.fill" : "text.below.photo")
+                            .frame(width: 38, height: 34)
+                    }
+                    .accessibilityLabel(photo.showText ? "Masquer le texte" : "Afficher le texte")
                 }
-                .accessibilityLabel(photo.showText ? "Masquer le texte" : "Afficher le texte")
                 let hasBox = model.hasNotesBox(photo.id)
                 Button {
                     if photo.notes.isEmpty { model.generateNotes(for: photo.id) } else { model.toggleNotesBox(photo.id) }

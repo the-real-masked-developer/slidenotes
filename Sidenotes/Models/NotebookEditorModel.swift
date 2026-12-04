@@ -343,6 +343,7 @@ final class NotebookEditorModel {
         if let t = tableDrafts[id] { c.tables = t }
         c.pendingOCR = pendingOCR
         c.pendingNotes = pendingNotes
+        c.lectureHints = c.lecture != nil
         return c
     }
 
@@ -625,6 +626,14 @@ final class NotebookEditorModel {
         let color = penColors[penColorIndex]
         var box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
+        // Page à cadres : touchée dans la zone de notes d'une diapo, la zone de texte s'y cale (alignée sur la diapo).
+        if let lt = slide(page)?.lecture {
+            let f = lt.frames
+            if let zone = (f.notes + (f.extra.map { [$0] } ?? [])).first(where: { $0.contains(point) }) {
+                box.width = max(60, zone.width - 24)
+                box.center = CGPoint(x: zone.midX, y: max(point.y, zone.minY + 20))
+            }
+        }
         textBoxes[page, default: []].append(box)
         selectedBoxID = box.id
         focusBoxID = box.id
@@ -1958,7 +1967,8 @@ final class NotebookEditorModel {
             var c = p
             c.origin = map(p.origin)
             c.width = max(60, p.width * sx)
-            if abs(sx - sy) > 0.001 { c.aspect = c.width / max(p.imageHeight * sy, 1) }   // photo étirée
+            // Photo étirée (sauf une diapo dans son cadre : elle garde ses proportions et se réajuste au cadre).
+            if abs(sx - sy) > 0.001 && p.slot == nil { c.aspect = c.width / max(p.imageHeight * sy, 1) }
             return c
         }
         sel.images = sel.images.map { i in
@@ -2052,6 +2062,7 @@ final class NotebookEditorModel {
             var c = ph
             c.id = UUID()
             c.layerOrder = nil
+            c.slot = nil                                     // la copie d'une diapo encadrée est libre
             for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
                            (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
                 try? FileManager.default.copyItem(at: a, to: b)
@@ -2231,7 +2242,9 @@ final class NotebookEditorModel {
             inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
-            pagePhotos[sel.pageID, default: []] += sel.photos
+            var photos = sel.photos
+            snapToSlots(&photos, page: sel.pageID)           // page à cadres : échange ou retour dans le cadre
+            pagePhotos[sel.pageID, default: []] += photos
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
             if let order = sel.originalObjectOrder { restoreObjectOrder(order, on: sel.pageID) }
             // Page de taille fixe : ce qui a été agrandi (texte d'une photo compris) reste dans la page.
@@ -2320,6 +2333,21 @@ final class NotebookEditorModel {
         guard let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
         finalizeSelection()
         let enhance = SettingsKeys.enhanceByDefault
+        // Mode cours à cadres : la photo va dans le cadre suivant (sauf photo demandée sur une page ordinaire).
+        if lectureTemplate != nil, target == nil || slide(current)?.lecture != nil,
+           let reserved = reserveLectureSlot(preferring: target == nil ? nil : current) {
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
+                    guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+                    let quad = chosen ?? QuadDetector.detect(in: cg) ?? .full
+                    guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+                    return (quad, crop)
+                }.value
+                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; return }
+                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, afterPlaced: afterPlaced)
+            }
+            return
+        }
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> (CGImage, Quad, UIImage)? in
                 guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
@@ -2385,6 +2413,20 @@ final class NotebookEditorModel {
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
     func addLectureSlide(_ data: Data, autoCrop: Bool = true) {
+        if let reserved = reserveLectureSlot() {
+            let enhance = SettingsKeys.enhanceByDefault
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
+                    guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+                    let quad = autoCrop ? (QuadDetector.detect(in: cg) ?? .full) : .full
+                    guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+                    return (quad, crop)
+                }.value
+                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; return }
+                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance)
+            }
+            return
+        }
         saveNow()
         let layout = lectureLayout
         guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { return }
@@ -2446,6 +2488,172 @@ final class NotebookEditorModel {
         fitIntoPage(page, only: [box.id])
         commit()
         relayout()
+    }
+
+    // MARK: Mode cours : pages à cadres
+
+    /// Modèle des pages à cadres de ce carnet (nil : ancien mode cours, photos libres).
+    var lectureTemplate: LectureTemplate? {
+        get { document?.lectureTemplate }
+        set { store.setLectureTemplate(newValue, for: docID) }
+    }
+
+    /// Cadres réservés par une photo en cours de traitement : deux photos rapprochées ne visent jamais le même cadre.
+    @ObservationIgnored private var reservedSlots: [UUID: Set<Int>] = [:]
+
+    private func filledSlots(_ page: UUID) -> Set<Int> {
+        var filled = Set((pagePhotos[page] ?? slide(page)?.photos ?? []).compactMap(\.slot))
+        if let sel = selection, sel.pageID == page { filled.formUnion(sel.photos.compactMap(\.slot)) }
+        return filled.union(reservedSlots[page] ?? [])
+    }
+
+    private var lecturePaper: PaperStyle {
+        let p = PaperStyle(rawValue: document?.defaultPaper ?? "") ?? .defaultStyle
+        return p == .keyboard ? .lined : p
+    }
+
+    /// Cadre de la prochaine diapo : après la dernière diapo de la dernière page à cadres ; page pleine → nouvelle
+    /// page à cadres juste après. `target` : page visée (photo demandée par le Mac), si c'est une page à cadres.
+    func reserveLectureSlot(preferring target: UUID? = nil) -> (page: UUID, slot: Int)? {
+        guard let template = lectureTemplate else { return nil }
+        let candidates = [target, pageIDs.last(where: { slide($0)?.lecture != nil })].compactMap { $0 }
+        for page in candidates {
+            if let lt = slide(page)?.lecture, let slot = LectureGrid.nextSlot(filled: filledSlots(page), count: lt.count) {
+                reservedSlots[page, default: []].insert(slot)
+                return (page, slot)
+            }
+        }
+        saveNow()
+        let after = pageIDs.last(where: { slide($0)?.lecture != nil }) ?? pageIDs.last
+        guard let page = store.addLecturePage(to: docID, after: after, template: template, paper: lecturePaper) else { return nil }
+        reload()
+        reservedSlots[page, default: []].insert(0)
+        return (page, 0)
+    }
+
+    private func releaseSlot(_ slot: Int, on page: UUID) {
+        reservedSlots[page]?.remove(slot)
+        if reservedSlots[page]?.isEmpty == true { reservedSlots[page] = nil }
+    }
+
+    /// Ajuste la photo à son cadre (le plus grand possible, centrée), sans texte dessous : le cadre reste net.
+    func fitPhoto(_ photo: inout SlidePhoto, slot: Int, page: UUID) {
+        guard let lt = slide(page)?.lecture else { return }
+        let frames = lt.frames
+        guard frames.slots.indices.contains(slot) else { return }
+        let r = LectureGrid.fit(aspect: photo.aspect, in: frames.slots[slot])
+        photo.origin = r.origin
+        photo.width = r.width
+        photo.slot = slot
+        photo.rotation = nil
+        photo.showText = false
+        photo.showNotes = false
+    }
+
+    /// Nouvelle diapo dans le cadre réservé : fichiers écrits, photo posée, texte lu ensuite (pour l'IA et la recherche).
+    private func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
+                             afterPlaced: (() -> Void)? = nil) async {
+        let id = UUID()
+        let paths = store.paths
+        try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+        try? cropped.jpegData(compressionQuality: 0.9)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+        let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
+        var photo = SlidePhoto(id: id, origin: .zero, width: 100, aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
+        fitPhoto(&photo, slot: reserved.slot, page: reserved.page)
+        releaseSlot(reserved.slot, on: reserved.page)
+        pagePhotos[reserved.page, default: []].append(photo)
+        pendingOCR.insert(id)
+        commit()
+        relayout()
+        if let i = pageIDs.firstIndex(of: reserved.page) { scrollTo(i) }
+        saveNow()                                          // l'autre appareil la reçoit au plus vite
+        afterPlaced?()
+        await recognizeText(of: id, image: cropped)
+        saveNow()
+    }
+
+    /// Page à cadres : une diapo lâchée sur un autre cadre l'échange avec celle qui s'y trouve ;
+    /// lâchée ailleurs, elle revient dans son cadre. Elle ne sort d'un cadre que par « Sortir du cadre ».
+    private func snapToSlots(_ photos: inout [SlidePhoto], page: UUID) {
+        guard let lt = slide(page)?.lecture else { return }
+        let frames = lt.frames
+        for k in photos.indices {
+            guard let from = photos[k].slot else { continue }
+            let center = CGPoint(x: photos[k].origin.x + photos[k].width / 2, y: photos[k].origin.y + photos[k].imageHeight / 2)
+            let to = LectureGrid.slot(at: center, in: frames) ?? from
+            if to != from {
+                if let j = pagePhotos[page]?.firstIndex(where: { $0.slot == to }) {
+                    fitPhoto(&pagePhotos[page]![j], slot: from, page: page)
+                } else if let j = photos.indices.first(where: { $0 != k && photos[$0].slot == to }) {
+                    fitPhoto(&photos[j], slot: from, page: page)
+                }
+            }
+            fitPhoto(&photos[k], slot: to, page: page)
+        }
+    }
+
+    /// « Sortir du cadre » : la diapo devient une photo libre (déplaçable, redimensionnable), décalée pour le montrer.
+    func releaseFromSlot(_ id: UUID) {
+        updatePhoto(id) { p in
+            p.slot = nil
+            p.origin = CGPoint(x: p.origin.x + 16, y: p.origin.y + 16)
+        }
+        commit()
+        relayout()
+        toast = "Diapo sortie de son cadre"
+    }
+
+    /// « Mettre dans un cadre » : photo libre d'une page à cadres → premier cadre libre de la page.
+    func putInSlot(_ id: UUID) {
+        guard let page = pageID(ofPhoto: id), let lt = slide(page)?.lecture else { return }
+        let filled = filledSlots(page)
+        guard let slot = (0..<lt.count).first(where: { !filled.contains($0) }) else { toast = "Tous les cadres de la page sont pris"; return }
+        updatePhoto(id) { fitPhoto(&$0, slot: slot, page: page) }
+        commit()
+        relayout()
+    }
+
+    /// « Commencer le cours » : une page à cadres prête (cadres vides, « Diapo suivante »), affichée.
+    func prepareLecturePage() {
+        guard let template = lectureTemplate else { return }
+        if let last = pageIDs.last(where: { slide($0)?.lecture != nil }), slide(last)?.lecture == template,
+           LectureGrid.nextSlot(filled: filledSlots(last), count: template.count) != nil {
+            if let i = pageIDs.firstIndex(of: last) { scrollTo(i) }
+            return
+        }
+        saveNow()
+        guard let page = store.addLecturePage(to: docID, after: pageIDs.last, template: template, paper: lecturePaper) else { return }
+        reload()
+        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+    }
+
+    #if DEBUG
+    /// Tests de l'interface (simulateur sans caméra) : diapos d'exemple envoyées comme par la caméra du cours.
+    func insertSampleSlides(_ n: Int) {
+        let titles = ["La membrane plasmique", "Transport passif", "Pompe Na+/K+", "Endocytose"]
+        for i in 0..<n {
+            let size = CGSize(width: 1600, height: 900)
+            let img = UIGraphicsImageRenderer(size: size).image { ctx in
+                UIColor(red: 0.24, green: 0.2, blue: 0.38, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                NSAttributedString(string: titles[i % titles.count],
+                                   attributes: [.font: UIFont.boldSystemFont(ofSize: 92), .foregroundColor: UIColor.white])
+                    .draw(at: CGPoint(x: 100, y: 110))
+                for j in 0..<3 {
+                    NSAttributedString(string: "• Point \(j + 1) de la diapo \(i + 1)",
+                                       attributes: [.font: UIFont.systemFont(ofSize: 62), .foregroundColor: UIColor(white: 0.92, alpha: 1)])
+                        .draw(at: CGPoint(x: 120, y: 330 + CGFloat(j) * 120))
+                }
+            }
+            if let data = img.jpegData(compressionQuality: 0.9) { addLectureSlide(data, autoCrop: false) }
+        }
+    }
+    #endif
+
+    /// La photo est sur une page à cadres (pour proposer « Mettre dans un cadre »).
+    func isOnLecturePage(_ photoID: UUID) -> Bool {
+        pageID(ofPhoto: photoID).flatMap { slide($0)?.lecture } != nil
     }
 
     // MARK: Volet IA (par page)
@@ -2837,6 +3045,9 @@ final class NotebookEditorModel {
             p.version += 1
             if p.text == p.ocrText { p.text = review.text }
             p.ocrText = review.ocrText
+        }
+        if let page = pageID(ofPhoto: id), let slot = photo(id)?.slot {
+            updatePhoto(id) { fitPhoto(&$0, slot: slot, page: page) }   // nouvelles proportions : réajustée au cadre
         }
         commit()
         relayout()

@@ -86,6 +86,7 @@ struct LibraryPaths: Sendable {
         c.cover?.label = doc.coverLabel
         if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
         c.tables = slide.tables ?? []
+        c.lecture = slide.lecture
         return c
     }
 }
@@ -239,7 +240,8 @@ final class LibraryStore {
                                coverStyle: meta.coverStyle, aiNotes: meta.aiNotes,
                                lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel,
                                showSlideText: meta.showSlideText, schemaText: meta.schemaText,
-                               coverLabel: meta.coverLabel, captureRequest: meta.captureRequest)
+                               coverLabel: meta.coverLabel, captureRequest: meta.captureRequest,
+                               lectureTemplate: meta.lectureTemplate)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -1002,6 +1004,25 @@ final class LibraryStore {
         }
         documents[i].landscape = on
         persist(i)
+    }
+
+    /// Mode cours : modèle des nouvelles pages à cadres de ce carnet.
+    func setLectureTemplate(_ template: LectureTemplate?, for docID: UUID) {
+        guard let i = index(docID), documents[i].lectureTemplate != template else { return }
+        documents[i].lectureTemplate = template
+        persist(i)
+    }
+
+    /// Mode cours : nouvelle page à cadres (orientation du modèle, sans changer celle du carnet).
+    func addLecturePage(to docID: UUID, after: UUID?, template: LectureTemplate, paper: PaperStyle) -> UUID? {
+        guard let i = index(docID) else { return nil }
+        var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
+                          ocrText: "", createdAt: .now, version: 0, paper: paper.rawValue)
+        slide.landscape = template.landscape ? true : nil
+        slide.lecture = template
+        documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+        persist(i)
+        return slide.id
     }
 
     /// Mode cours : mise en page des fiches diapo (« stack » / « side »).
