@@ -747,3 +747,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - **Marges clavier par page :** règle la largeur de la zone de texte dans la barre clavier, indépendamment des styles de paragraphe. Le réglage est enregistré avec la page, avec redistribution du texte et annulation/rétablissement.
 
 - **Correctif du surligneur (en cours, #41)** : le moteur vectoriel conserve la règle d'opacité même quand PencilKit fournit un masque après stockage. Les portions gommées restent masquées. À vérifier en CI puis sur appareil.
+
+- **04/12/2026 — Surligneur #41 :** conserver l'identification du surligneur lorsque PencilKit transforme son type interne à l'enregistrement. Les stylos opaques gardent leur rendu ; la règle d'opacité du surligneur reste identique après réouverture. Validation CI et iPad nécessaire.

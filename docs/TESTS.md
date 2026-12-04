@@ -479,3 +479,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - 04/12/2026 — CI : modifications des suites InkTests déclenchent désormais compilation et tests iPad ; vérifier les deux résultats sur la tête courante avant livraison.
 
 - RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.
+
+- RG-24 (04/12/2026, CI 47241823838) : le trait canonique est `com.apple.ink.pen`, alpha 0,5, masque nil, plage complète 0...40. Cause confirmée : conversion `.monoline` → `.pen`, pas le masque. Classification commune testée avant/après stockage aux opacités 10/50/85 %, distinction des stylos opaques, ordre sous encre et maintien de l'effacement. Seuils raster 0,50/0,75 inchangés. Nouveau build et suites obligatoires.

@@ -54,3 +54,5 @@
 - RG-28 : marge de page clavier vide/pleine, deux pages distinctes, styles préservés, pas de perte de texte lors de redistribution, annuler/rétablir, réouverture et export.
 
 - RG-24 : vérifier classification du trait après stockage, respect d'un masque partiel et réouverture sans résurrection de pixels effacés ; opacité attendue 0,50 par geste et 0,75 pour deux gestes à 50 %. Tests raster avant UI, pas de fusion si une suite échoue.
+
+- RG-24 : vérifier que les deux types pen et monoline à 10/50/85 % restent surligneurs avant/après sérialisation, que les stylos opaques ne le deviennent pas et que le marqueur reste sous l'écriture. Les masques partiels doivent préserver le segment visible et l'effacement après réouverture.

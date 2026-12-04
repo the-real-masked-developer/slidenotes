@@ -6,10 +6,9 @@ import QuartzCore
 @MainActor
 enum GPenMarkerRenderer {
     static func supports(_ stroke: PKStroke) -> Bool {
-        // Un masque PencilKit n'est pas un type d'encre : après sérialisation
-        // il peut être présent même pour un marqueur ordinaire. Ne pas
-        // basculer vers un autre rendu à cause de sa seule présence.
-        stroke.ink.inkType == .monoline && InkOrder.isHighlight(stroke)
+        // Même classification avant/après stockage, à l'écran et à l'export.
+        // Les masques éventuels sont traités dans geometry, jamais ignorés.
+        InkOrder.isGPenMarker(stroke)
     }
 
     static func roundPath(_ points: [CGPoint], width: CGFloat) -> CGPath {

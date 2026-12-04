@@ -75,9 +75,18 @@ final class PDFTileView: UIView {
 
 /// Ordre des traits : surligneurs d'abord, puis l'écriture (affichage, gomme et export restent propres).
 enum InkOrder {
-    /// Trait de surligneur : encre « marqueur » de PencilKit, ou encre régulière transparente (moteur maison).
+    /// Les stylos Sidenotes sont opaques ; le surligneur GPen T utilise
+    /// une encre translucide. PencilKit peut convertir monoline en pen lors
+    /// d'un aller-retour PKDrawing (observé en CI sur iPad simulé).
+    /// Reconnaître les deux représentations sans réécrire les carnets.
+    static func isGPenMarker(_ s: PKStroke) -> Bool {
+        let type = s.ink.inkType
+        return (type == .monoline || type == .pen) && s.ink.color.cgColor.alpha < 0.9
+    }
+
+    /// Surligneur natif ou GPen T, avant comme après sérialisation.
     static func isHighlight(_ s: PKStroke) -> Bool {
-        s.ink.inkType == .marker || (s.ink.inkType == .monoline && s.ink.color.cgColor.alpha < 0.9)
+        s.ink.inkType == .marker || isGPenMarker(s)
     }
     /// Surligneurs d'abord (dessous), puis l'écriture, chacun dans son ordre.
     static func layered(_ strokes: [PKStroke]) -> [PKStroke] {
