@@ -163,8 +163,17 @@ final class NotebookEditorModel {
     var penStabilization: Double = 0.45 { didSet { savePrefs() } }
     var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
     var highlighterStraight = false { didSet { savePrefs() } }
-    var highlighterOpacity: Double = 0.6 { didSet { savePrefs() } }
+    var highlighterOpacity: Double = 0.4 { didSet { savePrefs() } }
     var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
+    var lassoPath: [CGPoint] = []
+    var lassoPageID: UUID?
+    var keyboardFingerLasso: Bool {
+        get { document?.keyboardFingerLasso ?? false }
+        set { store.setKeyboardFingerLasso(newValue, for: docID) }
+    }
+    func fingerLasso(on page: UUID) -> Bool {
+        keyboardFingerLasso && slide(page)?.isKeyboard == true
+    }
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
@@ -586,7 +595,7 @@ final class NotebookEditorModel {
             let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
             return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
         case .eraser:
-            return eraserPartial ? PKEraserTool(.bitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
+            return eraserPartial ? PKEraserTool(.fixedWidthBitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
         case .lasso, .text, .hand:
             return PKLassoTool()
         }
@@ -692,6 +701,10 @@ final class NotebookEditorModel {
     }
 
     func touchPhoto(at p: CGPoint, on page: UUID) {
+        if (pageImages[page] ?? []).contains(where: { $0.plane == 2 && $0.frame.rotatedBounds($0.rotation).contains(p) }) {
+            selectElement(at: p, on: page)
+            return
+        }
         if let id = photoTextHit(at: p, on: page) {
             beginCaptionEdit(id, page: page, at: p)
             return
@@ -1642,7 +1655,11 @@ final class NotebookEditorModel {
         let i = (pageImages[page] ?? []).map { ($0.id, $0.layerOrder) }
         let p = (pagePhotos[page] ?? []).map { ($0.id, $0.layerOrder) }
         let b = (textBoxes[page] ?? []).map { ($0.id, $0.layerOrder) }
-        return ObjectLayerOrder.sorted(t + i + p + b)
+        let order = ObjectLayerOrder.sorted(t + i + p + b)
+        let planes = Dictionary(uniqueKeysWithValues: (pageImages[page] ?? []).map { ($0.id, $0.plane) })
+        return order.filter { planes[$0] == 0 } + [ObjectLayerOrder.keyboardBoundary]
+            + order.filter { (planes[$0] ?? 1) == 1 } + [ObjectLayerOrder.inkBoundary]
+            + order.filter { planes[$0] == 2 }
     }
 
     private func setObjectOrder(_ order: [UUID], on page: UUID) {
@@ -1652,7 +1669,15 @@ final class NotebookEditorModel {
             textBoxes[page] = list
         }
         if var list = pageImages[page] {
-            for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
+            let keyboard = ranks[ObjectLayerOrder.keyboardBoundary]
+            let ink = ranks[ObjectLayerOrder.inkBoundary]
+            for i in list.indices {
+                let rank = ranks[list[i].id]
+                list[i].layerOrder = rank
+                if let rank, let keyboard, let ink {
+                    list[i].writingPlane = rank < keyboard ? 0 : (rank > ink ? 2 : 1)
+                }
+            }
             pageImages[page] = list
         }
         if var list = pagePhotos[page] {
@@ -1687,7 +1712,15 @@ final class NotebookEditorModel {
         guard !picked.isEmpty else { return }
         finalizeSelection(commitHistory: false)
         let order = objectOrder(s.pageID)
-        let moved = ObjectLayerOrder.move(order, selected: picked, action: action)
+        let imagesOnly = s.images.count == picked.count
+        let moved: [UUID]
+        if imagesOnly {
+            // Les deux repères de texte sont de vraies étapes du déplacement.
+            moved = ObjectLayerOrder.move(order, selected: picked, action: action)
+        } else {
+            // Une sélection mixte ne change pas les plans de ses éléments.
+            moved = ObjectLayerOrder.moveWithinPlanes(order, selected: picked, action: action)
+        }
         guard moved != order else { commit(); return }
         setObjectOrder(moved, on: s.pageID)
         inkVersion += 1

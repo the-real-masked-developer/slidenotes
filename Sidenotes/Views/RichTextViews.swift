@@ -578,12 +578,19 @@ struct ParagraphStylePanel: View {
 struct FontPanel: View {
     let selected: String
     let onPick: (String) -> Void
+    @State private var search = ""
+    private var fonts: [NoteFont] {
+        search.isEmpty ? NoteFonts.all : NoteFonts.all.filter { $0.label.localizedCaseInsensitiveContains(search) }
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Police").font(.headline).padding(.bottom, 4)
-                ForEach(NoteFonts.all) { f in
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Police").font(.headline)
+            TextField("Rechercher une police", text: $search)
+                .textFieldStyle(.roundedBorder)
+            ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                ForEach(fonts) { f in
                     Button { onPick(f.id) } label: {
                         HStack(alignment: .center, spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -603,8 +610,9 @@ struct FontPanel: View {
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(16)
+            }
         }
+        .padding(16)
         .foregroundStyle(Theme.ink)
         .frame(width: 320)
         .frame(maxHeight: 560)

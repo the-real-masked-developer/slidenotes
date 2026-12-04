@@ -95,7 +95,7 @@ private struct EditableTextBox: View {
                     .frame(width: box.width, alignment: .leading)
             }
         }
-            .font(.system(size: lay.fontSize))
+            .font(NoteFonts.font(box.fontFamily, size: lay.fontSize))
             .foregroundStyle(Color(hex: box.colorHex))
             .frame(minHeight: max((box.boxHeight ?? 0) - 12, 0), alignment: .top)   // hauteur choisie à la main
             .padding(6)
@@ -205,7 +205,7 @@ struct TextBoxStaticView: View {
         let c = box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center
         Text(box.ai == true ? TextBoxText.rich(box.text) : AttributedString(box.text))
             .underline(box.linkURL != nil)
-            .font(.system(size: lay.fontSize))
+            .font(NoteFonts.font(box.fontFamily, size: lay.fontSize))
             .foregroundStyle(Color(hex: box.colorHex))
             .frame(width: box.width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -222,9 +222,23 @@ struct TextBoxStyleBar: View {
     @Binding var box: TextBox
     let onCommit: () -> Void
     let onDelete: () -> Void
+    @State private var showFonts = false
 
     var body: some View {
         HStack(spacing: 10) {
+            Button { showFonts = true } label: {
+                Image(systemName: "textformat")
+            }
+            .accessibilityLabel("Police de la zone de texte")
+            .popover(isPresented: $showFonts) {
+                FontPanel(selected: box.fontFamily ?? NoteFonts.defaultID) { id in
+                    box.fontFamily = id
+                    onCommit()
+                    showFonts = false
+                }
+                .presentationCompactAdaptation(.popover)
+                .lavenderPanel()
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(ColorPalette.quick, id: \.self) { hex in

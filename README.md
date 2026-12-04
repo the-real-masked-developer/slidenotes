@@ -462,7 +462,7 @@ Un **petit trombone avec des yeux** (sans fond), dans tes carnets : par défaut 
 | Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
 | Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
 | Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
-| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il **danse** (des notes s'envolent), fait du **yoga** sur son tapis (« ommm… ») ou **se déplie en chenille** pour faire quelques pas et revenir. Pour en voir une tout de suite : touche-le › **Fais une figure !** |
+| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il fait une figure de quelques secondes : **danse disco** (une mini boule disco descend au-dessus de lui et tourne en projetant ses reflets ; avec ses petits bras, il pointe le ciel puis le sol), **yoga** (il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un **salut au soleil** pendant qu'un petit soleil se lève, puis le tapis se réenroule), ou **chenille** (il bascule, son fil se **déroule à plat sur le sol**, rampe quelques pas et revient, puis **se réenroule** en trombone). Pour en voir une tout de suite : touche-le › **Fais une figure !** |
 | Plus de figures | Coupe *Petites figures de temps en temps* dans ses options, ou dans *Réglages › App › Compagnon*. Si « Réduire les animations » est activé sur l'iPad, il n'en fait jamais. |
 | L'afficher ou le cacher | **Réglages › App › Compagnon** (en haut) : *Afficher le compagnon*. Aussi dans un carnet : *⋯ › Carnet › Compagnon*, ou dans ses options : *Masquer le compagnon*. |
 
@@ -685,8 +685,11 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Retours v1.0.125 (#46, étape groupée)** : surligneur 40 % par défaut, accès direct à son opacité, lasso Pencil avec option clavier par carnet, images sur trois plans et PNG transparents, curseur d'attaque et transition de contact, couverture stable, polices de l'appareil et huit nouveaux choix de couverture/étiquette. Candidats à compiler puis vérifier sur iPad ; maquettes des nouveaux styles à valider. |
 | 04/12/2026 | **Explorateur Fichiers (#46)** : présentation native unifiée pour les dossiers et les imports, sans dossier de départ forcé. Correction candidate du volet vide ; à vérifier sur iPad/iPhone. Les dossiers enregistrés et autorisations restent inchangés. |
 | 04/12/2026 | **Retours v1.0.125 (#46, étape 1)** : dézoom sans création de page parasite ; maintien-glisser déplace le groupe de pages sélectionnées dans son ordre. À compiler et vérifier sur iPad. |
+| 04/12/2026 (4) | **Yoga du compagnon** : il déroule son tapis devant lui avec ses petits bras, saute dessus et fait un vrai **salut au soleil** (mains jointes, bras vers le ciel, pince avant, dos plat…) pendant qu'un petit soleil se lève ; le tapis se réenroule à la fin. |
+| 04/12/2026 (3) | **Figures du compagnon plus élaborées** : danse **disco** avec une mini boule disco qui descend et tourne, et ses petits bras qui pointent en rythme ; la **chenille** déroule vraiment son fil à plat sur le sol, rampe, puis se réenroule en trombone. |
 | 04/12/2026 | **Autonomie (#42)** : enregistrement par lots (10 s / 30 opérations / changement de scène), archives complètes espacées de 2 min, file persistante des archives en attente et générations indépendantes. À vérifier sur appareil. |
 | 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
 | 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |
@@ -767,3 +770,6 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 
 
 - 04/12/2026 — Volet Pages : joint directement à la barre fixe, sans espace ni chevauchement, indépendamment de la barre flottante ; validation iPad en attente.
+
+
+**Calques et export Goodnotes (bêta)** : une nouvelle image est placée devant le texte et l'encre, et peut franchir ces plans avec les commandes d'ordre. Les PNG transparents restent transparents. Le surligneur est sous le texte et l'encre et teinte les pixels des images. Pour conserver le rendu lorsque Goodnotes ne sait pas représenter cette composition, les éléments concernés sont intégrés au fond PDF de la page exportée ; l'encre reste modifiable si elle n'est pas recouverte par une image au premier plan. Le carnet Sidenotes d'origine reste intégralement modifiable. Le rendu pendant un tracé avec le moteur natif PencilKit et l'effacement en direct doivent être vérifiés physiquement.

@@ -5,6 +5,13 @@ struct PageContentView: View {
     let content: PageContent
     var exportHiddenPhotoImages: Set<UUID> = []
     var textBoxes: [TextBox] = []
+    var marker: PageMarkerPresentation? = nil
+    var includeForegroundImages = true
+
+    private func objects(_ plane: Int) -> some View {
+        PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages,
+                         marker: marker, plane: plane)
+    }
 
     var body: some View {
         if let cover = content.cover {
@@ -17,9 +24,10 @@ struct PageContentView: View {
                     CoverPageView(cover: cover, tone: content.tone)
                 }
             }
-                .overlay(alignment: .topLeading) {
-                    PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages)
-                }
+                .overlay { if let marker { marker.view() } }
+                .overlay(alignment: .topLeading) { objects(0) }
+                .overlay(alignment: .topLeading) { objects(1) }
+                .overlay(alignment: .topLeading) { if includeForegroundImages { objects(2) } }
         } else {
             page
         }
@@ -58,6 +66,9 @@ struct PageContentView: View {
         .frame(width: content.width, alignment: .topLeading)
         .frame(minHeight: content.minHeight, alignment: .top)
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
+        // Le fond reçoit le marqueur une seule fois ; le texte clavier est dessiné ensuite.
+        .overlay { if let marker { marker.view() } }
+        .overlay(alignment: .topLeading) { objects(0) }
         .overlay(alignment: .topLeading) {
             if let rich = content.richText, rich.length > 0 {
                 RichTextStaticView(text: rich, width: max(1, content.width - 2 * (PageMetrics.margin + content.keyboardMargin)))
@@ -66,9 +77,8 @@ struct PageContentView: View {
                     .allowsHitTesting(false)
             }
         }
-        .overlay(alignment: .topLeading) {
-            PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages)
-        }
+        .overlay(alignment: .topLeading) { objects(1) }
+        .overlay(alignment: .topLeading) { if includeForegroundImages { objects(2) } }
         .background {                                  // …le reste de la page porte le papier choisi
             if let pdf = content.pdfPage {
                 if content.pdfDrawnBelow { Color.clear }  // à l'écran : tuiles nettes sous le contenu
@@ -109,6 +119,8 @@ struct PageObjectsLayer: View {
     let content: PageContent
     var boxes: [TextBox] = []
     var hiddenPhotoImages: Set<UUID> = []
+    var marker: PageMarkerPresentation? = nil
+    var plane = 1
 
     var body: some View {
         let entries = content.tables.map { ($0.id, $0.layerOrder) }
@@ -119,34 +131,39 @@ struct PageObjectsLayer: View {
         let ranks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, Double($0.offset + 1)) })
         ZStack(alignment: .topLeading) {
             Color.clear
-            if !content.editingTables {
+            if plane == 1 && !content.editingTables {
                 ForEach(content.tables) { t in
                     TablesLayer.single(t).rotationEffect(.radians(t.rotation ?? 0))
                         .position(x: t.frame.midX, y: t.frame.midY)
                         .zIndex(ranks[t.id] ?? 0)
                 }
             }
-            ForEach(content.images) { img in
+            ForEach(content.images.filter { $0.plane == plane }) { img in
                 if let ui = content.imageFiles[img.id] {
-                    Image(uiImage: ui).resizable().frame(width: img.width, height: img.height)
-                        .rotationEffect(.radians(img.rotation ?? 0)).position(img.center)
-                        .zIndex(ranks[img.id] ?? 0)
+                    MarkedImage(marker: marker, center: img.center, rotation: img.rotation ?? 0) {
+                        Image(uiImage: ui).resizable().frame(width: img.width, height: img.height)
+                    }
+                    .rotationEffect(.radians(img.rotation ?? 0)).position(img.center)
+                    .zIndex(ranks[img.id] ?? 0)
                 }
             }
-            ForEach(content.photos) { photo in
-                PhotoElementView(photo: photo, image: content.photoFiles[photo.id],
-                                 recognizing: content.pendingOCR.contains(photo.id),
-                                 writingNotes: content.pendingNotes.contains(photo.id),
-                                 captionHidden: content.hiddenCaption == photo.id,
-                                 exportImageHidden: hiddenPhotoImages.contains(photo.id))
-                    .rotationEffect(.radians(photo.rotation ?? 0))
-                    .position(x: photo.frame.midX, y: photo.frame.midY)
-                    .zIndex(ranks[photo.id] ?? 0)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
-            }
-            ForEach(boxes) { box in
-                TextBoxStaticView(box: box, pageHeight: content.minHeight)
-                    .zIndex(ranks[box.id] ?? 0)
+            if plane == 1 {
+                ForEach(content.photos) { photo in
+                    PhotoElementView(photo: photo, image: content.photoFiles[photo.id],
+                                     recognizing: content.pendingOCR.contains(photo.id),
+                                     writingNotes: content.pendingNotes.contains(photo.id),
+                                     captionHidden: content.hiddenCaption == photo.id,
+                                     exportImageHidden: hiddenPhotoImages.contains(photo.id),
+                                     marker: marker)
+                        .rotationEffect(.radians(photo.rotation ?? 0))
+                        .position(x: photo.frame.midX, y: photo.frame.midY)
+                        .zIndex(ranks[photo.id] ?? 0)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+                ForEach(boxes) { box in
+                    TextBoxStaticView(box: box, pageHeight: content.minHeight)
+                        .zIndex(ranks[box.id] ?? 0)
+                }
             }
         }
         .animation(Motion.bouncy, value: content.photos.map(\.id))
@@ -188,14 +205,24 @@ struct PhotoElementView: View {
     var writingNotes = false
     var captionHidden = false
     var exportImageHidden = false
+    var marker: PageMarkerPresentation? = nil
+
+    private var photoImageCenter: CGPoint {
+        let pivot = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
+        let y = photo.origin.y + photo.imageHeight / 2 - pivot.y
+        let a = CGFloat(photo.rotation ?? 0)
+        return CGPoint(x: pivot.x - y * sin(a), y: pivot.y + y * cos(a))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: photo.spacing) {
-            ZStack {
-                Color(white: 0.94)
-                if let image { Image(uiImage: image).resizable() }
+            MarkedImage(marker: marker, center: photoImageCenter, rotation: photo.rotation ?? 0) {
+                ZStack {
+                    Color(white: 0.94)
+                    if let image { Image(uiImage: image).resizable() }
+                }
+                .frame(width: photo.width, height: photo.imageHeight)
             }
-            .frame(width: photo.width, height: photo.imageHeight)
             .overlay(Rectangle().stroke(Color(white: 0.8), lineWidth: 0.5))
             .overlay(alignment: .bottomTrailing) {
                 if recognizing {
@@ -516,6 +543,7 @@ enum PaperGrain {
 /// Styles de page de garde.
 enum CoverStyle: String, CaseIterable, Identifiable {
     case classic, minimal, band, framed, gradient, notebook
+    case folio, orbital, facets, weave
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -525,6 +553,10 @@ enum CoverStyle: String, CaseIterable, Identifiable {
         case .framed: return "Encadré"
         case .gradient: return "Dégradé"
         case .notebook: return "Carnet à élastique"
+        case .folio: return "Folio"
+        case .orbital: return "Orbital"
+        case .facets: return "Facettes"
+        case .weave: return "Trame"
         }
     }
 }
@@ -532,6 +564,7 @@ enum CoverStyle: String, CaseIterable, Identifiable {
 /// Étiquette du titre de la couverture (choisie à part du style ; « Auto » = celle du style).
 enum CoverLabel: String, CaseIterable, Identifiable {
     case card, capsule, tag, ribbon, outline
+    case bracket, index, ticket, glass
     case noLabel = "none"                 // pas d'étiquette : le titre seul
     var id: String { rawValue }
     var label: String {
@@ -541,6 +574,10 @@ enum CoverLabel: String, CaseIterable, Identifiable {
         case .tag: return "Étiquette"
         case .ribbon: return "Ruban"
         case .outline: return "Cadre"
+        case .bracket: return "Crochets"
+        case .index: return "Index"
+        case .ticket: return "Découpe"
+        case .glass: return "Verre dépoli"
         case .noLabel: return "Aucune"
         }
     }
@@ -563,7 +600,7 @@ struct CoverPageView: View {
     }
 
     var body: some View {
-        if let label = chosenLabel {
+        if let label = chosenLabel ?? newStyleLabel {
             ZStack {
                 styleBackground
                 labeledTitle(label)
@@ -573,6 +610,14 @@ struct CoverPageView: View {
             .environment(\.colorScheme, .light)
         } else {
             autoCover
+        }
+    }
+
+    private var newStyleLabel: CoverLabel? {
+        switch style {
+        case .folio, .orbital, .facets: return .noLabel
+        case .weave: return .card
+        default: return nil
         }
     }
 
@@ -607,6 +652,43 @@ struct CoverPageView: View {
         case .notebook:
             color
             HStack(spacing: 0) { Spacer(); Rectangle().fill(.black.opacity(0.55)).frame(width: 14); Spacer().frame(width: 70) }
+        case .folio:
+            Color(hex: tone.hex)
+            Rectangle().stroke(color, lineWidth: 2).padding(48)
+            HStack(spacing: 0) { color.frame(width: 28); Spacer() }
+        case .orbital:
+            LinearGradient(colors: [color, Color(hex: "#211D37")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            ForEach(0..<4) { i in
+                Circle().stroke(.white.opacity(i == 0 ? 0.32 : 0.10), lineWidth: 2)
+                    .frame(width: 730 + CGFloat(i) * 90, height: 730 + CGFloat(i) * 90)
+                    .offset(x: -270, y: -300)
+            }
+        case .facets:
+            Color(hex: tone.hex)
+            Path { p in
+                p.move(to: .zero); p.addLine(to: CGPoint(x: PageMetrics.width, y: 0))
+                p.addLine(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.45))
+                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.66)); p.closeSubpath()
+            }.fill(color)
+            Path { p in
+                p.move(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.24))
+                p.addLine(to: CGPoint(x: PageMetrics.width, y: PageMetrics.minHeight * 0.68))
+                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.43))
+                p.addLine(to: CGPoint(x: 0, y: PageMetrics.minHeight * 0.34)); p.closeSubpath()
+            }.fill(color.opacity(0.48))
+        case .weave:
+            color
+            Canvas { ctx, size in
+                var a = Path(), b = Path()
+                var x: CGFloat = -size.height
+                while x < size.width {
+                    a.move(to: CGPoint(x: x, y: 0)); a.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                    b.move(to: CGPoint(x: x + size.height, y: 0)); b.addLine(to: CGPoint(x: x, y: size.height))
+                    x += 16
+                }
+                ctx.stroke(a, with: .color(.white.opacity(0.10)), lineWidth: 1)
+                ctx.stroke(b, with: .color(.black.opacity(0.10)), lineWidth: 1)
+            }
         }
     }
 
@@ -614,7 +696,7 @@ struct CoverPageView: View {
     private func labeledTitle(_ label: CoverLabel) -> some View {
         let color = Color(hex: cover.colorHex)
         let light = CoverLayout.lightText(style: style.rawValue, label: label.rawValue, darkPaper: tone == .night)
-        let ink: Color = light ? .white : .black.opacity(0.82)
+        let ink: Color = label == .glass ? Color(hex: "#242137") : (light ? .white : .black.opacity(0.82))
         let paper = Color(hex: tone.hex)
         let text = VStack(spacing: 12) {
             Text(cover.title).font(titleFont(label == .capsule ? 26 : 30)).multilineTextAlignment(.center)
@@ -652,6 +734,32 @@ struct CoverPageView: View {
                 text.padding(.horizontal, 34).padding(.vertical, 30)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(ink.opacity(0.85), lineWidth: 2))
                     .padding(.horizontal, 70)
+            case .bracket:
+                text.padding(.horizontal, 28).padding(.vertical, 24)
+                    .overlay(alignment: .leading) { Rectangle().fill(ink).frame(width: 3) }
+                    .overlay(alignment: .trailing) { Rectangle().fill(ink).frame(width: 3) }
+                    .padding(.horizontal, 70)
+            case .index:
+                text.padding(.horizontal, 38).padding(.vertical, 25)
+                    .frame(maxWidth: 430, alignment: .leading)
+                    .background(paper)
+                    .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 9) }
+                    .padding(.horizontal, 60)
+            case .ticket:
+                text.padding(.horizontal, 38).padding(.vertical, 30)
+                    .background(paper, in: UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 24,
+                                                                bottomTrailingRadius: 2, topTrailingRadius: 24))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().stroke(ink.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            .frame(height: 1).padding(12)
+                    }
+                    .padding(.horizontal, 60)
+            case .glass:
+                text.padding(.horizontal, 40).padding(.vertical, 30)
+                    .background(.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.9), lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                    .padding(.horizontal, 60)
             case .noLabel:
                 text.padding(.horizontal, 60)
             }
@@ -662,10 +770,16 @@ struct CoverPageView: View {
     }
 
     /// Où le titre se pose selon le style : au centre, en bas (Minimal), dans le bandeau (Bandeau).
-    private var anchor: Alignment { style == .minimal ? .bottom : (style == .band ? .top : .center) }
+    private var anchor: Alignment {
+        switch style {
+        case .minimal, .folio, .orbital, .facets: return .bottom
+        case .band: return .top
+        default: return .center
+        }
+    }
     private var anchorPadding: CGFloat {
         switch style {
-        case .minimal: return 70
+        case .minimal, .folio, .orbital, .facets: return 70
         case .band: return PageMetrics.minHeight * 0.19 - 70     // à peu près au milieu du bandeau
         default: return 0
         }
@@ -756,6 +870,9 @@ struct CoverPageView: View {
                 .background(Color(hex: tone.hex), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.black.opacity(0.12), lineWidth: 1))
                 .offset(x: -20, y: -140)
+            case .folio, .orbital, .facets, .weave:
+                styleBackground
+                labeledTitle(newStyleLabel ?? .noLabel)
             }
         }
         .frame(width: PageMetrics.width, height: PageMetrics.minHeight)

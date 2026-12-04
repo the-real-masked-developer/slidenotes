@@ -44,6 +44,8 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
+| AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
 | AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
@@ -71,7 +73,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
-| testCompanionDance | COMP-09, COMP-10 (captures danse, yoga, chenille) |
+| testCompanionDance | COMP-09, COMP-10 (captures disco, yoga : tapis / soleil / pince, chenille dépliée / qui rampe / qui se réenroule) |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
@@ -390,7 +392,7 @@ Nécessite une clé IA (Réglages › IA).
 | COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
 | COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
 | COMP-09 | P2 | Laisser un carnet ouvert 15 minutes (figures activées). | De temps en temps (pas plus d'une fois toutes les 4 minutes environ), une figure de quelques secondes : danse, yoga ou chenille. Jamais pendant une bulle ou son menu. Il revient toujours à sa place. |
-| COMP-10 | P2 | Le toucher › « Fais une figure ! » trois fois. | Danse (notes), puis yoga (tapis, yeux fermés, « ommm… »), puis chenille (se déplie, 3 pas vers le milieu de l'écran, demi-tour, se replie). |
+| COMP-10 | P2 | Le toucher › « Fais une figure ! » trois fois. | **Disco** : la boule descend au-dessus de lui sur son fil et tourne (facettes, reflets, étincelles, taches de lumière au sol), ses petits bras pointent le ciel puis le sol en rythme. **Yoga** : il tient son tapis roulé, se penche pour le poser, le pousse : il se déroule ; il saute dessus ; salut au soleil (mains jointes, bras vers le ciel pendant que le soleil se lève, pince avant, dos plat, pince, bras levés, mains jointes, petit salut) ; il redescend, le tapis se réenroule. **Chenille** : il bascule, son fil se déroule à plat sur le sol, rampe 3 pas vers le milieu de l'écran, demi-tour, 3 pas, puis se réenroule en trombone exactement à sa place. Pareil, en miroir, quand il est à droite de l'écran. |
 | COMP-11 | P2 | Options › « Petites figures » off ; puis Réglages › App › Compagnon ; puis « Réduire les animations » (iPad). | Off : plus aucune figure (le bouton reste). Réduire les animations : aucune figure, bouton masqué. |
 
 ## 23. Galerie (GAL)
@@ -446,6 +448,8 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
+| 04/12/2026 | Figures élaborées : COMP-10 revu (disco, dépliage réel), AUTO-12 (dépliage du fil), captures supplémentaires dans testCompanionDance. |
 | 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |
 | 03/12/2026 | Section 24 « Barre flottante et icônes » (BAR-01 à BAR-04), SUR-08 revu ; test testFloatingBarToggle. |
 | 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
@@ -507,7 +511,18 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 - RG-30 — Conserver les assertions UI existantes ; vérifier aussi portrait, paysage et Split View : jonction exacte, sans espace ni chevauchement. CI précédente : -10,5 pt, échec ; nouvelle CI requise.
 
+
 - **RG-32 (#46)** : carnet 1/2 pages, pincer à fond et relâcher dix fois (portrait/paysage/horizontal), aucun ajout ni vibration ; un véritable tirage au-delà du bord ajoute une seule page ; tirage incomplet, diagonal, annulé, inertie : aucun ajout. Tester aussi carnet long. Calcul pur testé dans QualityChecks ; geste UIKit à vérifier sur appareil.
+
 - **RG-33 (#46)** : sélectionner plusieurs miniatures contiguës et non contiguës, maintenir puis glisser vers début/fin/milieu ; conserver ordre relatif, contenu, identifiants, marques, et sélection ; filtre marque-pages, appui sans déplacement, simple tap et glisser seul hors sélection. Calcul d'ordre testé ; validation iPad nécessaire.
 
 - **RG-34 (#46)** : sur iPad portrait/paysage et iPhone, ouvrir Fichiers depuis le choix bibliothèque, le choix sauvegardes, l'accueil (PDF, carnet, restauration), l'onglet et l'ajout PDF dans un carnet. Vérifier les emplacements système disponibles, navigation, sélection, annulation et réouverture ; sélectionner un dossier de test non productif et un PDF de test. Vérifier conservation des accès existants et absence de modification sur annulation. Comparer à l'app Fichiers et au sélecteur d'une autre app si le volet reste vide. Tester l'IPA signée Sideloadly ; ne pas changer de bundle ID. Validation physique obligatoire.
+
+- **RG-35 (#46)** : réglage neuf surligneur 40 %, préférences personnalisées conservées, accès au pourcentage depuis barre flottante, persistance, anciens traits inchangés.
+- **RG-36 (#46)** : lasso Pencil libre/rectangle, doigt défile sur papier et clavier par défaut ; exception doigt uniquement sur pages clavier du carnet activé, y compris carnet mixte, deux doigts zoom, poignées et mini-barre indépendantes, relance et sync iPhone/iPad. Test appareil indispensable.
+- **RG-37 (#46)** : largeur curseur GPen T au début (bille/plume/pinceau, pression et inclinaison activées/coupées, 0,5/1/2/5×), gomme bitmap largeur fixe, objet repère, pas de réapparition pendant contact. Mesurer raster/vidéo sur Apple Pencil ; moteur natif et force avant contact restent estimatifs.
+- **RG-38 (#46)** : calques papier/surligneur/texte clavier/objets/encre/images premier plan ; PNG opaque, semi-transparent et trous transparents, 40 % et passages distincts, texte coloré préservé ; image tournée, derrière/entre/devant les écritures, undo/redo et réouverture ; test raster source-atop et migration PageImage. Vérifier GPen T vivant/posé, moteur natif, gomme, miniatures, PDF/PNG/Goodnotes et sélection. L'aperçu natif peut différer avant validation du trait ; ancienne page OCR en mise en page historique conserve son comportement.
+- **RG-39 (#46)** : mini-barre et poignées au-dessus du UITextView et de toutes les images, à tous les zooms ; toucher et déplacer, menus de calques, aucune sélection parasite.
+- **RG-40 (#46)** : couverture au zoom extrême répété, changement de titre/style/couleur, rendu PDF net ; aperçu de secours stable, pas de nouvelle génération pendant le pincement. PDF importé inchangé.
+- **RG-41 (#46)** : catalogue des polices de l'appareil, recherche et choix dans texte libre, clavier et titre, mesure/édition/export, ancien JSON et police absente repli ; conserver contenu exact.
+- **RG-42 (#46)** : quatre styles et quatre étiquettes supplémentaires, combinaisons et contrastes papier clair/Nuit, titres longs, miniatures/PDF ; styles existants inchangés. Validation de la maquette et appareil requise.

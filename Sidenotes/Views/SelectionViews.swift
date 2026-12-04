@@ -42,7 +42,7 @@ struct SelectionPreviewContent: View {
 struct SelectionLayer: View {
     let model: NotebookEditorModel
     let pageID: UUID
-    @State private var lasso: [CGPoint] = []
+    private var lasso: [CGPoint] { model.lassoPageID == pageID ? model.lassoPath : [] }
     @State private var live: CGRect?
     @State private var showColors = false
     @State private var angle: Double = 0
@@ -62,23 +62,6 @@ struct SelectionLayer: View {
             // Hors de l'outil Lasso (objet touché au doigt) : aucun geste de glissé ici, le doigt fait défiler les pages.
             Color.clear
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("selpage"))
-                    .onChanged { v in
-                        // Hors de l'outil Lasso (objet touché au doigt) : pas de tracé de lasso.
-                        guard model.tool == .lasso else { return }
-                        if lasso.isEmpty { model.finalizeSelection() }
-                        if model.lassoShape == .rectangle {
-                            let o = v.startLocation, p = v.location
-                            lasso = [o, CGPoint(x: p.x, y: o.y), p, CGPoint(x: o.x, y: p.y), o]
-                        } else {
-                            lasso.append(v.location)
-                        }
-                    }
-                    .onEnded { _ in
-                        guard model.tool == .lasso else { return }
-                        model.select(polygon: lasso, on: pageID)
-                        lasso = []
-                    }, including: model.tool == .lasso ? .all : .subviews)
                 .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
 
             if lasso.count > 1 {
@@ -427,12 +410,14 @@ struct SelectionLayer: View {
 
     /// Toucher : texte d'une diapo → le modifier ; sinon sélectionner / désélectionner.
     private func tap(_ p: CGPoint) {
-        if let id = model.photoTextHit(at: p, on: pageID) {
-            model.beginCaptionEdit(id, page: pageID, at: p)     // modification sur place
-        } else if model.selection != nil {
-            model.dismissSelection()
+        if model.selection != nil {
+            if let id = model.photoTextHit(at: p, on: pageID) {
+                model.beginCaptionEdit(id, page: pageID, at: p)
+            } else {
+                model.dismissSelection()
+            }
         } else {
-            model.selectElement(at: p, on: pageID)
+            model.touchPhoto(at: p, on: pageID)
         }
     }
 

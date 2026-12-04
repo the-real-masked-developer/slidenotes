@@ -881,8 +881,14 @@ final class LibraryStore {
         let size = CGSize(width: image.size.width * s, height: image.size.height * s)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        format.opaque = false
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        try? resized.jpegData(compressionQuality: 0.88)?.write(to: pageImageURL(docID, id), options: .atomic)
+        // Le nom historique -img.jpg est conservé pour les archives/sync ; UIImage détecte le format réel.
+        // PNG sans perte d'alpha si la source peut être transparente, JPEG sinon.
+        let alpha = image.cgImage?.alphaInfo
+        let opaque = alpha == CGImageAlphaInfo.none || alpha == CGImageAlphaInfo.noneSkipFirst || alpha == CGImageAlphaInfo.noneSkipLast
+        let data = opaque ? resized.jpegData(compressionQuality: 0.88) : resized.pngData()
+        try? data?.write(to: pageImageURL(docID, id), options: .atomic)
     }
 
     /// Enregistre l'encre, les zones de texte et les images libres de plusieurs pages en une fois.
@@ -1049,6 +1055,12 @@ final class LibraryStore {
     func setAINotes(_ on: Bool, for docID: UUID) {
         guard let i = index(docID) else { return }
         documents[i].aiNotes = on
+        persist(i)
+    }
+
+    func setKeyboardFingerLasso(_ on: Bool, for docID: UUID) {
+        guard let i = index(docID) else { return }
+        documents[i].keyboardFingerLasso = on
         persist(i)
     }
 

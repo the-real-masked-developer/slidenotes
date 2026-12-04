@@ -10,7 +10,7 @@ struct NoteFont: Identifiable, Hashable {
 }
 
 enum NoteFonts {
-    static let all: [NoteFont] = [
+    static let curated: [NoteFont] = [
         NoteFont(id: "system", label: "SF Pro", detail: "Moderne et très lisible"),
         NoteFont(id: "system-rounded", label: "SF Rounded", detail: "Douce et arrondie"),
         NoteFont(id: "system-serif", label: "New York", detail: "Élégante, façon livre"),
@@ -27,9 +27,18 @@ enum NoteFonts {
         NoteFont(id: "Noteworthy", label: "Noteworthy", detail: "Manuscrite, comme un carnet"),
     ]
 
+    /// Catalogue local Apple, sans téléchargement ni dépendance réseau.
+    static let all: [NoteFont] = {
+        let known = Set(curated.map(\.id))
+        let extra = UIFont.familyNames.filter { !known.contains($0) }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { NoteFont(id: $0, label: $0, detail: "Police de l’appareil") }
+        return curated + extra
+    }()
+
     static let defaultID = "system"
 
-    static func label(_ id: String?) -> String { all.first { $0.id == (id ?? defaultID) }?.label ?? "SF Pro" }
+    static func label(_ id: String?) -> String { all.first { $0.id == (id ?? defaultID) }?.label ?? (id ?? "SF Pro") }
 
     static func uiFont(_ id: String?, size: CGFloat, bold: Bool = false, italic: Bool = false) -> UIFont {
         let key = id ?? defaultID

@@ -71,3 +71,5 @@
 - RG-32/33 (#46) : aucun ajout via zoom ou inertie, geste volontaire au-delà de la fin légale uniquement ; déplacement groupé ordonné avec IndexSet en une opération et aucun mouvement sur simple appui. Tester gestes réels, filtre et rotation.
 
 - RG-34 : même sélecteur natif public pour fichiers et dossiers ; annulation ne change aucun accès. Emplacements à valider physiquement (service iOS hors contrôle de l'app) ; ne jamais changer le bundle ID ou supprimer les bookmarks pour corriger l'affichage.
+
+- RG-35 à RG-42 : 40 % par défaut sans réécriture des anciens traits ; filtrer lasso selon type de toucher réel et page ; curseur estimé au survol, pression réelle au contact ; pas de double alpha sur PNG, masques/rotations/exports ; commandes indépendantes des objets ; couverture stable et cache borné ; polices/variantes optionnelles décodables ; tests physiques et CI sur tête intégrée obligatoires.

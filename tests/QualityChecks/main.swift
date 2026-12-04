@@ -202,7 +202,7 @@ require(CoverLayout.label(style: "gradient", chosen: "inconnue") == "none", "val
 for st in CoverLayout.styles {
     for lb in CoverLayout.labels {
         require(CoverLayout.label(style: st, chosen: lb) == lb, "toute combinaison style × étiquette est possible")
-        let filled: Bool = lb != "none" && lb != "outline"
+        let filled: Bool = lb != "none" && lb != "outline" && lb != "bracket"
         if filled { require(!CoverLayout.titleOnColor(style: st, label: lb), "étiquette pleine : texte sur le papier") }
     }
 }
@@ -237,7 +237,63 @@ for i in 1...600 {
 require(wormOK, "chenille : jamais étirée ni écrasée, aucun saut (demi-tour compris)")
 require(InchwormMath.pose(t: 99, length: wormL, step: wormD, steps: 3).hump < 1e-9, "chenille : au-delà de la fin, elle reste à plat")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk")
+// Compagnon : le trombone se déplie pour de vrai (bascule, se déroule à plat), puis se replie à l'identique.
+require(abs(PaperclipGeometry.totalLength - 187.544) < 0.01, "fil du trombone : longueur attendue")
+let clipPts: [CGPoint] = PaperclipGeometry.points(count: 90)
+require(clipPts.count == 91, "fil : 91 points")
+require(abs(clipPts[0].x - 11) < 1e-9 && abs(clipPts[0].y - 42) < 1e-9, "fil : commence au bout intérieur A")
+require(abs(clipPts[90].x - 24) < 1e-9 && abs(clipPts[90].y - 36) < 1e-9, "fil : finit au bout extérieur B")
+let clipBase: [CGPoint] = clipPts.map { CGPoint(x: ($0.x - 14) * 1.1, y: ($0.y - 30) * 1.1) }
+let clipGround: Double = Double(clipBase.map { $0.y }.max() ?? 0)
+let u0: [CGPoint] = WireUnfold.chain(clipBase, u: 0, flatLength: 140, startX: -15)
+var unfoldSame = true
+for (a, b) in zip(u0, clipBase) where abs(Double(a.x - b.x)) > 1e-6 || abs(Double(a.y - b.y)) > 1e-6 { unfoldSame = false }
+require(unfoldSame, "dépliage : au départ, exactement le trombone")
+let u1: [CGPoint] = WireUnfold.chain(clipBase, u: 1, flatLength: 140, startX: -15)
+var flatOK = true
+for p in u1 where abs(Double(p.y) - clipGround) > 1e-6 { flatOK = false }
+require(flatOK, "dépliage : à la fin, tout à plat sur le sol")
+require(abs(Double(u1[90].x) + 15) < 1e-6 && abs(Double(u1[0].x) - 125) < 1e-6, "dépliage : bout B à gauche, bout A (la tête) à droite, 140 de long")
+var unfoldPrev: [CGPoint] = u0
+var unfoldOK = true
+for step in 1...200 {
+    let u: Double = Double(step) / 200
+    let c: [CGPoint] = WireUnfold.chain(clipBase, u: u, flatLength: 140, startX: -15)
+    let lowest: Double = Double(c.map { $0.y }.max() ?? 0)
+    if abs(lowest - clipGround) > 1e-6 { unfoldOK = false }                       // jamais sous le sol
+    for (a, b) in zip(c, unfoldPrev) {
+        let dx: Double = Double(a.x - b.x), dy: Double = Double(a.y - b.y)
+        if (dx * dx + dy * dy).squareRoot() > 6 { unfoldOK = false }               // aucun saut
+    }
+    unfoldPrev = c
+}
+require(unfoldOK, "dépliage : toujours posé sur le sol, sans saut")
+
+// Compagnon, yoga : mains jointes quand il faut (tapis tenu, prière, bras vers le soleil), bras écartés en pince avant,
+// aucun saut entre deux poses.
+func handGap(_ step: Double) -> Double {
+    let h = YogaPoses.hands(at: step)
+    let dx: Double = Double(h.left.x - h.right.x), dy: Double = Double(h.left.y - h.right.y)
+    return (dx * dx + dy * dy).squareRoot()
+}
+for step in [0.0, 1, 2, 3, 4, 8, 9, 10, 11] {
+    require(handGap(step) < 1, "yoga : mains jointes à l'étape \(step)")
+}
+require(Double(YogaPoses.hands(at: 4).left.y) < 0 && Double(YogaPoses.hands(at: 8).left.y) < 0, "yoga : bras levés au-dessus de la tête vers le soleil")
+require(Double(YogaPoses.hands(at: 5).left.y) > 40 && Double(YogaPoses.hands(at: 7).right.y) > 40, "yoga : en pince avant, les mains descendent vers le sol")
+require(YogaPoses.frame(at: -3).rotation == YogaPoses.frames[0].rotation && YogaPoses.frame(at: 99).leftAngle == YogaPoses.frames[12].leftAngle, "yoga : étapes bornées")
+var yogaPrev = YogaPoses.hands(at: 0)
+var yogaSmooth = true
+for k in 1...240 {
+    let h = YogaPoses.hands(at: Double(k) * 0.05)
+    let dl: Double = Double(hypot(h.left.x - yogaPrev.left.x, h.left.y - yogaPrev.left.y))
+    let dr: Double = Double(hypot(h.right.x - yogaPrev.right.x, h.right.y - yogaPrev.right.y))
+    if dl > 7 || dr > 7 { yogaSmooth = false }
+    yogaPrev = h
+}
+require(yogaSmooth, "yoga : les mains ne sautent jamais d'une pose à l'autre")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)
@@ -363,7 +419,16 @@ require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .front
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .back) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "arrière-plan")
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .forward) == [layerIDs[2], layerIDs[0], layerIDs[3], layerIDs[1], layerIDs[4]], "avancer d'un rang")
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .backward) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "reculer d'un rang")
-print("PASS: object layer ordering")
+let behindID = layerIDs[0], middleID = layerIDs[1], frontID = layerIDs[2]
+let planes = [behindID, ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID]
+require(ObjectLayerOrder.move(planes, selected: [frontID], action: .back) == [frontID, behindID, ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary], "image derrière texte et encre")
+require(ObjectLayerOrder.move(planes, selected: [behindID], action: .front) == [ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID, behindID], "image devant texte et encre")
+require(ObjectLayerOrder.move(planes, selected: [frontID], action: .backward) == [behindID, ObjectLayerOrder.keyboardBoundary, middleID, frontID, ObjectLayerOrder.inkBoundary], "reculer franchit l'encre")
+require(ObjectLayerOrder.moveWithinPlanes(planes, selected: [frontID, middleID], action: .back) == planes, "sélection mixte garde ses plans")
+require(CoverLayout.label(style: "folio", chosen: nil) == "none", "folio auto")
+require(CoverLayout.label(style: "weave", chosen: nil) == "card", "trame auto")
+require(!CoverLayout.lightText(style: "orbital", label: "glass", darkPaper: true), "verre clair : texte foncé")
+print("PASS: object layer ordering and new cover variants")
 
 // MARK: RG-29 — Politique hybride de sauvegarde (horloge simulée)
 var batch = SaveBatch()
@@ -416,4 +481,9 @@ require(GPenTMath.hoverDiameter(width: 14, zoom: 2) == 28, "marker hover size")
 require(GPenTMath.hoverDiameter(width: 300, zoom: 5) == 1500, "wide pen hover not clipped in sizing")
 require(GPenTMath.hoverDiameter(width: 0.6, zoom: 0.5) == 0.3, "fine nib optical diameter")
 require(GPenTMath.hoverDiameter(width: .nan, zoom: 1) == nil, "invalid hover width")
+let lightBrush = GPenTMath.hoverWidth(.brush, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+let fixedBrush = GPenTMath.hoverWidth(.brush, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: false, tiltEnabled: false)
+require(lightBrush < fixedBrush && fixedBrush == 12, "hover pinceau : attaque légère si pression")
+require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) <= 4.3, "hover plume : plafond attaque")
+require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")

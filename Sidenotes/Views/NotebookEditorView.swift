@@ -936,6 +936,14 @@ private struct EditorScreen: View {
             widthPresets($model.highlighterWidths, selected: $model.highlighterWidthIndex,
                          color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                          range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
+            Button { showToolOptions.toggle() } label: {
+                Label("\(Int((model.highlighterOpacity * 100).rounded())) %", systemImage: "drop.halffull")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 8).frame(height: 34)
+                    .background(Theme.card, in: Capsule())
+            }
+            .accessibilityLabel("Opacité du surligneur")
+            .accessibilityValue("\(Int((model.highlighterOpacity * 100).rounded())) pour cent")
         case .eraser:
             penReturnButton
             highlighterSwitch

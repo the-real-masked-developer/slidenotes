@@ -26,6 +26,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let overlay: UIView
         let preview: PKCanvasView
         let zoom: CGFloat
+        var markerSource: PageMarkerSource? = nil
     }
 
     var beforeBegin: ((UITouch) -> Bool)?
@@ -254,7 +255,12 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func showMarker(_ stroke: PKStroke) {
-        guard let activeLayer, let target else { return }
+        guard let target else { return }
+        if let source = target.markerSource {
+            source.setActive(stroke)
+            return
+        }
+        guard let activeLayer else { return }
         // Le même PKStroke canonique alimente le rendu vivant et le rendu posé.
         // Un chemin rempli une seule fois : les recouvrements du geste ne cumulent pas l'alpha.
         let path = CGMutablePath()
@@ -308,8 +314,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementTime = CACurrentMediaTime()
         movementPoint = first.point
         pressureEstimate = first.pressure
-        if c.nib == .marker { activeLayer = makeLayer() }
-        else { dest.preview.drawing = PKDrawing() }
+        if c.nib == .marker {
+            if dest.markerSource == nil { activeLayer = makeLayer() }
+        } else { dest.preview.drawing = PKDrawing() }
         startFrameLink()
         append(first)
         show([])
@@ -422,7 +429,11 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         real.removeAll(keepingCapacity: true)
         arcLengths.removeAll(keepingCapacity: true)
         settled.removeAll(keepingCapacity: true)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         if let final { onFinish?(final, dest.ink, shape) }
+        dest.markerSource?.setActive(nil)
+        CATransaction.commit()
         let preview = dest.preview
         let wasMarker = c.nib == .marker
         DispatchQueue.main.async { [weak self] in
@@ -439,6 +450,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         holdTimer?.invalidate()
         holdTimer = nil
         target?.preview.drawing = PKDrawing()
+        target?.markerSource?.setActive(nil)
         activeLayer?.removeFromSuperlayer()
         activeLayer = nil
         config = nil
