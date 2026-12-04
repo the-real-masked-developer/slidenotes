@@ -429,8 +429,11 @@ final class PageCompositionTests: XCTestCase {
         XCTAssertLessThan(try pixel(isolated, x: 10)[3], 0.02, "un trou reste transparent")
         XCTAssertEqual(try pixel(isolated, x: 30)[3], 0.5, accuracy: 0.03)
         XCTAssertEqual(try pixel(isolated, x: 50)[3], 1, accuracy: 0.02)
+        // Color.blue est une couleur système adaptative, pas le bleu RVB pur.
+        // Le fond synthétique de ce test doit avoir les composantes attendues.
+        let pureBlue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
         let full = ImageRenderer(content: ZStack {
-            Color.blue.frame(width: 60, height: 24)
+            pureBlue.frame(width: 60, height: 24)
             tinted
         })
         full.scale = 1
@@ -446,6 +449,26 @@ final class PageCompositionTests: XCTestCase {
         let half = try pixel(composed, x: 30)
         XCTAssertGreaterThan(half[2], 0.35, "texte visible à travers le PNG")
         XCTAssertGreaterThan(half[1], 0.10)
+
+        // Vérifier également la vraie couleur système, sans supposer ses
+        // composantes (elles peuvent varier avec iOS et le thème).
+        // On compare un témoin sans image au trou de l'image surlignée.
+        for scheme in [ColorScheme.light, .dark] {
+            let background = Color.blue.frame(width: 60, height: 24)
+            let reference = ImageRenderer(content: background.environment(\.colorScheme, scheme))
+            reference.scale = 1
+            let layered = ImageRenderer(content: ZStack {
+                background
+                tinted
+            }.environment(\.colorScheme, scheme))
+            layered.scale = 1
+            let expected = try pixel(XCTUnwrap(reference.uiImage), x: 10)
+            let observed = try pixel(XCTUnwrap(layered.uiImage), x: 10)
+            for channel in 0..<4 {
+                XCTAssertEqual(observed[channel], expected[channel], accuracy: 0.02,
+                               "Le surligneur ne doit pas teinter le fond visible dans le trou (canal \(channel), thème \(scheme))")
+            }
+        }
     }
 
     func testLegacyImagePlaneAndFontDecode() throws {

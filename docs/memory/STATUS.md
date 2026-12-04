@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Validation #47 — 05/12/2026 (ChatGPT)
+- Tête 71e7bf6 : IPA et intégrité réussies (47438915147), PC/discovery réussis (47438915132), compilation commune XCTest et trois groupes UI réussis (18/18). Encre 12/13 : une assertion du canal vert du fond bleu système (0,5333) à la ligne 440, autres assertions vertes, y compris alpha et surlignage de l'image. Total 30/31 ; pas de fusion.
+- RG-44 : hypothèse de référence de couleur erronée, test désormais fond bleu sRGB pur explicite et comparaison au témoin bleu système dans les deux thèmes. Aucune modification du moteur et aucun seuil assoupli. Résultat de la nouvelle CI à confirmer ; rendu UIKit sur iPad réel non vérifié.
+
 ## Réconciliation v1.0.156 — #47 (ChatGPT)
 - Base main cad7ffb (mode cours à cadres et protection de version, pipelines Mac/PC séparés). Reprise des 14 demandes avec fusion à trois voies ; conserver les fonctionnalités et les suites de Claude.
 - Échec de la première CI parallèle : compilation du test de jonction plume (GPenTRasterTests.swift:213), expression de points trop complexe pour Swift. Décomposée en boucles typées sans changer les coordonnées ni assertions. Le nouveau test UI de création du carnet de cours rejoint le groupe navigation/outils : 13 encre + 18 UI, 31 scénarios.

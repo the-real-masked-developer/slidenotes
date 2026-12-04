@@ -79,3 +79,5 @@
 - CI-01 : vérifier partition de tous les XCTest existants, pas de test ignoré ou passé deux fois, résultat global rouge si un groupe échoue/est annulé, artefacts par groupe, relances et compatibilité Xcode/architecture. Comparer durées réelles et consommation à l'ancien pipeline. Conserver les assertions et captures de référence ; aucun changement de données, de distribution ni de design.
 
 - RG-43 : réconciliation mode cours + plans des objets ; vérifier les cadres occupés en mode clavier, échange des diapos et images libres indépendantes, conservation de toutes les métadonnées cours/capture et #46, format 3 et lecture seule par une app de format 2. Aucun test utilisateur physique encore réalisé.
+
+- RG-44 : test raster de transparence : utiliser une couleur de référence sRGB explicite pour les assertions absolues ; pour une couleur système adaptative, comparer le pixel avec un témoin rendu dans le même environnement clair/sombre. Garder les seuils d'alpha et les contrôles de surlignage opaque/semi-transparent. Ne pas traiter la réussite du raster d'export comme une validation du rendu UIKit en direct.
