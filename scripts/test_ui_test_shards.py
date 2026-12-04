@@ -1,0 +1,38 @@
+import tempfile
+import unittest
+from pathlib import Path
+from ui_test_shards import GROUPS, plan, verify
+
+
+class ShardTests(unittest.TestCase):
+    def test_partition(self):
+        matrix = plan()["include"]
+        self.assertEqual(len(matrix), 4)
+        self.assertEqual(len({name for group in matrix for name in group["expected"]}),
+                         sum(len(group["expected"]) for group in matrix))
+
+    def test_new_unassigned_test_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "UITests").mkdir()
+            (root / "InkTests").mkdir()
+            (root / "UITests" / "Tests.swift").write_text(
+                "\n".join(f"func {name}() {{}}" for names in GROUPS.values() for name in names)
+                + "\nfunc testNew() {}")
+            (root / "InkTests" / "Tests.swift").write_text("func testInk() {}")
+            with self.assertRaises(ValueError):
+                plan(root)
+
+    def test_missing_skipped_and_wrong_results_rejected(self):
+        good = {"totalTestCount": 1, "passedTests": 1, "failedTests": 0, "skippedTests": 0}
+        log = "Test Case '-[Example testOne]' passed (1.0 seconds)."
+        verify(["testOne"], good, log)
+        for summary, text in [
+            (dict(good, skippedTests=1), log),
+            (dict(good, passedTests=0), log),
+            (good, ""),
+            (good, log.replace("testOne", "testOther")),
+            (good, log + "\n" + log),
+        ]:
+            with self.assertRaises(ValueError):
+                verify(["testOne"], summary, text)

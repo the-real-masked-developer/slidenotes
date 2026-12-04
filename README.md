@@ -651,7 +651,7 @@ Garde le **flash désactivé** (il se reflète sur l'écran ; c'est le réglage 
 
 ## 🛠 Pour les curieux : comment c'est fait
 
-**Tests** : la batterie de tests de l'app est dans [`docs/TESTS.md`](docs/TESTS.md) : un **test rapide** (≈ 20 min, à faire à chaque nouvelle version) et une **campagne complète** (≈ 2 h), avec un journal où noter les résultats. Une partie des vérifications tourne toute seule à chaque compilation.
+**Tests** : la batterie de tests de l'app est dans [`docs/TESTS.md`](docs/TESTS.md) : un **test rapide** (≈ 20 min, à faire à chaque nouvelle version) et une **campagne complète** (≈ 2 h), avec un journal où noter les résultats. Une partie des vérifications tourne toute seule à chaque compilation. La campagne iPad simulé compile une seule fois les binaires de test puis les répartit en quatre groupes indépendants (encre/rendu, clavier/collage, compagnon/couvertures, navigation/outils), sans retirer de scénarios. La validation globale exige la réussite de chaque groupe ; les groupes en échec sont relançables indépendamment.
 
 100 % natif Apple : **SwiftUI**, **PencilKit** (encre), **Vision** (détection de la diapo et lecture du texte, sur l'appareil), **Core Image** (redressement et netteté), **AVFoundation** (caméra), **PDFKit**.
 
@@ -685,6 +685,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | **Tests iPad en parallèle** : compilation commune, quatre groupes de tests, vérification des scénarios exécutés et diagnostics séparés. Aucun changement de l'application ; efficacité et exécution sur GitHub à confirmer. |
 | 04/12/2026 | **Collection Studio (#46)** : quatre couvertures (Édition, Silence, Colophon, Intervalle) et deux étiquettes (Cartouche aux coins légèrement arrondis, Pastille fine), sélection validée sur maquette. Les modèles précédemment proposés et refusés ne sont pas inclus ; les six styles historiques restent disponibles. Rendu natif à vérifier. |
 | 04/12/2026 | **Retours v1.0.125 (#46, étape groupée)** : surligneur 40 % par défaut, accès direct à son opacité, lasso Pencil avec option clavier par carnet, images sur trois plans et PNG transparents, curseur d'attaque et transition de contact, couverture stable, polices de l'appareil et personnalisation de couverture. Candidats à compiler puis vérifier sur iPad. |
 | 04/12/2026 | **Explorateur Fichiers (#46)** : présentation native unifiée pour les dossiers et les imports, sans dossier de départ forcé. Correction candidate du volet vide ; à vérifier sur iPad/iPhone. Les dossiers enregistrés et autorisations restent inchangés. |
