@@ -681,6 +681,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 | Contrôle du surligneur avant livraison : mesure du pixel central sur le raster complet et vérification de la géométrie et de l'opacité après stockage. Aucun changement de rendu dans cette étape de diagnostic. |
 | 03/12/2026 (20) | **Nouvelles icônes** pour le stylo bille, la plume, le pinceau et le surligneur (d'après tes modèles), toutes à la même taille et **à la couleur choisie**, dans la barre flottante. **Barre flottante masquable** : touche l'outil actif de la barre du haut pour la faire remonter ou redescendre, avec une animation. |
 | 03/12/2026 (19) | **Fiabilité clavier et stylet** : transfert du curseur après une courte pause de frappe, historique conservé lors de la création de pages clavier, protection du dessin sous les options. À valider par les tests de la livraison groupée. |
 | 03/12/2026 (18) | **Goodnotes (bêta)** : nouvel export `.goodnotes` (traits, surligneurs, images et zones de texte compatibles modifiables), papier Sidenotes en fond PDF. Aperçu PDF avant partage, ancienne option nouvelles pages supprimée. À vérifier sur appareil. |

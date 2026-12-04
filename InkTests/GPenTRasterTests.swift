@@ -109,6 +109,10 @@ final class GPenTRasterTests: XCTestCase {
         let first = marker(line)
         let returning = marker(line + Array(line.reversed()))
         let rect = CGRect(x: 0, y: 0, width: 120, height: 60)
+        XCTAssertTrue(GPenMarkerRenderer.supports(first), "Marqueur canonique : type, alpha et masque")
+        XCTAssertEqual(first.ink.color.cgColor.alpha, 0.5, accuracy: 0.02)
+        let path = try XCTUnwrap(GPenMarkerRenderer.geometry(first).first)
+        XCTAssertTrue(path.contains(CGPoint(x: 60, y: 30)), "Le centre du trait doit être couvert")
         let single = try alphaAtCenter(GPenMarkerRenderer.render([first], rect: rect, scale: 4))
         let sameGesture = try alphaAtCenter(GPenMarkerRenderer.render([returning], rect: rect, scale: 4))
         let separate = try alphaAtCenter(GPenMarkerRenderer.render([first, marker(line)], rect: rect, scale: 4))
@@ -125,13 +129,16 @@ final class GPenTRasterTests: XCTestCase {
 
     private func alphaAtCenter(_ image: UIImage) throws -> CGFloat {
         let cg = try XCTUnwrap(image.cgImage)
-        var pixel = [UInt8](repeating: 0, count: 4)
-        return try pixel.withUnsafeMutableBytes { raw in
-            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
-                bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            ctx.translateBy(x: -CGFloat(cg.width / 2), y: -CGFloat(cg.height / 2))
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-            return CGFloat(raw.bindMemory(to: UInt8.self)[3]) / 255
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        return try pixels.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.interpolationQuality = .none
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let bytes = raw.bindMemory(to: UInt8.self)
+            return CGFloat(bytes[((h / 2) * w + w / 2) * 4 + 3]) / 255
         }
     }
 

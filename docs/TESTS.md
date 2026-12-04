@@ -472,3 +472,6 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 ### RG-28 — Marges de page clavier
 - [ ] Régler la marge sur une page vide puis écrire, quitter et rouvrir ; la marge doit rester identique. Vérifier deux pages avec des valeurs différentes, paragraphes de citation/listes, débordement sans perte de texte, annuler/rétablir, export PDF/PNG et fusion de synchronisation.
 - Automatique : `KeyboardPageMarginTests` (largeur, hauteur, bornes et valeurs non finies).
+
+
+- 04/12/2026 — RG-24 : run 47230673355 en échec (alpha central nul pour un et deux gestes). Mesure sur raster RGBA complet plutôt que contexte 1×1 translaté ; assertions supplémentaires sur le type canonique, alpha et couverture géométrique. Seuils de visibilité et cumul inchangés. Nouveau résultat CI requis.

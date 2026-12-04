@@ -283,3 +283,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - PR #41 : marges clavier horizontales propres à la page (champ optionnel, historique, fusion, redistribution, écran et exports). Les retraits historiques de paragraphe sont conservés. Tests et validation iPad restent nécessaires.
 
 - CI : builds intermédiaires `baf1dbdf` et `7ecf7690` réussis. Les builds `341d87d1` et `6238cc57` ont échoué sur la complexité d'inférence SwiftUI dans NotebookEditorView. Décomposition du body en sous-vues typées, sans changement de comportement ; nouveau build intégral obligatoire.
+
+- 04/12/2026 — PR #41 bf7da574 : IPA et intégrité réussies (47230673356), raster surligneur RG-24 échoué (47230673355, alpha central nul). Hypothèse de lecture raster 1×1, non confirmée ; diagnostic sur branche avec lecture du raster complet et assertions de type/alpha/géométrie. Aucun changement de moteur ni seuil affaibli. Attendre nouvelle CI, aucune fusion.
