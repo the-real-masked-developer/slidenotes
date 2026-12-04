@@ -29,6 +29,8 @@ struct SidenotesApp: App {
                 }
                 .onAppear {
                     BackupManager.shared.store = store
+                    LocalShareServer.shared.store = store       // partage avec le PC (si activé, app ouverte)
+                    LocalShareServer.shared.setForeground(scenePhase == .active)
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
                     BackupManager.shared.resumePending()
                     AppUpdater.shared.verifyAfterUpdate()
@@ -42,12 +44,14 @@ struct SidenotesApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
+                        LocalShareServer.shared.setForeground(false)
                         BackupManager.shared.flush()
                         SettingsMirror.save()
                     case .active:
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
                         BackupManager.shared.resumePending()
+                        LocalShareServer.shared.setForeground(true)
                         Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }

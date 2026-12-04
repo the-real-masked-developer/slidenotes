@@ -158,7 +158,7 @@ struct SettingsView: View {
                          ? "Chaque cahier est sauvegardé quelques secondes après chaque modification, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
                          : "⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
                 }
-
+                LocalShareSection()
                 }
 
                 if tab == .pages {
@@ -618,9 +618,80 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .capture: return "Appareil photo, flash, capture automatique et placement des diapos."
         case .pages: return "Papier par défaut et écriture au clavier."
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
-        case .data: return "Emplacement de la bibliothèque (iCloud) et sauvegardes."
+        case .data: return "Emplacement de la bibliothèque (iCloud), sauvegardes et partage avec ton PC."
         case .app: return "Mises à jour, icône et thème de l'app."
         }
+    }
+}
+
+/// Partage avec le PC : l'appareil se rend visible sur le Wi-Fi pour les PC jumelés (app Sidenotes pour PC).
+private struct LocalShareSection: View {
+    @State private var share = LocalShareServer.shared
+    @State private var name = LocalShareServer.shared.deviceName
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { share.enabled }, set: { share.setEnabled($0) })) {
+                Label("Partager avec mes PC (même Wi-Fi)", systemImage: "pc")
+            }
+            .accessibilityIdentifier("share.toggle")
+            if share.enabled {
+                Label(statusText, systemImage: statusIcon)
+                    .font(.footnote)
+                    .foregroundStyle(statusColor)
+                TextField("Nom de cet appareil", text: $name)
+                    .onSubmit { share.rename(name) }
+                    .onDisappear { share.rename(name) }
+                if share.paired.isEmpty {
+                    Text("Aucun PC jumelé. Sur le PC, ouvre Sidenotes pour PC et clique sur « Jumeler » à côté de « \(share.deviceName) ».")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(share.paired) { pc in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pc.name)
+                            Text(detail(pc)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Oublier", role: .destructive) { share.forget(pc) }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+        } header: {
+            Text("Partage avec ton PC")
+        } footer: {
+            Text("Installe « Sidenotes pour PC » sur ton ordinateur Windows (page de la version). Tant que Sidenotes est ouvert ici, le PC trouve cet appareil sur le même Wi-Fi et copie chaque carnet en PDF et en sauvegarde .sidenotes. Jumelage une seule fois, en comparant un code ; rien n'est envoyé à un PC non jumelé, et tout est chiffré. Option coupée : l'appareil est invisible.\(Keychain.isAvailable ? "" : " Sur ce Mac, un jumelage dure jusqu'à la fermeture de l'app (pas de trousseau sans compte développeur Apple).")")
+        }
+    }
+
+    private var statusText: String {
+        switch share.status {
+        case .off: return "Visible dès que Sidenotes est ouvert"
+        case .starting: return "Démarrage…"
+        case .visible: return "Visible sur ton Wi-Fi sous le nom « \(share.deviceName) »"
+        case .failed(let reason): return "Invisible : \(reason)"
+        }
+    }
+    private var statusIcon: String {
+        switch share.status {
+        case .visible: return "wifi"
+        case .failed: return "exclamationmark.triangle"
+        default: return "hourglass"
+        }
+    }
+    private var statusColor: Color {
+        switch share.status {
+        case .visible: return .green
+        case .failed: return .orange
+        default: return .secondary
+        }
+    }
+    private func detail(_ pc: PairedPC) -> String {
+        let paired = "Jumelé le " + pc.pairedAt.formatted(date: .abbreviated, time: .omitted)
+        guard let seen = pc.lastSeen else { return paired }
+        return paired + " · dernière copie " + seen.formatted(.relative(presentation: .named))
     }
 }
 
