@@ -159,3 +159,14 @@
 
 
 - 04/12/2026 — RG-30 : utiliser une Anchor<CGRect> du chrome fixe résolue dans le repère local du volet, sans état de mesure différé ni correction empirique ; conserver les autres usages de headerHeight.
+
+## 2026-12-04 — Mac et PC (Claude, demande utilisateur)
+- **Mac = la même app (Mac Catalyst)**, pas une app à part : toutes les fonctions, même bibliothèque. Signature ad hoc (pas de compte développeur payant) : première ouverture par clic droit › Ouvrir.
+- **La compilation Mac ne bloque jamais l'IPA** (étape à part, en cas d'échec la version iPad sort quand même).
+- **Clés d'IA sur Mac : en mémoire seulement.** Le trousseau d'une app Mac Catalyst exige un profil Apple (compte développeur). Plutôt que d'écrire les clés en clair sur le disque (contraire à la règle « les clés vivent uniquement dans le trousseau »), elles restent en mémoire jusqu'à la fermeture. Le signet du dossier de la bibliothèque, qui n'est pas un secret, va dans les préférences. iPhone/iPad : rien ne change.
+- **PC Windows** : app séparée de lecture/archivage (PDF), le format d'encre Apple n'étant pas lisible ailleurs. Récupération automatique par le Wi-Fi local, uniquement depuis les appareils de l'utilisateur, avec Sidenotes ouvert, l'option activée et un jumelage par code.
+- **Protocole maison plutôt que HTTP/TLS** : pas de certificat à fabriquer sur l'iPad ; jumelage par comparaison de code (le même code à 6 chiffres sur les deux écrans, engagement contre l'intrus), puis tout est chiffré et authentifié (AES-256-GCM, compteurs anti-rejeu). Mêmes vecteurs de test des deux côtés.
+- **Découverte par requête mDNS ponctuelle** (port quelconque, réponse directe de l'iPad) : pas besoin de Bonjour pour Windows ni du port 5353. Le pare-feu Windows accepte les réponses unicast à une requête multicast.
+- **Le PC ne supprime jamais rien** : remplacement seulement après téléchargement complet et vérifié (`.part` + SHA-256), ancienne copie dans `.versions` (5 dernières), carnet supprimé sur l'iPad gardé.
+- **Lancement avec Windows coché d'office** (la demande est « récupérer automatiquement ») ; décochable dans la fenêtre.
+

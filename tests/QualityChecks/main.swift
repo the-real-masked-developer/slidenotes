@@ -281,7 +281,21 @@ for k in 1...240 {
 }
 require(yogaSmooth, "yoga : les mains ne sautent jamais d'une pose à l'autre")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses")
+// Photo demandée par le Mac : l'iPhone / l'iPad la propose une fois, jamais à l'appareil qui demande, jamais trop tard.
+let reqNow = Date(timeIntervalSince1970: 1_000_000)
+require(CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow.addingTimeInterval(-10), now: reqNow, alreadyHandled: false), "demande récente d'un autre appareil : proposée")
+require(!CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "mac", requestDate: reqNow, now: reqNow, alreadyHandled: false), "jamais proposée à l'appareil qui la fait")
+require(!CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow.addingTimeInterval(-200), now: reqNow, alreadyHandled: false), "demande trop ancienne : oubliée")
+require(!CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow, now: reqNow, alreadyHandled: true), "demande déjà traitée : plus proposée")
+require(CaptureRequestRules.shouldAnswer(requestDevice: "mac", myDevice: "ipad", requestDate: reqNow.addingTimeInterval(30), now: reqNow, alreadyHandled: false), "horloges un peu décalées : proposée quand même")
+
+// Trousseau indisponible (Mac sans compte développeur) : jamais un secret sur le disque.
+require(SecretPlacement.choose(keychainAvailable: true, secret: true) == .keychain, "trousseau disponible : secret dans le trousseau")
+require(SecretPlacement.choose(keychainAvailable: true, secret: false) == .keychain, "trousseau disponible : signet dans le trousseau")
+require(SecretPlacement.choose(keychainAvailable: false, secret: true) == .memory, "sans trousseau : secret en mémoire seulement")
+require(SecretPlacement.choose(keychainAvailable: false, secret: false) == .preferences, "sans trousseau : signet du dossier dans les préférences")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

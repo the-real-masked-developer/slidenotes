@@ -43,18 +43,18 @@ final class StorageManager {
 
     /// Au lancement : rouvre le dossier mémorisé dans le trousseau.
     func resolve() {
-        let configured = Keychain.get(Self.setupDoneKey) != nil
-        guard let data = Keychain.data(Self.bookmarkKey) else {
+        let configured = Keychain.get(Self.setupDoneKey, secret: false) != nil
+        guard let data = Keychain.data(Self.bookmarkKey, secret: false) else {
             externalRoot = nil
             isFirstLaunch = !configured
             return
         }
         var stale = false
         if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
-           url.startAccessingSecurityScopedResource() {
+           SecurityScope.begin(url) {
             accessing = url
-            if stale, let fresh = try? url.bookmarkData() { Keychain.setData(fresh, for: Self.bookmarkKey) }
-            let root = Keychain.get(Self.childKey) == "1"
+            if stale, let fresh = try? url.bookmarkData() { Keychain.setData(fresh, for: Self.bookmarkKey, secret: false) }
+            let root = Keychain.get(Self.childKey, secret: false) == "1"
                 ? url.appendingPathComponent(Self.libraryFolderName, isDirectory: true) : url
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             externalRoot = root
@@ -68,17 +68,17 @@ final class StorageManager {
     /// L'utilisateur a choisi un dossier (iCloud Drive, Sur mon iPhone…) : la bibliothèque vit
     /// exactement dans ce dossier, sans sous-dossier caché, pour qu'il retrouve ses carnets là où il les a mis.
     func connect(to picked: URL, prepare: (URL) throws -> Void) throws -> URL {
-        guard picked.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
+        guard SecurityScope.begin(picked) else { throw CocoaError(.fileReadNoPermission) }
         var committed = false
         defer { if !committed { picked.stopAccessingSecurityScopedResource() } }
         let root = picked
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let bookmark = try picked.bookmarkData()     // signet sur le dossier choisi (droit d'accès accordé)
         try prepare(root)   // l'ancien accès reste valide jusqu'à la fin de la copie
-        let previousChild = Keychain.data(Self.childKey)
-        guard Keychain.set("0", for: Self.childKey) else { throw CocoaError(.fileWriteNoPermission) }
-        guard Keychain.setData(bookmark, for: Self.bookmarkKey) else {
-            Keychain.setData(previousChild, for: Self.childKey)
+        let previousChild = Keychain.data(Self.childKey, secret: false)
+        guard Keychain.set("0", for: Self.childKey, secret: false) else { throw CocoaError(.fileWriteNoPermission) }
+        guard Keychain.setData(bookmark, for: Self.bookmarkKey, secret: false) else {
+            Keychain.setData(previousChild, for: Self.childKey, secret: false)
             throw CocoaError(.fileWriteNoPermission)
         }
         accessing?.stopAccessingSecurityScopedResource()
@@ -91,7 +91,7 @@ final class StorageManager {
     }
 
     func useLocal() {
-        Keychain.setData(nil, for: Self.bookmarkKey)
+        Keychain.setData(nil, for: Self.bookmarkKey, secret: false)
         accessing?.stopAccessingSecurityScopedResource()
         accessing = nil
         externalRoot = nil
@@ -103,7 +103,7 @@ final class StorageManager {
     func dismissReconnect() { needsReconnect = false }
 
     func markConfigured() {
-        Keychain.set("1", for: Self.setupDoneKey)
+        Keychain.set("1", for: Self.setupDoneKey, secret: false)
         isFirstLaunch = false
     }
 

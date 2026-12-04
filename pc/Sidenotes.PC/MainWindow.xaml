@@ -1,0 +1,107 @@
+<Window x:Class="Sidenotes.PC.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sidenotes pour PC" Width="940" Height="700" MinWidth="680" MinHeight="520"
+        Background="{StaticResource Page}" FontFamily="Segoe UI" FontSize="14"
+        Foreground="{StaticResource Ink}" WindowStartupLocation="CenterScreen">
+    <Grid Margin="24,20,24,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- En-tête -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,16">
+            <Image Source="Sidenotes-256.png" Width="46" Height="46" Margin="0,0,14,0" DockPanel.Dock="Left"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Sidenotes pour PC" FontSize="24" FontWeight="Bold"/>
+                <TextBlock x:Name="StatusText" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                           Text="Recherche de tes iPad, iPhone et Mac sur le Wi-Fi…"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Appareils -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Tes appareils" Style="{StaticResource Title}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="NoDeviceHelp" TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="21">
+                    1. Sur ton iPad, iPhone ou Mac : Sidenotes › Réglages › Données › active « Partager avec mes PC ».<LineBreak/>
+                    2. Garde Sidenotes ouvert, sur le même Wi-Fi que ce PC (pas un Wi-Fi d'école ou public : ils isolent les appareils).<LineBreak/>
+                    3. L'appareil apparaît ici en quelques secondes : clique sur « Jumeler ».
+                </TextBlock>
+                <ItemsControl x:Name="DeviceList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,10">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="26" Width="40" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Jumeler" Style="{StaticResource AccentButton}" Tag="{Binding Id}"
+                                                Visibility="{Binding PairVisibility}" IsEnabled="{Binding Idle}" Click="Pair_Click"/>
+                                        <Button Content="Copier maintenant" Tag="{Binding Id}"
+                                                Visibility="{Binding CopyVisibility}" IsEnabled="{Binding Idle}" Click="Copy_Click"/>
+                                        <Button Content="Oublier" Style="{StaticResource QuietButton}" Tag="{Binding Id}"
+                                                Visibility="{Binding ForgetVisibility}" IsEnabled="{Binding Idle}" Click="Forget_Click"/>
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock Text="{Binding Detail}" Foreground="{Binding DetailBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Carnets copiés -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Content="Ouvrir le dossier" Click="OpenFolder_Click"/>
+                    <Grid DockPanel.Dock="Right" Width="230" Margin="12,0,0,0">
+                        <TextBox x:Name="SearchBox" Padding="8,6" VerticalContentAlignment="Center" BorderBrush="{StaticResource Line}"
+                                 TextChanged="Search_Changed"/>
+                        <TextBlock x:Name="SearchHint" Text="Rechercher un carnet" Foreground="{StaticResource Muted}"
+                                   Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </Grid>
+                    <TextBlock Text="Tes carnets copiés" Style="{StaticResource Title}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock x:Name="NoNotebookHelp" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                           Text="Les carnets de tes appareils jumelés arrivent ici tout seuls, en PDF (lisible partout) et en .sidenotes (sauvegarde complète). Rien n'est jamais supprimé du PC."/>
+                <ListView x:Name="NotebookList" BorderThickness="0" MouseDoubleClick="Notebook_DoubleClick">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Carnet" Width="330" DisplayMemberBinding="{Binding Title}"/>
+                            <GridViewColumn Header="Appareil" Width="130" DisplayMemberBinding="{Binding Device}"/>
+                            <GridViewColumn Header="Pages" Width="60" DisplayMemberBinding="{Binding Pages}"/>
+                            <GridViewColumn Header="Copié" Width="150" DisplayMemberBinding="{Binding Copied}"/>
+                            <GridViewColumn Width="110">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Ouvrir" Tag="{Binding Pdf}" Click="OpenPdf_Click" Margin="0"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </DockPanel>
+        </Border>
+
+        <!-- Dossier et démarrage -->
+        <DockPanel Grid.Row="3" Margin="2,12,0,0">
+            <CheckBox x:Name="StartupBox" DockPanel.Dock="Right" VerticalAlignment="Center"
+                      Content="Lancer avec Windows (copie automatique)" Checked="Startup_Changed" Unchecked="Startup_Changed"/>
+            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                <Run Text="Dossier :" Foreground="{StaticResource Muted}"/>
+                <Run x:Name="FolderText"/>
+                <Hyperlink Click="ChangeFolder_Click">Changer…</Hyperlink>
+            </TextBlock>
+        </DockPanel>
+    </Grid>
+</Window>

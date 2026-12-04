@@ -6,6 +6,12 @@ struct SidenotesApp: App {
     @State private var store = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        #if targetEnvironment(macCatalyst)
+        MacSelfTest.runIfRequested()     // seulement pour la vérification automatique sur GitHub
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             LibraryView()
@@ -23,6 +29,11 @@ struct SidenotesApp: App {
                 }
                 .onAppear {
                     BackupManager.shared.store = store
+                    LocalShareServer.shared.store = store       // partage avec le PC (si activé, app ouverte)
+                    LocalShareServer.shared.setForeground(scenePhase == .active)
+                    #if targetEnvironment(macCatalyst)
+                    MacSelfTest.startShareTestIfRequested(store: store)   // seulement pour la vérification sur GitHub
+                    #endif
                     SettingsMirror.restoreIfNeeded()        // réinstallation : réglages retrouvés
                     BackupManager.shared.resumePending()
                     AppUpdater.shared.verifyAfterUpdate()
@@ -36,12 +47,14 @@ struct SidenotesApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
+                        LocalShareServer.shared.setForeground(false)
                         BackupManager.shared.flush()
                         SettingsMirror.save()
                     case .active:
                         // Récupère les changements faits sur l'autre appareil (iCloud Drive).
                         if store.openNotebookID == nil { store.load() }
                         BackupManager.shared.resumePending()
+                        LocalShareServer.shared.setForeground(true)
                         Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }

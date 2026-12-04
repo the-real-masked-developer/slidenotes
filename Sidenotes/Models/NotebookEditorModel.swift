@@ -296,7 +296,7 @@ final class NotebookEditorModel {
         self.docID = docID
         self.store = store
         let d = UserDefaults.standard
-        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone)
+        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone || Platform.isMac)   // Mac : la souris écrit
         loadPrefs()
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
@@ -1382,6 +1382,7 @@ final class NotebookEditorModel {
             newSlideBanner = pageIDs.count - 1
             if let photo = pagePhotos[last]?.first { nudgeCompanion(for: photo.id) }
         }
+        checkCaptureRequest()
         toast = "Mis à jour depuis \(othersEditing.first.map { "l'\($0)" } ?? "un autre appareil")"
     }
 
@@ -2245,8 +2246,78 @@ final class NotebookEditorModel {
     // MARK: Photos de diapo
 
     /// Photo prise depuis le carnet : rognage auto + texte, posée sur la page affichée (ou la suivante si pleine).
-    func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil) {
-        guard let current = currentPageID else { return }
+    // MARK: Photo demandée par un autre appareil (le Mac demande, l'iPhone ou l'iPad prend la photo)
+
+    /// Sur l'iPhone / l'iPad : demande d'un autre appareil (bandeau « Prendre la photo »).
+    var pendingCaptureRequest: CaptureRequest?
+    /// Sur le Mac : demande envoyée, en attente de la photo.
+    var waitingCapture: CaptureRequest?
+    /// Sur le Mac : la photo demandée vient d'arriver (la fenêtre d'attente se ferme).
+    var receivedCaptureToken = 0
+    @ObservationIgnored private var handledRequests: Set<UUID> = []
+
+    /// Nom de cet appareil dans les demandes (« Mac », « iPad », « iPhone »).
+    static var deviceLabel: String {
+        #if targetEnvironment(macCatalyst)
+        return "Mac"
+        #else
+        return UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad"
+        #endif
+    }
+
+    /// Mac : demande une photo à l'iPhone / l'iPad qui a ce carnet ouvert ; elle arrivera sur la page affichée.
+    func requestRemoteCapture() {
+        saveNow()
+        let r = CaptureRequest(id: UUID(), page: currentPageID, from: Self.deviceLabel, device: SyncIO.deviceID, date: .now)
+        store.setCaptureRequest(r, for: docID)
+        waitingCapture = r
+    }
+
+    /// Mac : demande annulée (fenêtre fermée sans photo).
+    func cancelRemoteCapture() {
+        guard let r = waitingCapture else { return }
+        waitingCapture = nil
+        if document?.captureRequest?.id == r.id { store.setCaptureRequest(nil, for: docID) }
+    }
+
+    /// Après une synchro : demande à proposer (iPhone / iPad), ou photo reçue (Mac).
+    private func checkCaptureRequest() {
+        let current = document?.captureRequest
+        if let w = waitingCapture, current?.id != w.id {
+            waitingCapture = nil
+            receivedCaptureToken += 1
+            toast = "Photo reçue ✓"
+            if let page = w.page, let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        }
+        if let r = current, CaptureRequestRules.shouldAnswer(requestDevice: r.device, myDevice: SyncIO.deviceID, requestDate: r.date,
+                                                               now: .now, alreadyHandled: handledRequests.contains(r.id)) {
+            if pendingCaptureRequest?.id != r.id { pendingCaptureRequest = r }
+        } else if pendingCaptureRequest != nil {
+            pendingCaptureRequest = nil
+        }
+    }
+
+    /// iPhone / iPad : « Plus tard » (le bandeau disparaît ; la demande reste pour un autre appareil).
+    func declineCaptureRequest() {
+        if let r = pendingCaptureRequest { handledRequests.insert(r.id) }
+        pendingCaptureRequest = nil
+    }
+
+    /// iPhone / iPad : la photo demandée va sur la page affichée par l'appareil qui l'a demandée, puis la demande est close
+    /// et tout est enregistré aussitôt (la photo part vers le Mac sans attendre).
+    func answerCaptureRequest(_ r: CaptureRequest, data: Data, chosen: Quad?) {
+        handledRequests.insert(r.id)
+        pendingCaptureRequest = nil
+        insertCapturedPhoto(data, chosen: chosen, onPage: r.page) { [weak self] in
+            guard let self else { return }
+            if self.document?.captureRequest?.id == r.id { self.store.setCaptureRequest(nil, for: self.docID) }
+            self.saveNow()
+            self.toast = "Photo envoyée au \(r.from)"
+        }
+    }
+
+    func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil, onPage target: UUID? = nil, afterPlaced: (() -> Void)? = nil) {
+        guard let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
         finalizeSelection()
         let enhance = SettingsKeys.enhanceByDefault
         Task {
@@ -2282,6 +2353,7 @@ final class NotebookEditorModel {
                 activeTextView?.resignFirstResponder()
                 selectElement(at: CGPoint(x: photo.frame.midX, y: photo.origin.y + photo.imageHeight / 2), on: page)
             }
+            afterPlaced?()                                          // photo demandée par le Mac : envoyée tout de suite
             await recognizeText(of: id, image: cropped)
         }
     }

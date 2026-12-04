@@ -44,6 +44,10 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-14 | Photo demandée par le Mac : proposée à l'iPhone / l'iPad, jamais à l'appareil qui la demande, oubliée après 3 min ou une fois traitée, horloges un peu décalées tolérées. |
+| AUTO-15 | Trousseau indisponible (Mac sans compte développeur) : un secret (clé, jeton) reste en mémoire, jamais dans les préférences ; seul le signet du dossier de la bibliothèque va dans les préférences. Trousseau disponible : tout reste dans le trousseau. |
+| AUTO-16 | Partage avec le PC, côté Apple (`tests/ShareChecks`, CI macOS) : clés P-256, engagement, code à 6 chiffres, clé de jumelage, preuves, clé de session et trames AES-GCM identiques aux vecteurs communs ; rejeu, mauvais sens, trame modifiée et clé invalide refusés. |
+| AUTO-17 | Sidenotes pour PC (`pc/Sidenotes.Core.Checks`, CI Windows) : mêmes vecteurs côté C#, messages mDNS (accents, point dans le nom, message tronqué, pointeur en boucle), noms de fichiers Windows, 5 versions gardées ; de bout en bout avec un faux iPad : découverte, rien sans jumelage, jumelage refusé, même code des deux côtés, jumelage retrouvé au redémarrage, PDF en plusieurs morceaux identique, carnets inchangés non recopiés, ancienne version gardée, titre changé, carnet supprimé gardé, « jumelage à refaire », oublier garde les copies. Découverte réelle (CI Linux) : un faux iPad annoncé par Avahi, vrai service Bonjour indépendant, est trouvé avec son nom accentué, son type et son port. Test réel (CI macOS) : l'app Mac compilée ↔ client PC (jumelage, liste, PDF, `.sidenotes`, intrus refusés). |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -434,6 +438,41 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-27 | P1 | #40, calques | Superposer tableau, photo, image et texte ; chaque action d'ordre, sélectionner/désélectionner, annuler/rétablir, fermer et rouvrir ; exporter. | Ordre cohérent au repos et PDF/PNG, objet supérieur sélectionné, pas de réordre à la simple sélection. Goodnotes garde le visuel en fond, encre éditable. Tests purs des 4 actions. |
 
+## 25. Mac (MAC)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| MAC-01 | P1 | Page de la version : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
+| MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
+| MAC-03 | P2 | Premier carnet sur le Mac : écrire à la souris / au trackpad sans rien régler, défiler à la molette, taper sur une page clavier, coller une image. | La souris écrit directement (*Dessiner avec le doigt* activé d'office sur Mac) ; la molette défile ; le reste comme sur l'iPad. |
+| MAC-04 | P1 | Mac et iPad (ou iPhone) ouverts sur le même carnet. Sur le Mac, page 3 affichée : 📷. | Mac : fenêtre « Prends la photo avec ton iPhone ou ton iPad », « En attente… », appareils où le carnet est ouvert. iPad : bandeau « Ton Mac attend une photo · Prendre la photo » en quelques secondes ; photo prise → elle arrive sur la **page 3 du Mac**, la fenêtre du Mac se ferme (« Photo reçue ✓ »). La caméra du Mac n'est jamais ouverte. |
+| MAC-06 | P2 | Bandeau de l'iPad : ✕ (plus tard) ; puis fermer la fenêtre du Mac sans photo ; puis attendre 3 min sans répondre. | ✕ : le bandeau disparaît. Fenêtre fermée : la demande est annulée (plus de bandeau). Après 3 min : la demande est oubliée. |
+| MAC-07 | P2 | Mac : Mode cours. | Pas de « Cet appareil filme les diapos » sur le Mac ; « J'écris, les diapos arrivent » explique de filmer avec l'iPhone ; les diapos de l'iPhone arrivent sur le Mac. |
+| MAC-05 | P3 | Exporter en PDF, compagnon, figures. | Comme sur l'iPad. |
+| MAC-08 | P1 | Mac : choisir le dossier iCloud Drive de la bibliothèque, quitter l'app (⌘Q), la relancer. | Les carnets sont là tout de suite, sans « Retrouve ta bibliothèque ». Si macOS demande l'accès à iCloud Drive : Autoriser, puis plus rien. |
+| MAC-09 | P2 | Mac : Réglages › Assistant IA. Saisir une clé Gemini, tester ; quitter et relancer l'app. | Bandeau « Sur ce Mac, tes clés restent en mémoire… » ; la clé fonctionne pendant la session ; après relance, elle est à ressaisir (jamais écrite sur le disque). Sur iPad : pas de bandeau, la clé reste. |
+| MAC-10 | P2 | Mac : Réglages › Sauvegardes › choisir un dossier, puis sauvegarder un carnet. | Le dossier est accepté et la sauvegarde y apparaît (pas de « Choisis à nouveau le dossier »). |
+
+## 26. Partage avec le PC (PC)
+
+Matériel : un PC Windows 10/11 et un iPad (ou iPhone, Mac) sur le **même Wi-Fi de maison**.
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| PC-01 | P1 | Page de la version : `Sidenotes-PC.zip` ; extraire, lancer `Sidenotes.exe` (SmartScreen : Informations complémentaires › Exécuter quand même). | La fenêtre « Sidenotes pour PC » s'ouvre avec le logo, « Tes appareils » (aide en 3 étapes), « Tes carnets copiés » vide, le dossier `Documents\Sidenotes`, « Lancer avec Windows » coché. |
+| PC-02 | P1 | iPad : Réglages › Données › Partage avec ton PC : activer. | Demande d'accès au réseau local (Autoriser) ; « Visible sur ton Wi-Fi sous le nom « iPad » » en vert. Sur le PC, en 10 s : « iPad · En ligne · pas encore jumelé » + **Jumeler**. |
+| PC-03 | P1 | PC : Jumeler. iPad : vérifier le code, « Le code est le même ». | Même code à 6 chiffres sur les deux écrans. PC : « Jumelé ✓ », puis la copie démarre ; iPad : le PC apparaît dans la liste (« Jumelé le … »). |
+| PC-04 | P1 | Après la copie : ouvrir le dossier, double-cliquer un carnet. | Un sous-dossier « iPad » avec un `.pdf` et un `.sidenotes` par carnet (hors corbeille) ; le PDF s'ouvre et ressemble à l'export PDF de l'iPad ; le `.sidenotes` se réimporte sur l'iPad (Mes carnets › Importer). |
+| PC-05 | P1 | iPad : modifier un carnet, attendre 1 min (ou « Copier maintenant »). | Seul ce carnet est recopié ; l'ancienne version est dans `.versions`. |
+| PC-06 | P1 | Refuser un jumelage sur l'iPad ; fermer la fenêtre de jumelage du PC pendant que l'iPad demande. | Refus : « Jumelage refusé sur l'appareil », rien n'est copié. Fenêtre fermée : la demande disparaît de l'iPad. |
+| PC-07 | P1 | Option coupée sur l'iPad ; puis Sidenotes en arrière-plan. | L'iPad disparaît du PC (« Hors ligne » s'il est jumelé) ; aucune copie. |
+| PC-08 | P2 | iPad : Oublier le PC, puis sur le PC attendre la copie suivante. | PC : « jumelage à refaire » + **Jumeler** ; les carnets déjà copiés restent. |
+| PC-09 | P2 | Supprimer un carnet sur l'iPad ; renommer un autre. | Le carnet supprimé reste sur le PC ; le renommé arrive sous son nouveau nom (l'ancien fichier dans `.versions`). |
+| PC-10 | P2 | Ouvrir un PDF copié dans un lecteur PDF, modifier ce carnet sur l'iPad, attendre la copie. | « 1 à recopier (fichier ouvert sur le PC ?) » ; recopié après fermeture du lecteur. Aucun fichier `.part` qui traîne. |
+| PC-11 | P2 | Redémarrer le PC. | Sidenotes pour PC démarre réduit ; le jumelage est gardé ; la copie reprend quand l'iPad est ouvert. Décocher « Lancer avec Windows » : plus de démarrage automatique. |
+| PC-12 | P2 | Mac (app Sidenotes) : activer le partage, jumeler, quitter l'app Mac, la relancer. | Copie depuis le Mac ; après relance : « jumelage à refaire » (Mac sans trousseau). |
+| PC-13 | P3 | Wi-Fi d'école ou public. | Aucun appareil trouvé ; l'aide du PC explique pourquoi. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -448,6 +487,10 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Section 26 « Partage avec le PC » (PC-01 à PC-13), AUTO-16 (Swift) et AUTO-17 (C#, faux iPad de bout en bout). |
+| 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |
+| 04/12/2026 | Mac : photo prise avec l'iPhone / l'iPad (MAC-04 revu, MAC-06, MAC-07), AUTO-14 ; la caméra du Mac n'est plus utilisée. |
+| 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
 | 04/12/2026 | Figures élaborées : COMP-10 revu (disco, dépliage réel), AUTO-12 (dépliage du fil), captures supplémentaires dans testCompanionDance. |
 | 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |

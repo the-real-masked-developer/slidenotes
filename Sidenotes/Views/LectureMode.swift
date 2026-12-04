@@ -43,13 +43,18 @@ struct LectureModeSheet: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Comment tu travailles ?", systemImage: "person.crop.rectangle").font(.headline)
-                        choice(icon: "iphone.rear.camera", title: "Cet appareil filme les diapos",
-                               detail: isPhone
-                               ? "Pose l'iPhone sur un support, face à l'écran. Ouvre ce carnet sur l'iPad : chaque nouvelle diapo y arrive toute seule (iCloud)."
-                               : "iPad seul, posé sur un support face à l'écran : chaque nouvelle diapo est prise toute seule. Une diapo déjà prise n'est jamais reprise.",
-                               recommended: isPhone) { dismiss(); onStartCamera() }
+                        // Sur Mac, pas de caméra : les diapos viennent de l'iPhone ou de l'iPad.
+                        if !Platform.isMac {
+                            choice(icon: "iphone.rear.camera", title: "Cet appareil filme les diapos",
+                                   detail: isPhone
+                                   ? "Pose l'iPhone sur un support, face à l'écran. Ouvre ce carnet sur l'iPad : chaque nouvelle diapo y arrive toute seule (iCloud)."
+                                   : "iPad seul, posé sur un support face à l'écran : chaque nouvelle diapo est prise toute seule. Une diapo déjà prise n'est jamais reprise.",
+                                   recommended: isPhone) { dismiss(); onStartCamera() }
+                        }
                         choice(icon: "pencil.and.scribble", title: "J'écris, les diapos arrivent",
-                               detail: "Sur l'iPad, garde ce carnet ouvert : les diapos prises par l'iPhone arrivent à la fin du carnet. Un bouton « Voir » t'y emmène quand tu veux, sans interrompre ton écriture.",
+                               detail: Platform.isMac
+                               ? "Sur le Mac, garde ce carnet ouvert ; sur l'iPhone (ou l'iPad), Mode cours › « Cet appareil filme les diapos » : les diapos arrivent à la fin du carnet. Un bouton « Voir » t'y emmène quand tu veux."
+                               : "Sur l'iPad, garde ce carnet ouvert : les diapos prises par l'iPhone arrivent à la fin du carnet. Un bouton « Voir » t'y emmène quand tu veux, sans interrompre ton écriture.",
                                recommended: !isPhone) { dismiss() }
                         choice(icon: "doc.richtext", title: "J'ai le PDF du prof",
                                detail: "Importe-le : chaque page devient une fiche avec son texte, et le volet IA marche aussi.",

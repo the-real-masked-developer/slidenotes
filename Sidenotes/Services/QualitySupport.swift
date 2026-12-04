@@ -954,3 +954,27 @@ enum YogaPoses {
                 reach(from: rightShoulder, angle: f.rightAngle, length: f.rightLength))
     }
 }
+
+/// Photo demandée par un autre appareil (le Mac demande, l'iPhone ou l'iPad la prend) : faut-il proposer d'y répondre ?
+enum CaptureRequestRules {
+    /// Une demande vaut 3 minutes : plus tard, elle est oubliée (rien ne s'affiche des heures après).
+    static let lifetime: TimeInterval = 180
+
+    static func shouldAnswer(requestDevice: String, myDevice: String, requestDate: Date, now: Date, alreadyHandled: Bool) -> Bool {
+        let age: TimeInterval = now.timeIntervalSince(requestDate)
+        return !alreadyHandled && requestDevice != myDevice && age < lifetime && age > -60
+    }
+}
+
+/// Où garder une donnée prévue pour le trousseau.
+/// Sur un Mac où l'app est installée sans compte développeur Apple, le trousseau refuse l'app (erreur -34018) :
+/// les données sans secret (signet du dossier de la bibliothèque) vont dans les préférences de l'app,
+/// les secrets (clés API, jetons) restent en mémoire seulement : jamais écrits sur le disque.
+enum SecretPlacement: Equatable {
+    case keychain, preferences, memory
+
+    static func choose(keychainAvailable: Bool, secret: Bool) -> SecretPlacement {
+        if keychainAvailable { return .keychain }
+        return secret ? .memory : .preferences
+    }
+}
