@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Retours iPad — volet, angles plume, hover (#44, ChatGPT, `chatgpt/pencil-hover-corners-sidebar`)
+- Demande confirmée : haut du volet collé sous barre fixe (pas flottante) ; pâtés plume GPen T aux angles aigus à partir de 2 pt et visibles à 9/12 pt, courbes satisfaisantes ; cercle de survol Apple Pencil pour les trois stylos, surligneur et gomme.
+- Base `ec0e7833e102f48e9228cd390948feca89ca5b49`, v1.0.115 ; PR #43 de sauvegarde sur branche distincte, ne pas l'écraser. Fichiers communs NotebookCanvas/NotebookEditorView/QualitySupport/tests et mémoire à réconcilier avant intégration.
+- Correction ciblée en cours, maquette de principe présentée, aucun changement de format, de moteur natif ou de rendu des anciennes encres. Validation CI et appareil requise.
+
 ## Retours iPad après validation GPen T — #40 (ChatGPT, `chatgpt/ink-followup-40`)
 - Retour explicite utilisateur : « GPen T fonctionne a MERVEILLE. » Version exacte de son installation non précisée ; main inspectée `c2e22a7b4ecfbd8074d53c56189a7b8569e227fd`, v1.0.104 dernière release, aucune PR ouverte à la consultation. Préserver son comportement et les anciens dessins.
 - 18 demandes confirmées recensées dans issue #40 : moteur retiré, attaque plume >5,9 pt, palettes 2026, options feutre/Pencil, sortie mode objet toutes pages et reprise écriture, volet, largeur surligneur, calques/opacité, quatre mines, grandes tailles, menu contextuel coller/lien, onglets, animations de déplacement, tableau sélection texte, photo page clavier, ordre des objets, marge page persistante.
