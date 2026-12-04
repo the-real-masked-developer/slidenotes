@@ -33,7 +33,7 @@ static class LiveCheck
         Console.WriteLine($"App Mac à l'écoute sur le port {port}");
 
         // Découverte réelle par Bonjour (informatif : le réseau du runner peut filtrer le multicast).
-        var found = await MdnsBrowser.BrowseAsync(TimeSpan.FromSeconds(3), ct);
+        var found = await MdnsBrowser.BrowseAsync(TimeSpan.FromSeconds(3), ct, log: m => Console.WriteLine("MDNS · " + m));
         var mac = found.FirstOrDefault(d => d.Name == "Mac de test");
         Console.WriteLine(mac != null
             ? $"MDNS OK : « {mac.Name} » ({mac.Kind}) trouvé à {mac.Endpoint}"

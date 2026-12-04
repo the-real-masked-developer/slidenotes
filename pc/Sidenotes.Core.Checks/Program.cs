@@ -5,6 +5,13 @@ using Sidenotes.Core.Checks;
 
 // Vérifications de Sidenotes pour PC : vecteurs communs avec Swift, mDNS, jumelage et copie de bout en bout.
 // « --live <fichier> » : test contre la vraie app Mac (CI macOS), voir LiveCheck.
+// « --browse » : recherche réelle sur le réseau, avec le diagnostic (dépannage).
+if (args.Length >= 1 && args[0] == "--browse")
+{
+    var devices = await MdnsBrowser.BrowseAsync(TimeSpan.FromSeconds(3), CancellationToken.None, log: m => Console.WriteLine("MDNS · " + m));
+    foreach (var d in devices) Console.WriteLine($"Trouvé : « {d.Name} » ({d.Kind}) {d.Endpoint} id={d.Id}");
+    return;
+}
 if (args.Length >= 2 && args[0] == "--live")
 {
     await LiveCheck.RunAsync(args[1]);

@@ -87,6 +87,7 @@ public partial class MainWindow : Window
         _notebookSignature = signature;
         SearchHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoNotebookHelp.Visibility = copied.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotebookList.Visibility = copied.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var compare = French.CompareInfo;
         NotebookList.ItemsSource = copied
             .Where(c => query.Length == 0 || compare.IndexOf(c.Title, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)

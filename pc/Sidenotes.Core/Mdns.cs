@@ -186,96 +186,148 @@ public static class DnsMessage
 }
 
 /// <summary>
-/// Recherche des appareils Sidenotes sur le Wi-Fi : requête mDNS « ponctuelle » (depuis un port quelconque) sur
-/// chaque carte réseau ; les appareils Apple répondent directement au PC. Pas besoin du port 5353 ni de Bonjour.
+/// Recherche des appareils Sidenotes sur le Wi-Fi, de deux façons complémentaires :
+/// 1. requête « ponctuelle » depuis un port quelconque sur chaque carte réseau : l'appareil répond directement
+///    au PC (aucune règle de pare-feu entrante nécessaire) ;
+/// 2. si le port Bonjour (5353) peut être partagé : requête et réponses multicast classiques.
 /// </summary>
 public static class MdnsBrowser
 {
     public const string Service = "_sidenotes._tcp.local";
-    static readonly IPEndPoint Multicast = new(IPAddress.Parse("224.0.0.251"), 5353);
+    static readonly IPAddress Group = IPAddress.Parse("224.0.0.251");
+    static readonly IPEndPoint Multicast = new(Group, 5353);
 
     /// <param name="target">Tests : un faux appareil local au lieu du multicast.</param>
-    public static async Task<List<DiscoveredDevice>> BrowseAsync(TimeSpan wait, CancellationToken ct, IPEndPoint? target = null)
+    /// <param name="log">Diagnostic (cartes réseau utilisées, erreurs d'envoi, paquets reçus).</param>
+    public static async Task<List<DiscoveredDevice>> BrowseAsync(TimeSpan wait, CancellationToken ct, IPEndPoint? target = null,
+                                                                 Action<string>? log = null)
     {
-        var sockets = OpenSockets(target);
+        var interfaces = target == null ? LocalAddresses() : [];
+        var sockets = new List<(UdpClient Socket, IPAddress? Interface)>();
+        if (target != null) sockets.Add((new UdpClient(new IPEndPoint(target.Address, 0)), null));
+        foreach (var address in interfaces)
+        {
+            try
+            {
+                var udp = new UdpClient(new IPEndPoint(address, 0));
+                udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.GetAddressBytes());
+                udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
+                sockets.Add((udp, address));
+            }
+            catch (SocketException e) { log?.Invoke($"carte {address} : {e.SocketErrorCode}"); }
+        }
+        var shared = target == null ? OpenShared(interfaces, log) : null;
+        if (shared != null) sockets.Add((shared, null));
+        log?.Invoke($"cartes : {string.Join(", ", interfaces)} ; port 5353 partagé : {(shared != null ? "oui" : "non")}");
         try
         {
             var pool = new List<(DnsRecord Record, IPAddress From)>();
             var id = (ushort)Random.Shared.Next(1, 0xFFFF);
-            await SendAsync(sockets, DnsMessage.Query(id, (Service, DnsMessage.Ptr)), target, ct);
-            await CollectAsync(sockets, pool, wait, ct);
+            await SendAsync(sockets, interfaces, DnsMessage.Query(id, (Service, DnsMessage.Ptr)), target, log, ct);
+            var packets = await CollectAsync(sockets, pool, wait, ct);
 
             // Réponses incomplètes : on redemande l'adresse et le port de chaque appareil.
             var missing = Resolve(pool).Missing;
             if (missing.Count > 0)
             {
-                await SendAsync(sockets, DnsMessage.Query(id, missing.ToArray()), target, ct);
-                await CollectAsync(sockets, pool, wait / 2, ct);
+                await SendAsync(sockets, interfaces, DnsMessage.Query(id, missing.ToArray()), target, log, ct);
+                packets += await CollectAsync(sockets, pool, wait / 2, ct);
             }
-            return Resolve(pool).Devices;
+            var devices = Resolve(pool).Devices;
+            log?.Invoke($"{packets} paquet(s) reçu(s), {pool.Count} enregistrement(s), {devices.Count} appareil(s)");
+            return devices;
         }
         finally
         {
-            foreach (var s in sockets) s.Dispose();
+            foreach (var (s, _) in sockets) s.Dispose();
         }
     }
 
-    static List<UdpClient> OpenSockets(IPEndPoint? target)
+    static List<IPAddress> LocalAddresses()
     {
-        var sockets = new List<UdpClient>();
-        if (target != null)
-        {
-            sockets.Add(new UdpClient(new IPEndPoint(target.Address, 0)));
-            return sockets;
-        }
+        var result = new List<IPAddress>();
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (nic.OperationalStatus != OperationalStatus.Up || !nic.SupportsMulticast
                 || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
             foreach (var address in nic.GetIPProperties().UnicastAddresses)
+                if (address.Address.AddressFamily == AddressFamily.InterNetwork) result.Add(address.Address);
+        }
+        return result;
+    }
+
+    /// <summary>Port 5353 partagé avec le service Bonjour du système (s'il le permet), abonné au groupe mDNS.</summary>
+    static UdpClient? OpenShared(List<IPAddress> interfaces, Action<string>? log)
+    {
+        if (interfaces.Count == 0) return null;
+        UdpClient? udp = null;
+        try
+        {
+            udp = new UdpClient(AddressFamily.InterNetwork) { ExclusiveAddressUse = false };
+            udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            udp.Client.Bind(new IPEndPoint(IPAddress.Any, 5353));
+            udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
+            foreach (var address in interfaces)
             {
-                if (address.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                try { udp.JoinMulticastGroup(Group, address); }
+                catch (SocketException e) { log?.Invoke($"groupe mDNS sur {address} : {e.SocketErrorCode}"); }
+            }
+            return udp;
+        }
+        catch (SocketException e)
+        {
+            log?.Invoke($"port 5353 : {e.SocketErrorCode}");
+            udp?.Dispose();
+            return null;
+        }
+    }
+
+    static async Task SendAsync(List<(UdpClient Socket, IPAddress? Interface)> sockets, List<IPAddress> interfaces, byte[] query,
+                                IPEndPoint? target, Action<string>? log, CancellationToken ct)
+    {
+        foreach (var (s, address) in sockets)
+        {
+            // Le port partagé envoie une fois par carte réseau ; les autres, une fois sur leur propre carte.
+            var routes = address != null || target != null ? new List<IPAddress?> { address } : interfaces.Select(a => (IPAddress?)a).ToList();
+            foreach (var route in routes)
+            {
                 try
                 {
-                    var udp = new UdpClient(new IPEndPoint(address.Address, 0));
-                    udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.Address.GetAddressBytes());
-                    udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
-                    sockets.Add(udp);
+                    if (address == null && route != null)
+                        s.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, route.GetAddressBytes());
+                    await s.SendAsync(query, target ?? Multicast, ct);
                 }
-                catch (SocketException) { }
+                catch (SocketException e) { log?.Invoke($"envoi via {route?.ToString() ?? "port partagé"} : {e.SocketErrorCode}"); }
             }
         }
-        return sockets;
     }
 
-    static async Task SendAsync(List<UdpClient> sockets, byte[] query, IPEndPoint? target, CancellationToken ct)
-    {
-        foreach (var s in sockets)
-        {
-            try { await s.SendAsync(query, target ?? Multicast, ct); }
-            catch (SocketException) { }
-        }
-    }
-
-    static async Task CollectAsync(List<UdpClient> sockets, List<(DnsRecord, IPAddress)> pool, TimeSpan wait, CancellationToken ct)
+    static async Task<int> CollectAsync(List<(UdpClient Socket, IPAddress? Interface)> sockets, List<(DnsRecord, IPAddress)> pool,
+                                        TimeSpan wait, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(wait);
-        await Task.WhenAll(sockets.Select(async s =>
+        var packets = 0;
+        await Task.WhenAll(sockets.Select(async pair =>
         {
             while (!timeout.IsCancellationRequested)
             {
                 try
                 {
-                    var result = await s.ReceiveAsync(timeout.Token);
+                    var result = await pair.Socket.ReceiveAsync(timeout.Token);
                     var records = DnsMessage.Parse(result.Buffer);
-                    lock (pool) foreach (var r in records) pool.Add((r, result.RemoteEndPoint.Address));
+                    lock (pool)
+                    {
+                        packets++;
+                        foreach (var r in records) pool.Add((r, result.RemoteEndPoint.Address));
+                    }
                 }
                 catch (OperationCanceledException) { break; }
                 catch (SocketException) { }
             }
         }));
         ct.ThrowIfCancellationRequested();
+        return packets;
     }
 
     static (List<DiscoveredDevice> Devices, List<(string, ushort)> Missing) Resolve(List<(DnsRecord Record, IPAddress From)> pool)

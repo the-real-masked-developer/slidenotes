@@ -157,6 +157,12 @@ jobs:
           "$BIN" -SidenotesShareTest "$PORTFILE" > share-app.log 2>&1 &
           P=$!
           dotnet --list-sdks | tail -3
+          for i in $(seq 60); do [ -s "$PORTFILE" ] && break; sleep 1; done
+          # Diagnostic Bonjour : l'annonce est-elle visible par le système (dns-sd) et par une requête ponctuelle (dig) ?
+          dns-sd -B _sidenotes._tcp local. > dnssd.log 2>&1 &
+          D=$!; sleep 4; kill $D 2>/dev/null
+          echo "dns-sd :"; head -8 dnssd.log
+          echo "dig :"; dig @224.0.0.251 -p 5353 _sidenotes._tcp.local PTR +time=2 +tries=1 2>&1 | grep -E "ANSWER|PTR|timed out|status" | head -6
           dotnet run -c Release --project pc/Sidenotes.Core.Checks -- --live "$PORTFILE"
           CODE=$?
           kill $P 2>/dev/null
