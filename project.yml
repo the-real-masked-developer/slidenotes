@@ -52,6 +52,11 @@ targets:
           - CFBundleTypeName: Cahier Sidenotes
             LSHandlerRank: Owner
             LSItemContentTypes: [com.monnom.sidenotes.notebook]
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: photoMode
+            UIApplicationShortcutItemTitle: Mode photo
+            UIApplicationShortcutItemSubtitle: Photographier les diapos du cours
+            UIApplicationShortcutItemIconSymbolName: camera
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
   SidenotesUITests:

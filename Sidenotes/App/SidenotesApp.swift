@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SidenotesApp: App {
+    @UIApplicationDelegateAdaptor(SidenotesAppDelegate.self) private var appDelegate
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @State private var store = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase

@@ -13,6 +13,8 @@ struct LibraryView: View {
     @Namespace private var zoom
     private var storage: StorageManager { StorageManager.shared }
     @State private var keepSetup = false
+    @State private var newCourse = false
+    private var photoMode: PhotoMode { PhotoMode.shared }
 
     var body: some View {
         let showSetup = storage.isFirstLaunch || storage.needsReconnect || keepSetup
@@ -37,6 +39,38 @@ struct LibraryView: View {
             }
         }
         .animation(Motion.gentle, value: showSetup)
+        // Mode photo (accueil ou icône de l'app) : le carnet du cours s'ouvre, sa caméra par-dessus.
+        .onChange(of: photoMode.openRequest) { _, id in openRequested(id) }
+        .onAppear { openRequested(photoMode.openRequest) }
+        .onChange(of: store.documents.count) { _, _ in openRequested(photoMode.openRequest) }
+        .sheet(isPresented: Binding(get: { photoMode.showPicker }, set: { photoMode.showPicker = $0 })) {
+            PhotoModeSheet(onStart: { id in
+                photoMode.showPicker = false
+                photoMode.start(id)
+            }, onNewCourse: {
+                photoMode.showPicker = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { newCourse = true }
+            })
+            .environment(store)
+        }
+        .sheet(isPresented: $newCourse) {
+            NewNotebookSheet(folderID: nil, startAsLecture: true) { id in
+                newCourse = false
+                photoMode.start(id)
+            }
+            .environment(store)
+        }
+    }
+
+    private func openRequested(_ id: UUID?) {
+        guard let id, !store.documents.isEmpty else { return }      // bibliothèque pas encore chargée : on attend
+        photoMode.openRequest = nil
+        guard store.documents.contains(where: { $0.id == id && $0.deletedAt == nil }) else {
+            photoMode.pendingCamera = nil
+            photoMode.showPicker = true                               // le dernier cours n'existe plus : choisir
+            return
+        }
+        path = [.notebook(id)]
     }
 }
 
@@ -171,13 +205,25 @@ struct FolderContentView: View {
                 selectionBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
-                Button { showNewNotebook = true } label: {
-                    Label("Nouveau carnet", systemImage: "plus")
-                        .font(.headline).foregroundStyle(.white)
-                        .padding(.horizontal, 28).padding(.vertical, 16)
+                HStack(spacing: 12) {
+                    if !Platform.isMac {
+                        Button { PhotoMode.shared.showPicker = true } label: {
+                            Label("Mode photo", systemImage: "camera.fill")
+                                .font(.headline).foregroundStyle(.white)
+                                .padding(.horizontal, 22).padding(.vertical, 16)
+                        }
+                        .buttonStyle(PressStyle())
+                        .glassCapsule(tint: Theme.ink, interactive: true)
+                        .accessibilityIdentifier("library.photoMode")
+                    }
+                    Button { showNewNotebook = true } label: {
+                        Label("Nouveau carnet", systemImage: "plus")
+                            .font(.headline).foregroundStyle(.white)
+                            .padding(.horizontal, 28).padding(.vertical, 16)
+                    }
+                    .buttonStyle(PressStyle())
+                    .glassCapsule(tint: .indigo, interactive: true)
                 }
-                .buttonStyle(PressStyle())
-                .glassCapsule(tint: .indigo, interactive: true)
                 .padding(.bottom, 12)
             }
         }
@@ -535,6 +581,9 @@ struct FolderContentView: View {
                systemImage: doc.favorite == true ? "heart.slash" : "heart") {
             store.setFavorite(!(doc.favorite ?? false), for: doc.id)
         }
+        if !Platform.isMac, doc.lectureTemplate != nil {
+            Button("Mode photo sur ce cours", systemImage: "camera") { PhotoMode.shared.start(doc.id) }
+        }
         Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
         Button("Personnaliser la couverture…", systemImage: "paintpalette") { coverEditing = CoverEditTarget(id: doc.id) }
         Button("Déplacer…", systemImage: "folder") { moving = MoveItem(id: doc.id, kind: .document) }
@@ -694,6 +743,7 @@ struct NotebookCover: View {
 
 struct NewNotebookSheet: View {
     let folderID: UUID?
+    var startAsLecture = false
     let onCreate: (UUID) -> Void
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -796,6 +846,7 @@ struct NewNotebookSheet: View {
         .presentationDetents([.large])
         .presentationCornerRadius(28)
         .modifier(PageSizedSheet())
+        .onAppear { if startAsLecture { lecture = true } }
         .lavenderPanel()       // fenêtre claire : texte foncé lisible même en mode sombre
     }
 

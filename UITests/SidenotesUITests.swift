@@ -427,6 +427,7 @@ final class SidenotesUITests: XCTestCase {
     }
 
     /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
+    /// COURS-33 : Mode photo depuis l'accueil.
     func testLectureNotebookAtCreation() {
         app.buttons["Nouveau carnet"].firstMatch.tap()
         let field = app.textFields.firstMatch
@@ -457,6 +458,18 @@ final class SidenotesUITests: XCTestCase {
         // 3 diapos d'exemple, 2 par page : la première page se remplit, la 3e diapo ouvre une nouvelle page.
         Thread.sleep(forTimeInterval: 5)
         shot("carnet-cours-diapos")
+        // COURS-33 : Mode photo depuis l'accueil : le dernier cours en premier, sa caméra s'ouvre.
+        goHome()
+        let photoMode = app.buttons["library.photoMode"].firstMatch
+        XCTAssertTrue(photoMode.waitForExistence(timeout: 5), "COURS-33 : bouton Mode photo sur l'accueil")
+        photoMode.tap()
+        let start = app.buttons["photoMode.start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "COURS-33 : le dernier cours est proposé")
+        shot("mode-photo")
+        start.tap()
+        XCTAssertTrue(app.buttons["Terminer"].firstMatch.waitForExistence(timeout: 10), "COURS-33 : la caméra du cours s'ouvre")
+        shot("mode-photo-camera")
+        app.buttons["Terminer"].firstMatch.tap()
     }
 
     // MARK: Volet des pages, réglages (captures)

@@ -591,7 +591,14 @@ private struct EditorScreen: View {
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
             if phase == .background { BackupManager.shared.flush() }
         }
-        .onAppear { store.openNotebookID = model.docID }
+        .onAppear {
+            store.openNotebookID = model.docID
+            if let doc = model.document { PhotoMode.shared.remember(doc) }
+            if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
+                PhotoMode.shared.pendingCamera = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showLectureCamera = true }
+            }
+        }
         .onDisappear {
             model.leave()
             if store.openNotebookID == model.docID { store.openNotebookID = nil }

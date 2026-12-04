@@ -396,7 +396,8 @@ struct LecturePagePreview: View {
 
 // MARK: - Mode cours : caméra
 
-/// Caméra du mode cours : prend chaque NOUVELLE diapo toute seule et l'ajoute en fiche à la fin du carnet.
+/// Caméra du mode cours : prend chaque NOUVELLE diapo toute seule et l'envoie dans le cadre suivant du carnet
+/// (ancien carnet sans cadres : en fiche à la fin du carnet).
 /// Économe : analyses espacées, écran assombri, et rien n'est envoyé deux fois pour la même diapo.
 struct LectureCameraView: View {
     let model: NotebookEditorModel
