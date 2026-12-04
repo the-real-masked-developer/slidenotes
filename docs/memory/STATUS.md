@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Mac et PC — 04/12/2026 (Claude, branche `claude/mac-catalyst`) ⏳
+- Demande : porter l'app sur PC, découvrir les appareils Apple du même réseau pour récupérer leurs documents automatiquement ; l'app doit aussi marcher sur Mac.
+- Plan (questions de cadrage restées sans réponse → choix par défaut annoncés) : 1) Mac = la même app via **Mac Catalyst** (étape en cours) ; 2) partage sur le Wi-Fi local : l'app (iPad/iPhone/Mac) s'annonce en Bonjour seulement si l'option est activée et quand elle est ouverte, jumelage par code, transfert des carnets en PDF + `.sidenotes` ; 3) app **Windows** séparée (lecture/archivage des PDF, découverte et récupération automatiques). L'encre PencilKit n'est pas lisible sous Windows → PDF.
+- Étape 1 : `SUPPORTS_MACCATALYST: YES` ; caméra : repli sur `AVCaptureDevice.default(for: .video)` sur Mac ; CI : étape « Compiler pour Mac » dans le même job que l'IPA (`continue-on-error`, n'empêche jamais l'IPA), signature ad hoc, `Sidenotes-Mac.zip` en artefact et dans la release si présent.
+
 ## Yoga élaboré — 04/12/2026 (Claude, même branche) ⏳
 - Demande : il déroule son tapis devant lui avec ses petits bras, puis salut au soleil.
 - `YogaPoses` (QualitySupport, testé AUTO-13) : 13 étapes (tapis tenu, penché, poussé, mains jointes, bras levés, pince, dos plat, pince, bras levés, mains jointes, salut, relâché), angles « déroulés » pour que les bras passent par les côtés. Vue : `YogaArms`, `YogaMat` (déroulé `mat`), `YogaRoll` (dans les mains : suit bras + corps penché ; puis au sol au bout du tapis), `YogaSun`. Pistes `yoga`, `yogaOn`, `roll`, `mat`, `offsetX` (saut sur le tapis), `sun`… (10 pistes). `offsetY` ne bouge plus que le trombone (pas la boule disco ni le tapis).

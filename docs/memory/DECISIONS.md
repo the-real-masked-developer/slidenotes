@@ -159,3 +159,9 @@
 
 
 - 04/12/2026 — RG-30 : utiliser une Anchor<CGRect> du chrome fixe résolue dans le repère local du volet, sans état de mesure différé ni correction empirique ; conserver les autres usages de headerHeight.
+
+## 2026-12-04 — Mac et PC (Claude, demande utilisateur)
+- **Mac = la même app (Mac Catalyst)**, pas une app à part : toutes les fonctions, même bibliothèque. Signature ad hoc (pas de compte développeur payant) : première ouverture par clic droit › Ouvrir.
+- **La compilation Mac ne bloque jamais l'IPA** (étape à part, en cas d'échec la version iPad sort quand même).
+- **PC Windows** : app séparée de lecture/archivage (PDF), le format d'encre Apple n'étant pas lisible ailleurs. Récupération automatique par le Wi-Fi local, uniquement depuis les appareils de l'utilisateur, avec Sidenotes ouvert, l'option activée et un jumelage par code.
+

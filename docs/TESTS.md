@@ -434,6 +434,16 @@ Nécessite une clé IA (Réglages › IA).
 
 | RG-27 | P1 | #40, calques | Superposer tableau, photo, image et texte ; chaque action d'ordre, sélectionner/désélectionner, annuler/rétablir, fermer et rouvrir ; exporter. | Ordre cohérent au repos et PDF/PNG, objet supérieur sélectionné, pas de réordre à la simple sélection. Goodnotes garde le visuel en fond, encre éditable. Tests purs des 4 actions. |
 
+## 25. Mac (MAC)
+
+| ID | P | Étapes | Résultat attendu |
+|---|---|---|---|
+| MAC-01 | P1 | Page de la version : `Sidenotes-Mac.zip` présent ; le décompresser, glisser dans Applications, clic droit › Ouvrir. | L'app s'ouvre (après la confirmation de macOS). |
+| MAC-02 | P1 | Choisir le dossier de bibliothèque iCloud Drive de l'iPad. | Les mêmes carnets que sur l'iPad ; une modification sur le Mac apparaît sur l'iPad (et l'inverse). |
+| MAC-03 | P2 | Écrire à la souris / au trackpad (*Dessiner avec le doigt*), taper sur une page clavier, coller une image. | Fonctionne comme sur l'iPad. |
+| MAC-04 | P2 | 📷 avec la caméra du Mac, puis avec un iPhone en Continuité. | La caméra s'ouvre ; la photo arrive sur la page. |
+| MAC-05 | P3 | Exporter en PDF, compagnon, figures. | Comme sur l'iPad. |
+
 ## Journal des campagnes
 
 Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec** et ce qui s'est passé.
@@ -448,6 +458,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Section 25 « Mac » (MAC-01 à MAC-05) : la même app compilée pour Mac (Mac Catalyst). |
 | 04/12/2026 | Yoga élaboré (tapis déroulé, salut au soleil) : COMP-10 revu, AUTO-13, captures yoga dans testCompanionDance. |
 | 04/12/2026 | Figures élaborées : COMP-10 revu (disco, dépliage réel), AUTO-12 (dépliage du fil), captures supplémentaires dans testCompanionDance. |
 | 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |
