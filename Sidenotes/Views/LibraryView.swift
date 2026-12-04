@@ -1017,13 +1017,21 @@ struct StorageSetupView: View {
                     .font(.title.bold()).foregroundStyle(Theme.ink)
                 Text(reconnecting
                      ? "Ta bibliothèque est dans un dossier hors de l'app (souvent après une réinstallation). Choisis-le à nouveau : tout revient tel quel, réglages compris."
-                     : "Choisis un dossier hors de l'app (iCloud Drive pour la synchro iPhone ↔ iPad, ou « Sur mon iPad ») : tes carnets ne sont jamais perdus, même si l'app est supprimée.")
+                     : Platform.isMac
+                        ? "Choisis le même dossier que sur ton iPad, dans iCloud Drive : le Mac, l'iPad et l'iPhone partagent tes carnets, et ils ne sont jamais perdus, même si l'app est supprimée."
+                        : "Choisis un dossier hors de l'app (iCloud Drive pour la synchro iPhone ↔ iPad, ou « Sur mon iPad ») : tes carnets ne sont jamais perdus, même si l'app est supprimée.")
                     .foregroundStyle(Theme.ink.opacity(0.75))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Touche « Choisir… »", systemImage: "1.circle")
-                    Label("Va dans **iCloud Drive** ou **Sur mon iPad**", systemImage: "2.circle")
-                    Label("**Entre dans le dossier** voulu (touche-le), puis touche **Ouvrir** en haut à droite", systemImage: "3.circle")
+                    if Platform.isMac {
+                        Label("Clique sur « Choisir… »", systemImage: "1.circle")
+                        Label("Dans la fenêtre, va dans **iCloud Drive** (colonne de gauche)", systemImage: "2.circle")
+                        Label("**Sélectionne le dossier** de ta bibliothèque, puis clique sur **Ouvrir**", systemImage: "3.circle")
+                    } else {
+                        Label("Touche « Choisir… »", systemImage: "1.circle")
+                        Label("Va dans **iCloud Drive** ou **Sur mon iPad**", systemImage: "2.circle")
+                        Label("**Entre dans le dossier** voulu (touche-le), puis touche **Ouvrir** en haut à droite", systemImage: "3.circle")
+                    }
                 }
                 .font(.subheadline).foregroundStyle(Theme.ink)
                 .padding(16)

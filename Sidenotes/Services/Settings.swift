@@ -63,9 +63,16 @@ enum Keychain {
     /// Le trousseau accepte-t-il l'app ? Toujours oui sur iPhone et iPad.
     /// Sur Mac, une app installée sans compte développeur Apple n'y a pas droit (erreur -34018) :
     /// voir `SecretPlacement` pour ce qui est gardé à la place (préférences ou mémoire seulement).
+    /// Testé par une vraie écriture : sur Mac, la lecture peut répondre « rien trouvé » alors que l'écriture est refusée.
     static let isAvailable: Bool = {
         #if targetEnvironment(macCatalyst)
-        return SecItemCopyMatching(query("sidenotes.availability") as CFDictionary, nil) != errSecMissingEntitlement
+        let probe = query("sidenotes.availability")
+        var add = probe
+        add[kSecValueData as String] = Data([1])
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem else { return false }
+        SecItemDelete(probe as CFDictionary)
+        return true
         #else
         return true
         #endif
