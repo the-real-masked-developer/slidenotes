@@ -44,6 +44,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
 | AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
 | AUTO-10 | Couverture : étiquette « Auto » = celle du style (anciens carnets inchangés), toute combinaison style × étiquette possible, valeur inconnue sans plantage, jamais de texte noir sur papier Nuit. |
 | AUTO-09 | Détection des diapos : une diapo 16:9 l'emporte sur un carré, un grand écran sur un petit rectangle, l'écran sur le cadre de la photo ; une diapo vue de côté reste bien notée, une forme très déformée moins bien. |
 | AUTO-08 | Métadonnées de distribution (Sideloadly / mises à jour) : version, bundle, lien, empreintes SHA-256, absence de catalogue. (`scripts/test_*.py`) |
@@ -70,6 +71,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
+| testCompanionDance | COMP-09, COMP-10 (captures danse, yoga, chenille) |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
 | testFloatingBarToggle | BAR-01, BAR-02 |
 | testHighlighterInFloatingBar | SUR-08 |
@@ -387,6 +389,9 @@ Nécessite une clé IA (Réglages › IA).
 | COMP-06 | P1 | Réglages › App › Compagnon (en haut) : Afficher le compagnon off/on ; ⋯ › Carnet › Compagnon off/on ; options du trombone › Masquer. | Il disparaît et revient ; les trois réglages n'en font qu'un. |
 | COMP-07 | P3 | Ouvrir le volet des pages, puis le volet IA. | Le trombone se cache, puis revient à la fermeture. |
 | COMP-08 | P3 | iPhone (mode cours) prend une diapo, l'iPad reçoit. | Sur l'iPad : bandeau « Nouvelle diapo reçue » et, au plus toutes les 2 min, la bulle du compagnon. |
+| COMP-09 | P2 | Laisser un carnet ouvert 15 minutes (figures activées). | De temps en temps (pas plus d'une fois toutes les 4 minutes environ), une figure de quelques secondes : danse, yoga ou chenille. Jamais pendant une bulle ou son menu. Il revient toujours à sa place. |
+| COMP-10 | P2 | Le toucher › « Fais une figure ! » trois fois. | Danse (notes), puis yoga (tapis, yeux fermés, « ommm… »), puis chenille (se déplie, 3 pas vers le milieu de l'écran, demi-tour, se replie). |
+| COMP-11 | P2 | Options › « Petites figures » off ; puis Réglages › App › Compagnon ; puis « Réduire les animations » (iPad). | Off : plus aucune figure (le bouton reste). Réduire les animations : aucune figure, bouton masqué. |
 
 ## 23. Galerie (GAL)
 
@@ -441,6 +446,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Compagnon : figures (COMP-09 à COMP-11), AUTO-11 (marche en chenille), test testCompanionDance. |
 | 03/12/2026 | Section 24 « Barre flottante et icônes » (BAR-01 à BAR-04), SUR-08 revu ; test testFloatingBarToggle. |
 | 03/12/2026 | Export natif Goodnotes : EXP-01 et EXP-03 adaptés, EXP-04 à EXP-08 ; ouverture du fichier Swift confirmée par l’utilisateur, tests de l’app à faire. |
 | 03/12/2026 | Distribution Sideloadly : AUTO-08, INS-03 à INS-07 (sauvegarde, partage, installation, renouvellement, réseau). |
@@ -489,3 +495,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - Test UI CAR-05/RG-30 renforcé : mesure de la distance entre bouton Pages de la barre fixe et bouton de fermeture du volet, avant/après bascule de la barre flottante, captures associées. RG-31 vérifie séparément le chemin raster ; le pincement réel du compositeur reste manuel.
 
 - RG-30 complément : curseur plein sans bordure, couleur active immédiatement mise à jour, gomme gris translucide, surligneur d'opacité visuelle min. 35 % sans changer l'encre. PencilHoverCursorTests vérifie calque unique, couleur, géométrie, absence de contour et interaction passive.
+
+- Validation commune #45 : COMP-09/10/11 et AUTO-11 de Claude conservés en plus de RG-30/31. Rejouer les deux suites sur le commit intégré.

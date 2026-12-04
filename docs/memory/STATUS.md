@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Figures du compagnon — 04/12/2026 (Claude, branche `claude/compagnon-figures`) ⏳
+- Demande : de temps en temps (pas souvent, désactivable), le trombone danse, fait du yoga, se déplie pour marcher comme une chenille.
+- `CompanionView` : `BuddyPose` + trois `KeyframeAnimator` imbriqués (un par figure, jeton = déclencheur), `BuddyBody` (trombone ou chenille, notes, tapis, « ommm »), `InchwormView`/`InchwormShape` ; marche calculée par `InchwormMath` (QualitySupport, testé : AUTO-11). Tirage toutes les 4–8 min (`trickInterval`), jamais si bulle, menu, glissé, app en arrière-plan ou « Réduire les animations ». Réglage `companion.tricks` (options du trombone, Réglages › App). « Fais une figure ! » : danse → yoga → chenille. Test d'interface `testCompanionDance` (captures).
+
 ## Retours iPad — volet, angles plume, hover (#44, ChatGPT, `chatgpt/pencil-hover-corners-sidebar`)
 - Demande confirmée : haut du volet collé sous barre fixe (pas flottante) ; pâtés plume GPen T aux angles aigus à partir de 2 pt et visibles à 9/12 pt, courbes satisfaisantes ; cercle de survol Apple Pencil pour les trois stylos, surligneur et gomme.
 - Base `ec0e7833e102f48e9228cd390948feca89ca5b49`, v1.0.115 ; PR #43 de sauvegarde sur branche distincte, ne pas l'écraser. Fichiers communs NotebookCanvas/NotebookEditorView/QualitySupport/tests et mémoire à réconcilier avant intégration.
@@ -304,3 +308,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - 04/12/2026 — #44 : test UI du volet enrichi avec mesure relative aux boutons et bascule barre flottante. Conversion explicite des coordonnées de pixel CGFloat dans test PDF. Quatre correctifs dans la même PR, compilation/test à confirmer sur dernière tête.
 
 - 04/12/2026 — #45 : utilisateur valide curseur sans contour, plein et couleur active. Disque CAShapeLayer unique ; gomme gris 55 %, surligneur opacité active plancher visuel 35 %, stylo couleur opaque ; repère minimal 2 pt préservé. Test ajouté. Intégration du compagnon Claude demandée, validation commune à suivre. PR #43 reste séparée.
+
+- 04/12/2026 — #45 : à la demande de l'utilisateur, intégration complète du commit Claude `e46617998420070a111639b3d4d7e10bc3fe0eac` (figures compagnon), sans réécriture de sa branche, résolution des journaux communs et conservation de ses tests. Le connecteur ne permet pas l'annulation des workflows Claude ; validation commune sur nouvelle tête. PR #43 reste séparée, aucune fusion main ni publication.

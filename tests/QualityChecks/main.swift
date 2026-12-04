@@ -199,7 +199,33 @@ require(!CoverLayout.titleOnColor(style: "framed", label: "none"), "style Encadr
 require(CoverLayout.lightText(style: "framed", label: "card", darkPaper: true), "papier Nuit : texte clair, jamais noir sur noir")
 require(!CoverLayout.lightText(style: "classic", label: "card", darkPaper: false), "carte sur papier blanc : texte foncé")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels")
+// Compagnon : marche en chenille (aller, demi-tour, retour à sa place, sans saut ni étirement).
+let wormL: Double = 46, wormD: Double = 16
+let w0 = InchwormMath.pose(t: 0, length: wormL, step: wormD, steps: 3)
+require(abs(w0.tail + 23) < 1e-9 && abs(w0.head - 23) < 1e-9 && w0.hump < 1e-9, "chenille : à plat, à sa place au départ")
+let w3 = InchwormMath.pose(t: 3, length: wormL, step: wormD, steps: 3)
+require(abs(w3.tail - (48 - 23)) < 1e-9 && abs(w3.head - (48 + 23)) < 1e-9 && w3.hump < 1e-9, "chenille : 3 pas en avant, à plat")
+let w6 = InchwormMath.pose(t: 6, length: wormL, step: wormD, steps: 3)
+require(abs(min(w6.tail, w6.head) + 23) < 1e-9 && abs(max(w6.tail, w6.head) - 23) < 1e-9 && w6.hump < 1e-9, "chenille : revenue exactement à sa place")
+let wHalf = InchwormMath.pose(t: 0.5, length: wormL, step: wormD, steps: 3)
+require(wHalf.hump > 10, "chenille : une vraie bosse au milieu du pas")
+var wormPrev = InchwormMath.pose(t: 0, length: wormL, step: wormD, steps: 3)
+var wormOK = true
+for i in 1...600 {
+    let t: Double = Double(i) / 100
+    let w = InchwormMath.pose(t: t, length: wormL, step: wormD, steps: 3)
+    let span: Double = abs(w.head - w.tail)
+    if span < wormL - wormD - 1e-9 || span > wormL + 1e-9 || w.hump < 0 || w.hump > wormL / 2 { wormOK = false }
+    // Extrémités du corps (au demi-tour, la tête passe de l'autre côté : on compare les deux bouts).
+    let lo: Double = min(w.tail, w.head), hi: Double = max(w.tail, w.head)
+    let plo: Double = min(wormPrev.tail, wormPrev.head), phi: Double = max(wormPrev.tail, wormPrev.head)
+    if abs(lo - plo) > 1.5 || abs(hi - phi) > 1.5 { wormOK = false }
+    wormPrev = w
+}
+require(wormOK, "chenille : jamais étirée ni écrasée, aucun saut (demi-tour compris)")
+require(InchwormMath.pose(t: 99, length: wormL, step: wormD, steps: 3).hump < 1e-9, "chenille : au-delà de la fin, elle reste à plat")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

@@ -332,6 +332,24 @@ final class SidenotesUITests: XCTestCase {
                       "SUR-08 : retour au stylo")
     }
 
+    /// COMP-09, COMP-10 : « Fais une figure ! » : danse, yoga puis chenille, sans plantage
+    /// (nommé pour passer avant testCompanionMenu, qui masque le compagnon).
+    func testCompanionDance() {
+        XCTAssertTrue(createNotebook(unique("Figures")))
+        let buddy = app.descendants(matching: .any)["Compagnon"].firstMatch
+        XCTAssertTrue(buddy.waitForExistence(timeout: 5), "Le compagnon est affiché")
+        for (name, wait) in [("compagnon-danse", 1.0), ("compagnon-yoga", 2.2), ("compagnon-chenille", 2.4)] {
+            buddy.tap()
+            let trick = app.buttons["Fais une figure !"].firstMatch
+            XCTAssertTrue(trick.waitForExistence(timeout: 5), "COMP-10 : « Fais une figure ! » dans ses options")
+            trick.tap()
+            Thread.sleep(forTimeInterval: wait)
+            shot(name)
+            Thread.sleep(forTimeInterval: 3)
+            XCTAssertTrue(buddy.exists, "COMP-09 : le compagnon est toujours là après la figure")
+        }
+    }
+
     /// COMP-01, COMP-02, COMP-06 : le compagnon est là, ses options s'ouvrent, on peut le masquer.
     func testCompanionMenu() {
         XCTAssertTrue(createNotebook(unique("Compagnon")))

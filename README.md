@@ -462,9 +462,11 @@ Un **petit trombone avec des yeux** (sans fond), dans tes carnets : par défaut 
 | Les options de la dernière diapo | **Touche-le** : décrire la diapo (notes de l'IA), afficher ou masquer son texte lu, corriger le texte, rogner, poser une question à l'IA, **aller à la diapo**. Sans diapo récente : *Photographier une diapo*. |
 | Répondre à sa bulle | Après une nouvelle diapo (prise, lue depuis la galerie, ou reçue de l'iPhone), il demande parfois **« Tu veux décrire cette diapo ? :) »**. Touche la bulle : mêmes options. |
 | Moins de bulles | La bulle n'apparaît pas tout le temps : **au plus une toutes les 2 minutes**, et elle disparaît toute seule après 8 secondes. Pour n'en avoir aucune : dans ses options, coupe *Bulles de temps en temps*. |
+| Le voir faire une figure | De temps en temps (**pas souvent** : une fois toutes les 4 à 8 minutes environ), il **danse** (des notes s'envolent), fait du **yoga** sur son tapis (« ommm… ») ou **se déplie en chenille** pour faire quelques pas et revenir. Pour en voir une tout de suite : touche-le › **Fais une figure !** |
+| Plus de figures | Coupe *Petites figures de temps en temps* dans ses options, ou dans *Réglages › App › Compagnon*. Si « Réduire les animations » est activé sur l'iPad, il n'en fait jamais. |
 | L'afficher ou le cacher | **Réglages › App › Compagnon** (en haut) : *Afficher le compagnon*. Aussi dans un carnet : *⋯ › Carnet › Compagnon*, ou dans ses options : *Masquer le compagnon*. |
 
-Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
+Il est économe : aucune animation en continu, juste un clignement des yeux de temps en temps, une figure de quelques secondes de temps en temps, et un petit saut quand il parle. Il se cache quand le volet des pages ou le volet IA est ouvert.
 
 ### Menu **⋯** (en haut à droite)
 - **Cette page** : assistant IA, texte de la page, papier, dupliquer, supprimer.
@@ -681,6 +683,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 04/12/2026 (2) | **Le compagnon fait des figures** : de temps en temps (pas souvent), il danse, fait du yoga ou se déplie en chenille pour marcher. « Fais une figure ! » dans ses options pour en voir une ; désactivable (*Réglages › App › Compagnon*). |
 | 04/12/2026 | **Retours iPad (#44)** : volet Pages collé sous la barre fixe, plume GPen T aux angles aigus (correction locale), curseur de survol Apple Pencil dimensionné à la mine sur matériel compatible, correction des tuiles PDF après zoom extrême de la couverture. À vérifier sur iPad. |
 | 04/12/2026 | Contrôle du surligneur avant livraison : mesure du pixel central sur le raster complet et vérification de la géométrie et de l'opacité après stockage. Aucun changement de rendu dans cette étape de diagnostic. |
 | 03/12/2026 (20) | **Nouvelles icônes** pour le stylo bille, la plume, le pinceau et le surligneur (d'après tes modèles), toutes à la même taille et **à la couleur choisie**, dans la barre flottante. **Barre flottante masquable** : touche l'outil actif de la barre du haut pour la faire remonter ou redescendre, avec une animation. |
