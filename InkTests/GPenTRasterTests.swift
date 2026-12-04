@@ -337,8 +337,8 @@ final class PDFZoomTests: XCTestCase {
             }
             let cg = try XCTUnwrap(image.cgImage)
             for (fraction, expectedRed) in [(0.1, true), (0.9, false)] {
-                let px = CGFloat(cg.width) * fraction
-                let sample = try XCTUnwrap(cg.cropping(to: CGRect(x: floor(px), y: cg.height / 2, width: 1, height: 1)))
+                let px = CGFloat(cg.width) * CGFloat(fraction)
+                let sample = try XCTUnwrap(cg.cropping(to: CGRect(x: floor(px), y: CGFloat(cg.height / 2), width: 1, height: 1)))
                 var bytes = [UInt8](repeating: 0, count: 4)
                 try bytes.withUnsafeMutableBytes { raw in
                     let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 1, height: 1,
