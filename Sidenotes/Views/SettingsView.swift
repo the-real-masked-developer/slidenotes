@@ -619,6 +619,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 private struct CompanionSection: View {
     @AppStorage(CompanionSettings.enabledKey) private var enabled = true
     @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
+    @AppStorage(CompanionSettings.tricksKey) private var tricks = true
 
     var body: some View {
         Section {
@@ -630,6 +631,8 @@ private struct CompanionSection: View {
                 }
             }
             Toggle("Bulles de temps en temps", isOn: $bubbles)
+                .disabled(!enabled)
+            Toggle("Petites figures de temps en temps (danse, yoga, chenille)", isOn: $tricks)
                 .disabled(!enabled)
         } header: {
             Text("Compagnon")

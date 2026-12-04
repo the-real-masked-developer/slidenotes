@@ -635,3 +635,44 @@ enum ObjectLayerOrder {
         return result
     }
 }
+
+/// Compagnon : la marche « chenille arpenteuse » du trombone déplié (règles testées en CI).
+/// Un pas : la queue avance (le corps fait une bosse), puis la tête avance (le corps se remet à plat).
+/// `steps` pas à l'aller, puis demi-tour et autant au retour : il revient exactement à sa place.
+enum InchwormMath {
+    private static func ease(_ q: Double) -> Double { q * q * (3 - 2 * q) }
+
+    /// Queue et tête (abscisses) pendant l'aller, après `t` pas (corps de longueur `length`, pas de `step`).
+    static func forward(_ t: Double, length: Double, step: Double) -> (tail: Double, head: Double) {
+        let tt: Double = max(t, 0)
+        let k: Double = floor(tt)
+        let p: Double = tt - k
+        if p < 0.5 {
+            let span: Double = length - step * ease(p / 0.5)
+            let head: Double = k * step + length / 2
+            return (head - span, head)
+        }
+        let span: Double = length - step + step * ease((p - 0.5) / 0.5)
+        let tail: Double = k * step + step - length / 2
+        return (tail, tail + span)
+    }
+
+    /// Position complète : aller (t de 0 à steps), puis retour (t de steps à 2 × steps), et hauteur de la bosse.
+    static func pose(t: Double, length: Double, step: Double, steps: Int) -> (tail: Double, head: Double, hump: Double) {
+        let n: Double = Double(steps)
+        let tt: Double = min(max(t, 0), 2 * n)
+        var tail: Double
+        var head: Double
+        if tt <= n {
+            let f = forward(tt, length: length, step: step)
+            tail = f.tail; head = f.head
+        } else {
+            // Demi-tour : même marche, en miroir ; la tête est maintenant à gauche.
+            let f = forward(tt - n, length: length, step: step)
+            tail = n * step - f.tail; head = n * step - f.head
+        }
+        let span: Double = abs(head - tail)
+        let hump: Double = 0.5 * max(length * length - span * span, 0).squareRoot()
+        return (tail, head, hump)
+    }
+}

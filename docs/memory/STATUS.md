@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Figures du compagnon — 04/12/2026 (Claude, branche `claude/compagnon-figures`) ⏳
+- Demande : de temps en temps (pas souvent, désactivable), le trombone danse, fait du yoga, se déplie pour marcher comme une chenille.
+- `CompanionView` : `BuddyPose` + trois `KeyframeAnimator` imbriqués (un par figure, jeton = déclencheur), `BuddyBody` (trombone ou chenille, notes, tapis, « ommm »), `InchwormView`/`InchwormShape` ; marche calculée par `InchwormMath` (QualitySupport, testé : AUTO-11). Tirage toutes les 4–8 min (`trickInterval`), jamais si bulle, menu, glissé, app en arrière-plan ou « Réduire les animations ». Réglage `companion.tricks` (options du trombone, Réglages › App). « Fais une figure ! » : danse → yoga → chenille. Test d'interface `testCompanionDance` (captures).
+
 ## Retours iPad après validation GPen T — #40 (ChatGPT, `chatgpt/ink-followup-40`)
 - Retour explicite utilisateur : « GPen T fonctionne a MERVEILLE. » Version exacte de son installation non précisée ; main inspectée `c2e22a7b4ecfbd8074d53c56189a7b8569e227fd`, v1.0.104 dernière release, aucune PR ouverte à la consultation. Préserver son comportement et les anciens dessins.
 - 18 demandes confirmées recensées dans issue #40 : moteur retiré, attaque plume >5,9 pt, palettes 2026, options feutre/Pencil, sortie mode objet toutes pages et reprise écriture, volet, largeur surligneur, calques/opacité, quatre mines, grandes tailles, menu contextuel coller/lien, onglets, animations de déplacement, tableau sélection texte, photo page clavier, ordre des objets, marge page persistante.
