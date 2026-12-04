@@ -108,6 +108,9 @@ final class LibraryStore {
     @ObservationIgnored private var pendingInk: [UUID: [UUID: PKDrawing]] = [:]
     @ObservationIgnored private var foldersDirty = false
     var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
+    func hasPendingWrites(for docID: UUID) -> Bool {
+        failedDocuments.contains(docID) || pendingInk[docID]?.isEmpty == false
+    }
     func reportError(_ message: String) { persistenceError = message }
     func dismissError() { persistenceError = nil }
     var openNotebookID: UUID?                    // carnet ouvert (pas de rechargement disque pendant l'édition)

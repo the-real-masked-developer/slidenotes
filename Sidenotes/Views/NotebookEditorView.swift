@@ -217,6 +217,13 @@ private struct ChromeHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+private struct FixedHeaderBoundsKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 private struct HeaderHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 90
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
@@ -293,6 +300,9 @@ private struct EditorScreen: View {
             NotebookCanvas(model: model, topInset: chromeHeight + 10,
                            blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                            toolOptionsOpen: showToolOptions,
+                           hoverEnabled: scenePhase == .active && !showPhotoCamera && !showCapture
+                               && !showLecture && !showLectureCamera && !showFlashcards
+                               && editing == nil && photoEdit == nil && photoAI == nil && photoText == nil,
                            onDismissToolOptions: { showToolOptions = false },
                            onAddLink: { page, point in
                                linkURL = ""; linkTitle = ""; linkLocation = (page, point)
@@ -409,10 +419,11 @@ private struct EditorScreen: View {
 
     private var editorWithSidebars: some View {
         editorWithPhotoSheets
-        .overlay(alignment: .topLeading) {
-            // Volet des pages, à gauche, sous la barre fixe.
-            if showPages {
-                PagesSidebar(model: model,
+        .overlayPreferenceValue(FixedHeaderBoundsKey.self) { bounds in
+            // Résoudre l'ancre dans le repère du volet, sans conversion globale ni état différé.
+            if showPages, let bounds {
+                GeometryReader { g in
+                    PagesSidebar(model: model,
                              onSelect: { index in
                                  model.scrollTo(index)
                                  if compact { withAnimation(Motion.snappy) { showPages = false } }
@@ -428,9 +439,12 @@ private struct EditorScreen: View {
                              },
                              onClose: { withAnimation(Motion.snappy) { showPages = false } })
                     .environment(store)
-                    .padding(.top, chromeHeight + 8)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(.move(edge: .leading))
+                    // Le bord supérieur du volet coïncide avec le bord inférieur du chrome fixe.
+                    .padding(.top, max(0, g[bounds].maxY))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(.move(edge: .leading))
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -548,7 +562,12 @@ private struct EditorScreen: View {
 
     var body: some View {
         editorWithPresentations
-        .onChange(of: scenePhase) { _, phase in if phase != .active { model.saveNow() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.flushForSceneChange() }
+            // L'ordre des callbacks parent/enfant n'est pas garanti.
+            // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
+            if phase == .background { BackupManager.shared.flush() }
+        }
         .onAppear { store.openNotebookID = model.docID }
         .onDisappear {
             model.leave()
@@ -586,6 +605,7 @@ private struct EditorScreen: View {
         .background(GeometryReader { g in
             Color.clear.preference(key: HeaderHeightKey.self, value: g.frame(in: .global).maxY)
         })
+        .anchorPreference(key: FixedHeaderBoundsKey.self, value: .bounds) { $0 }
     }
 
     /// Accueil, onglets façon navigateur, puis ajout de page, export PDF et options.

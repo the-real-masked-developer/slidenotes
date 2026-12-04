@@ -339,7 +339,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 5 s, forcer la fermeture de l'app (balayer), rouvrir. | Tout est là (enregistrement automatique 3 s après la dernière modification). |
+| SYN-01 | P1 | Écrire, attendre 10 s après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -491,3 +491,22 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-24 (04/12/2026) : échec du prédicat supports sur trait canonique, alpha nul au raster ; traiter les masques comme découpe de la surface au lieu d'exclure systématiquement les traits masqués. Test de réouverture, alpha 0,50 / 0,75, masque partiel conservé, stylo opaque et marqueur natif non concernés. Diagnostics explicites type/masque/ranges. Campagne InkTests avant UITests, deux suites obligatoires.
 
 - RG-24 (04/12/2026, CI 47241823838) : le trait canonique est `com.apple.ink.pen`, alpha 0,5, masque nil, plage complète 0...40. Cause confirmée : conversion `.monoline` → `.pen`, pas le masque. Classification commune testée avant/après stockage aux opacités 10/50/85 %, distinction des stylos opaques, ordre sous encre et maintien de l'effacement. Seuils raster 0,50/0,75 inchangés. Nouveau build et suites obligatoires.
+
+- **RG-29 (04/12/2026, #42)** : tester 29 puis 30 opérations validées, écriture continue >10 s (échéance non repoussée), geste en cours (ne pas interrompre), inactivité → background sans double archive, carnet intact sans archive, deux carnets, modification pendant l'archivage, erreur de dossier, fermeture forcée avant archive puis reprise, sauvegarde manuelle et avant mise à jour, restauration des deux générations. Clavier/tableaux conservent leurs délais 1 s/0,8 s. Calculs purs SaveBatch et BackupRevisions dans QualityChecks. Aucun gain énergétique mesuré.
+
+- 04/12/2026 : extrait des deux politiques Foundation compilé/testé avec Swift 6.2.1 Linux, assertions RG-29 réussies ; la suite QualityChecks complète et les tests iOS doivent encore être exécutés sur CI. Vérifier aussi l'entrée arrière-plan pendant un backup manuel/pré-mise à jour et reprise après expiration.
+
+- **RG-30 (04/12/2026, #44)** : volet Pages sans intervalle sous barre fixe (barre flottante ouverte/fermée, rotation, Split View, safe area) ; pas de recouvrement du bouton Pages ni de régression sélection/déplacement. Plume 2/9/12 pt : V aigus, zigzags, retours dans les deux sens, courbes, droite, pression/inclinaison, avant/après levée et réouverture ; contrôle des autres stylos et export. Survol compatible : bille/plume/pinceau/surligneur/gomme bitmap et objet, largeur au zoom 0,5/1/2/5, papier clair/sombre, disparition au contact/fin survol, hors page, menu, scroll/zoom et scène inactive ; aucun trait, historique, écriture disque ni minuterie. Tests purs jonction/diamètre et raster angle, validation physique requise.
+
+- **RG-31 (#44)** : depuis la couverture, pincer jusqu'au zoom minimum (~0,22× de la taille ajustée), agrandir jusqu'au maximum (5×), répéter 5 fois, dézoomer jusqu'à voir plusieurs pages et revenir à la couverture. Le titre, les quatre bords et les objets restent alignés sur le papier sans rognage ni changement de format. Tester aussi PDF importé, page annotée, navigation horizontale et rotation. Test PDFZoomTests : géométries distinctes 100→22→500→100, couleurs des deux bords au raster, ancienne génération non réutilisée. Le compositeur et les pincements physiques restent à valider.
+
+- Test UI CAR-05/RG-30 renforcé : mesure de la distance entre bouton Pages de la barre fixe et bouton de fermeture du volet, avant/après bascule de la barre flottante, captures associées. RG-31 vérifie séparément le chemin raster ; le pincement réel du compositeur reste manuel.
+
+- RG-30 complément : curseur plein sans bordure, couleur active immédiatement mise à jour, gomme gris translucide, surligneur d'opacité visuelle min. 35 % sans changer l'encre. PencilHoverCursorTests vérifie calque unique, couleur, géométrie, absence de contour et interaction passive.
+
+- Validation commune #45 : COMP-09/10/11 et AUTO-11 de Claude conservés en plus de RG-30/31. Rejouer les deux suites sur le commit intégré.
+
+- Validation groupée #43/#45 : exécuter QualityChecks, InkTests, UITests et vérification IPA sur la même tête intégrée ; RG-29, RG-30, RG-31 et COMP-09/10/11, AUTO-11 restent exigés. CI #43 isolée réussie (47252644747/47252644823), ne vaut pas validation intégrée.
+
+
+- RG-30 — Conserver les assertions UI existantes ; vérifier aussi portrait, paysage et Split View : jonction exacte, sans espace ni chevauchement. CI précédente : -10,5 pt, échec ; nouvelle CI requise.
