@@ -171,6 +171,14 @@
 - **Lancement avec Windows coché d'office** (la demande est « récupérer automatiquement ») ; décochable dans la fenêtre.
 
 
+## 2026-12-04 — Mode cours à cadres (Claude, réponses de l'utilisateur)
+- **Pages à cadres** : la page garde une copie de son modèle (`Slide.lecture`) : changer le modèle du carnet ne déforme jamais les pages déjà faites. Le rôle (photographier / écrire) est propre à l'appareil (préférences), le modèle au carnet (synchronisé).
+- **Marges minimales** dès 2 diapos (12 pt) ; 3 ou 4 diapos en paysage **autorisées sans avertissement** (on zoome ; on n'imprime pas). Photos gardées en pleine résolution.
+- **Une diapo « Grande »** = moitié haute de la page, notes dessous (validé).
+- **Diapo encadrée** : texte lu non affiché sous la photo (il déborderait du cadre) ; échange par glisser ; sortie seulement par « Sortir du cadre ».
+- **Fiche de cours (lot 4)** : c'est l'IA qui lit les diapos et les notes (pas la lecture de l'iPad), avec un prompt précis et le meilleur modèle ; 3 versions proposées : sans illustrations, avec les schémas et images du cours, avec de nouveaux schémas et images.
+- **Transfert (lot 3)** : AirDrop, Bluetooth, Wi-Fi même sans réseau → MultipeerConnectivity (Wi-Fi d'égal à égal d'Apple, la technique d'AirDrop, + Bluetooth) ; iCloud en secours.
+
 ## 2026-12-04 — Compilations séparées (Claude, demande utilisateur)
 - « Pas envie de recompiler Mac + PC pour une modif iPad/iPhone » : `build-ipa.yml` = iPad seul (release `v1.0.N`, « latest », lue par AppUpdater). `build-mac.yml` = à la demande (workflow_dispatch ; Claude le lance quand une modification touche le Mac ou sur demande), release `mac-N` « Sidenotes pour Mac (1.0.X) », version = dernière version iPad. `build-pc.yml` = seulement si `pc/`, `tests/vectors/`, `scripts/pc/`, `docs/design/PARTAGE_PC.md` changent, release `pc-v1.0.N`. Releases Mac / PC toujours `--latest=false`.
 - Conséquence : un Mac peut rester sur une version plus ancienne que l'iPad → garde de version des carnets (lecture seule si le carnet vient d'une version plus récente), voir STATUS.

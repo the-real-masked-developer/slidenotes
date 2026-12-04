@@ -41,6 +41,8 @@ struct PageContent {
     var hiddenCaption: UUID? = nil                   // texte de diapo masqué (modifié sur place)
     var tables: [PageTable] = []                     // tableaux de la page
     var editingTables = false                        // tableaux en cours d'édition (affichés par l'éditeur)
+    var lecture: LectureTemplate? = nil              // page à cadres du mode cours (cadres et zones de notes)
+    var lectureHints = false                         // à l'écran : cadres vides en pointillés, « Diapo suivante »
 
     /// Bas du contenu libre (photos, images) : la page s'allonge si besoin.
     var elementsBottom: CGFloat {

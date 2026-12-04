@@ -295,7 +295,55 @@ require(SecretPlacement.choose(keychainAvailable: true, secret: false) == .keych
 require(SecretPlacement.choose(keychainAvailable: false, secret: true) == .memory, "sans trousseau : secret en mémoire seulement")
 require(SecretPlacement.choose(keychainAvailable: false, secret: false) == .preferences, "sans trousseau : signet du dossier dans les préférences")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement")
+// Mode cours : cadres des diapos et notes alignées.
+func lectureChecks() {
+    let portrait = CGSize(width: 595, height: 842), landscape = CGSize(width: 842, height: 595)
+    for (page, land) in [(portrait, false), (landscape, true)] {
+        for n in 1...4 {
+            for aspect in [16.0 / 9.0, 4.0 / 3.0, 3.0 / 4.0] as [CGFloat] {
+                for large in [true, false] {
+                    let f = LectureGrid.frames(page: page, landscape: land, count: n, aspect: aspect, large: large)
+                    let bounds = CGRect(origin: .zero, size: page)
+                    let all = f.slots + f.notes + (f.extra.map { [$0] } ?? [])
+                    require(f.slots.count == n, "un cadre par diapo (\(n))")
+                    require(all.allSatisfy { bounds.contains($0) && $0.width > 20 && $0.height > 20 }, "cadres dans la page (\(n), \(land))")
+                    for (i, a) in all.enumerated() {
+                        for b in all[(i + 1)...] { require(a.intersection(b).width < 0.5 || a.intersection(b).height < 0.5, "cadres sans chevauchement (\(n), \(land))") }
+                    }
+                    if !(n == 1 && large) {
+                        for (s, z) in zip(f.slots, f.notes) {
+                            if n == 1 { require(abs(s.minY - z.minY) < 0.5 && z.minX > s.maxX, "une diapo compacte : notes à côté") }
+                            else if land { require(z.minX <= s.minX + 0.5 && s.maxX <= z.maxX + 0.5 && z.minY > s.maxY, "paysage : notes sous leur diapo") }
+                            else { require(abs(s.minY - z.minY) < 0.5 && z.minX > s.maxX, "portrait : notes à droite, même rangée") }
+                        }
+                    }
+                    if n >= 2 { require(f.slots.map(\.minX).min()! <= 12.5 || land, "marges réduites à 2 diapos et plus") }
+                }
+            }
+        }
+    }
+    // Les diapos remplissent la place : colonne pleine en portrait, rangée pleine en paysage.
+    let p4 = LectureGrid.frames(page: portrait, landscape: false, count: 4, aspect: 4.0 / 3.0, large: false)
+    require(p4.slots.last!.maxY > 842 - 12 - 60, "4 diapos 4:3 en portrait : la colonne est remplie")
+    let l4 = LectureGrid.frames(page: landscape, landscape: true, count: 4, aspect: 16.0 / 9.0, large: false)
+    require(l4.slots.allSatisfy { $0.width > 195 } && l4.slots.last!.maxX > 842 - 12 - 1, "4 diapos 16:9 en paysage : grandes, rangée remplie")
+    require(l4.notes.allSatisfy { $0.minY > l4.slots[0].maxY }, "paysage : notes sous les diapos")
+    let big = LectureGrid.frames(page: portrait, landscape: false, count: 1, aspect: 16.0 / 9.0, large: true)
+    require(big.slots[0].width > 550 && big.slots[0].maxY < 842 / 2 + 10 && big.extra != nil, "une grande diapo : moitié haute de la page")
+    let fitted = LectureGrid.fit(aspect: 3.0 / 4.0, in: CGRect(x: 0, y: 0, width: 200, height: 100))
+    require(abs(fitted.height - 100) < 0.01 && abs(fitted.midX - 100) < 0.01, "photo d'un autre format : ajustée et centrée dans son cadre")
+    require(LectureGrid.slot(at: CGPoint(x: l4.slots[2].midX, y: l4.slots[2].midY), in: l4) == 2, "diapo lâchée sur le 3e cadre")
+    require(LectureGrid.slot(at: CGPoint(x: l4.notes[0].midX, y: l4.notes[0].midY), in: l4) == nil, "lâchée dans les notes : aucun cadre")
+    require(LectureGrid.nextSlot(filled: [], count: 3) == 0 && LectureGrid.nextSlot(filled: [0, 2], count: 3) == nil
+            && LectureGrid.nextSlot(filled: [0], count: 3) == 1, "cadre suivant après le dernier rempli")
+}
+lectureChecks()
+// Garde de version : un appareil plus ancien ne réécrit jamais un carnet plus récent.
+require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(stored: 2, app: 2), "carnet ancien ou du même format : modifiable")
+require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")
+require(NotebookFormat.canWrite(stored: 1, app: 2), "carnet plus ancien : modifiable (il passe au format de l'app)")
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

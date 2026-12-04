@@ -1,162 +1,403 @@
 import SwiftUI
+import GameController
 
 // MARK: - Mode cours : réglages
 
-/// Mode cours : récupérer chaque diapo pendant le cours, automatiquement, et écrire ses notes en même temps.
+/// Mode cours : le rôle de cet appareil, puis la page à cadres (diapos dans leurs cadres, notes alignées),
+/// avec un aperçu de la page qui change à chaque choix.
 struct LectureModeSheet: View {
     @Bindable var model: NotebookEditorModel
     let onStartCamera: () -> Void
     let onImportPDF: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("lecture.role") private var roleRaw = ""
+    @State private var template = LectureTemplate()
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
-    enum AIChoice: String, CaseIterable, Identifiable {
-        case panel, page, off
+    /// Ce que fait cet appareil pendant le cours (propre à l'appareil, pas au carnet).
+    enum Role: String, CaseIterable, Identifiable {
+        case camera, both, notes
         var id: String { rawValue }
-        var label: String {
+        var title: String {
             switch self {
-            case .panel: return "Dans le volet"
-            case .page: return "Sur la page"
-            case .off: return "Désactivées"
+            case .camera: return "Je photographie seulement"
+            case .both: return "Je photographie et j'écris"
+            case .notes: return "J'écris, les diapos arrivent"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .camera: return "Posé face à l'écran, cet appareil envoie chaque diapo au carnet ouvert sur ton autre appareil."
+            case .both: return "Un seul appareil : touche 📷 pour chaque diapo, elle va dans le cadre suivant ; tes notes à côté."
+            case .notes: return "Un autre appareil photographie : ses diapos remplissent tes cadres, l'une après l'autre."
             }
         }
     }
 
-    private var aiChoice: Binding<AIChoice> {
-        Binding(get: {
-            !model.autoAINotes ? .off : (model.aiInPanel ? .panel : .page)
-        }, set: { c in
-            switch c {
-            case .panel: model.aiInPanel = true; if !model.autoAINotes { model.autoAINotes = true }
-            case .page: model.aiInPanel = false; if !model.autoAINotes { model.autoAINotes = true }
-            case .off: model.autoAINotes = false
-            }
-        })
+    private var role: Role {
+        if Platform.isMac { return .notes }                          // pas de caméra utilisée sur Mac
+        return Role(rawValue: roleRaw) ?? (isPhone ? .camera : .notes)
     }
+
+    enum AIChoice: String, CaseIterable, Identifiable {
+        case panel, off
+        var id: String { rawValue }
+        var label: String { self == .panel ? "Dans le volet" : "Désactivées" }
+    }
+
+    private var aiChoice: Binding<AIChoice> {
+        Binding(get: { model.autoAINotes ? .panel : .off },
+                set: { c in
+                    if c == .panel { model.aiInPanel = true; model.autoAINotes = true } else { model.autoAINotes = false }
+                })
+    }
+
+    private var keyboardConnected: Bool { GCKeyboard.coalesced != nil }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text("Pendant le cours, chaque diapo arrive toute seule dans ce carnet, avec son texte. Tu écris tes notes à côté, au stylet ou au clavier.")
-                        .font(.subheadline).foregroundStyle(Theme.ink.opacity(0.75))
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Comment tu travailles ?", systemImage: "person.crop.rectangle").font(.headline)
-                        // Sur Mac, pas de caméra : les diapos viennent de l'iPhone ou de l'iPad.
-                        if !Platform.isMac {
-                            choice(icon: "iphone.rear.camera", title: "Cet appareil filme les diapos",
-                                   detail: isPhone
-                                   ? "Pose l'iPhone sur un support, face à l'écran. Ouvre ce carnet sur l'iPad : chaque nouvelle diapo y arrive toute seule (iCloud)."
-                                   : "iPad seul, posé sur un support face à l'écran : chaque nouvelle diapo est prise toute seule. Une diapo déjà prise n'est jamais reprise.",
-                                   recommended: isPhone) { dismiss(); onStartCamera() }
-                        }
-                        choice(icon: "pencil.and.scribble", title: "J'écris, les diapos arrivent",
-                               detail: Platform.isMac
-                               ? "Sur le Mac, garde ce carnet ouvert ; sur l'iPhone (ou l'iPad), Mode cours › « Cet appareil filme les diapos » : les diapos arrivent à la fin du carnet. Un bouton « Voir » t'y emmène quand tu veux."
-                               : "Sur l'iPad, garde ce carnet ouvert : les diapos prises par l'iPhone arrivent à la fin du carnet. Un bouton « Voir » t'y emmène quand tu veux, sans interrompre ton écriture.",
-                               recommended: !isPhone) { dismiss() }
-                        choice(icon: "doc.richtext", title: "J'ai le PDF du prof",
-                               detail: "Importe-le : chaque page devient une fiche avec son texte, et le volet IA marche aussi.",
-                               recommended: false) { dismiss(); onImportPDF() }
+                VStack(alignment: .leading, spacing: 24) {
+                    roleSection
+                    pageSection
+                        .disabled(role == .camera)
+                        .opacity(role == .camera ? 0.45 : 1)
+                    if role != .camera { aiSection }
+                    Button { dismiss(); onImportPDF() } label: {
+                        Label("J'ai le PDF du prof : l'importer", systemImage: "doc.richtext")
+                            .font(.subheadline.weight(.semibold))
                     }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Mise en page des fiches", systemImage: "rectangle.split.2x1").font(.headline)
-                        HStack(spacing: 14) {
-                            OptionTile(label: "Photo au-dessus", selected: model.lectureLayout == .stack, width: 90) {
-                                LayoutPreview(side: false)
-                            } action: { model.lectureLayout = .stack }
-                            OptionTile(label: "Photo à gauche", selected: model.lectureLayout == .side, width: 90) {
-                                LayoutPreview(side: true)
-                            } action: { model.lectureLayout = .side }
+                    .buttonStyle(.borderless)
+                    startButton
+                    if model.lectureTemplate != nil {
+                        Button(role: .destructive) {
+                            model.lectureTemplate = nil
+                            model.toast = "Mode cours arrêté : les photos sont de nouveau libres"
+                            dismiss()
+                        } label: {
+                            Label("Arrêter le mode cours", systemImage: "stop.circle").frame(maxWidth: .infinity)
                         }
-                        Text(model.lectureLayout == .stack
-                             ? "Page en portrait : la diapo en haut, son texte dessous (touche-le pour le corriger), tes notes ensuite."
-                             : "Page en paysage : la diapo à gauche, son texte à droite dans une zone modifiable (outil Texte : corriger, compléter, réorganiser), tes notes autour.")
-                            .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Notes de l'IA", systemImage: "sparkles").font(.headline)
-                        Picker("Notes de l'IA", selection: aiChoice) {
-                            ForEach(AIChoice.allCases) { Text($0.label).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        Text("Dans le volet : les notes et tes questions à l'IA restent dans un volet à droite (bouton ✨ de la barre), la page reste libre. Copier, exporter ou poser dans la page en un geste.")
-                            .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+                        .accessibilityIdentifier("lecture.stop")
                     }
                 }
                 .padding(20)
-                .frame(maxWidth: 640)
+                .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
             .navigationTitle("Mode cours")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }
         .foregroundStyle(Theme.ink)
+        .onAppear {
+            template = model.lectureTemplate ?? LectureTemplate()
+            if model.lectureTemplate == nil, keyboardConnected { template.keyboardNotes = true }
+        }
     }
 
-    private func choice(icon: String, title: String, detail: String, recommended: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon).font(.title2).frame(width: 36)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(title).font(.subheadline.weight(.bold))
-                        if recommended {
-                            Text("Conseillé").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.ink, in: Capsule())
+    // MARK: 1 · Rôle
+
+    private var roleSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("1 · Comment tu travailles ?").font(.headline)
+            ForEach(Platform.isMac ? [Role.notes] : Role.allCases) { r in
+                Button { withAnimation(Motion.snappy) { roleRaw = r.rawValue } } label: {
+                    HStack(spacing: 14) {
+                        RoleIcon(role: r).frame(width: 74, height: 40)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(r.title).font(.subheadline.weight(.bold))
+                            Text(r.detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
+                                .multilineTextAlignment(.leading)
                         }
+                        Spacer(minLength: 0)
+                        Image(systemName: role == r ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(role == r ? Theme.ink : Theme.ink.opacity(0.3))
                     }
-                    Text(detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.75)).multilineTextAlignment(.leading)
+                    .padding(12)
+                    .background(role == r ? Theme.lavender.opacity(0.35) : Theme.card,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(role == r ? Theme.ink.opacity(0.6) : Theme.ink.opacity(0.12), lineWidth: role == r ? 1.5 : 1))
+                    .contentShape(Rectangle())
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.ink.opacity(0.4))
+                .buttonStyle(PressStyle())
+                .accessibilityIdentifier("lecture.role.\(r.rawValue)")
+                .accessibilityAddTraits(role == r ? .isSelected : [])
             }
-            .padding(14)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: 2 · Page
+
+    private var pageSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("2 · Ta page").font(.headline)
+            if role == .camera {
+                Text("La page se règle sur l'appareil où tu écris. Ici, la caméra envoie chaque diapo au cadre suivant.")
+                    .font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 20) {
+                    pageOptions.frame(width: 330)
+                    LecturePagePreview(template: template).frame(maxWidth: 360, maxHeight: 440)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    LecturePagePreview(template: template).frame(maxWidth: .infinity, maxHeight: 360)
+                    pageOptions
+                }
+            }
+        }
+    }
+
+    private var pageOptions: some View {
+        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected)
+    }
+
+    // MARK: 3 · IA et démarrage
+
+    private var aiSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("3 · Notes de l'IA").font(.headline)
+            Picker("Notes de l'IA", selection: aiChoice) {
+                ForEach(AIChoice.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Dans le volet : les notes de l'IA et tes questions restent dans le volet ✨, la page reste nette.")
+                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+        }
+    }
+
+    private var startButton: some View {
+        Button {
+            // La caméra garde le modèle choisi sur l'appareil qui écrit ; sinon, elle installe celui d'ici.
+            if role != .camera || model.lectureTemplate == nil { model.lectureTemplate = template }
+            if template.keyboardNotes && role != .camera { model.tool = .text }
+            dismiss()
+            switch role {
+            case .camera: onStartCamera()
+            case .both: model.prepareLecturePage(); model.toast = "Touche 📷 pour chaque diapo : elle va dans le cadre suivant"
+            case .notes: model.prepareLecturePage(); model.toast = "Les diapos de ton autre appareil arrivent dans les cadres"
+            }
+            #if DEBUG
+            if role != .camera, ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") { model.insertSampleSlides(3) }
+            #endif
+        } label: {
+            Label(role == .camera ? "Lancer la caméra" : "Commencer le cours",
+                  systemImage: role == .camera ? "camera.fill" : "play.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .foregroundStyle(.white)
+                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PressStyle())
+        .accessibilityIdentifier("lecture.start")
     }
 }
 
-/// Miniature d'une fiche : diapo + texte + lignes de notes.
-private struct LayoutPreview: View {
-    let side: Bool
+/// Choix de la page à cadres (orientation, nombre et format des diapos, taille d'une diapo seule, notes) :
+/// feuille Mode cours et création d'un carnet « Cours avec diapos ».
+struct LectureTemplatePicker: View {
+    @Binding var template: LectureTemplate
+    var keyboardConnected = false
+
     var body: some View {
-        ZStack {
-            Theme.card
-            if side {
-                RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 80, height: 58)
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 2).fill(Theme.lavenderDeep).frame(width: 34, height: 24).padding(.leading, 5)
+        VStack(alignment: .leading, spacing: 12) {
+            caption("Orientation")
+            HStack(spacing: 10) {
+                for_orientation(false, "Portrait")
+                for_orientation(true, "Paysage")
+            }
+            caption("Diapos par page")
+            HStack(spacing: 8) {
+                ForEach(1...4, id: \.self) { n in
+                    chip(selected: template.count == n, id: "lecture.count.\(n)") {
+                        template.count = n
+                    } content: {
+                        MiniLecturePage(landscape: template.landscape, count: n, selected: template.count == n)
+                        Text("\(n)").font(.caption.weight(.semibold))
                     }
-                    .overlay(alignment: .trailing) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(0..<6, id: \.self) { i in Capsule().fill(Theme.ink.opacity(i < 3 ? 0.5 : 0.15)).frame(width: 30, height: 2) }
-                        }
-                        .padding(.trailing, 5)
+                }
+            }
+            caption("Format des diapos")
+            HStack(spacing: 8) {
+                ForEach(LectureTemplate.ratios, id: \.self) { r in
+                    chip(selected: template.ratio == r, id: "lecture.ratio.\(r)") { template.ratio = r } content: {
+                        let a: CGFloat = r == "4:3" ? 4.0 / 3.0 : r == "3:4" ? 0.75 : 16.0 / 9.0
+                        RoundedRectangle(cornerRadius: 2).stroke(Theme.ink, lineWidth: 1.6)
+                            .frame(width: a >= 1 ? 30 : 18, height: a >= 1 ? 30 / a : 24)
+                            .frame(height: 26)
+                        Text(r == "3:4" ? "Portrait" : r).font(.caption.weight(.semibold))
                     }
-            } else {
-                RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 58, height: 82)
-                    .overlay(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            RoundedRectangle(cornerRadius: 2).fill(Theme.lavenderDeep).frame(width: 48, height: 27)
-                            ForEach(0..<7, id: \.self) { i in Capsule().fill(Theme.ink.opacity(i < 2 ? 0.5 : 0.15)).frame(width: 46, height: 2) }
-                        }
-                        .padding(.top, 5)
+                }
+            }
+            if template.count == 1 {
+                caption("Une seule diapo")
+                HStack(spacing: 8) {
+                    chip(selected: template.large, id: "lecture.size.large") { template.large = true } content: {
+                        Text("Grande").font(.caption.weight(.semibold))
+                        Text("moitié de page").font(.caption2)
                     }
+                    chip(selected: !template.large, id: "lecture.size.compact") { template.large = false } content: {
+                        Text("Compacte").font(.caption.weight(.semibold))
+                        Text("plus de place pour écrire").font(.caption2)
+                    }
+                }
+            }
+            caption("Tes notes, alignées sur chaque diapo")
+            HStack(spacing: 8) {
+                chip(selected: !template.keyboardNotes, id: "lecture.notes.ink") { template.keyboardNotes = false } content: {
+                    Image(systemName: "pencil.and.scribble").font(.title3)
+                    Text("Stylet").font(.caption.weight(.semibold))
+                }
+                chip(selected: template.keyboardNotes, id: "lecture.notes.keyboard") { template.keyboardNotes = true } content: {
+                    Image(systemName: "keyboard").font(.title3)
+                    Text("Clavier").font(.caption.weight(.semibold))
+                }
+            }
+            Text(template.keyboardNotes
+                 ? (keyboardConnected ? "Clavier branché détecté. " : "") + "Outil Texte : touche la zone de notes d'une diapo, le texte s'y cale. Le stylet marche partout."
+                 : "Écris dans la zone à côté de chaque diapo. Le clavier (outil Texte) marche aussi.")
+                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+        }
+    }
+
+    private func for_orientation(_ landscape: Bool, _ label: String) -> some View {
+        chip(selected: template.landscape == landscape, id: landscape ? "lecture.landscape" : "lecture.portrait") {
+            template.landscape = landscape
+        } content: {
+            MiniLecturePage(landscape: landscape, count: template.count, selected: template.landscape == landscape)
+            Text(label).font(.caption.weight(.semibold))
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink.opacity(0.65))
+    }
+
+    private func chip<C: View>(selected: Bool, id: String, action: @escaping () -> Void,
+                               @ViewBuilder content: () -> C) -> some View {
+        Button { withAnimation(Motion.snappy) { action() } } label: {
+            VStack(spacing: 5) { content() }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .frame(minWidth: 62)
+                .background(selected ? Theme.lavender.opacity(0.4) : Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(selected ? Theme.ink.opacity(0.7) : Theme.ink.opacity(0.14), lineWidth: selected ? 1.5 : 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Pictogramme du rôle : appareil photo → appareil où l'on écrit.
+private struct RoleIcon: View {
+    let role: LectureModeSheet.Role
+    var body: some View {
+        HStack(spacing: 4) {
+            switch role {
+            case .camera:
+                Image(systemName: "iphone.rear.camera")
+                Image(systemName: "arrow.right").font(.caption.weight(.bold))
+                Image(systemName: "ipad.landscape")
+            case .both:
+                Image(systemName: "camera.viewfinder")
+                Image(systemName: "plus").font(.caption.weight(.bold))
+                Image(systemName: "pencil.and.scribble")
+            case .notes:
+                Image(systemName: "ipad.landscape")
+                Image(systemName: "arrow.left").font(.caption.weight(.bold))
+                Image(systemName: "iphone.rear.camera")
             }
         }
+        .font(.title3)
+        .foregroundStyle(Theme.ink)
+    }
+}
+
+/// Miniature d'une page à cadres (choix de l'orientation et du nombre de diapos).
+struct MiniLecturePage: View {
+    let landscape: Bool
+    let count: Int
+    var selected = false
+    var body: some View {
+        let t = { var t = LectureTemplate(); t.landscape = landscape; t.count = count; t.large = true; return t }()
+        LecturePagePreview(template: t, mini: true)
+            .frame(width: landscape ? 38 : 27, height: landscape ? 27 : 38)
+            .opacity(selected ? 1 : 0.7)
+    }
+}
+
+/// Aperçu fidèle d'une page à cadres : diapos (les premières remplies), cadre suivant, zones de notes.
+struct LecturePagePreview: View {
+    let template: LectureTemplate
+    var mini = false
+
+    var body: some View {
+        Canvas { ctx, size in
+            let page = template.pageSize
+            let k = min(size.width / page.width, size.height / page.height)
+            let ox = (size.width - page.width * k) / 2, oy = (size.height - page.height * k) / 2
+            func r(_ rect: CGRect) -> CGRect {
+                CGRect(x: ox + rect.minX * k, y: oy + rect.minY * k, width: rect.width * k, height: rect.height * k)
+            }
+            let pageRect = r(CGRect(origin: .zero, size: page))
+            ctx.fill(Path(roundedRect: pageRect, cornerRadius: mini ? 2 : 6), with: .color(.white))
+            ctx.stroke(Path(roundedRect: pageRect, cornerRadius: mini ? 2 : 6), with: .color(Theme.ink.opacity(mini ? 0.6 : 0.25)),
+                       lineWidth: 1)
+            let f = template.frames
+            if !mini {
+                for (i, z) in (f.notes + (f.extra.map { [$0] } ?? [])).enumerated() {
+                    let zr = r(z)
+                    ctx.fill(Path(roundedRect: zr, cornerRadius: 4), with: .color(Theme.lavender.opacity(0.22)))
+                    if template.keyboardNotes {
+                        for j in 0..<(i < 2 ? 3 : 0) {
+                            let w = zr.width * [0.8, 0.62, 0.7][j]
+                            ctx.fill(Path(roundedRect: CGRect(x: zr.minX + 6, y: zr.minY + 8 + CGFloat(j) * 9, width: w - 12, height: 3.5),
+                                          cornerRadius: 1.5), with: .color(Theme.ink.opacity(0.35)))
+                        }
+                    } else {
+                        var y = zr.minY + 10
+                        while y < zr.maxY - 3 {
+                            var line = Path(); line.move(to: CGPoint(x: zr.minX + 4, y: y)); line.addLine(to: CGPoint(x: zr.maxX - 4, y: y))
+                            ctx.stroke(line, with: .color(Theme.lavenderDeep.opacity(0.35)), lineWidth: 0.6)
+                            y += 9
+                        }
+                    }
+                }
+            }
+            let filled = mini ? f.slots.count : min(f.slots.count - 1, 2)
+            for (i, s) in f.slots.enumerated() {
+                let sr = r(s)
+                if i < filled || (mini && i < f.slots.count) {
+                    ctx.fill(Path(roundedRect: sr, cornerRadius: 2), with: .color(mini ? Theme.ink : Color(hex: "#3D3360")))
+                    if !mini {
+                        ctx.fill(Path(roundedRect: CGRect(x: sr.minX + sr.width * 0.08, y: sr.minY + sr.height * 0.14,
+                                                          width: sr.width * 0.55, height: max(2, sr.height * 0.09)), cornerRadius: 1),
+                                 with: .color(.white))
+                        for j in 0..<3 {
+                            ctx.fill(Path(CGRect(x: sr.minX + sr.width * 0.1, y: sr.minY + sr.height * (0.38 + CGFloat(j) * 0.15),
+                                                 width: sr.width * (0.5 - CGFloat(j) * 0.08), height: max(1, sr.height * 0.045))),
+                                     with: .color(Theme.lavender))
+                        }
+                    }
+                } else {
+                    ctx.stroke(Path(roundedRect: sr, cornerRadius: 2), with: .color(Theme.ink.opacity(i == filled ? 0.7 : 0.3)),
+                               style: StrokeStyle(lineWidth: i == filled ? 1.4 : 0.8, dash: [4, 3]))
+                }
+            }
+        }
+        .aspectRatio(template.pageSize, contentMode: .fit)
+        .accessibilityLabel("Aperçu de la page")
     }
 }
 
 // MARK: - Mode cours : caméra
 
-/// Caméra du mode cours : prend chaque NOUVELLE diapo toute seule et l'ajoute en fiche à la fin du carnet.
+/// Caméra du mode cours : prend chaque NOUVELLE diapo toute seule et l'envoie dans le cadre suivant du carnet
+/// (ancien carnet sans cadres : en fiche à la fin du carnet).
 /// Économe : analyses espacées, écran assombri, et rien n'est envoyé deux fois pour la même diapo.
 struct LectureCameraView: View {
     let model: NotebookEditorModel

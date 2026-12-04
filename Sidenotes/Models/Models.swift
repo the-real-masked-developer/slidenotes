@@ -94,6 +94,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var bookmarked: Bool?          // page marquée (marque-page)
     var tables: [PageTable]?       // tableaux posés sur la page
     var aiChat: [AIChatMessage]?   // volet IA de la page (mode cours) : notes et questions-réponses
+    var lecture: LectureTemplate?  // page « à cadres » du mode cours : diapos dans leurs cadres, notes alignées
 
     var isLandscape: Bool { landscape ?? false }
     var isPDF: Bool { pdfAspect != nil }
@@ -138,6 +139,8 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var notesSize: CGFloat?
     /// Les notes de l'IA sont affichées dans une zone de texte à part (déplaçable, élargissable), plus sous la photo.
     var notesInBox: Bool?
+    /// Cadre du mode cours occupé par la photo (page à cadres) ; nil = photo libre.
+    var slot: Int?
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
@@ -362,7 +365,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
-        case textSize, notesSize, notesInBox
+        case textSize, notesSize, notesInBox, slot
     }
 
     init(from decoder: Decoder) throws {
@@ -385,6 +388,7 @@ extension SlidePhoto {
         textSize = try c.decodeIfPresent(CGFloat.self, forKey: .textSize)
         notesSize = try c.decodeIfPresent(CGFloat.self, forKey: .notesSize)
         notesInBox = try c.decodeIfPresent(Bool.self, forKey: .notesInBox)
+        slot = try? c.decodeIfPresent(Int.self, forKey: .slot)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -401,6 +405,7 @@ extension SlidePhoto {
         try c.encodeIfPresent(textSize, forKey: .textSize)
         try c.encodeIfPresent(notesSize, forKey: .notesSize)
         try c.encodeIfPresent(notesInBox, forKey: .notesInBox)
+        try c.encodeIfPresent(slot, forKey: .slot)
     }
 }
 
@@ -644,6 +649,41 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var schemaText: Bool?          // garder le texte des schémas (nil = réglage général)
     var coverLabel: String?        // étiquette du titre de la couverture (CoverLabel) ; nil = celle du style
     var captureRequest: CaptureRequest?   // photo demandée par un appareil (le Mac) à un autre (iPhone, iPad)
+    var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
+}
+
+/// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des
+/// zones alignées : à droite en portrait, en dessous en paysage. Lecture tolérante (champs absents = défaut).
+struct LectureTemplate: Codable, Equatable {
+    var landscape = false
+    var count = 2                   // diapos par page (1 à 4)
+    var ratio = "16:9"              // « 16:9 », « 4:3 » ou « 3:4 » (diapo en portrait)
+    var large = true                // une seule diapo : grande (moitié de page) ou compacte
+    var keyboardNotes = false       // notes au clavier (zones de texte calées dans les zones de notes)
+
+    static let ratios = ["16:9", "4:3", "3:4"]
+    var aspect: CGFloat { ratio == "4:3" ? 4.0 / 3.0 : ratio == "3:4" ? 3.0 / 4.0 : 16.0 / 9.0 }
+    var pageSize: CGSize {
+        landscape ? CGSize(width: PageMetrics.minHeight, height: PageMetrics.width)
+                  : CGSize(width: PageMetrics.width, height: PageMetrics.minHeight)
+    }
+    var frames: LectureGrid.Frames {
+        LectureGrid.frames(page: pageSize, landscape: landscape, count: count, aspect: aspect, large: large)
+    }
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey { case landscape, count, ratio, large, keyboardNotes }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        landscape = (try? c.decodeIfPresent(Bool.self, forKey: .landscape)) ?? false
+        count = min(max((try? c.decodeIfPresent(Int.self, forKey: .count)) ?? 2, 1), 4)
+        let r = (try? c.decodeIfPresent(String.self, forKey: .ratio)) ?? "16:9"
+        ratio = Self.ratios.contains(r) ? r : "16:9"
+        large = (try? c.decodeIfPresent(Bool.self, forKey: .large)) ?? true
+        keyboardNotes = (try? c.decodeIfPresent(Bool.self, forKey: .keyboardNotes)) ?? false
+    }
 }
 
 /// Photo demandée par un appareil sans caméra utile (le Mac) : l'iPhone ou l'iPad qui a ce carnet ouvert la prend,

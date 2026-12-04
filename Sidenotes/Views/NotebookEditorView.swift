@@ -591,7 +591,27 @@ private struct EditorScreen: View {
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
             if phase == .background { BackupManager.shared.flush() }
         }
-        .onAppear { store.openNotebookID = model.docID }
+        .overlay(alignment: .top) {
+            if store.newerFormat.contains(model.docID) {
+                Label("Lecture seule : ce carnet vient d'une version plus récente de Sidenotes. Mets à jour l'app sur cet appareil pour le modifier (rien n'est perdu).",
+                      systemImage: "lock.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.ink.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.top, 70).padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("notebook.readOnlyNewer")
+            }
+        }
+        .onAppear {
+            store.openNotebookID = model.docID
+            if let doc = model.document { PhotoMode.shared.remember(doc) }
+            if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
+                PhotoMode.shared.pendingCamera = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showLectureCamera = true }
+            }
+        }
         .onDisappear {
             model.leave()
             if store.openNotebookID == model.docID { store.openNotebookID = nil }
