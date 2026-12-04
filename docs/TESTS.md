@@ -49,6 +49,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-16 | Partage avec le PC, côté Apple (`tests/ShareChecks`, CI macOS) : clés P-256, engagement, code à 6 chiffres, clé de jumelage, preuves, clé de session et trames AES-GCM identiques aux vecteurs communs ; rejeu, mauvais sens, trame modifiée et clé invalide refusés. |
 | AUTO-17 | Sidenotes pour PC (`pc/Sidenotes.Core.Checks`, CI Windows) : mêmes vecteurs côté C#, messages mDNS (accents, point dans le nom, message tronqué, pointeur en boucle), noms de fichiers Windows, 5 versions gardées ; de bout en bout avec un faux iPad : découverte, rien sans jumelage, jumelage refusé, même code des deux côtés, jumelage retrouvé au redémarrage, PDF en plusieurs morceaux identique, carnets inchangés non recopiés, ancienne version gardée, titre changé, carnet supprimé gardé, « jumelage à refaire », oublier garde les copies. Découverte réelle (CI Linux) : un faux iPad annoncé par Avahi, vrai service Bonjour indépendant, est trouvé avec son nom accentué, son type et son port. Test réel (CI macOS) : l'app Mac compilée ↔ client PC (jumelage, liste, PDF, `.sidenotes`, intrus refusés). |
 | AUTO-18 | Mode cours, pages à cadres (`LectureGrid`) : portrait et paysage, 1 à 4 diapos, 16:9 / 4:3 / portrait, grande ou compacte : cadres dans la page, sans chevauchement, notes alignées (à droite en portrait, dessous en paysage), marges réduites dès 2 diapos, colonne ou rangée remplie, une grande diapo dans la moitié haute ; photo d'un autre format ajustée et centrée ; diapo lâchée sur un cadre ou dans les notes ; cadre suivant après le dernier rempli. |
+| AUTO-19 | Garde de version des carnets (`NotebookFormat`) : carnet ancien ou du même format modifiable ; carnet d'une version plus récente en lecture seule (aucune écriture). |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -364,6 +365,7 @@ Nécessite une clé IA (Réglages › IA).
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
 | SYN-05 | P1 | Restaurer : Accueil › ＋ › Importer un carnet › un `.sidenotes` de sauvegarde. | Carnet complet (pages, encre, photos, textes). |
+| SYN-06 | P1 | [2 appareils, versions différentes] Mac resté sur une version plus ancienne (au moins celle-ci), iPad à jour : créer un carnet « Cours avec diapos » sur l'iPad, puis l'ouvrir sur le Mac et essayer d'écrire. | Mac : bandeau « Lecture seule : ce carnet vient d'une version plus récente… » ; rien n'est enregistré. Sur l'iPad, le carnet garde ses cadres et ses diapos. Après mise à jour du Mac : modifiable. |
 
 ## 20. Réglages, apparence, recherche, flashcards (REG)
 
@@ -503,6 +505,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 04/12/2026 | Garde de version : SYN-06, AUTO-19. |
 | 04/12/2026 | Mode cours à cadres : COURS-20 à 33 (dont Mode photo) (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |
 | 04/12/2026 | Section 26 « Partage avec le PC » (PC-01 à PC-13), AUTO-16 (Swift) et AUTO-17 (C#, faux iPad de bout en bout). |
 | 04/12/2026 | Mac : trousseau indisponible sans compte développeur (MAC-08 à MAC-10, AUTO-15) ; MAC-03 revu (la souris écrit d'office) ; la compilation lance l'app Mac (auto-test + 25 s d'ouverture). |

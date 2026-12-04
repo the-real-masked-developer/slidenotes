@@ -1060,3 +1060,13 @@ enum LectureGrid {
         return start < count ? start : nil
     }
 }
+
+/// Génération du format des carnets. Un appareil resté sur une version plus ancienne (ex. le Mac, mis à jour à part)
+/// ne doit jamais réécrire un carnet d'une version plus récente : il effacerait ce qu'il ne connaît pas (les cadres
+/// du mode cours, par exemple). Il l'ouvre en lecture seule et demande la mise à jour.
+enum NotebookFormat {
+    /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo).
+    static let current = 2
+
+    static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
+}

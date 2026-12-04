@@ -338,8 +338,12 @@ func lectureChecks() {
             && LectureGrid.nextSlot(filled: [0], count: 3) == 1, "cadre suivant après le dernier rempli")
 }
 lectureChecks()
+// Garde de version : un appareil plus ancien ne réécrit jamais un carnet plus récent.
+require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(stored: 2, app: 2), "carnet ancien ou du même format : modifiable")
+require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")
+require(NotebookFormat.canWrite(stored: 1, app: 2), "carnet plus ancien : modifiable (il passe au format de l'app)")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames")
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

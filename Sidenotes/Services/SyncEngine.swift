@@ -41,6 +41,7 @@ struct StoredNotebook: Codable, Equatable {
     var coverLabel: String?
     var captureRequest: CaptureRequest?
     var lectureTemplate: LectureTemplate?
+    var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
 
     init(_ d: ScanDocument, rev: String) {
         id = d.id; title = d.title; createdAt = d.createdAt; updatedAt = d.updatedAt
@@ -56,12 +57,13 @@ struct StoredNotebook: Codable, Equatable {
         coverLabel = d.coverLabel
         captureRequest = d.captureRequest
         lectureTemplate = d.lectureTemplate
+        format = NotebookFormat.current
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format
     }
 
     init(from decoder: Decoder) throws {
@@ -93,6 +95,7 @@ struct StoredNotebook: Codable, Equatable {
         coverLabel = try c.decodeIfPresent(String.self, forKey: .coverLabel)
         captureRequest = try? c.decodeIfPresent(CaptureRequest.self, forKey: .captureRequest)
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
+        format = try? c.decodeIfPresent(Int.self, forKey: .format)
     }
 
     func apply(to d: inout ScanDocument) {
@@ -195,6 +198,7 @@ enum Merge {
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
         r.pageOrder = order(base: base.pageOrder, ours: ours.pageOrder, theirs: theirs.pageOrder, deleted: deleted)
         r.updatedAt = max(ours.updatedAt, theirs.updatedAt)
+        r.format = max(ours.format ?? 1, theirs.format ?? 1)
         return r
     }
 

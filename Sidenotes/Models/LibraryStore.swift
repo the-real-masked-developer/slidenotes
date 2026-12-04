@@ -106,6 +106,8 @@ final class LibraryStore {
     private(set) var folders: [LibraryFolder] = []
     private(set) var persistenceError: String?
     @ObservationIgnored private var failedDocuments: Set<UUID> = []
+    /// Carnets écrits par une version plus récente de Sidenotes : lecture seule ici (rien n'est réécrit, rien n'est perdu).
+    private(set) var newerFormat: Set<UUID> = []
     @ObservationIgnored private var pendingInk: [UUID: [UUID: PKDrawing]] = [:]
     @ObservationIgnored private var foldersDirty = false
     var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
@@ -203,6 +205,7 @@ final class LibraryStore {
         SyncIO.resolveConflicts(in: dir)
         StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
         guard var meta = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)) else { return nil }
+        if NotebookFormat.canWrite(stored: meta.format) { newerFormat.remove(meta.id) } else { newerFormat.insert(meta.id) }
         var pages: [UUID: StoredPage] = [:]
         if let legacy = meta.slides {
             // Ancien format (tout dans document.json) → une page = un fichier.
@@ -258,6 +261,7 @@ final class LibraryStore {
     /// Écrit le carnet : seules les pages modifiées sont réécrites. Si l'autre appareil a modifié la même chose
     /// entre-temps, les deux versions sont fusionnées (rien n'est écrasé).
     private func persist(_ i: Int) {
+        guard !newerFormat.contains(documents[i].id) else { return }   // version plus récente : lecture seule
         documents[i].updatedAt = .now
         let doc = documents[i]
         failedDocuments.insert(doc.id)
@@ -891,7 +895,7 @@ final class LibraryStore {
     /// Renvoie les pages dont l'encre a été fusionnée avec celle d'un autre appareil (à recharger).
     @discardableResult
     func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
-        guard let i = index(docID) else { return [] }
+        guard let i = index(docID), !newerFormat.contains(docID) else { return [] }
         let fm = FileManager.default
         let dir = folder(docID)
         var changed = false
