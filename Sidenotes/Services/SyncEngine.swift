@@ -43,6 +43,7 @@ struct StoredNotebook: Codable, Equatable {
     var captureRequest: CaptureRequest?
     var lectureTemplate: LectureTemplate?
     var pressureCurve: [Double]?
+    var lectureNoteAppearance: LectureNoteAppearance?
     var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
 
     init(_ d: ScanDocument, rev: String) {
@@ -61,13 +62,14 @@ struct StoredNotebook: Codable, Equatable {
         captureRequest = d.captureRequest
         lectureTemplate = d.lectureTemplate
         pressureCurve = d.pressureCurve
+        lectureNoteAppearance = d.lectureNoteAppearance
         format = NotebookFormat.current
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve, lectureNoteAppearance
     }
 
     init(from decoder: Decoder) throws {
@@ -101,6 +103,7 @@ struct StoredNotebook: Codable, Equatable {
         captureRequest = try? c.decodeIfPresent(CaptureRequest.self, forKey: .captureRequest)
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
         pressureCurve = try? c.decodeIfPresent([Double].self, forKey: .pressureCurve)
+        lectureNoteAppearance = try? c.decodeIfPresent(LectureNoteAppearance.self, forKey: .lectureNoteAppearance)
         format = try? c.decodeIfPresent(Int.self, forKey: .format)
     }
 
@@ -119,6 +122,7 @@ struct StoredNotebook: Codable, Equatable {
         d.captureRequest = captureRequest
         d.lectureTemplate = lectureTemplate
         d.pressureCurve = pressureCurve
+        d.lectureNoteAppearance = lectureNoteAppearance
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -170,6 +174,7 @@ enum Merge {
         pick(\Slide.pdfAspect, base: base, ours: ours, into: &r)
         pick(\Slide.bookmarked, base: base, ours: ours, into: &r)
         pick(\Slide.lecture, base: base, ours: ours, into: &r)
+        r.lectureNoteOverrides = LectureNoteOverride.merged(base: base.lectureNoteOverrides, ours: ours.lectureNoteOverrides, theirs: theirs.lectureNoteOverrides)
         r.tables = list(base: base.tables ?? [], ours: ours.tables ?? [], theirs: theirs.tables ?? [])
         if r.tables?.isEmpty == true && theirs.tables == nil && ours.tables == nil { r.tables = nil }
         r.aiChat = list(base: base.aiChat ?? [], ours: ours.aiChat ?? [], theirs: theirs.aiChat ?? [])
@@ -202,6 +207,7 @@ enum Merge {
         pick(\StoredNotebook.coverLabel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.keyboardFingerLasso, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
+        r.lectureNoteAppearance = LectureNoteAppearance.merged(base: base.lectureNoteAppearance, ours: ours.lectureNoteAppearance, theirs: theirs.lectureNoteAppearance)
         pick(\StoredNotebook.pressureCurve, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)

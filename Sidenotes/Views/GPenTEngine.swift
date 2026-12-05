@@ -68,6 +68,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var shapeReference: CGPoint = .zero
     private var pressureEstimate: CGFloat = 0.5
     private var frameLink: CADisplayLink?
+    private var energyProfile: EnergyProfile = .balanced
+    private var deferredSample: Sample?
 
     override init() {
         super.init()
@@ -88,6 +90,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private func startFrameLink() {
         let proxy = GPenTFrameTarget(engine: self)
         let link = CADisplayLink(target: proxy, selector: #selector(GPenTFrameTarget.tick(_:)))
+        let available = max(1, target?.coordinateView.window?.screen.maximumFramesPerSecond ?? 60)
+        let fps = Float(min(energyProfile.previewFPS, available))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
         link.add(to: .main, forMode: .common)
         link.isPaused = true
         frameLink = link
@@ -119,6 +124,37 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                       pressure: mapped,
                       azimuth: isPencil ? touch.azimuthAngle(in: target.coordinateView) : nil,
                       altitude: isPencil ? touch.altitudeAngle : nil)
+    }
+
+    /// Un point en attente permet de garder un angle avant de sous-échantillonner.
+    /// Le point final est toujours émis, même à la levée avant le prochain tick.
+    private func offer(_ sample: Sample) {
+        guard energyProfile.sampleInterval > 0, let last = real.last else { append(sample); return }
+        guard sample.time > last.time else { return }
+        if let pending = deferredSample {
+            guard sample.time > pending.time else { return }
+            let a = CGPoint(x: pending.point.x - last.point.x, y: pending.point.y - last.point.y)
+            let b = CGPoint(x: sample.point.x - pending.point.x, y: sample.point.y - pending.point.y)
+            let la = hypot(a.x, a.y), lb = hypot(b.x, b.y)
+            let turn: CGFloat = la > 0.08 && lb > 0.08 ? abs(atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)) : 0
+            let tilt = max(abs((pending.altitude ?? 0) - (last.altitude ?? 0)),
+                           abs((pending.azimuth ?? 0) - (last.azimuth ?? 0)))
+            if energyProfile.keepIntermediate(elapsed: pending.time - last.time, distance: la,
+                                               pressureDelta: abs(pending.pressure - last.pressure),
+                                               turn: turn, tiltDelta: tilt) {
+                append(pending)
+            }
+        }
+        deferredSample = sample
+        if let accepted = real.last, sample.time - accepted.time >= energyProfile.sampleInterval {
+            flushDeferredSample()
+        }
+    }
+
+    private func flushDeferredSample() {
+        guard let sample = deferredSample else { return }
+        deferredSample = nil
+        append(sample)
     }
 
     private func append(_ s: Sample) {
@@ -279,6 +315,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         guard beforeBegin?(t) != false, let c = configuration?(), let dest = destination?(t) else { return false }
         cancel()
         config = c
+        energyProfile = t.type == .pencil ? .stored : .performance
         target = dest
         creationDate = Date()
         guard let first = sample(t) else { cancel(); return false }
@@ -316,13 +353,15 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             return
         }
         let before = real.count
-        for co in event.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { append(s) } }
-        if let s = sample(t) { append(s) }
+        for co in event.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { offer(s) } }
+        if let s = sample(t) { offer(s) }
         if real.count != before { frameLink?.isPaused = false }
     }
 
     private func checkHold() {
-        guard snapped == nil, let target, CACurrentMediaTime() - movementTime >= 0.48,
+        guard snapped == nil, let target, CACurrentMediaTime() - movementTime >= 0.48 else { return }
+        flushDeferredSample()
+        guard CACurrentMediaTime() - movementTime >= 0.48,
               let shape = GPenTMath.snap(real.map(\.point), zoom: target.zoom) else { return }
         snapped = shape
         adjustedShape = shape.points
@@ -373,8 +412,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         holdTimer = nil
         if snapped == nil {
             for co in event.coalescedTouches(for: t) ?? [] where co.phase == .moved || co.phase == .began {
-                if let s = sample(co) { append(s) }
+                if let s = sample(co) { offer(s) }
             }
+            flushDeferredSample()
             // UIKit peut fournir une pression nulle à la levée : ce n'est pas un nouvel appui.
             // Conserver le dernier échantillon de contact, sauf si la position a réellement avancé.
             if let s = sample(t), let last = real.last,
@@ -420,6 +460,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         arcLengths.removeAll(keepingCapacity: true)
         settled.removeAll(keepingCapacity: true)
         settledIndex = 0
+        deferredSample = nil
         snapped = nil
         adjustedShape = nil
     }

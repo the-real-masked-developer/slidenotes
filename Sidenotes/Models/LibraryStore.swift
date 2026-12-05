@@ -31,7 +31,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 }
 
 /// Archive du format natif : le document + tous ses fichiers (encodés en base64 dans le JSON).
-private struct NotebookArchive: Codable {
+struct NotebookArchive: Codable {
     var format = "sidenotes-notebook"
     var version = 1
     var document: ScanDocument
@@ -87,6 +87,8 @@ struct LibraryPaths: Sendable {
         if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
         c.tables = slide.tables ?? []
         c.lecture = slide.lecture
+        c.lectureNoteAppearance = doc.lectureNoteAppearance
+        c.lectureNoteOverrides = slide.lectureNoteOverrides ?? [:]
         return c
     }
 }
@@ -244,7 +246,8 @@ final class LibraryStore {
                                lectureLayout: meta.lectureLayout, aiInPanel: meta.aiInPanel,
                                showSlideText: meta.showSlideText, schemaText: meta.schemaText,
                                coverLabel: meta.coverLabel, captureRequest: meta.captureRequest,
-                               lectureTemplate: meta.lectureTemplate, pressureCurve: meta.pressureCurve)
+                               lectureTemplate: meta.lectureTemplate, pressureCurve: meta.pressureCurve,
+                               lectureNoteAppearance: meta.lectureNoteAppearance)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -503,6 +506,7 @@ final class LibraryStore {
     }
 
     private func archiveData(of doc: ScanDocument) async throws -> Data {
+        guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
         let required = Set(doc.slides.flatMap { slide -> [URL] in
@@ -523,7 +527,7 @@ final class LibraryStore {
                     files[name] = data
                 }
             }
-            return try JSONEncoder().encode(NotebookArchive(document: doc, files: files))
+            return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
         }.value
     }
 
@@ -1052,6 +1056,24 @@ final class LibraryStore {
         persist(i)
     }
 
+    func setLectureNoteAppearance(_ appearance: LectureNoteAppearance, for docID: UUID) {
+        guard let i = index(docID), !newerFormat.contains(docID),
+              documents[i].lectureNoteAppearance != appearance else { return }
+        documents[i].lectureNoteAppearance = appearance
+        persist(i)
+    }
+
+    func setLectureNoteOverride(_ appearance: LectureNoteOverride?, region: Int, page: UUID, in docID: UUID) {
+        guard let i = index(docID), !newerFormat.contains(docID),
+              let j = documents[i].slides.firstIndex(where: { $0.id == page }),
+              documents[i].slides[j].lecture?.noteRegions.indices.contains(region) == true else { return }
+        var values = documents[i].slides[j].lectureNoteOverrides ?? [:]
+        guard values[region] != appearance else { return }
+        values[region] = appearance
+        documents[i].slides[j].lectureNoteOverrides = values.isEmpty ? nil : values
+        persist(i)
+    }
+
     func setLectureTemplate(_ template: LectureTemplate?, for docID: UUID) {
         guard let i = index(docID), documents[i].lectureTemplate != template else { return }
         documents[i].lectureTemplate = template
@@ -1074,9 +1096,10 @@ final class LibraryStore {
     }
 
     /// Carnet créé « Cours avec diapos » : modèle du mode cours, et sa première page devient une page à cadres.
-    func startLectureNotebook(_ docID: UUID, template: LectureTemplate) {
+    func startLectureNotebook(_ docID: UUID, template: LectureTemplate, appearance: LectureNoteAppearance = LectureTemplate.legacyNoteAppearance) {
         guard let i = index(docID) else { return }
         documents[i].lectureTemplate = template
+        documents[i].lectureNoteAppearance = appearance
         if let k = documents[i].slides.firstIndex(where: { !$0.isCover }) {
             documents[i].slides[k].lecture = template
             documents[i].slides[k].landscape = template.landscape ? true : nil
@@ -1430,7 +1453,7 @@ final class LibraryStore {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         let archive = try JSONDecoder().decode(NotebookArchive.self, from: data)
-        guard archive.format == "sidenotes-notebook", archive.version == 1,
+        guard archive.format == "sidenotes-notebook", [1, 2].contains(archive.version),
               Set(archive.document.slides.map(\.id)).count == archive.document.slides.count,
               archive.files.keys.allSatisfy({ !$0.isEmpty && !$0.contains("/") && !$0.contains("..") }) else {
             throw CocoaError(.fileReadCorruptFile)

@@ -97,7 +97,7 @@ enum GoodnotesExporter {
             || original.photos.contains { $0.layerOrder != nil }
             || original.tables.contains { $0.layerOrder != nil }
             || page.textBoxes.contains { $0.layerOrder != nil }
-        if !hasRotation && !hasCustomOrder {
+        if !hasRotation && !hasCustomOrder && !page.textBoxes.contains(where: { $0.lectureNoteLayout != nil }) {
             // Editable images are extracted without altering the source model.
             for image in original.images {
                 guard let ui = original.imageFiles[image.id], let data = ui.pngData() else {

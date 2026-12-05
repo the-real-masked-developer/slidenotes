@@ -72,7 +72,7 @@ struct SelectionLayer: View {
             }
 
             if let sel = model.selection, sel.pageID == pageID {
-                let rect = live ?? sel.bounds
+                let rect = model.directDragPreview ?? live ?? sel.bounds
                 // Poignées et mini-barre : même taille à l'écran quel que soit le zoom de la page,
                 // et toujours DANS la page (hors de la page, rien n'est touchable).
                 let k = 1 / max(model.viewZoom, 0.05)
@@ -82,9 +82,11 @@ struct SelectionLayer: View {
                     Image(uiImage: img).resizable()
                         .frame(width: rect.width, height: rect.height)
                         .rotationEffect(.radians(angle))
+                        .shadow(color: .black.opacity(model.directDragPreview == nil ? 0 : 0.18), radius: 4, y: 2)
                         .position(x: rect.midX, y: rect.midY)
                         .allowsHitTesting(false)
                 }
+                if model.directDragPreview == nil {
                 // Doigt posé sur l'objet : c'est l'objet qui se déplace (le carnet ne défile pas) ; toucher sans glisser :
                 // modifier le texte d'une diapo, ou désélectionner.
                 Rectangle()
@@ -192,6 +194,7 @@ struct SelectionLayer: View {
                     .scaleEffect(lay.menuScale)
                     .position(lay.menu)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+                }
             }
         }
         .onPreferenceChange(SelectionMenuSizeKey.self) { menuSize = $0 }

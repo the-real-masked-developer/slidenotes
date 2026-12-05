@@ -37,8 +37,8 @@ private enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var alternateName: String? {
         switch self {
-        case .lavender: return nil
-        case .plum: return "AppIconPrune"
+        case .lavender: return "AppIconLavande"
+        case .plum: return nil
         case .porcelain: return "AppIconPorcelaine"
         }
     }
@@ -49,6 +49,25 @@ private enum AppIconChoice: String, CaseIterable, Identifiable {
         case .plum: return "IconPreviewPrune"
         case .porcelain: return "IconPreviewPorcelaine"
         }
+    }
+}
+
+@MainActor
+enum AppIconPreferences {
+    static let changed = Notification.Name("sidenotes.appearance.iconChanged")
+    static func applyPrune() async -> String? {
+        let app = UIApplication.shared
+        // AppIconPrune est l'ancien identifiant alternatif, toujours reconnu.
+        guard app.alternateIconName != nil && app.alternateIconName != "AppIconPrune" else { return nil }
+        guard app.supportsAlternateIcons else { return "Le changement d’icône n’est pas disponible sur cet appareil." }
+        let failure: String? = await withCheckedContinuation { continuation in
+            app.setAlternateIconName(AppIconChoice.plum.alternateName) { error in
+                continuation.resume(returning: error?.localizedDescription)
+            }
+        }
+        NotificationCenter.default.post(name: changed, object: nil)
+        if let failure { return "Impossible de choisir Prune : " + failure }
+        return app.alternateIconName == AppIconChoice.plum.alternateName ? nil : "Prune n’a pas été confirmée par iOS."
     }
 }
 
@@ -98,6 +117,7 @@ struct AppearanceSection: View {
             Text("L’icône est indépendante du thème. Les préférences restent sur cet appareil ; les papiers et les couleurs d’encre ne changent pas.")
         }
         .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: AppIconPreferences.changed)) { _ in refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
         }
@@ -105,7 +125,8 @@ struct AppearanceSection: View {
 
     @ViewBuilder private var iconChoices: some View {
         ForEach(AppIconChoice.allCases) { choice in
-            let selected = currentName == choice.alternateName
+            let selected = currentName == choice.alternateName ||
+                (choice == .plum && currentName == "AppIconPrune")
             Button {
                 select(choice)
             } label: {

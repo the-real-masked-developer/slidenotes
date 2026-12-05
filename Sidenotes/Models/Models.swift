@@ -95,6 +95,7 @@ struct Slide: Codable, Identifiable, Equatable {
     var tables: [PageTable]?       // tableaux posés sur la page
     var aiChat: [AIChatMessage]?   // volet IA de la page (mode cours) : notes et questions-réponses
     var lecture: LectureTemplate?  // page « à cadres » du mode cours : diapos dans leurs cadres, notes alignées
+    var lectureNoteOverrides: [Int: LectureNoteOverride]? // index de la région, jamais identifiant de la photo
 
     var isLandscape: Bool { landscape ?? false }
     var isPDF: Bool { pdfAspect != nil }
@@ -504,6 +505,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     /// Jamais plus petite que le texte : rien n'est caché.
     var boxHeight: CGFloat?
     var linkURL: String?           // URL facultative, anciens fichiers compatibles
+    var lectureNoteLayout: LectureNoteLayout?  // texte lié à une position fixe de cours, indépendant des diapos
 }
 
 extension TextBox {
@@ -524,6 +526,7 @@ extension TextBox {
     /// Mise en page d'une zone « ajustée à la page » : le haut de la zone reste en place ; si le texte descendrait
     /// sous la marge du bas, la police est réduite (jusqu'à 6 pt). La largeur ne change jamais la taille de police.
     func fitted(pageHeight: CGFloat) -> (fontSize: CGFloat, frame: CGRect) {
+        if let lectureNoteLayout { return (fontSize, lectureNoteLayout.bounds) }
         let base = height(fontSize: fontSize)
         let top = center.y - base / 2
         let available = pageHeight - PageMetrics.margin - top
@@ -657,6 +660,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var captureRequest: CaptureRequest?   // photo demandée par un appareil (le Mac) à un autre (iPhone, iPad)
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
     var pressureCurve: [Double]? // nil : réponse historique linéaire
+    var lectureNoteAppearance: LectureNoteAppearance?
 }
 
 /// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des
@@ -672,6 +676,9 @@ struct LectureTemplate: Codable, Equatable {
     /// Encadré (teinte violette et bord) autour des zones de notes des pages de cours : préférence de l'appareil,
     /// appliquée à toutes les pages de cours (rien n'est enregistré dans les carnets).
     static let noteFramesKey = "lecture.noteFrames"
+    static var legacyNoteAppearance: LectureNoteAppearance {
+        LectureNoteAppearance(visible: UserDefaults.standard.object(forKey: noteFramesKey) as? Bool ?? true)
+    }
     var aspect: CGFloat { ratio == "4:3" ? 4.0 / 3.0 : ratio == "3:4" ? 3.0 / 4.0 : 16.0 / 9.0 }
     var pageSize: CGSize {
         landscape ? CGSize(width: PageMetrics.minHeight, height: PageMetrics.width)
@@ -679,6 +686,10 @@ struct LectureTemplate: Codable, Equatable {
     }
     var frames: LectureGrid.Frames {
         LectureGrid.frames(page: pageSize, landscape: landscape, count: count, aspect: aspect, large: large)
+    }
+
+    var noteRegions: [LectureGrid.NoteRegion] {
+        LectureGrid.noteRegions(page: pageSize, landscape: landscape, count: count, aspect: aspect, large: large)
     }
 
     init() {}

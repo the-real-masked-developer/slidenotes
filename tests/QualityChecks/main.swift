@@ -33,11 +33,16 @@ require(BackupDestination.resolve(library, library: library).path == backup.path
 require(BackupDestination.resolve(notebook, library: library).path == notebook.appendingPathComponent("Sauvegardes").path, "notebook root")
 require(BackupDestination.resolve(backup, library: library).path == backup.path, "no nested backups")
 require(BackupDestination.resolve(other, library: library).path == other.path, "external folder")
+require(!BackupDestination.isOutsideLibrary(library, library: library), "snapshot cannot copy into its source")
+require(!BackupDestination.isOutsideLibrary(backup, library: library), "snapshot cannot recurse into backup folder")
+require(BackupDestination.isOutsideLibrary(other, library: library), "snapshot distinct folder")
+require(BackupDestination.isOutsideLibrary(similar, library: library), "snapshot similar prefix allowed")
 require(BackupDestination.resolve(similar, library: library).path == similar.path, "similar prefix")
 let alias = root.appendingPathComponent("Alias", isDirectory: true)
 try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
 try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
 require(BackupDestination.resolve(alias, library: library).resolvingSymlinksInPath().path == backup.resolvingSymlinksInPath().path, "library alias")
+require(!BackupDestination.isOutsideLibrary(alias, library: library), "snapshot cannot recurse via symlink")
 
 // MARK: Non-régression : épaisseurs (curseur logarithmique)
 let widthRange: ClosedRange<CGFloat> = 0.1...60
@@ -350,6 +355,88 @@ func lectureChecks() {
             && LectureGrid.nextSlot(filled: [0], count: 3) == 1, "cadre suivant après le dernier rempli")
 }
 lectureChecks()
+
+// #55 B03 : géométrie indépendante des zones de notes, sans modifier les cadres de diapo.
+func lectureNoteRegionChecks() {
+    let portrait = CGSize(width: 595, height: 842)
+    let landscape = CGSize(width: 842, height: 595)
+    for count in 1...4 {
+        for aspect in [16.0 / 9.0, 4.0 / 3.0, 3.0 / 4.0] as [CGFloat] {
+            for large in [true, false] {
+                let f = LectureGrid.frames(page: portrait, landscape: false, count: count, aspect: aspect, large: large)
+                let regions = LectureGrid.noteRegions(page: portrait, landscape: false, count: count, aspect: aspect, large: large)
+                require(regions.count == f.slots.count, "B03 : une région par cadre portrait")
+                let margin = LectureGrid.margin(count: count)
+                let inner = CGRect(x: margin, y: margin, width: portrait.width - 2 * margin, height: portrait.height - 2 * margin)
+                for (i, region) in regions.enumerated() {
+                    let slot = f.slots[i]
+                    let bottom = i + 1 < f.slots.count ? f.slots[i + 1].minY - LectureGrid.gap : inner.maxY
+                    require(region.rectangles.allSatisfy { inner.contains($0) && $0.width > 0 && $0.height > 0 }, "B03 : zone utile dans les marges")
+                    for rect in region.rectangles {
+                        require(f.slots.allSatisfy { $0.intersection(rect).isNull || $0.intersection(rect).isEmpty }, "B03 : aucune intersection avec une diapo")
+                        require(rect.minY >= slot.minY && rect.maxY <= bottom + 0.001, "B03 : zone limitée à sa rangée")
+                        for other in regions.enumerated() where other.offset != i {
+                            require(other.element.rectangles.allSatisfy { $0.intersection(rect).isNull || $0.intersection(rect).isEmpty }, "B03 : zones indépendantes")
+                        }
+                    }
+                    if bottom > slot.maxY + LectureGrid.gap + 0.001 {
+                        require(region.contains(CGPoint(x: inner.midX, y: (slot.maxY + LectureGrid.gap + bottom) / 2)), "B03 : espace libre sous la diapo utilisé")
+                    }
+                    if inner.maxX > slot.maxX + LectureGrid.gap + 0.001 {
+                        require(region.contains(CGPoint(x: (slot.maxX + LectureGrid.gap + inner.maxX) / 2, y: slot.midY)), "B03 : espace à droite utilisé")
+                    }
+                    require(!region.contains(CGPoint(x: slot.midX, y: slot.midY)), "B03 : pas de note sur la diapo")
+                    if region.rectangles.count == 2 {
+                        require(region.outline.count == 6 && region.rectangles[0].maxY == region.rectangles[1].minY, "B03 : contour en L continu")
+                    }
+                }
+                let old = LectureGrid.frames(page: landscape, landscape: true, count: count, aspect: aspect, large: large)
+                let new = LectureGrid.noteRegions(page: landscape, landscape: true, count: count, aspect: aspect, large: large)
+                require(new.flatMap(\.rectangles) == old.notes + (old.extra.map { [$0] } ?? []), "B03 : paysage strictement inchangé")
+            }
+        }
+    }
+}
+lectureNoteRegionChecks()
+// #55 B03 : géométrie clavier enregistrée et indépendante des médias.
+let noteRegion = LectureGrid.NoteRegion(upper: CGRect(x: 300, y: 12, width: 283, height: 100),
+                                       lower: CGRect(x: 12, y: 112, width: 571, height: 70))
+let noteLayout = LectureNoteLayout(index: 2, region: noteRegion)
+require(noteLayout.index == 2 && noteLayout.bounds == CGRect(x: 12, y: 12, width: 571, height: 170), "B03 fixed bounds")
+require(noteLayout.cutout == CGRect(x: 0, y: 0, width: 288, height: 100), "B03 exclusion")
+require(!noteLayout.contains(CGPoint(x: 100, y: 50)) && noteLayout.contains(CGPoint(x: 400, y: 50)) && noteLayout.contains(CGPoint(x: 100, y: 130)), "B03 hit shape")
+require(noteLayout.textExclusion?.width == 288 && noteLayout.textExclusion?.height == 100, "B03 text exclusion margin")
+let noteLayoutData = try! JSONEncoder().encode(noteLayout)
+require((try? JSONDecoder().decode(LectureNoteLayout.self, from: noteLayoutData)) == noteLayout, "B03 layout persistence")
+// #55 B05 : le masque général ne détruit pas les préférences, fusion par champ.
+var appearance = LectureNoteAppearance(visible: true, fill: false, border: true)
+let override = LectureNoteOverride(fill: true, border: false)
+require(appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 local priority")
+appearance.visible = false
+require(!appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 master OFF")
+appearance.visible = true
+require(appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 restore local")
+let mergedAppearance = LectureNoteAppearance.merged(base: .init(), ours: .init(fill: false), theirs: .init(border: false))
+require(mergedAppearance == LectureNoteAppearance(fill: false, border: false), "B05 independent sync fields")
+let mergedOverrides = LectureNoteOverride.merged(base: nil, ours: [0: .init(fill: false)], theirs: [0: .init(border: false), 1: .init(fill: true)])
+require(mergedOverrides?[0] == LectureNoteOverride(fill: false, border: false) && mergedOverrides?[1]?.fill == true, "B05 concurrent regional prefs")
+let appearanceData = try! JSONEncoder().encode(appearance)
+require((try? JSONDecoder().decode(LectureNoteAppearance.self, from: appearanceData)) == appearance, "B05 persistence roundtrip")
+// #55 E03 : cadence distincte de l'aperçu ; préserver les points significatifs.
+require(EnergyProfile.performance.sampleInterval == 0 && EnergyProfile.performance.previewFPS == 120, "E03 performance")
+require(EnergyProfile.balanced.sampleInterval == 1.0 / 120 && EnergyProfile.endurance.sampleInterval == 1.0 / 60, "E03 cadences")
+require(EnergyProfile.balanced.previewFPS == 60 && EnergyProfile.endurance.previewFPS == 60, "E03 preview")
+let eco = EnergyProfile.endurance
+require(!eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0), "E03 skip redundant point")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0.1, turn: 0, tiltDelta: 0), "E03 preserve pressure")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: .pi / 2, tiltDelta: 0), "E03 preserve corner")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0.2), "E03 preserve tilt")
+require(eco.keepIntermediate(elapsed: 0.02, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0), "E03 deadline")
+// #55 D07 : les choix explicites restent prioritaires, y compris OFF.
+require(!CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: nil), "D07 : schémas masqués par défaut")
+require(CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: true), "D07 : choix appareil ON conservé")
+require(!CaptureDisplayDefaults.resolvedSchemaText(notebook: false, device: true), "D07 : choix carnet OFF prioritaire")
+require(CaptureDisplayDefaults.resolvedSchemaText(notebook: true, device: false), "D07 : choix carnet ON prioritaire")
 // Garde de version : un appareil plus ancien ne réécrit jamais un carnet plus récent.
 require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(stored: 2, app: 2), "carnet ancien ou du même format : modifiable")
 require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")
@@ -516,26 +603,26 @@ require(!CoverLayout.lightText(style: "silence", label: "cartouche", darkPaper: 
 require(CoverLayout.label(style: "edition", chosen: "glass") == "none", "choix refusé : repli Auto")
 print("PASS: object layer ordering and new cover variants")
 
-// MARK: RG-29 — Politique hybride de sauvegarde (horloge simulée)
+// MARK: RG-29 / #55 — Cycle unique de 20 minutes (horloge simulée)
 var batch = SaveBatch()
 require(batch.delay(at: 0) == nil, "clean batch has no timer")
-require(!batch.record(at: 100, committed: true), "first commit")
-for i in 1...498 { require(!batch.record(at: 100 + Double(i) / 100, committed: true), "below threshold") }
-require(batch.commits == 499, "499 objects")
-require(batch.delay(at: 105) == 595, "continuous edits never postpone deadline")
-require(batch.record(at: 105, committed: true), "500th object triggers")
-require(batch.delay(at: 105) == 0, "threshold due immediately")
-require(!batch.record(at: 106, committed: true), "one threshold trigger")
+batch.record(at: 100)
+for i in 1...10000 { batch.record(at: 100 + Double(i) / 100) }
+require(batch.firstChange == 100 && batch.delay(at: 105) == 1195, "continuous edits never postpone deadline")
+require(batch.delay(at: 1299) == 1 && batch.delay(at: 1300) == 0, "20 minutes without object threshold")
 batch.markSaved()
-require(!batch.isDirty && batch.commits == 0 && batch.delay(at: 106) == nil, "successful flush clears")
-batch.record(at: 200, committed: false)
-require(batch.commits == 0 && batch.delay(at: 799) == 1 && batch.delay(at: 800) == 0, "draft also has 10-minute deadline")
-batch.markSaved()
-require(!batch.record(at: 900, committed: true, objectCount: 480), "bulk edits below threshold")
-require(batch.record(at: 901, committed: true, objectCount: 25) && batch.commits == 500, "bulk crossing saturates")
-require(!batch.record(at: 902, committed: true, objectCount: Int.max), "saturated counter cannot overflow")
-batch.markSaved()
-require(!batch.record(at: 903, committed: false, objectCount: 500) && batch.commits == 0, "uncommitted draft does not count")
+require(!batch.isDirty && batch.delay(at: 1300) == nil, "successful flush clears")
+batch.record(at: 2000)
+require(batch.delay(at: 3199) == 1 && batch.delay(at: 3200) == 0, "next cycle uses same deadline")
+var batteryTracker = EmergencySavePolicy.Tracker()
+require(!batteryTracker.crossed(level: 0.06, charging: false), "above thresholds")
+require(batteryTracker.crossed(level: 0.05, charging: false), "first threshold")
+require(!batteryTracker.crossed(level: 0.04, charging: false), "no repeated save")
+require(!batteryTracker.crossed(level: -1, charging: false), "unknown does not rearm")
+require(batteryTracker.crossed(level: 0.01, charging: false), "second threshold")
+require(!batteryTracker.crossed(level: 0, charging: false), "no repeated second threshold")
+require(!batteryTracker.crossed(level: 0.02, charging: true), "charging rearms")
+require(batteryTracker.crossed(level: 0.05, charging: false), "new discharge")
 require(EmergencySavePolicy.needsSave(level: 0.05, charging: false), "5 percent emergency")
 require(EmergencySavePolicy.needsSave(level: 0, charging: false), "empty battery emergency")
 require(!EmergencySavePolicy.needsSave(level: 0.06, charging: false), "no unnecessary save above threshold")
@@ -544,7 +631,7 @@ require(!EmergencySavePolicy.needsSave(level: -1, charging: false), "unknown bat
 let d1 = UUID(), d2 = UUID()
 var archives = BackupRevisions(pending: [d1])
 let firstRevision = archives.dirty[d1]
-require(firstRevision != nil && BackupRevisions.interval == 600, "restore pending archive and ten-minute interval")
+require(firstRevision != nil && SaveBatch.maxDelay == 1200, "restore pending archive and unified twenty-minute interval")
 archives.markChanged(d1)
 archives.markChanged(d2)
 require(!archives.markSaved(d1, revision: firstRevision), "old archive cannot clear newer edits")
@@ -552,7 +639,7 @@ let newestRevision = archives.dirty[d1]
 require(archives.markSaved(d1, revision: newestRevision), "matching archive clears dirty")
 require(archives.dirty[d1] == nil && archives.dirty[d2] != nil, "per-notebook isolation")
 require(archives.markSaved(d1, revision: nil), "manual clean archive")
-print("PASS: hybrid save deadline, commit threshold, backup generations")
+print("PASS: unified save deadline, battery crossings, backup generations")
 
 
 // MARK: RG-30 — Plume : jonctions locales et diamètre du survol
@@ -585,9 +672,9 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 3, "format des métadonnées Studio et plans image")
+require(NotebookFormat.current == 4, "format des préférences de notes")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
-require(!NotebookFormat.canWrite(stored: 4), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 5), "format futur : lecture seule")
 
 // MARK: RG-47 — Texte au bord de page
 for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {

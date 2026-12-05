@@ -301,9 +301,7 @@ final class NotebookEditorModel {
     // Caches
     @ObservationIgnored private var images: [String: UIImage] = [:]
     @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
-    @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveBatch = SaveBatch()
-    @ObservationIgnored private var saveRetryNotBefore: TimeInterval = 0
     @ObservationIgnored var inkGestureActive: (() -> Bool)?
     @ObservationIgnored private var scrollToken = 0
 
@@ -450,6 +448,7 @@ final class NotebookEditorModel {
         if var list = textBoxes[page] {
             for i in list.indices where wanted(list[i].id) {
                 var b = list[i]
+                guard b.lectureNoteLayout == nil else { continue } // ancrée à son emplacement de cours
                 b.width = min(b.width, W - 2 * m - 12)
                 if let bh = b.boxHeight { b.boxHeight = min(bh, H - 2 * m) }
                 // Mesurer à taille souhaitée avant l'ajustement près du bord inférieur.
@@ -638,8 +637,47 @@ final class NotebookEditorModel {
         let pageWidth = slide(page)?.pageWidth ?? PageMetrics.width
         var box = TextBox(center: CGPoint(x: min(max(point.x, 80), pageWidth - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
-        // Page à cadres : touchée dans la zone de notes d'une diapo, la zone de texte s'y cale (alignée sur la diapo).
-        if let lt = slide(page)?.lecture {
+        // En portrait, une zone clavier par emplacement, indépendante de la photo qui le remplit.
+        if let lt = slide(page)?.lecture, !lt.landscape,
+           let index = lt.noteRegions.firstIndex(where: { $0.contains(point) }) {
+            if let existing = textBoxes[page]?.first(where: { $0.lectureNoteLayout?.index == index }) {
+                selectedBoxID = existing.id
+                focusBoxID = existing.id
+                return
+            }
+            let layout = LectureNoteLayout(index: index, region: lt.noteRegions[index])
+            box.lectureNoteLayout = layout
+            box.autoFit = nil
+            box.width = layout.innerSize.width
+            box.center = CGPoint(x: layout.bounds.midX, y: layout.bounds.midY)
+            box.fontFamily = UserDefaults.standard.string(forKey: "keyboard.font") ?? NoteFonts.defaultID
+            let size = UserDefaults.standard.object(forKey: "keyboard.size") as? Double ?? 14
+            box.fontSize = CGFloat(min(36, max(8, size)))
+            // Réutiliser une unique zone libre ancienne entièrement contenue dans le bloc,
+            // sans fusionner les textes ou supprimer les anciens objets.
+            let candidates = (textBoxes[page] ?? []).filter { old in
+                guard old.lectureNoteLayout == nil, old.ai != true, old.linkURL == nil,
+                      abs(old.rotation ?? 0) < 0.0001 else { return false }
+                let rect = Self.frame(of: old, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight)
+                return layout.bounds.contains(rect) && [CGPoint(x: rect.minX, y: rect.minY),
+                    CGPoint(x: rect.midX, y: rect.midY),
+                    CGPoint(x: rect.maxX - 0.01, y: rect.maxY - 0.01)].allSatisfy(layout.contains)
+            }
+            if candidates.count == 1, var existing = candidates.first,
+               let i = textBoxes[page]?.firstIndex(where: { $0.id == existing.id }) {
+                existing.lectureNoteLayout = layout
+                existing.center = box.center
+                existing.width = box.width
+                existing.autoFit = nil
+                existing.boxHeight = nil
+                textBoxes[page]?[i] = existing
+                selectedBoxID = existing.id
+                focusBoxID = existing.id
+                commit()
+                return
+            }
+        // Paysage historique : les zones de texte gardent leur fonctionnement.
+        } else if let lt = slide(page)?.lecture {
             let f = lt.frames
             if let zone = (f.notes + (f.extra.map { [$0] } ?? [])).first(where: { $0.contains(point) }) {
                 box.width = max(60, zone.width - 24)
@@ -655,7 +693,7 @@ final class NotebookEditorModel {
 
     func finishBox(_ id: UUID, on page: UUID) {
         guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
-        if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, box.lectureNoteLayout == nil {
             textBoxes[page]?.removeAll { $0.id == id }
         } else {
             fitIntoPage(page, only: [id])
@@ -707,11 +745,12 @@ final class NotebookEditorModel {
             || (pageImages[page] ?? []).contains { $0.frame.contains(p) }
     }
 
-    func hasObject(at p: CGPoint, on page: UUID) -> Bool {
+    func hasObject(at p: CGPoint, on page: UUID, includeLectureNotes: Bool = true) -> Bool {
         hasPhotoOrImage(at: p, on: page)
             || tables(page).contains { $0.frame.contains(p) }
             || (textBoxes[page] ?? []).contains {
-                Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(p)
+                if let layout = $0.lectureNoteLayout { return includeLectureNotes && layout.contains(p) }
+                return Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(p)
             }
     }
 
@@ -730,7 +769,7 @@ final class NotebookEditorModel {
         // Zone de texte (de l'IA, texte d'une diapo, ou écrite au clavier) : touchée, elle se sélectionne aussi
         // (déplacer, élargir, allonger, pivoter).
         let pageH = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
-        let onBox = (textBoxes[page] ?? []).contains { Self.frame(of: $0, pageHeight: pageH).contains(p) }
+        let onBox = (textBoxes[page] ?? []).contains { ($0.lectureNoteLayout?.contains(p) ?? Self.frame(of: $0, pageHeight: pageH).contains(p)) }
         guard onPhoto || onImage || onTable || onBox else { return }
         selectElement(at: p, on: page)            // mode objet : l'outil ne change pas
     }
@@ -1317,33 +1356,9 @@ final class NotebookEditorModel {
         redoStack.removeAll()
         let next = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
                             tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
-        let count = Self.changedObjectCount(from: current, to: next)
         current = next
         historyVersion += 1
-        scheduleSave(committed: true, objectCount: count)
-    }
-
-    /// Un trait ajouté, un objet modifié ou un lot d'objets ajoutés compte pour le seuil.
-    /// Les changements d'encre à nombre constant comptent au moins une opération validée :
-    /// ne pas rescanner chaque point du Pencil uniquement pour la comptabilité.
-    private static func changedObjectCount(from old: Snapshot, to new: Snapshot) -> Int {
-        func changes<T: Identifiable & Equatable>(_ a: [UUID: [T]], _ b: [UUID: [T]]) -> Int {
-            var count = 0
-            for page in Set(a.keys).union(b.keys) {
-                let before = a[page] ?? [], after = b[page] ?? []
-                guard before != after else { continue }
-                let previous = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                let next = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                count += previous.keys.filter { next[$0] == nil }.count
-                count += next.values.filter { previous[$0.id] != $0 }.count
-            }
-            return count
-        }
-        let ink = Set(old.inks.keys).union(new.inks.keys).reduce(0) { count, page in
-            count + abs((new.inks[page]?.strokes.count ?? 0) - (old.inks[page]?.strokes.count ?? 0))
-        }
-        return max(1, ink + changes(old.boxes, new.boxes) + changes(old.images, new.images)
-                     + changes(old.photos, new.photos) + changes(old.tables, new.tables))
+        scheduleSave()
     }
 
     private func isSameAsCurrent() -> Bool {
@@ -1395,41 +1410,41 @@ final class NotebookEditorModel {
         drawingRevision += 1
         inkVersion += 1
         historyVersion += 1
-        scheduleSave(committed: true)
+        scheduleSave()
     }
 
     // MARK: Enregistrement
 
-    func scheduleSave(committed: Bool = false, objectCount: Int = 1) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let crossed = saveBatch.record(at: now, committed: committed, objectCount: objectCount)
-        // Le premier changement arme l'échéance ; les suivants ne repoussent
-        // jamais le délai, même lorsque le Pencil écrit sans interruption.
-        guard saveTask == nil || crossed else { return }
-        armSave(after: max(saveBatch.delay(at: now) ?? 0, saveRetryNotBefore - now))
-    }
-
-    private func armSave(after delay: TimeInterval) {
-        saveTask?.cancel()
-        saveTask = Task { [weak self] in
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled, let self else { return }
-            self.saveTask = nil
-            // Ne pas provoquer de rechargement de fusion pendant un geste.
-            // Le délai de 10 min est une échéance, pas une interruption du Pencil.
-            if self.inkGestureActive?() == true || self.objectDragging {
-                self.armSave(after: 0.25)
-                return
-            }
+    func scheduleSave() {
+        saveBatch.record(at: ProcessInfo.processInfo.systemUptime)
+        BackupManager.shared.scheduleEditor(docID) { [weak self] in
+            guard let self else { return true }
+            guard self.inkGestureActive?() != true, !self.objectDragging else { return false }
+            self.flushPendingRichEdit?()
             self.saveNow()
+            return !self.store.hasPendingWrites(for: self.docID)
         }
     }
 
     func flushForSceneChange() {
         flushPendingRichEdit?()
-        guard saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
-              !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) else { return }
+        if saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
+            !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) {
+            saveNow()
+        }
+        BackupManager.shared.requestImmediate(docID)
+    }
+
+    func saveManually() async {
+        flushPendingRichEdit?()
         saveNow()
+        guard !store.hasPendingWrites(for: docID) else {
+            toast = "Enregistrement en attente : sauvegarde non créée."
+            return
+        }
+        let manager = BackupManager.shared
+        let ok = await manager.backupManually(docID)
+        toast = ok ? "Carnet sauvegardé" : (manager.lastError ?? "Sauvegarde impossible.")
     }
 
     /// Autres appareils ayant ce carnet ouvert en ce moment.
@@ -1466,8 +1481,7 @@ final class NotebookEditorModel {
     }
 
     func leave() {
-        flushPendingRichEdit?()
-        saveNow()
+        flushForSceneChange()
         store.leavePresence(docID)
     }
 
@@ -1497,8 +1511,6 @@ final class NotebookEditorModel {
             for (page, list) in tableDrafts { store.setTables(list, page: page, in: docID) }
             tableDrafts = [:]
         }
-        saveTask?.cancel()
-        saveTask = nil
         let ink = splitDrawing()
         var notes: [UUID: PageNotes] = [:]
         var nextInkPrint: [UUID: Int] = [:]
@@ -1522,12 +1534,11 @@ final class NotebookEditorModel {
         if store.hasPendingWrites(for: docID) {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
-            saveBatch.record(at: ProcessInfo.processInfo.systemUptime, committed: false)
-            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.retryDelay
+            scheduleSave()
         } else {
             savedInkPrint = nextInkPrint
             saveBatch.markSaved()
-            saveRetryNotBefore = 0
+            BackupManager.shared.editorSaved(docID)
         }
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
         if reloadOnMerge, !merged.isEmpty, selection == nil {
@@ -1599,9 +1610,9 @@ final class NotebookEditorModel {
         set { store.setShowSlideText(newValue, for: docID) }
     }
 
-    /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (oui par défaut).
+    /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (non par défaut).
     var keepSchemaText: Bool {
-        get { document?.schemaText ?? SettingsKeys.schemaTextByDefault }
+        get { CaptureDisplayDefaults.resolvedSchemaText(notebook: document?.schemaText, device: SettingsKeys.schemaTextByDefault) }
         set { store.setSchemaText(newValue, for: docID) }
     }
 
@@ -1814,7 +1825,7 @@ final class NotebookEditorModel {
         func hit(_ frame: CGRect, _ rotation: Double?) -> Bool {
             InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: CGFloat(rotation ?? 0)), polygon)
         }
-        let boxes = (textBoxes[page] ?? []).filter { hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
+        let boxes = (textBoxes[page] ?? []).filter { $0.lectureNoteLayout == nil && hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
         let images = (pageImages[page] ?? []).filter { hit($0.frame, $0.rotation) }
         let photos = (pagePhotos[page] ?? []).filter { hit($0.frame, $0.rotation) }
         let tbls = tables(page).filter { hit($0.frame, $0.rotation) }
@@ -1838,6 +1849,84 @@ final class NotebookEditorModel {
             let top = $0.origin.y + $0.imageHeight
             return $0.showText && !$0.displayedText.isEmpty && $0.frame.contains(p) && p.y > top && p.y < top + $0.textHeight + 6
         }?.id
+    }
+
+    /// Le geste direct ne sélectionne que le média au premier plan, jamais une cellule ou un texte.
+    func directMedia(at point: CGPoint, on page: UUID) -> UUID? {
+        let height = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
+        for id in objectOrder(page).reversed() {
+            if let p = pagePhotos[page]?.first(where: { $0.id == id }), p.frame.contains(point) { return id }
+            if let image = pageImages[page]?.first(where: { $0.id == id }), image.frame.contains(point) { return id }
+            if tables(page).contains(where: { $0.id == id && $0.frame.contains(point) }) { return nil }
+            if (textBoxes[page] ?? []).contains(where: { $0.id == id && ($0.lectureNoteLayout?.contains(point) ?? Self.frame(of: $0, pageHeight: height).contains(point)) }) { return nil }
+        }
+        return nil
+    }
+
+    /// Le cadre d'aperçu seul bouge pendant le maintien. L'objet et ses métadonnées
+    /// ne sont transformés qu'au relâchement, via la sélection existante.
+    var directDragPreview: CGRect? = nil
+
+    func beginDirectMediaDrag(at point: CGPoint, on page: UUID) -> Bool {
+        guard selection == nil, let id = directMedia(at: point, on: page) else { return false }
+        let order = objectOrder(page)
+        var s: Selection
+        if let photo = pagePhotos[page]?.first(where: { $0.id == id }) {
+            pagePhotos[page]?.removeAll { $0.id == id }
+            s = Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo],
+                          originalObjectOrder: order, bounds: .zero)
+            if photo.slot != nil { s.lectureSourcePage = page }
+        } else if let image = pageImages[page]?.first(where: { $0.id == id }) {
+            pageImages[page]?.removeAll { $0.id == id }
+            s = Selection(pageID: page, strokes: [], boxes: [], images: [image],
+                          originalObjectOrder: order, bounds: .zero)
+        } else { return false }
+        s.bounds = selectionBounds(of: s)
+        directDragPreview = s.bounds
+        selection = s
+        setObjectDrag(true)
+        inkVersion += 1
+        renderPreview()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return true
+    }
+
+    func updateDirectMediaDrag(dx: CGFloat, dy: CGFloat) {
+        guard let selection, directDragPreview != nil else { return }
+        directDragPreview = selection.bounds.offsetBy(dx: dx, dy: dy)
+    }
+
+    func directInsertionFrame(on page: UUID) -> CGRect? {
+        guard let selection, let preview = directDragPreview,
+              let source = selection.lectureSourcePage, let photo = selection.photos.first,
+              let a = pageIDs.firstIndex(of: source), let b = pageIDs.firstIndex(of: page),
+              let from = pageFrame(a), let to = pageFrame(b),
+              let frames = slide(page)?.lecture?.frames else { return nil }
+        let point = CGPoint(x: from.minX - to.minX + photo.origin.x + photo.width / 2 + preview.minX - selection.bounds.minX,
+                            y: from.minY - to.minY + photo.origin.y + photo.imageHeight / 2 + preview.minY - selection.bounds.minY)
+        guard let slot = LectureGrid.slot(at: point, in: frames) else { return nil }
+        return frames.slots[slot]
+    }
+
+    func finishDirectMediaDrag(cancelled: Bool) {
+        guard let s = selection, let preview = directDragPreview else { setObjectDrag(false); directDragPreview = nil; return }
+        let moved = hypot(preview.minX - s.bounds.minX, preview.minY - s.bounds.minY) > 3
+        if cancelled || !moved {
+            // Annulation : restituer les données exactes, sans reclamp, insertion ni historique.
+            selection = nil
+            pagePhotos[s.pageID, default: []] += s.photos
+            pageImages[s.pageID, default: []] += s.images
+            if let order = s.originalObjectOrder { restoreObjectOrder(order, on: s.pageID) }
+            inkVersion += 1
+        } else {
+            // Même chemin que sélectionner puis glisser, avec insertion des diapos encadrées.
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.16)) {
+                transformSelection(to: preview)
+                finalizeSelection()
+            }
+        }
+        directDragPreview = nil
+        setObjectDrag(false)
     }
 
     func selectElement(at point: CGPoint, on page: UUID) {
@@ -1864,7 +1953,13 @@ final class NotebookEditorModel {
                                          originalObjectOrder: order, bounds: .zero))
                 return
             }
-            if let box = textBoxes[page]?.first(where: { $0.id == id && Self.frame(of: $0, pageHeight: height).contains(point) }) {
+            if let box = textBoxes[page]?.first(where: { $0.id == id && ($0.lectureNoteLayout?.contains(point) ?? Self.frame(of: $0, pageHeight: height).contains(point)) }) {
+                if box.lectureNoteLayout != nil {
+                    tool = .text
+                    selectedBoxID = box.id
+                    focusBoxID = box.id
+                    return
+                }
                 textBoxes[page]?.removeAll { $0.id == id }
                 startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [],
                                          originalObjectOrder: order, bounds: .zero))
@@ -1948,6 +2043,7 @@ final class NotebookEditorModel {
     }
 
     static func frame(of box: TextBox, pageHeight: CGFloat = PageMetrics.minHeight) -> CGRect {
+        if let layout = box.lectureNoteLayout { return layout.bounds }
         if box.autoFit == true || box.ai == true { return box.fitted(pageHeight: pageHeight).frame }
         let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
         let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -1958,6 +2054,7 @@ final class NotebookEditorModel {
 
     /// Cadre avant ajustement à la page : préserve la taille de police voulue lors du déplacement.
     static func unfittedBoxFrame(_ b: TextBox) -> CGRect {
+        if let layout = b.lectureNoteLayout { return layout.bounds }
         let natural = b.height(fontSize: b.fontSize)
         if b.autoFit == true || b.ai == true {
             return CGRect(x: b.center.x - b.width / 2 - 6, y: b.center.y - natural / 2,
@@ -2158,7 +2255,7 @@ final class NotebookEditorModel {
         for i in sel.photos.indices { sel.photos[i].layerOrder = nil }
         for i in sel.tables.indices { sel.tables[i].layerOrder = nil }
         selection = sel
-        UISelectionFeedbackGenerator().selectionChanged()
+        if directDragPreview == nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
     func recolorSelection(_ hex: String) {
@@ -2227,6 +2324,7 @@ final class NotebookEditorModel {
         var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
     }
     static let clipType = "com.monnom.sidenotes.clip"
+    static var pasteTypes: [UTType] { [UTType(exportedAs: clipType), .image, .plainText] }
 
     /// Copie la sélection : pour Sidenotes (tout le contenu), et pour les autres apps (image + texte).
     func copySelection() {
@@ -2261,16 +2359,84 @@ final class NotebookEditorModel {
         toast = "Coupé"
     }
 
-    /// Colle sur la page affichée : contenu de Sidenotes (sélectionné, prêt à déplacer), image ou texte d'une autre app.
+    /// Le bouton système livre uniquement les objets explicitement autorisés par le toucher.
+    /// Les chargements asynchrones ne bloquent pas le fil UI pendant le transfert inter-apps.
+    func paste(providers: [NSItemProvider], on requestedPage: UUID? = nil, at point: CGPoint? = nil) {
+        guard let page = requestedPage ?? currentPageID, slide(page) != nil else {
+            toast = "Ouvre une page pour coller"
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(Self.clipType) {
+                    let data: Data? = await withCheckedContinuation { continuation in
+                        provider.loadDataRepresentation(forTypeIdentifier: Self.clipType) { data, _ in
+                            continuation.resume(returning: data)
+                        }
+                    }
+                    if let data, let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+                        self.insertPasted(clip: clip, on: page, at: point)
+                        return
+                    }
+                }
+            }
+            for provider in providers where provider.canLoadObject(ofClass: UIImage.self) {
+                let image: UIImage? = await withCheckedContinuation { continuation in
+                    provider.loadObject(ofClass: UIImage.self) { image, _ in
+                        continuation.resume(returning: image as? UIImage)
+                    }
+                }
+                if let image { self.insertPasted(image: image, on: page, at: point); return }
+            }
+            for provider in providers {
+                if provider.canLoadObject(ofClass: NSString.self) {
+                    let text: String? = await withCheckedContinuation { continuation in
+                        provider.loadObject(ofClass: NSString.self) { text, _ in
+                            continuation.resume(returning: (text as? NSString).map { $0 as String })
+                        }
+                    }
+                    if let text, !text.isEmpty { self.insertPasted(text: text, on: page, at: point); return }
+                }
+                // Certains fournisseurs exposent le texte comme données UTF-8 plutôt que NSString.
+                for type in [UTType.utf8PlainText, UTType.plainText] where provider.hasItemConformingToTypeIdentifier(type.identifier) {
+                    let data: Data? = await withCheckedContinuation { continuation in
+                        provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                            continuation.resume(returning: data)
+                        }
+                    }
+                    if let data, let text = String(data: data, encoding: .utf8), !text.isEmpty {
+                        self.insertPasted(text: text, on: page, at: point)
+                        return
+                    }
+                }
+            }
+            self.toast = "Rien à coller"
+        }
+    }
+
+    /// Menu contextuel existant : lecture seulement après un geste explicite.
     func paste(on requestedPage: UUID? = nil, at point: CGPoint? = nil) {
-        guard let page = requestedPage ?? currentPageID, let slide = slide(page) else { toast = "Ouvre une page pour coller"; return }
+        guard let page = requestedPage ?? currentPageID, slide(page) != nil else { toast = "Ouvre une page pour coller"; return }
         let pb = UIPasteboard.general
+        if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+            insertPasted(clip: clip, on: page, at: point)
+        } else if let image = pb.image {
+            insertPasted(image: image, on: page, at: point)
+        } else if let text = pb.string, !text.isEmpty {
+            insertPasted(text: text, on: page, at: point)
+        } else { toast = "Rien à coller" }
+    }
+
+    private func insertPasted(clip: ClipPayload? = nil, image: UIImage? = nil, text: String? = nil,
+                              on page: UUID, at point: CGPoint?) {
+        guard let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
         let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
         finalizeSelection()
-        if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+        if let clip {
             pasteClip(clip, on: page, pageSize: pageSize, at: point)
-        } else if let image = pb.image {
+        } else if let image {
             let id = UUID()
             store.writePageImage(image, id: id, in: docID)
             let aspect = image.size.width / max(image.size.height, 1)
@@ -2279,8 +2445,7 @@ final class NotebookEditorModel {
             startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
             commit()
             toast = "Image collée"
-        } else if let text = pb.string, !text.isEmpty {
-            // Long texte : toute la largeur ; la police s'ajuste pour que tout tienne dans la page (rien n'est coupé).
+        } else if let text, !text.isEmpty {
             let full = pageSize.width - 2 * PageMetrics.margin
             var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
             box.autoFit = true
@@ -2288,8 +2453,6 @@ final class NotebookEditorModel {
             startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
             commit()
             toast = "Texte collé"
-        } else {
-            toast = "Rien à coller"
         }
     }
 
@@ -2628,6 +2791,31 @@ final class NotebookEditorModel {
     }
 
     // MARK: Mode cours : pages à cadres
+
+    var lectureNoteAppearance: LectureNoteAppearance {
+        get { document?.lectureNoteAppearance ?? LectureTemplate.legacyNoteAppearance }
+        set {
+            saveNow()
+            store.setLectureNoteAppearance(newValue, for: docID)
+            thumbnails.removeAll()
+            inkVersion += 1
+        }
+    }
+
+    func noteRegion(at point: CGPoint, on page: UUID) -> Int? {
+        slide(page)?.lecture?.noteRegions.firstIndex { $0.contains(point) }
+    }
+
+    func noteOverride(on page: UUID, region: Int) -> LectureNoteOverride? {
+        slide(page)?.lectureNoteOverrides?[region]
+    }
+
+    func setNoteOverride(_ value: LectureNoteOverride?, on page: UUID, region: Int) {
+        saveNow()
+        store.setLectureNoteOverride(value, region: region, page: page, in: docID)
+        thumbnails.removeAll()
+        inkVersion += 1
+    }
 
     /// Modèle des pages à cadres de ce carnet (nil : ancien mode cours, photos libres).
     var lectureTemplate: LectureTemplate? {

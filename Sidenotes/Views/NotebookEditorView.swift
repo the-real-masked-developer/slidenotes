@@ -249,6 +249,7 @@ private struct EditorScreen: View {
     @State private var editing: EditSession?
     @State private var shareItems: ShareItems?
     @State private var exporting = false
+    @State private var emergencySave = EmergencySavePolicy.Tracker()
     @State private var confirmGoodnotesExport = false
     @State private var exportError: String?
     @State private var renaming = false
@@ -376,7 +377,11 @@ private struct EditorScreen: View {
                     .padding(.top, chromeHeight + 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: t) {
-                        try? await Task.sleep(for: .seconds(2.5))
+                        // Laisser le temps de lire la confirmation d'un transfert inter-apps.
+                        let duration: Double = t == "Texte collé" || t == "Image collée" ? 6 : 2.5
+                        do { try await Task.sleep(for: .seconds(duration)) }
+                        catch { return }
+                        guard !Task.isCancelled, model.toast == t else { return }
                         withAnimation { model.toast = nil }
                     }
             }
@@ -658,7 +663,7 @@ private struct EditorScreen: View {
         #if !targetEnvironment(macCatalyst)
         let device = UIDevice.current
         let charging = device.batteryState == .charging || device.batteryState == .full
-        if EmergencySavePolicy.needsSave(level: device.batteryLevel, charging: charging) {
+        if emergencySave.crossed(level: device.batteryLevel, charging: charging) {
             model.flushForSceneChange()
         }
         #endif
@@ -745,7 +750,8 @@ private struct EditorScreen: View {
             }
             // Fermer l'onglet, comme dans GoodNotes : tout est déjà enregistré, on ferme directement.
             Button {
-                model.saveNow()
+                if on { model.flushForSceneChange() }
+                else { BackupManager.shared.requestImmediate(id) }
                 if tabs.ids.count > 1 { tabs.close(id) } else { dismiss() }
             } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20)
@@ -856,7 +862,11 @@ private struct EditorScreen: View {
         .buttonStyle(PressStyle())
         .popover(isPresented: $showMorePanel) {
             MorePanel(model: model, compact: compact,
-                      action: { a in
+                      onPaste: { providers in
+                          let page = model.currentPageID
+                          showMorePanel = false
+                          model.paste(providers: providers, on: page)
+                      }, action: { a in
                           showMorePanel = false
                           // On laisse la fenêtre se fermer avant d'en ouvrir une autre.
                           DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -887,13 +897,38 @@ private struct EditorScreen: View {
 
     /// Volet des pages à gauche ; outils au centre ; galerie et appareil photo tout à droite.
     private var toolsRow: some View {
-        ZStack {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 4) {
+                pageTools
+                Spacer(minLength: 4)
+                editorTools
+                Spacer(minLength: 4)
+                captureTools
+            }.fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { pageTools; editorTools; captureTools }
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
+
+    private var pageTools: some View {
+        HStack(spacing: 4) {
                 barButton("sidebar.left", label: "Pages",
                           tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
                     withAnimation(Motion.snappy) { showPages.toggle() }
                 }
-                Spacer(minLength: 0)
+                barButton("externaldrive.badge.checkmark", label: "Sauvegarder le carnet",
+                          tip: "Enregistre le carnet et crée une copie manuelle indépendante.") {
+                    Task { await model.saveManually() }
+                }
+                .disabled(BackupManager.shared.isRunning)
+        }
+    }
+
+    private var captureTools: some View {
+        HStack(spacing: 4) {
                 Button { showTablePicker = true } label: {
                     Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)
                 }
@@ -929,8 +964,11 @@ private struct EditorScreen: View {
                         withAnimation(Motion.snappy) { showAIPanel.toggle() }
                     }
                 }
-            }
-            HStack(spacing: 2) {
+        }
+    }
+
+    private var editorTools: some View {
+        HStack(spacing: 2) {
                 // Le surligneur est dans la barre flottante (entre le stylo et la gomme) : ici, le stylo reste
                 // allumé pendant qu'on surligne.
                 ForEach(EditorTool.allCases.filter { ($0 != .hand || model.showHandTool) && $0 != .highlighter }, id: \.self) { t in
@@ -968,7 +1006,6 @@ private struct EditorScreen: View {
                 }
             }
             .animation(Motion.snappy, value: model.tool)
-        }
     }
 
     // MARK: Barre flottante (propriétés de l'outil + annuler/rétablir)

@@ -94,3 +94,7 @@
 - RG-46 (#55) : remplacer les seuils RG-29 par 600 s/500, tester lot multiple, saturation, 5 % hors charge, fermeture onglet et scène, interruption brutale documentée ; ne pas toucher à la rotation d'archives, aux flush clavier/tableaux et à la sauvegarde pré-mise à jour. Aucun gain énergétique affirmé sans mesure.
 
 - RG-53 : courbe lisse, monotone, points exacts, identité usine ; reset carnet/global, annulation, persistance et anciens traits préservés, Pencil réel.
+
+- RG-62 : une tâche de disparition d’un toast annulée ne doit jamais effacer son successeur. Ne pas rechercher une alerte obsolète plus longtemps que la durée du message. Vérifier le contenu collé après réouverture. Première configuration : attendre le changement d’icône et traiter sa confirmation explicite, sans toucher les boutons derrière.
+
+- RG-63 : ne jamais rendre la configuration dépendante d'une confirmation de changement d'icône système. Le choix primaire doit être au niveau du paquet ; contrôler l'ancien alias. Pour collage, vérifier le vrai contrôle UIKit activé, la remise des fournisseurs et la persistance du texte, pas seulement la disparition d'une alerte.

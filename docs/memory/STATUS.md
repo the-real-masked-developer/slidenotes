@@ -451,3 +451,27 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 / RG-53 : courbe de pression monotone à cinq points, par carnet et défaut pour les créations/imports PDF ; métadonnée optionnelle compatible, moteur GPen T pour réponse personnalisée, validation physique à faire.
 
 - #55 / RG-54 : mode Multiple dans capture de cours active, stockage temporaire sur disque, insertion séquentielle, galerie des captures immédiates du mode cours et suppression par UUID. Erreur d’écriture explicite, photos restantes conservées ; appareil à vérifier.
+
+## #55 — intégration des lots restants (ChatGPT, 05/12/2026)
+- Branche `chatgpt/ticket55-integration`, départ `b686d2f668c67e30d78693094e2d67a52d5b3c30` (PR #56 fusionnée). Release v1.0.177 observée avec IPA/update.json/SHA256SUMS/AppIcon.png ; intégrité des fichiers non revérifiée ici. CI main IPA 47524544673 verte ; UI 47524544694 rouge : `testPasteTextFromOtherApp`, timeout de snapshot UI (job 145689368670). Diagnostiquer et réexécuter sans réduire les assertions avant livraison globale.
+- Lot 2 commencé : géométrie pure des régions B03 et tests, non encore raccordée au rendu ou au clavier. B03/B05 non terminés. Restent tous les points non satisfaits de #55, notamment A04 geste commun, D04/D06/D07, E01/E02/E03. Aucun code des branches Claude modifié, aucune fusion/publication intermédiaire. Validation iPad physique et mesures énergie restent indispensables.
+
+- #55, deuxième commit candidat : rendu/aperçu des régions B03 en L raccordés, tests géométriques du premier commit passés avec IPA 47527437068 ; UI précédente encore en cours lors de la reprise. D07 schémas OFF, tests de priorité ; D04 clarification. Restent édition indépendante en L et B05, autres défauts notamment Prune, aperçu D04, reset, gestes, sauvegardes et énergie ; ne pas fusionner prématurément. Aucune validation physique.
+
+- #55 : candidat E01/E02, unifié dans BackupManager ; bouton manuel carnet et sauvegardes indépendantes des carnets accessibles auto OFF. Tests purs mis à jour. CI non vérifiée pour ce commit ; rétention et copie complète bibliothèque encore à vérifier/compléter, E03 non implémenté. Le groupe clavier-collage précédent a réussi, mais la campagne 47527437079 a été annulée par nouveau push ; timeout lancement Xcode dans compagnon. Aucun test supprimé. Toutes les exigences restantes sont à réaliser avant une seule fusion/release finale, sans validation ni relance par fonctionnalité.
+
+- CI exacte da1ba77 : IPA 47530381428 et UI 47530381425 réussies. Nouveau candidat : profils GPen T E03, aperçu papier D04, réinitialisation partielle D06 avec liste positive. Reste notamment A04, B03 édition clavier, B05, Prune, reset complet et vérification sauvegarde bibliothèque. CI du nouveau candidat non vérifiée. Aucune fusion/publication.
+
+- #55 : candidat B05 et A04 intégrés à la PR #57 : réglages notebook/région synchronisés, aperçu commun, déplacement direct photo/image avec haptique et insertion, sélection classique conservée. CI non vérifiée. B03 édition clavier en L, Prune et réinitialisation complète, métadonnées bibliothèque, robustesse et contrôles globaux restent à traiter. Compatibilité format 4 : anciens clients lecture seule après écriture d'un carnet par la nouvelle version. Aucun merge ni publication.
+
+- #55 B03 : véritable édition clavier ancrée en L candidate, avec affichage export et texte complet. Vérifier notamment focus UIKit, TextKit, persistance, conversion des anciennes notes, changement d'orientation et lasso. CI non vérifiée. Le choix du défaut Prune et la couverture de réinitialisation/sauvegarde bibliothèque restent à finir, ainsi que l'audit de chaque exigence A–E. Ne pas fusionner avant CI globale du candidat complet.
+
+- #55 / PR57 : correction des deux erreurs SwiftUI `ordinaryBody` des compilations 47536335794 et 47536335773 ; snapshot manuel complet, réinitialisation étendue, Prune au premier setup vide et reset, protection archive v2, focus inactif. CI globale et essais iPad encore requis. Aucun merge ni publication intermédiaire.
+
+- #55 : revue finale sécurité de rotation et format futur, focus du bloc vide, barre sans recouvrement en largeur réduite. Les résultats CI doivent porter sur la tête courante de PR57, pas sur les commits précédents.
+
+- #55 : 5fcbb08 IPA verte (47537465194), UI rouge (47537465297), seul `testPasteTextFromOtherApp` timeout snapshot après autorisation. Candidat correctif : PasteButton système et chargement NSItemProvider asynchrone depuis ⋯ ; chemin d'insertion partagé, test/assertion/capture conservés. CI exacte à vérifier, pas de fusion anticipée.
+
+- #55 : candidat de correction a24dd2b IPA verte, UI rouge. RG-62 traite la course de la confirmation Prune au setup et l’attente obsolète d’alerte collage qui dépasse la durée du toast ; assertion toast conservée et vérification de persistance ajoutée. Corrige également l’annulation de la tâche du toast. CI exacte encore nécessaire.
+
+- #55 : 30d039b a aggravé le premier lancement (attente API d'icône) et n'a pas résolu le collage. IPA 47543793662 verte, UI 47543793623 rouge (5 tests). Nouveau candidat RG-63 : icône Prune primaire compilée, aucune API d'icône au setup ; contrôle UIKit de collage pleine largeur, fallback UTF-8, vérification activation/remise/persistance. Les anciens clients utilisant l'icône primaire Lavande voient Prune après mise à jour, les alternatifs restent reconnus. CI à vérifier avant fusion.

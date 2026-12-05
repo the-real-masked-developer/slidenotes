@@ -29,8 +29,9 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 21), .completed, "L'accueil ou la configuration s'affiche")
         if later.exists && later.isHittable {
             later.tap()
-            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: home)
-            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 15), .completed, "L'accueil est accessible après la configuration")
+            XCTAssertTrue(waitUntil(25) {
+                !later.exists && home.exists && home.isHittable
+            }, "L'accueil est accessible après la configuration")
         }
     }
 
@@ -49,7 +50,8 @@ final class SidenotesUITests: XCTestCase {
 
     @discardableResult
     private func createNotebook(_ title: String, keyboard: Bool = false, cover: Bool = false) -> Bool {
-        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let create = app.buttons["Nouveau carnet"].firstMatch
+        create.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
         field.tap()
@@ -102,15 +104,6 @@ final class SidenotesUITests: XCTestCase {
             waitUntil(2) { state() == want }
         }
         XCTAssertEqual(state(), want, message)
-    }
-
-    /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
-    private func allowPasteIfAsked() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow Paste", "Autoriser le collage", "Autoriser"] {
-            let b = springboard.buttons[label]
-            if b.waitForExistence(timeout: 2) { b.tap(); return }
-        }
     }
 
     // MARK: Accueil
@@ -434,17 +427,33 @@ final class SidenotesUITests: XCTestCase {
 
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
     func testPasteTextFromOtherApp() {
-        XCTAssertTrue(createNotebook(unique("Coller")))
+        let notebookTitle = unique("Coller")
+        XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
-        let paste = app.buttons["Coller (photo, texte, image, encre…)"]
+        let paste = app.buttons["notebook.paste"].firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        // Toucher normal (≈ 60 s d'attente derrière l'alerte « Autoriser le collage ») : le toucher via l'écran
-        // laissait ensuite l'app sans réponse aux requêtes du test (CI-03, run 47459193461).
+        XCTAssertTrue(waitUntil(8) { paste.isEnabled && paste.isHittable }, "Le contrôle natif accepte le texte copié")
         paste.tap()
-        allowPasteIfAsked()
+        XCTAssertTrue(waitUntilGone(paste, timeout: 8), "Le contrôle natif remet les fournisseurs et ferme le volet")
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
+        // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
+        let title = app.buttons["Accueil"].firstMatch
+        XCTAssertTrue(title.exists)
+        goHome()
+        let created = notebook(notebookTitle)
+        XCTAssertTrue(created.waitForExistence(timeout: 10))
+        created.tap()
+        let search = app.buttons["Rechercher"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        let query = app.searchFields.firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 8))
+        query.tap()
+        query.typeText("Texte collé par le test automatique")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Texte collé par le test automatique")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8), "Le contenu collé est retrouvé après réouverture")
     }
 
     // MARK: Mode cours et volet IA

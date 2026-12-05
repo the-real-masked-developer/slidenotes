@@ -1,7 +1,7 @@
 import UIKit
 import Observation
 
-/// Sauvegarde automatique de chaque cahier en .sidenotes, quelques secondes après chaque modification.
+/// Cycle unique par carnet : persistance du brouillon, puis archive automatique si nécessaire.
 /// • Par défaut : Fichiers › Sur mon iPhone › Sidenotes › Sauvegardes (supprimé si l'app est supprimée).
 /// • Recommandé : un dossier choisi hors de l'app (iCloud Drive, « Sur mon iPhone »…) qui survit à tout.
 /// Chaque cahier garde 2 versions : la dernière et la précédente.
@@ -17,6 +17,8 @@ final class BackupManager {
     private(set) var lastError: String?
     private(set) var isRunning = false
     @ObservationIgnored private var pending: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var editorFlushes: [UUID: () -> Bool] = [:]
+    @ObservationIgnored private var cycling = Set<UUID>()
     @ObservationIgnored private var revisions = BackupRevisions(
         pending: (UserDefaults.standard.stringArray(forKey: BackupManager.pendingKey) ?? []).compactMap(UUID.init(uuidString:))
     )
@@ -71,14 +73,14 @@ final class BackupManager {
         UserDefaults.standard.set(data, forKey: Self.bookmarkKey)
         folderVersion += 1
         lastError = nil
-        Task { await backupAll() }
+        scheduleDestinationCopies()
     }
 
     func useInternalFolder() {
         guard !isRunning, !updateSnapshotRunning else { return }
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         folderVersion += 1
-        Task { await backupAll() }
+        scheduleDestinationCopies()
     }
 
     // MARK: Planification
@@ -89,17 +91,43 @@ final class BackupManager {
         UserDefaults.standard.set(revisions.dirty.keys.map(\.uuidString).sorted(), forKey: Self.pendingKey)
     }
 
+    /// Un changement de destination demande une copie des carnets, sans créer de sauvegarde manuelle.
+    private func scheduleDestinationCopies() {
+        for id in store?.documents.map(\.id) ?? [] { schedule(id) }
+    }
+
     func schedule(_ docID: UUID) {
-        guard isEnabled else { return }
         let wasClean = revisions.dirty[docID] == nil
         revisions.markChanged(docID)
         if wasClean { persistPendingIDs() }
-        // Une seule échéance par carnet, à partir de la première modification.
         arm(docID)
     }
 
-    private func arm(_ docID: UUID, after delay: TimeInterval = BackupRevisions.interval) {
-        guard isEnabled, foreground, revisions.dirty[docID] != nil,
+    /// L'éditeur et les écritures techniques utilisent exactement le même échéancier.
+    /// La fermeture est faible côté éditeur : aucune rétention du carnet fermé.
+    func scheduleEditor(_ docID: UUID, flush: @escaping () -> Bool) {
+        editorFlushes[docID] = flush
+        arm(docID)
+    }
+
+    func editorSaved(_ docID: UUID) {
+        editorFlushes[docID] = nil
+        if !needsCycle(docID) {
+            pending[docID]?.cancel()
+            pending[docID] = nil
+        }
+    }
+
+    private func needsCycle(_ docID: UUID) -> Bool {
+        editorFlushes[docID] != nil || (isEnabled && revisions.dirty[docID] != nil)
+    }
+
+    private var pendingIDs: Set<UUID> {
+        Set(editorFlushes.keys).union(isEnabled ? Set(revisions.dirty.keys) : [])
+    }
+
+    private func arm(_ docID: UUID, after delay: TimeInterval = SaveBatch.maxDelay) {
+        guard foreground, needsCycle(docID), !cycling.contains(docID),
               pending[docID] == nil, store?.document(docID) != nil else { return }
         pending[docID] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -109,13 +137,21 @@ final class BackupManager {
         }
     }
 
+    /// Transitions critiques : avancer l'échéance existante, sans créer un deuxième cycle.
+    func requestImmediate(_ docID: UUID) {
+        guard needsCycle(docID), !cycling.contains(docID) else { return }
+        pending[docID]?.cancel()
+        pending[docID] = nil
+        arm(docID, after: 0)
+    }
+
     func resumePending() {
         foreground = true
-        if isEnabled {
-            for id in revisions.dirty.keys { arm(id) }
-        } else {
-            cancelTimers()
+        for id in Array(pending.keys) where !needsCycle(id) {
+            pending[id]?.cancel()
+            pending[id] = nil
         }
+        for id in pendingIDs { arm(id) }
     }
 
     private func cancelTimers() {
@@ -128,7 +164,7 @@ final class BackupManager {
     func flush() {
         foreground = false
         cancelTimers()
-        guard isEnabled, !revisions.dirty.isEmpty, !flushRequested, flushTask == nil else { return }
+        guard !pendingIDs.isEmpty, !flushRequested, flushTask == nil else { return }
         flushRequested = true
         backgroundID = UIApplication.shared.beginBackgroundTask(withName: "Sidenotes backup") { [weak self] in
             MainActor.assumeIsolated {
@@ -166,54 +202,64 @@ final class BackupManager {
             }
             // Lire la file ici : le callback de la scène du carnet peut avoir
             // ajouté ses dernières modifications après le callback racine.
-            for id in Array(self.revisions.dirty.keys) {
-                guard !Task.isCancelled, self.isEnabled else { break }
+            for id in self.pendingIDs {
+                guard !Task.isCancelled else { break }
                 self.pending[id]?.cancel()
                 self.pending[id] = nil
-                await self.runBackup(id)
+                _ = await self.runCycle(id)
             }
         }
     }
 
+    /// Copie manuelle complète, indépendante : dossiers, carnets et réglages restaurables ensemble.
     func backupAll() async {
-        guard let store, !isRunning, !updateSnapshotRunning else { return }
-        isRunning = true
-        defer { isRunning = false; startFlushIfPossible() }
-        var failures: [String] = []
-        let ids = store.documents.map(\.id)
-        for id in ids {
-            pending[id]?.cancel()
-            pending[id] = nil
-            await runBackup(id, manual: true)
-            if let lastError { failures.append(lastError) }
+        do { try await backupLibrarySnapshot(beforeUpdate: false) }
+        catch { lastError = "Sauvegarde impossible : " + error.localizedDescription }
+    }
+
+    @discardableResult
+    func backupManually(_ docID: UUID) async -> Bool {
+        guard !isRunning, !updateSnapshotRunning else {
+            lastError = "Une sauvegarde est déjà en cours. Réessaie."
+            return false
         }
-        if !failures.isEmpty { lastError = failures.joined(separator: "\n") }
-        else if ids.isEmpty { lastError = "Aucun carnet à sauvegarder." }
+        isRunning = true
+        pending[docID]?.cancel()
+        pending[docID] = nil
+        defer { isRunning = false; startFlushIfPossible() }
+        return await runCycle(docID, manual: true)
     }
 
 
     /// Snapshot indépendant : ne fait pas tourner les deux sauvegardes courantes.
     /// Une erreur bloque la préparation du lien de mise à jour dans l’app.
     func backupBeforeUpdate() async throws {
+        try await backupLibrarySnapshot(beforeUpdate: true)
+    }
+
+    private func backupLibrarySnapshot(beforeUpdate: Bool) async throws {
         guard !updateSnapshotRunning, !isRunning, let store, store.openNotebookID == nil else {
             throw NSError(domain: "Sidenotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
         }
         updateSnapshotRunning = true
         defer { updateSnapshotRunning = false; startFlushIfPossible() }
-        guard let external = externalFolder, SecurityScope.begin(external) else {
+        let external = externalFolder
+        let scoped = external.map(SecurityScope.begin) ?? false
+        defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
+        guard (!beforeUpdate || external != nil), (external == nil || scoped),
+              (external != nil || UserDefaults.standard.data(forKey: Self.bookmarkKey) == nil) else {
             throw NSError(domain: "Sidenotes.Update", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
+                NSLocalizedDescriptionKey: "Choisis ou reconnecte un dossier de sauvegarde dans Réglages."
             ])
         }
-        defer { external.stopAccessingSecurityScopedResource() }
+        let destination = external.map(backupDestination) ?? internalFolder
         let root = store.root
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
-        let target = external.standardizedFileURL.resolvingSymlinksInPath().path
-        let source = root.standardizedFileURL.resolvingSymlinksInPath().path
-        guard target != home, !target.hasPrefix(home + "/"),
-              target != source, !target.hasPrefix(source + "/") else {
+        let target = destination.standardizedFileURL.resolvingSymlinksInPath().path
+        guard (!beforeUpdate || (target != home && !target.hasPrefix(home + "/"))),
+              BackupDestination.isOutsideLibrary(destination, library: root) else {
             throw NSError(domain: "Sidenotes.Update", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Choisis un dossier extérieur à l’app et distinct de la bibliothèque."
+                NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde distinct de la bibliothèque (hors de l’app avant une mise à jour)."
             ])
         }
         guard !store.hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
@@ -223,17 +269,21 @@ final class BackupManager {
             ])
         }
         SettingsMirror.save()
-        let snapshot = external.appendingPathComponent("Sidenotes avant mise à jour - \(UUID().uuidString)", isDirectory: true)
+        let folder = beforeUpdate ? destination : destination.appendingPathComponent("Sauvegardes manuelles", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let date = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
+        let prefix = beforeUpdate ? "Sidenotes avant mise à jour" : "Bibliothèque Sidenotes"
+        let snapshot = folder.appendingPathComponent("\(prefix) - \(date) - \(UUID().uuidString)", isDirectory: true)
         let count = store.documents.count
         let expected = store.documents.map(\.id)
         let paths = store.paths
         let requiredMedia = store.documents.flatMap { doc in
             doc.slides.flatMap { slide -> [URL] in
-                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id), paths.original(doc.id, slide.id)] : []
                 if slide.isPDF { urls.append(paths.pdfPage(doc.id, slide.id)) }
                 urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
                 urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
-                urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
+                urls += slide.photos.flatMap { [paths.photoCropped(doc.id, $0.id), paths.photoOriginal(doc.id, $0.id)] }
                 return urls
             }
         }.map { String($0.path.dropFirst(root.path.count + 1)) }
@@ -301,31 +351,49 @@ final class BackupManager {
     // MARK: Écriture
 
     func backup(_ docID: UUID) async {
-        guard isEnabled, revisions.dirty[docID] != nil else { return }
+        guard needsCycle(docID) else { return }
         if isRunning || updateSnapshotRunning { arm(docID, after: 5); return }
         isRunning = true
         defer { isRunning = false; startFlushIfPossible() }
-        await runBackup(docID)
+        _ = await runCycle(docID)
     }
 
-    private func runBackup(_ docID: UUID, manual: Bool = false) async {
-        guard store?.document(docID) != nil else { return }
-        let captured = revisions.dirty[docID]
-        if await performBackup(docID, revision: captured) {
-            if revisions.markSaved(docID, revision: captured), captured != nil {
-                persistPendingIDs()
-                pending[docID]?.cancel()
-                pending[docID] = nil
+    /// Un seul cycle sérialise la persistance en mémoire et l'archive du même état.
+    private func runCycle(_ docID: UUID, manual: Bool = false) async -> Bool {
+        guard store?.document(docID) != nil, cycling.insert(docID).inserted else {
+            if manual { lastError = "Carnet indisponible." }
+            return false
+        }
+        var retry = SaveBatch.maxDelay
+        defer {
+            cycling.remove(docID)
+            arm(docID, after: retry)
+        }
+        if let flush = editorFlushes[docID] {
+            guard flush() else {
+                retry = SaveBatch.retryDelay
+                if manual { lastError = "Enregistrement du carnet en attente. Réessaie après la fin du geste." }
+                return false
             }
-        } else if manual, lastError == nil {
+            editorFlushes[docID] = nil
+        }
+        guard !Task.isCancelled else { return false }
+        let captured = revisions.dirty[docID]
+        guard manual || (isEnabled && captured != nil) else { return true }
+        if await performBackup(docID, revision: captured, manual: manual) {
+            // Une copie manuelle ne remplace jamais la génération de rotation automatique.
+            if !manual, revisions.markSaved(docID, revision: captured), captured != nil {
+                persistPendingIDs()
+            }
+            return true
+        }
+        if manual, lastError == nil {
             lastError = "Le carnet a changé pendant la sauvegarde. Réessaie."
         }
-        // Les erreurs et générations plus récentes restent en file ; aucun
-        // réessai incessant, même si le dossier de sauvegarde est indisponible.
-        arm(docID)
+        return false
     }
 
-    private func performBackup(_ docID: UUID, revision: UInt64?) async -> Bool {
+    private func performBackup(_ docID: UUID, revision: UInt64?, manual: Bool) async -> Bool {
         guard let store, let doc = store.document(docID) else { return false }
         do {
             try Task.checkCancellation()
@@ -349,7 +417,11 @@ final class BackupManager {
                 let scoped = external.map(SecurityScope.begin) ?? false
                 defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
                 guard external == nil || scoped else { throw CocoaError(.fileWriteNoPermission) }
-                try Self.write(data, folder: folder, name: name, tag: tag)
+                if manual {
+                    try Self.writeManual(data, folder: folder, name: name)
+                } else {
+                    try Self.write(data, folder: folder, name: name, tag: tag)
+                }
             }.value
             lastBackup = .now
             lastError = nil
@@ -360,6 +432,25 @@ final class BackupManager {
             lastError = "Sauvegarde impossible : \(error.localizedDescription). Choisis à nouveau le dossier dans Réglages."
             return false
         }
+    }
+
+    /// Le dossier et le nom distinguent les copies manuelles de la rotation automatique.
+    nonisolated private static func writeManual(_ data: Data, folder: URL, name: String) throws {
+        let fm = FileManager.default
+        let manualFolder = folder.appendingPathComponent("Sauvegardes manuelles", isDirectory: true)
+        try fm.createDirectory(at: manualFolder, withIntermediateDirectories: true)
+        let date = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
+        let fileName = "\(name) - \(date) - \(UUID().uuidString).sidenotes"
+        var coordError: NSError?
+        var writeError: Error?
+        NSFileCoordinator().coordinate(writingItemAt: manualFolder, options: [], error: &coordError) { dir in
+            do {
+                let url = dir.appendingPathComponent(fileName)
+                guard !fm.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
+                try data.write(to: url, options: .atomic)
+            } catch { writeError = error }
+        }
+        if let error = coordError ?? writeError { throw error }
     }
 
     /// Écrit « Titre [id].sidenotes » et conserve l'ancienne version en « Titre [id] (précédent).sidenotes ».
@@ -379,22 +470,36 @@ final class BackupManager {
                     let name = $0.deletingPathExtension().lastPathComponent
                     return $0.pathExtension == "sidenotes" && (name.hasSuffix(tag) || name.hasSuffix(tag + " (précédent)"))
                 }
-                let current = mine.first { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
+                let currents = mine.filter { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
+                let current = currents.contains(target) ? target : currents.sorted { a, b in
+                    let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    return da > db
+                }.first
                 // Préparer la nouvelle archive et la précédente avant de remplacer la version actuelle.
                 let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
                 defer { try? fm.removeItem(at: temporary) }
                 try data.write(to: temporary, options: .atomic)
-                if let current {
+                var rotated = false
+                if let current,
+                   let oldData = try? Data(contentsOf: current, options: .mappedIfSafe),
+                   let oldArchive = try? JSONDecoder().decode(NotebookArchive.self, from: oldData),
+                   oldArchive.format == "sidenotes-notebook", [1, 2].contains(oldArchive.version),
+                   "[\(oldArchive.document.id.uuidString)]" == tag {
                     let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
                     defer { try? fm.removeItem(at: prior) }
                     try fm.copyItem(at: current, to: prior)
                     if fm.fileExists(atPath: previous.path) { _ = try fm.replaceItemAt(previous, withItemAt: prior) }
                     else { try fm.moveItem(at: prior, to: previous) }
+                    rotated = true
                 }
                 if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
                 else { try fm.moveItem(at: temporary, to: target) }
                 // Aucun ancien fichier n'est supprimé avant le succès de la nouvelle archive.
-                for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
+                // Nettoyer seulement après création confirmée des deux générations ; sinon conserver les anciennes copies.
+                if rotated {
+                    for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
+                }
             } catch {
                 writeError = error
             }

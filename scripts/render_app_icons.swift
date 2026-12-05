@@ -143,8 +143,8 @@ func writePNG(_ image: CGImage, at url: URL) throws {
     guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
 }
 
-let names = ["lavender": ("AppIcon", "IconPreviewLavande"),
-             "plum": ("AppIconPrune", "IconPreviewPrune"),
+let names = ["lavender": ("AppIconLavande", "IconPreviewLavande"),
+             "plum": ("AppIcon", "IconPreviewPrune"),
              "porcelain": ("AppIconPorcelaine", "IconPreviewPorcelaine")]
 precondition(palettes.count == names.count && Set(palettes.map(\.id)) == Set(names.keys))
 let info: [String: Any] = ["author": "xcode", "version": 1]
@@ -164,5 +164,11 @@ for palette in palettes {
     try writePNG(render(palette, size: 256), at: previewSet.appendingPathComponent("Preview.png"))
     try writeJSON(["info": info, "images": [["filename": "Preview.png", "idiom": "universal"]]],
                   at: previewSet.appendingPathComponent("Contents.json"))
+    // Conserver l'identifiant alternatif Prune des installations précédentes.
+    if palette.id == "plum" {
+        let legacy = catalog.appendingPathComponent("AppIconPrune.appiconset", isDirectory: true)
+        if FileManager.default.fileExists(atPath: legacy.path) { try FileManager.default.removeItem(at: legacy) }
+        try FileManager.default.copyItem(at: appSet, to: legacy)
+    }
     print("Icône générée : \(appName)")
 }

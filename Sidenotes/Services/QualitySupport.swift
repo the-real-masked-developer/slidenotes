@@ -1,6 +1,47 @@
 import Foundation
 import CoreGraphics
 
+/// Valeurs d'affichage, indépendantes du texte OCR conservé.
+enum CaptureDisplayDefaults {
+    static let schemaText = false
+    static func resolvedSchemaText(notebook: Bool?, device: Bool?) -> Bool {
+        notebook ?? device ?? schemaText
+    }
+}
+
+/// Profil manuel, sans modification de la fréquence matérielle du Pencil.
+enum EnergyProfile: String, CaseIterable, Identifiable {
+    static let key = "energy.profile"
+    case performance, balanced, endurance
+    var id: String { rawValue }
+    static var stored: Self {
+        Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .balanced
+    }
+    var title: String {
+        switch self {
+        case .performance: return "Performance"
+        case .balanced: return "Équilibré"
+        case .endurance: return "Autonomie maximale"
+        }
+    }
+    var sampleInterval: TimeInterval {
+        switch self {
+        case .performance: return 0
+        case .balanced: return 1.0 / 120
+        case .endurance: return 1.0 / 60
+        }
+    }
+    var previewFPS: Int { self == .performance ? 120 : 60 }
+
+    /// Une pression significative, une inflexion ou un déplacement important
+    /// justifient un échantillon hors cadence. Seuils expérimentaux.
+    func keepIntermediate(elapsed: TimeInterval, distance: CGFloat, pressureDelta: CGFloat,
+                          turn: CGFloat, tiltDelta: CGFloat) -> Bool {
+        sampleInterval == 0 || elapsed >= sampleInterval ||
+        distance >= 5 || pressureDelta >= 0.06 || turn >= .pi / 8 || tiltDelta >= 0.12
+    }
+}
+
 /// Découpe sans perte de caractères, avec préférence pour une frontière de ligne.
 enum TextChunks {
     static func split(_ text: String, limit: Int) -> [String] {
@@ -22,32 +63,20 @@ enum TextChunks {
 
 /// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
 struct SaveBatch {
-    static let maxDelay: TimeInterval = 600
-    static let maxCommits = 500
+    static let maxDelay: TimeInterval = 1200
     static let retryDelay: TimeInterval = 10
     private(set) var firstChange: TimeInterval?
-    private(set) var commits = 0
-
     var isDirty: Bool { firstChange != nil }
 
-    /// Renvoie true uniquement lors du franchissement du seuil.
-    @discardableResult
-    mutating func record(at now: TimeInterval, committed: Bool, objectCount: Int = 1) -> Bool {
+    mutating func record(at now: TimeInterval) {
         if firstChange == nil { firstChange = now }
-        let wasDue = commits >= Self.maxCommits
-        if committed { commits += min(max(objectCount, 1), Self.maxCommits - commits) }
-        return !wasDue && commits >= Self.maxCommits
     }
 
     func delay(at now: TimeInterval) -> TimeInterval? {
-        guard let firstChange else { return nil }
-        return commits >= Self.maxCommits ? 0 : max(0, Self.maxDelay - (now - firstChange))
+        firstChange.map { max(0, Self.maxDelay - (now - $0)) }
     }
 
-    mutating func markSaved() {
-        firstChange = nil
-        commits = 0
-    }
+    mutating func markSaved() { firstChange = nil }
 }
 
 /// Déplacement minimal pour garder un cadre dans sa page. Un objet plus grand garde son contenu :
@@ -94,12 +123,24 @@ enum EmergencySavePolicy {
     static func needsSave(level: Float, charging: Bool) -> Bool {
         !charging && level >= 0 && level <= 0.05
     }
+
+    /// Une notification lors de l'entrée en zone critique, puis au seuil de 1 %.
+    /// Une mesure inconnue ne réarme pas les seuils déjà franchis.
+    struct Tracker {
+        private var previousBand = 0
+
+        mutating func crossed(level: Float, charging: Bool) -> Bool {
+            guard level >= 0 else { return false }
+            let band = charging || level > 0.05 ? 0 : (level <= 0.01 ? 2 : 1)
+            defer { previousBand = band }
+            return band > previousBand
+        }
+    }
 }
 
 /// Une archive réussie ne valide que la génération réellement capturée.
 /// Les changements survenus pendant son écriture restent à sauvegarder.
 struct BackupRevisions {
-    static let interval: TimeInterval = 600
     private(set) var dirty: [UUID: UInt64] = [:]
     private var revision: UInt64 = 0
 
@@ -122,6 +163,12 @@ struct BackupRevisions {
 
 /// Le sous-dossier évite de mélanger les archives et les documents actifs.
 enum BackupDestination {
+    static func isOutsideLibrary(_ destination: URL, library: URL) -> Bool {
+        let source = library.standardizedFileURL.resolvingSymlinksInPath().path
+        let chosen = destination.standardizedFileURL.resolvingSymlinksInPath().path
+        return chosen != source && !chosen.hasPrefix(source + "/")
+    }
+
     static func resolve(_ selected: URL, library: URL) -> URL {
         let source = library.standardizedFileURL.resolvingSymlinksInPath()
         let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()
@@ -1190,6 +1237,58 @@ enum LectureGrid {
         return Frames(slots: slots, notes: notes, extra: nil)
     }
 
+    /// Les blocs de notes du portrait sont des unions de rectangles disjoints.
+    /// Les cadres historiques restent la référence de placement des photos.
+    struct NoteRegion: Equatable {
+        var rectangles: [CGRect]
+        var outline: [CGPoint]
+
+        init(rectangle: CGRect) {
+            rectangles = [rectangle]
+            outline = [CGPoint(x: rectangle.minX, y: rectangle.minY),
+                       CGPoint(x: rectangle.maxX, y: rectangle.minY),
+                       CGPoint(x: rectangle.maxX, y: rectangle.maxY),
+                       CGPoint(x: rectangle.minX, y: rectangle.maxY)]
+        }
+
+        init(upper: CGRect, lower: CGRect) {
+            rectangles = [upper, lower]
+            outline = [CGPoint(x: upper.minX, y: upper.minY),
+                       CGPoint(x: upper.maxX, y: upper.minY),
+                       CGPoint(x: lower.maxX, y: lower.maxY),
+                       CGPoint(x: lower.minX, y: lower.maxY),
+                       CGPoint(x: lower.minX, y: lower.minY),
+                       CGPoint(x: upper.minX, y: lower.minY)]
+        }
+
+        func contains(_ point: CGPoint) -> Bool {
+            rectangles.contains { $0.contains(point) }
+        }
+    }
+
+    /// Une région par emplacement en portrait ; les rectangles historiques
+    /// de paysage restent inchangés (le cas compact conserve ses deux zones).
+    static func noteRegions(page: CGSize, landscape: Bool, count: Int, aspect: CGFloat, large: Bool) -> [NoteRegion] {
+        let f = frames(page: page, landscape: landscape, count: count, aspect: aspect, large: large)
+        let historical = f.notes + (f.extra.map { [$0] } ?? [])
+        guard !landscape else { return historical.map { NoteRegion(rectangle: $0) } }
+
+        let m = margin(count: f.slots.count)
+        let right = page.width - m
+        let bottom = page.height - m
+        return f.slots.enumerated().map { index, slot in
+            let rowBottom = index + 1 < f.slots.count ? f.slots[index + 1].minY - gap : bottom
+            let split = min(rowBottom, slot.maxY + gap)
+            let upper = CGRect(x: slot.maxX + gap, y: slot.minY,
+                               width: max(0, right - slot.maxX - gap), height: max(0, split - slot.minY))
+            let lower = CGRect(x: m, y: split, width: max(0, right - m), height: max(0, rowBottom - split))
+            if upper.width > 0 && upper.height > 0 && lower.width > 0 && lower.height > 0 {
+                return NoteRegion(upper: upper, lower: lower)
+            }
+            return NoteRegion(rectangle: upper.width > 0 && upper.height > 0 ? upper : lower)
+        }
+    }
+
     /// Cadre visé quand on lâche une diapo : celui qui contient le point (centre de la photo), sinon aucun.
     static func slot(at point: CGPoint, in frames: Frames) -> Int? {
         frames.slots.firstIndex { $0.insetBy(dx: -6, dy: -6).contains(point) }
@@ -1202,12 +1301,87 @@ enum LectureGrid {
     }
 }
 
+/// Géométrie persistante d'une zone clavier liée à un emplacement, jamais à une photo.
+struct LectureNoteLayout: Codable, Equatable {
+    let index: Int
+    let bounds: CGRect
+    /// Coin supérieur gauche exclu, dans les coordonnées locales du bloc.
+    let cutout: CGRect?
+
+    init(index: Int, region: LectureGrid.NoteRegion) {
+        self.index = index
+        let union = region.rectangles.reduce(CGRect.null) { $0.union($1) }
+        bounds = union
+        if region.rectangles.count == 2, let top = region.rectangles.first {
+            cutout = CGRect(x: 0, y: 0, width: top.minX - union.minX, height: top.height)
+        } else {
+            cutout = nil
+        }
+    }
+
+    var inset: CGFloat { min(6, max(0, min(bounds.width, bounds.height) / 8)) }
+    var innerSize: CGSize {
+        CGSize(width: max(1, bounds.width - 2 * inset), height: max(1, bounds.height - 2 * inset))
+    }
+    var textExclusion: CGRect? {
+        guard let cutout else { return nil }
+        // La marge intérieure est aussi appliquée au bord concave.
+        return CGRect(x: 0, y: 0, width: min(innerSize.width, cutout.width),
+                      height: min(innerSize.height, cutout.height))
+    }
+
+    func contains(_ point: CGPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        let local = CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY)
+        return cutout?.contains(local) != true
+    }
+}
+
+/// Aspect des notes : le masque global ne détruit pas les choix fins.
+struct LectureNoteAppearance: Codable, Equatable {
+    var visible = true
+    var fill = true
+    var border = true
+
+    func resolved(_ local: LectureNoteOverride? = nil) -> LectureNoteAppearance {
+        LectureNoteAppearance(visible: visible, fill: local?.fill ?? fill, border: local?.border ?? border)
+    }
+
+    var drawsFill: Bool { visible && fill }
+    var drawsBorder: Bool { visible && border }
+
+    static func merged(base: Self?, ours: Self?, theirs: Self?) -> Self? {
+        guard let ours, let theirs else { return ours == base ? theirs : ours }
+        let b = base ?? Self()
+        return Self(visible: ours.visible != b.visible ? ours.visible : theirs.visible,
+                    fill: ours.fill != b.fill ? ours.fill : theirs.fill,
+                    border: ours.border != b.border ? ours.border : theirs.border)
+    }
+}
+
+struct LectureNoteOverride: Codable, Equatable {
+    var fill: Bool? = nil
+    var border: Bool? = nil
+
+    static func merged(base: [Int: Self]?, ours: [Int: Self]?, theirs: [Int: Self]?) -> [Int: Self]? {
+        let b = base ?? [:], o = ours ?? [:], t = theirs ?? [:]
+        var result: [Int: Self] = [:]
+        for index in Set(b.keys).union(o.keys).union(t.keys) {
+            let fill = o[index]?.fill != b[index]?.fill ? o[index]?.fill : t[index]?.fill
+            let border = o[index]?.border != b[index]?.border ? o[index]?.border : t[index]?.border
+            if fill != nil || border != nil { result[index] = Self(fill: fill, border: border) }
+        }
+        return result.isEmpty ? nil : result
+    }
+}
+
 /// Génération du format des carnets. Un appareil resté sur une version plus ancienne (ex. le Mac, mis à jour à part)
 /// ne doit jamais réécrire un carnet d'une version plus récente : il effacerait ce qu'il ne connaît pas (les cadres
 /// du mode cours, par exemple). Il l'ouvre en lecture seule et demande la mise à jour.
 enum NotebookFormat {
     /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
-    static let current = 3
+    // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
+    static let current = 4
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

@@ -38,13 +38,13 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
-| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
+| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Prune (par défaut), Lavande ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Exporter › Goodnotes (bêta)**. |
 | Options de la dernière diapo | Touche le **petit trombone** 📎 sur le bord de l'écran (ou sa bulle quand il en affiche une). |
 
 ### Apparence
 
-Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par Sideloadly.
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Prune est l'icône principale dès l'installation. Lavande et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par Sideloadly.
 
 ### Aperçu
 
@@ -300,7 +300,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - **Marque-pages** : touche le ruban 🔖 d'une page. Le bouton 🔖 en haut du volet n'affiche que les pages marquées.
   - **Sous chaque page**, son numéro avec une petite flèche ⌄ : ajouter une page avant / après, copier (puis *coller après*, même dans un autre carnet), dupliquer, pivoter, **déplacer vers un autre carnet**, exporter (PDF ou PNG), **ouvrir une copie dans un nouvel onglet**, **effacer la page** et **mettre à la corbeille** (en rouge, avec confirmation).
   - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
-- **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **après 10 minutes ou 500 modifications d'objets**, au premier seuil atteint (clavier et tableaux enregistrés rapidement).
+- **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **après 20 minutes depuis la première modification** (clavier et tableaux enregistrés rapidement).
 - **Tableaux** (icône ▦ dans la barre des outils) : **glisse le doigt sur la grille** pour choisir la taille, active ou non la **ligne d'en-tête** et choisis sa couleur. Touche un tableau (au doigt) pour le sélectionner : sa barre propose **en-tête**, **couleur de l'en-tête**, **couleur des bordures**, + ligne, + colonne, **Écrire**, pivoter, dupliquer, supprimer. Tire un coin pour le redimensionner. On peut en mettre sur **n'importe quelle page, couverture comprise**.
 - **Mode Objet** (séparé du lasso) : touche une image, une photo, une zone de texte ou un tableau. Il est sélectionné, quel que soit l'outil :
   - **doigt posé sur l'objet** : c'est l'objet qui se déplace (la page ne défile pas) ; **doigt ailleurs** : les pages défilent normalement, l'objet reste sélectionné ;
@@ -311,7 +311,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
 - **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
   - **Raccourcis tactiles** : **2 tapes rapides à deux doigts** = annuler, **à trois doigts** = rétablir. Désactivable dans *⋯ › Carnet*.
-- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place.
+- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. Dans ⋯, le bouton de collage natif iOS charge le contenu autorisé sans bloquer l'interface pendant le transfert.
 - **Icônes des objets toujours à la même taille** : la mini-barre et les poignées d'une photo, d'une image, d'un texte ou d'un tableau gardent la taille des icônes de la barre d'outils, quel que soit le zoom.
 - **Barres flottantes** : gris chaud uni, pour qu'elles se distinguent de la page.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
@@ -484,7 +484,7 @@ La mini-barre :
 ### Lecture du texte de la diapo 🔤
 **Par défaut, le texte n'est pas affiché sous la photo** (il est quand même lu, pour la recherche, les flashcards et l'IA). Pour l'afficher : *Réglages › Photos de diapo › Afficher le texte de la diapo sous la photo*, ou pour un seul carnet *⋯ › Carnet › Texte de la diapo sous la photo*. Touche **📝** dans la mini-barre d'une photo pour l'afficher sur cette photo seulement.
 
-**Texte des schémas** (diapo avec un schéma et du texte) : *Garder le texte des schémas* (activé par défaut) garde les étiquettes du schéma dans le texte affiché ; désactivé, seul le texte de la diapo est affiché. Dans les deux cas, tout reste enregistré.
+**Texte des schémas** (diapo avec un schéma et du texte) : *Garder le texte des schémas* (désactivé par défaut) garde les étiquettes du schéma dans le texte affiché ; désactivé, seul le texte de la diapo est affiché. Dans les deux cas, tout reste enregistré.
 
 L'app retape le texte de la diapo **sans rien perdre** et dans le bon ordre :
 - le **titre** d'abord, puis le texte **colonne par colonne**, même quand un schéma occupe la moitié de la diapo ;
@@ -577,7 +577,7 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 | Onglet | Contenu |
 |---|---|
 | **Photo** | Flash, capture automatique, retouche de l'image, **accès à la galerie**, placement des diapos |
-| **Pages** | Papier par défaut, écriture au clavier (police, taille) |
+| **Pages** | Valeurs de départ des nouveaux carnets : papier, écriture au clavier (police, taille) |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
 | **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes, **partage avec ton PC** (Wi-Fi, appareils jumelés) |
 | **App** | **Compagnon** (afficher ou masquer, bulles), mises à jour, icône, thème |
@@ -660,13 +660,13 @@ Ce qu'il faut savoir :
 | **Appareils pas à jour** | Un appareil resté sur une version plus ancienne (le Mac, par exemple, mis à jour à part) ouvre en **lecture seule** les carnets créés ou modifiés par une version plus récente, avec un bandeau : il ne réécrit jamais ce qu'il ne connaît pas. Mets-le à jour pour les modifier. Protection active à partir de cette version : mets le Mac à jour une fois avec elle. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Copie sur ton PC** | Avec Sidenotes pour PC, chaque carnet est aussi copié en PDF et en `.sidenotes` sur ton PC Windows, avec ses anciennes versions ([Sur PC Windows](#-sur-pc-windows--tes-carnets-copiés-tout-seuls)). |
-| **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 10 minutes depuis leur premier enregistrement modifié ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+| **Sauvegardes `.sidenotes`** | Archive des carnets modifiés dans le même cycle de 20 minutes que l'enregistrement, avec la **version précédente**. Les copies manuelles horodatées sont indépendantes de la rotation. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
 **Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque le partage du lien de mise à jour dans l'app en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une installation lancée directement depuis Sideloadly contourne cette sauvegarde préalable : fais une sauvegarde dans l'app avant.
 
-**Enregistrement courant** : l'encre et les objets sont enregistrés après 10 minutes depuis le premier changement ou 500 modifications validées, au premier seuil atteint (un geste en cours peut différer l'échéance). Une insertion de plusieurs objets compte leur nombre ; pour les transformations d'encre à nombre constant, le geste validé compte au moins une fois. Le clavier et les tableaux gardent leur enregistrement rapide. Fermer un onglet, quitter le carnet, passer en inactivité/arrière-plan ou recevoir une alerte de batterie critique (5 % ou moins, hors charge) sécurise les modifications ; l'arrêt normal est également traité si iOS transmet l'événement. L'archive complète est séparée. Une extinction brutale, une fermeture forcée ou un crash peuvent interrompre l'enregistrement et perdre le lot encore en mémoire. Les archives en attente reprennent à la réouverture ; les sauvegardes manuelles et avant mise à jour restent disponibles.
+**Enregistrement courant et sauvegardes** : l'échéance unique de 20 minutes commence au premier changement, sans compteur d'objets. Le même cycle enregistre le carnet et, si activée, son archive automatique. Clavier, tableaux et écritures techniques nécessaires conservent leurs protections. Fermer un onglet, quitter le carnet, perdre le focus ou franchir les seuils de batterie 5 % et 1 % (si iOS les signale) avance l'échéance. Le bouton à côté de Pages enregistre le carnet et crée une copie manuelle horodatée dans « Sauvegardes manuelles », même si les archives automatiques sont désactivées. Réglages permet aussi de sauvegarder manuellement tous les carnets. Ces fichiers ne tournent pas avec les deux versions automatiques. Une extinction brutale, une fermeture forcée ou un crash peuvent perdre les modifications encore en mémoire. Les copies avant mise à jour restent indépendantes.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
@@ -813,6 +813,14 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
+| 05/12/2026 | **#55 (candidat)** : première configuration protégée pendant le changement d’icône, notification de collage protégée contre une ancienne animation ; test de collage avec vérification après réouverture. |
+| 05/12/2026 | **#55 (candidat)** : bouton Coller natif iOS, transfert asynchrone du texte, des images et des objets Sidenotes ; test de collage conservé. |
+| 05/12/2026 | **#55 (candidat)** : écriture clavier en L indépendante par emplacement en portrait, texte conservé pendant les déplacements de diapos et à l'export. Le texte complet reste modifiable dans la fenêtre du bloc si la place devient insuffisante. Les anciennes notes libres restent conservées ; une zone simple unique déjà dans le bloc peut être reprise au premier toucher. Paysage inchangé. |
+| 05/12/2026 | **#55 (candidat)** : afficher/masquer ensemble fond et bordures des notes par carnet ; personnalisation fine par bloc au maintien. Maintenir une image ou diapo puis glisser, ou sélectionner puis déplacer comme avant. Les notes ne suivent pas les diapos. Format 4 : les anciens clients ouvrent les carnets mis à jour en lecture seule. Contrôle sur appareil requis. |
+| 05/12/2026 | **#55 (candidat)** : profils énergétiques manuels dans Réglages › App, aperçu du papier et de sa couleur, réinitialisation des préférences d'affichage/capture/stylet sans effacer les données. Fréquences de traitement expérimentales ; aucun gain énergétique mesuré. |
+| 05/12/2026 | **#55 (candidat)** : échéance unique de 20 minutes sans compteur, copie manuelle horodatée du carnet ou de tous les carnets, seuils batterie 5 % et 1 %. À vérifier sur iPad ; contrôle complet de rétention et sauvegarde des métadonnées bibliothèque restant à faire. |
+| 05/12/2026 | **#55 (candidat)** : fond des zones de notes en L en portrait, cadres de diapos inchangés ; texte des schémas masqué par défaut sans supprimer l'OCR ; clarification des valeurs de départ des nouveaux carnets. Édition clavier en L et réglages par bloc encore à compléter. |
 | 05/12/2026 | **Courbe du stylet (#55)** : courbe lissée sans cassure, bouton Réinitialiser (défaut global du carnet, ou linéaire d'usine dans Réglages). |
 | 05/12/2026 | **Grande plume (#55)** : correction locale des surépaisseurs aux angles au-delà de 14 pt, y compris les points voisins. Segments droits et courbes douces inchangés. À vérifier sur appareil. |
 | 05/12/2026 | **Réorganisation des diapos (#55)** : glisser une diapo dans un cadre insère la photo et décale les autres, même entre pages de cours ; les zones de notes restent à leur place. À vérifier sur appareil. |
@@ -936,3 +944,6 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - Mode cours : Multiple conserve les photos en attente dans une galerie ; OK les insère dans les cadres successifs. Les captures déjà envoyées en mode cours peuvent aussi être retirées depuis la galerie sans supprimer l’encre ni les notes libres.
 
 **Courbe de pression** : lissage automatique entre les points. Réinitialiser dans le carnet reprend le défaut défini dans Réglages ; dans Réglages revient à la diagonale d'usine. Linéaire reste disponible. Appliquer enregistre, Annuler ne modifie rien. Anciens traits inchangés.
+
+### Ticket #55 — intégration (5 décembre 2026)
+Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.

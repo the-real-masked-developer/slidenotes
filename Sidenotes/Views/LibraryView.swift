@@ -28,6 +28,8 @@ struct LibraryView: View {
                     }
                 }
         }
+        .allowsHitTesting(!showSetup)
+        .accessibilityHidden(showSetup)
         // Écran d'installation affiché par-dessus (et non dans une feuille) : sur iPad, ouvrir l'explorateur
         // de fichiers depuis une feuille qui se ferme ensuite faisait planter l'app.
         .overlay {
@@ -804,6 +806,7 @@ struct NewNotebookSheet: View {
     @State private var horizontal = false
     @State private var lecture = false                 // « Cours avec diapos » : pages à cadres du mode cours
     @State private var lectureTemplate = LectureTemplate()
+    @State private var lectureAppearance = LectureTemplate.legacyNoteAppearance
 
     var body: some View {
         NavigationStack {
@@ -821,12 +824,12 @@ struct NewNotebookSheet: View {
                         if lecture {
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .top, spacing: 18) {
-                                    LectureTemplatePicker(template: $lectureTemplate).frame(width: 330)
-                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: 320, maxHeight: 400)
+                                    LectureTemplatePicker(template: $lectureTemplate, noteAppearance: $lectureAppearance).frame(width: 330)
+                                    LecturePagePreview(template: lectureTemplate, appearance: lectureAppearance).frame(maxWidth: 320, maxHeight: 400)
                                 }
                                 VStack(alignment: .leading, spacing: 14) {
-                                    LecturePagePreview(template: lectureTemplate).frame(maxWidth: .infinity, maxHeight: 320)
-                                    LectureTemplatePicker(template: $lectureTemplate)
+                                    LecturePagePreview(template: lectureTemplate, appearance: lectureAppearance).frame(maxWidth: .infinity, maxHeight: 320)
+                                    LectureTemplatePicker(template: $lectureTemplate, noteAppearance: $lectureAppearance)
                                 }
                             }
                             Text("Pendant le cours, chaque diapo va dans le cadre suivant. Le rôle de chaque appareil (photographier ou écrire) se choisit au début du cours : ⋯ › Carnet › Mode cours.")
@@ -881,7 +884,7 @@ struct NewNotebookSheet: View {
                             store.setCoverStyle(coverStyle.rawValue, for: doc.id)
                             store.setCoverLabel(coverLabel, for: doc.id)
                         }
-                        if lecture { store.startLectureNotebook(doc.id, template: lectureTemplate) }
+                        if lecture { store.startLectureNotebook(doc.id, template: lectureTemplate, appearance: lectureAppearance) }
                         onCreate(doc.id)
                     }
                     .bold()

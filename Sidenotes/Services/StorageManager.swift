@@ -126,11 +126,17 @@ enum SettingsMirror {
     private static let prefixes = ["tool.", "paper", "flash", "autoCapture", "enhance", "openai", "aiProvider",
                                    "shortcutName", "githubModel", "price_", "eur_rate", "monthly_budget",
                                    "spent_", "fingerDrawing", "autoBackup", "notesLanguage", "studyField",
-                                   "slideLayout", "autoSideNotes", "imageProvider", "gemini", "diagramMode", "geminiRouting", "palettes."]
+                                   "slideLayout", "autoSideNotes", "imageProvider", "gemini", "diagramMode", "geminiRouting", "palettes.",
+                                   "energy.profile", "appearance.theme", "keyboard.", "ink.", "photo.showText", "ocr.schemaText"]
     private static let fileName = "settings.json"
+    // Les clés d’API ne doivent jamais être copiées, y compris d’anciennes préférences locales.
+    private static func isMirrorable(_ key: String) -> Bool {
+        ![SettingsKeys.apiKey, SettingsKeys.githubToken, SettingsKeys.geminiKey, "backupFolderBookmark"].contains(key)
+            && prefixes.contains { key.hasPrefix($0) }
+    }
 
     @MainActor static func save() {
-        let all = UserDefaults.standard.dictionaryRepresentation().filter { k, _ in prefixes.contains { k.hasPrefix($0) } }
+        let all = UserDefaults.standard.dictionaryRepresentation().filter { k, _ in isMirrorable(k) }
         guard let data = try? PropertyListSerialization.data(fromPropertyList: all, format: .binary, options: 0) else { return }
         try? data.write(to: StorageManager.shared.root.appendingPathComponent(fileName), options: .atomic)
     }
@@ -143,6 +149,6 @@ enum SettingsMirror {
         guard let data = try? Data(contentsOf: url),
               let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
         d.set(true, forKey: "settings_restored")
-        for (k, v) in dict where d.object(forKey: k) == nil { d.set(v, forKey: k) }
+        for (k, v) in dict where isMirrorable(k) && d.object(forKey: k) == nil { d.set(v, forKey: k) }
     }
 }

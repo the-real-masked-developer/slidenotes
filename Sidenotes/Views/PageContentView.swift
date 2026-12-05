@@ -86,7 +86,8 @@ struct PageContentView: View {
                     .overlay(alignment: .topLeading) {
                         if let lecture = content.lecture {
                             LectureFramesView(template: lecture, filled: lectureFilledSlots ?? Set(content.photos.compactMap(\.slot)),
-                                              hints: content.lectureHints)
+                                              hints: content.lectureHints, appearance: content.lectureNoteAppearance,
+                                              overrides: content.lectureNoteOverrides)
                         }
                     }
             }
@@ -1137,6 +1138,8 @@ struct LectureFramesView: View {
     let template: LectureTemplate
     let filled: Set<Int>
     var hints = false
+    var appearance: LectureNoteAppearance? = nil
+    var overrides: [Int: LectureNoteOverride] = [:]
     @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
 
     var body: some View {
@@ -1144,12 +1147,15 @@ struct LectureFramesView: View {
         let next = LectureGrid.nextSlot(filled: filled, count: f.slots.count)
         ZStack(alignment: .topLeading) {
             Color.clear
-            ForEach(Array((noteFrames ? f.notes + (f.extra.map { [$0] } ?? []) : []).enumerated()), id: \.offset) { _, r in
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Theme.lavender.opacity(0.16))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lavender.opacity(0.55), lineWidth: 0.6))
-                    .frame(width: r.width, height: r.height)
-                    .offset(x: r.minX, y: r.minY)
+            let style = appearance ?? LectureNoteAppearance(visible: noteFrames)
+            if style.visible {
+                ForEach(Array(template.noteRegions.enumerated()), id: \.offset) { index, region in
+                    let resolved = style.resolved(overrides[index])
+                    let outline = LectureNoteOutline.path(for: region, radius: 6)
+                    outline.fill(resolved.drawsFill ? Theme.lavender.opacity(0.16) : .clear)
+                        .overlay(outline.stroke(resolved.drawsBorder ? Theme.lavender.opacity(0.55) : .clear, lineWidth: 0.6))
+                        .frame(width: template.pageSize.width, height: template.pageSize.height, alignment: .topLeading)
+                }
             }
             if hints {
                 ForEach(Array(f.slots.enumerated()), id: \.offset) { i, r in

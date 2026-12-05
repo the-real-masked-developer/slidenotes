@@ -137,10 +137,10 @@ struct LectureModeSheet: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 20) {
                     pageOptions.frame(width: 330)
-                    LecturePagePreview(template: template).frame(maxWidth: 360, maxHeight: 440)
+                    LecturePagePreview(template: template, appearance: model.lectureNoteAppearance).frame(maxWidth: 360, maxHeight: 440)
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    LecturePagePreview(template: template).frame(maxWidth: .infinity, maxHeight: 360)
+                    LecturePagePreview(template: template, appearance: model.lectureNoteAppearance).frame(maxWidth: .infinity, maxHeight: 360)
                     pageOptions
                 }
             }
@@ -148,7 +148,8 @@ struct LectureModeSheet: View {
     }
 
     private var pageOptions: some View {
-        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected)
+        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected,
+                              noteAppearance: Binding(get: { model.lectureNoteAppearance }, set: { model.lectureNoteAppearance = $0 }))
     }
 
     // MARK: 3 · IA et démarrage
@@ -198,7 +199,7 @@ struct LectureModeSheet: View {
 struct LectureTemplatePicker: View {
     @Binding var template: LectureTemplate
     var keyboardConnected = false
-    @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
+    @Binding var noteAppearance: LectureNoteAppearance
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -258,11 +259,15 @@ struct LectureTemplatePicker: View {
                  ? (keyboardConnected ? "Clavier branché détecté. " : "") + "Outil Texte : touche la zone de notes d'une diapo, le texte s'y cale. Le stylet marche partout."
                  : "Écris dans la zone à côté de chaque diapo. Le clavier (outil Texte) marche aussi.")
                 .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
-            Toggle(isOn: $noteFrames.animation(Motion.snappy)) {
-                Text("Encadré violet autour des zones de notes").font(.caption.weight(.semibold))
+            Toggle(isOn: $noteAppearance.visible.animation(Motion.snappy)) {
+                Text("Afficher le fond et les bordures des notes").font(.caption.weight(.semibold))
             }
             .tint(Theme.lavenderDeep)
             .accessibilityIdentifier("lecture.noteFrames")
+            Toggle("Fond des notes", isOn: $noteAppearance.fill).font(.caption)
+            Toggle("Bordures des notes", isOn: $noteAppearance.border).font(.caption)
+            Text("Le réglage général masque les deux sans effacer tes préférences. Maintiens un bloc de notes pour le personnaliser.")
+                .font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -334,10 +339,40 @@ struct MiniLecturePage: View {
     }
 }
 
+/// Contour commun des notes, en coordonnées de page. Les rectangles historiques
+/// conservent leurs coins arrondis ; le L forme un seul contour sans trait de jonction.
+enum LectureNoteOutline {
+    static func path(for region: LectureGrid.NoteRegion, radius: CGFloat) -> Path {
+        if region.rectangles.count == 1, let rect = region.rectangles.first {
+            return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+        }
+        let points = region.outline
+        guard points.count >= 3 else { return Path() }
+        func near(_ corner: CGPoint, toward neighbor: CGPoint) -> CGPoint {
+            let dx = neighbor.x - corner.x, dy = neighbor.y - corner.y
+            let length = hypot(dx, dy)
+            guard length > 0 else { return corner }
+            let t = min(radius / length, 0.5)
+            return CGPoint(x: corner.x + dx * t, y: corner.y + dy * t)
+        }
+        return Path { path in
+            for i in points.indices {
+                let corner = points[i]
+                let before = near(corner, toward: points[(i + points.count - 1) % points.count])
+                let after = near(corner, toward: points[(i + 1) % points.count])
+                if i == 0 { path.move(to: before) } else { path.addLine(to: before) }
+                path.addQuadCurve(to: after, control: corner)
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
 /// Aperçu fidèle d'une page à cadres : diapos (les premières remplies), cadre suivant, zones de notes.
 struct LecturePagePreview: View {
     let template: LectureTemplate
     var mini = false
+    var appearance: LectureNoteAppearance? = nil
     @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
 
     var body: some View {
@@ -354,11 +389,18 @@ struct LecturePagePreview: View {
                        lineWidth: 1)
             let f = template.frames
             if !mini {
-                for (i, z) in (f.notes + (f.extra.map { [$0] } ?? [])).enumerated() {
-                    let zr = r(z)
-                    if noteFrames {
-                        ctx.fill(Path(roundedRect: zr, cornerRadius: 4), with: .color(Theme.lavender.opacity(0.22)))
+                let regions = template.noteRegions
+                let style = appearance ?? LectureNoteAppearance(visible: noteFrames)
+                if style.visible {
+                    let transform = CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: ox, ty: oy)
+                    for region in regions {
+                        let outline = LectureNoteOutline.path(for: region, radius: 4 / max(k, 0.001)).applying(transform)
+                        if style.drawsFill { ctx.fill(outline, with: .color(Theme.lavender.opacity(0.22))) }
+                        if style.drawsBorder { ctx.stroke(outline, with: .color(Theme.lavender.opacity(0.55)), lineWidth: 0.6) }
                     }
+                }
+                for (i, z) in regions.flatMap(\.rectangles).enumerated() {
+                    let zr = r(z)
                     if template.keyboardNotes {
                         for j in 0..<(i < 2 ? 3 : 0) {
                             let w = zr.width * [0.8, 0.62, 0.7][j]

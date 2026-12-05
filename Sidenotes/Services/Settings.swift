@@ -48,9 +48,30 @@ enum SettingsKeys {
     /// Afficher le texte lu sous la photo (par défaut : non ; il est quand même lu pour la recherche et l'IA).
     static let showSlideTextKey = "photo.showText"
     static var showSlideTextByDefault: Bool { UserDefaults.standard.object(forKey: showSlideTextKey) as? Bool ?? false }
-    /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : oui ; toujours conservé en mémoire).
+    /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : non ; toujours conservé en mémoire).
     static let schemaTextKey = "ocr.schemaText"
-    static var schemaTextByDefault: Bool { UserDefaults.standard.object(forKey: schemaTextKey) as? Bool ?? true }
+    static var schemaTextByDefault: Bool { CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: UserDefaults.standard.object(forKey: schemaTextKey) as? Bool) }
+
+    /// Liste positive de préférences, jamais de suppression de domaine entier.
+    @MainActor static func resetDisplayAndInputPreferences() {
+        let keys = [flashMode, autoCaptureDefault, enhanceDefault, showSlideTextKey, schemaTextKey,
+                    PaperStyle.key, PaperTone.key, SideNotes.enabledKey, SideNotes.diagramModeKey,
+                    NotebookEditorModel.layoutKey, PressureCurve.defaultKey, EnergyProfile.key,
+                    AppTheme.key, "keyboard.font", "keyboard.size", "ink.pressure", "ink.tilt",
+                    "ink.scribbleErase", "fingerDrawing", "gesture.tapUndo", "editor.floatingBar",
+                    SlidePhoto.captionSizeKey, LectureTemplate.noteFramesKey, "lecture.manual", "lecture.autoCrop",
+                    CompanionSettings.enabledKey, CompanionSettings.bubblesKey, CompanionSettings.tricksKey,
+                    chatModel, imageModel, aiProvider, shortcutName, githubModel, geminiModel, geminiImageModel,
+                    imageProvider, SideNotes.kindsKey, "geminiRouting", "githubFallback", "notesLanguage", "studyField",
+                    BackupManager.enabledKey, "lecture.role",
+                    "tool.penStyle", "tool.penColors", "tool.penColorIndex", "tool.penWidthIndex",
+                    "tool.hlColors", "tool.hlColorIndex", "tool.hlWidthIndex", "tool.eraserPartial",
+                    "tool.eraserWidthIndex", "tool.shapeSnap", "tool.penStab", "tool.penEngine", "tool.penEngineChoice",
+                    "tool.gpenWidths", "tool.penStraight", "tool.hlStab", "tool.hlStraight", "tool.hlOpacity",
+                    "tool.lassoShape", "tool.penPalette", "tool.hlPalette", "tool.penWidths", "tool.hlWidths", "tool.eraserWidths"]
+        for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+        SettingsMirror.save()
+    }
 }
 
 enum Keychain {

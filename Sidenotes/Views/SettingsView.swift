@@ -8,10 +8,14 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = true
     @AppStorage(SettingsKeys.enhanceDefault) private var enhance = false
     @AppStorage(SettingsKeys.showSlideTextKey) private var showSlideText = false
-    @AppStorage(SettingsKeys.schemaTextKey) private var schemaText = true
+    @AppStorage(SettingsKeys.schemaTextKey) private var schemaText = CaptureDisplayDefaults.schemaText
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
     @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
+    @AppStorage(PaperTone.key) private var paperTone = PaperTone.white.rawValue
+    @AppStorage(EnergyProfile.key) private var energy = EnergyProfile.balanced.rawValue
+    @State private var confirmReset = false
+    @State private var resetMessage: String?
     @AppStorage(SettingsKeys.aiProvider) private var provider = AIProvider.gemini.rawValue
     @AppStorage(SettingsKeys.githubModel) private var githubModel = SettingsKeys.defaultGithubModel
     @State private var githubToken = ""
@@ -61,6 +65,25 @@ struct SettingsView: View {
                 CompanionSection()
                 UpdateSection()
                 AppearanceSection()
+                Section {
+                    Picker("Profil énergétique", selection: $energy) {
+                        ForEach(EnergyProfile.allCases) { profile in
+                            Text(profile.title).tag(profile.rawValue)
+                        }
+                    }
+                    Text("Performance : tous les points disponibles, aperçu jusqu’à 120 i/s. Équilibré : cible 120 points/s, aperçu 60 i/s. Autonomie maximale : cible 60 points/s, aperçu 60 i/s. Les angles et changements de pression importants restent prioritaires. Le moteur natif et la fréquence matérielle ne sont pas modifiés.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("Autonomie")
+                } footer: {
+                    Text("Profils manuels expérimentaux. La fréquence réellement disponible dépend de l’appareil. Les gains de batterie restent à mesurer.")
+                }
+                Section {
+                    Button("Réinitialiser les paramètres par défaut", role: .destructive) { confirmReset = true }
+                    if let resetMessage { Text(resetMessage).font(.footnote) }
+                } footer: {
+                    Text("Les carnets, sauvegardes, palettes, clés API, données financières et dossiers restent intacts.")
+                }
                 }
 
                 if tab == .capture {
@@ -117,13 +140,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("Enregistrement du carnet", value: "10 min ou 500 objets")
-                    Text("Enregistrement immédiat à la fermeture d'un onglet, au passage en arrière-plan et sur alerte de batterie critique (5 % ou moins), si iOS le permet. Clavier et tableaux restent enregistrés rapidement. Une extinction brutale ou un crash peuvent interrompre l'enregistrement.")
+                    LabeledContent("Enregistrement du carnet", value: "20 min")
+                    Text("Enregistrement immédiat à la fermeture d'un onglet, à la perte de focus et aux seuils de batterie 5 % et 1 %, si iOS le permet. Clavier et tableaux restent enregistrés rapidement. Une extinction brutale ou un crash peuvent interrompre l'enregistrement.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Toggle("Sauvegarde automatique (.sidenotes)", isOn: $autoBackup)
                         .disabled(chooseDataFolder == nil)
                         .onChange(of: autoBackup) { _, _ in backup.resumePending() }
-                    if autoBackup {
+                    Group {
                         LabeledContent("Dossier", value: backup.folderDescription)
                         Button(backup.usesExternalFolder ? "Changer de dossier" : "Choisir un dossier hors de l'app (recommandé)") {
                             storageError = nil
@@ -138,7 +161,7 @@ struct SettingsView: View {
                             Task { await backup.backupAll() }
                         } label: {
                             HStack {
-                                Text("Sauvegarder maintenant")
+                                Text("Sauvegarder la bibliothèque")
                                 if backup.isRunning { Spacer(); ProgressView() }
                             }
                         }
@@ -158,21 +181,23 @@ struct SettingsView: View {
                     Text("Sauvegardes")
                 } footer: {
                     Text(backup.usesExternalFolder
-                         ? "Archive complète des carnets modifiés après environ 10 minutes depuis leur premier enregistrement ou lors du passage en arrière-plan, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
-                         : "Archive complète après environ 10 minutes depuis le premier enregistrement modifié ou en arrière-plan, avec la version précédente. ⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
+                         ? "Archive automatique dans le même cycle de 20 minutes, avec la version précédente. Copies manuelles horodatées, indépendantes de la rotation automatique. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
+                         : "Archive automatique dans le même cycle de 20 minutes, avec la version précédente. Copies manuelles horodatées, indépendantes de la rotation automatique. ⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
                 }
                 LocalShareSection()
                 }
 
                 if tab == .pages {
                 Section {
-                    Picker("Papier", selection: $paper) {
-                        ForEach(PaperStyle.allCases) { Text($0.label).tag($0.rawValue) }
-                    }
+                    PaperTypePicker(style: Binding(get: { PaperStyle(rawValue: paper) ?? .lined },
+                                                   set: { paper = $0.rawValue }),
+                                    tone: PaperTone(rawValue: paperTone) ?? .white)
+                    PaperTonePicker(tone: Binding(get: { PaperTone(rawValue: paperTone) ?? .white },
+                                                   set: { paperTone = $0.rawValue }))
                 } header: {
                     Text("Pages")
                 } footer: {
-                    Text("Dans le carnet, le menu Exporter propose Goodnotes (bêta) et PDF avec aperçu.")
+                    Text("Ces valeurs sont les réglages de départ des nouveaux carnets. Les pages existantes conservent leurs réglages. Dans le carnet, le menu Exporter propose Goodnotes (bêta) et PDF avec aperçu.")
                 }
                 }
 
@@ -450,6 +475,20 @@ struct SettingsView: View {
                 }
                 }
             }
+            .confirmationDialog("Réinitialiser les paramètres ?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Réinitialiser", role: .destructive) {
+                    SettingsKeys.resetDisplayAndInputPreferences()
+                    noteKinds = Set(SideNotes.enabledKinds)
+                    BackupManager.shared.resumePending()
+                    resetMessage = "Paramètres réinitialisés. Rouvre un carnet pour réappliquer ses outils."
+                    Task {
+                        if let error = await AppIconPreferences.applyPrune() { resetMessage = "Paramètres réinitialisés. " + error }
+                    }
+                }
+                Button("Annuler", role: .cancel) {}
+            } message: {
+                Text("Aucun carnet, fichier, clé API, signet ou sauvegarde ne sera effacé.")
+            }
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
@@ -619,7 +658,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .capture: return "Appareil photo, flash, capture automatique et placement des diapos."
-        case .pages: return "Papier par défaut et écriture au clavier."
+        case .pages: return "Valeurs par défaut des nouveaux carnets : papier et écriture au clavier."
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud), sauvegardes et partage avec ton PC."
         case .app: return "Mises à jour, icône et thème de l'app."

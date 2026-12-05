@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
 
 // MARK: - Forme d'onglet (façon navigateur)
 
@@ -219,10 +221,53 @@ struct AddPagePanel: View {
 
 enum MoreAction { case ai, pageText, flashcards, exportPDF, exportPNG, exportNative, exportGoodnotes, search, rename, deletePage, newTab, paste, lecture }
 
+/// Le contrôle UIKit occupe exactement la zone interactive, sans agrandir uniquement
+/// son cadre SwiftUI. La cible est retenue par le coordinateur.
+private struct NotebookPasteControl: UIViewRepresentable {
+    let action: ([NSItemProvider]) -> Void
+
+    final class Coordinator: UIResponder {
+        var action: ([NSItemProvider]) -> Void
+        init(action: @escaping ([NSItemProvider]) -> Void) {
+            self.action = action
+            super.init()
+            pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: [
+                NotebookEditorModel.clipType, UTType.image.identifier, UTType.plainText.identifier,
+                UTType.text.identifier
+            ])
+        }
+
+        override func paste(itemProviders: [NSItemProvider]) {
+            action(itemProviders)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> UIPasteControl {
+        var config = UIPasteControl.Configuration()
+        config.displayMode = .iconAndLabel
+        config.baseBackgroundColor = UIColor(Theme.card)
+        config.baseForegroundColor = UIColor(Theme.ink)
+        config.cornerStyle = .fixed
+        config.cornerRadius = 12
+        let control = UIPasteControl(configuration: config)
+        control.target = context.coordinator
+        control.accessibilityLabel = "Coller (photo, texte, image, encre…)"
+        control.accessibilityIdentifier = "notebook.paste"
+        return control
+    }
+
+    func updateUIView(_ control: UIPasteControl, context: Context) {
+        context.coordinator.action = action
+    }
+}
+
 struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
     @AppStorage(CompanionSettings.enabledKey) private var companion = true
     let compact: Bool
+    let onPaste: ([NSItemProvider]) -> Void
     let action: (MoreAction) -> Void
     @Environment(LibraryStore.self) private var store
 
@@ -240,7 +285,9 @@ struct MorePanel: View {
                         PanelRow(icon: land ? "rectangle.portrait" : "rectangle",
                                  title: land ? "Passer en portrait" : "Passer en paysage") { model.setLandscape(!land, pages: [id]) }
                     }
-                    PanelRow(icon: "doc.on.clipboard", title: "Coller (photo, texte, image, encre…)") { action(.paste) }
+                    NotebookPasteControl(action: onPaste)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
                     PanelRow(icon: "plus.square.on.square", title: "Dupliquer la page") {
                         if let id = model.currentPageID { model.duplicatePage(id) }
                     }
