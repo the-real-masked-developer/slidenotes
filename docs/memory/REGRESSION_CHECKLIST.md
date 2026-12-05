@@ -100,3 +100,5 @@
 - RG-63 : ne jamais rendre la configuration dépendante d'une confirmation de changement d'icône système. Le choix primaire doit être au niveau du paquet ; contrôler l'ancien alias. Pour collage, vérifier le vrai contrôle UIKit activé, la remise des fournisseurs et la persistance du texte, pas seulement la disparition d'une alerte.
 
 - RG-64 : créer via entrée normale et entrée cours directe ; tester couverture par défaut, réouverture et préférence persistante, vérifier absence des interrupteurs redondants. Naviguer après fermeture du formulaire ; ne pas dupliquer en cas d'échec disque. La CI avec bibliothèque locale fraîche ne prouve pas fonctionnement avec données existantes/iCloud/appareil réel.
+
+- RG-65 : ne pas tester uniquement le chemin direct cours ou le carnet sans couverture. Tester les deux configurations exactes utilisateur depuis Nouveau carnet, titre vide, sélectionner réellement chaque option, confirmer ouverture et propriétés persistées après relance. Ne pas déduire une validation globale d'une campagne ciblée.

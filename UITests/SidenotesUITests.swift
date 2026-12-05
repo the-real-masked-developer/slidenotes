@@ -536,6 +536,90 @@ final class SidenotesUITests: XCTestCase {
         shot("creation-cours-reg64")
     }
 
+    // MARK: RG-65 — parcours exacts signalés sur iPad réel
+
+    private func selectCreationOption(_ id: String) {
+        let option = app.buttons[id].firstMatch
+        let form = app.scrollViews["newNotebook.form"].firstMatch
+        // Défilement vertical du formulaire, en dehors des carrousels horizontaux.
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        for _ in 0..<12 where !option.exists || !option.isHittable {
+            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.78))
+            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.25))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(option.exists && option.isHittable, "Option visible : \(id)")
+        option.tap()
+        XCTAssertTrue(waitUntil(3) { option.isSelected }, "Option sélectionnée : \(id)")
+    }
+
+    private func libraryNotebookIDs() -> Set<String> {
+        Set(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.notebook."))
+            .allElementsBoundByIndex.map(\.identifier))
+    }
+
+    private func createExactNotebook(previousIDs: Set<String>, expected: [String], screenshot: String) {
+        shot(screenshot + "-formulaire")
+        let create = app.buttons["newNotebook.create"].firstMatch
+        XCTAssertTrue(create.exists && create.isHittable, "Créer est accessible")
+        create.tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "Ouverture effective après création")
+        XCTAssertFalse(app.descendants(matching: .any)["newNotebook.creationError"].exists)
+        shot(screenshot + "-ouvert")
+        goHome()
+        XCTAssertTrue(waitUntil(10) { self.libraryNotebookIDs().subtracting(previousIDs).count == 1 }, "Un seul nouveau carnet")
+        let ids = libraryNotebookIDs().subtracting(previousIDs)
+        guard let id = ids.first else { XCTFail("Carnet absent"); return }
+        app.terminate()
+        app.launch()
+        passSetup()
+        let created = app.buttons[id].firstMatch
+        XCTAssertTrue(created.waitForExistence(timeout: 10), "Même carnet conservé après relance")
+        let description = created.value as? String ?? ""
+        for property in expected {
+            XCTAssertTrue(description.components(separatedBy: ", ").contains(property), "Propriété persistante : \(property) ; reçu : \(description)")
+        }
+        created.tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "Réouverture effective du même carnet")
+        shot(screenshot + "-reouvert")
+    }
+
+    func testCreateExactPortraitLectureNotebook() {
+        let before = libraryNotebookIDs()
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 8))
+        // Aucun titre saisi : reproduire le titre automatique de l'application.
+        selectCreationOption("newNotebook.kind.lecture")
+        selectCreationOption("lecture.portrait")
+        selectCreationOption("lecture.count.2")
+        selectCreationOption("coverStyle.minimal")
+        selectCreationOption("coverLabel.card")
+        selectCreationOption("coverFont.system-serif")
+        selectCreationOption("paperStyle.lined")
+        selectCreationOption("paperTone.white")
+        selectCreationOption("layout.portrait")
+        createExactNotebook(previousIDs: before, expected: ["Cours avec diapos", "Portrait", "2 diapos par page",
+            "Avec couverture", "Minimal", "Carte", "New York", "Ligné", "Blanc"],
+            screenshot: "rg65-cours-portrait")
+    }
+
+    func testCreateExactLandscapeFreeNotebook() {
+        let before = libraryNotebookIDs()
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 8))
+        selectCreationOption("newNotebook.kind.free")
+        selectCreationOption("coverColor.2") // Sauge
+        selectCreationOption("coverStyle.classic")
+        selectCreationOption("coverLabel.capsule")
+        selectCreationOption("coverFont.system")
+        selectCreationOption("paperStyle.grid")
+        selectCreationOption("paperTone.white")
+        selectCreationOption("layout.landscape")
+        createExactNotebook(previousIDs: before, expected: ["Carnet libre", "Sauge", "Classique", "Pastille",
+            "SF Pro", "Quadrillé", "Blanc", "Paysage", "Avec couverture"],
+            screenshot: "rg65-libre-paysage")
+    }
+
     func testLectureNotebookAtCreation() {
         // Directement depuis la bibliothèque : ＋ › Nouveau cours avec diapos (fenêtre préréglée en mode cours).
         app.buttons["Ajouter"].firstMatch.tap()

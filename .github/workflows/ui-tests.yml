@@ -38,8 +38,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == "refs/heads/chatgpt/notebook-creation-hotfix" ]]; then
-            # RG-64 : campagne ciblée autorisée par l'utilisateur, pas une validation globale.
-            matrix=$(python3 scripts/ui_test_shards.py plan | python3 -c 'import json,sys; p=json.load(sys.stdin); n="testCreateCourseFromNewNotebook"; assert sum(n in s["expected"] for s in p["include"])==1; print(json.dumps({"include":[{"group":"creation-carnet","filters":["SidenotesUITests/SidenotesUITests/"+n],"expected":[n]}]},separators=(",",":")))')
+            # RG-64/65 : seulement les trois parcours de création, jamais les tests sans rapport.
+            matrix=$(python3 scripts/ui_test_shards.py plan | python3 -c 'import json,sys; p=json.load(sys.stdin); names=["testCreateCourseFromNewNotebook","testCreateExactPortraitLectureNotebook","testCreateExactLandscapeFreeNotebook"]; assert all(sum(n in s["expected"] for s in p["include"])==1 for n in names); print(json.dumps({"include":[{"group":"creation-carnet","filters":["SidenotesUITests/SidenotesUITests/"+n for n in names],"expected":names}]},separators=(",",":")))')
           else
             python3 -m unittest discover -s scripts -p 'test_ui_test_shards.py'
             matrix=$(python3 scripts/ui_test_shards.py plan)

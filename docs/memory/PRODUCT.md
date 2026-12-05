@@ -83,3 +83,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - Dernière confirmation : réalisation continue de l'ensemble des exigences restantes sur PR #57 ; les commits intermédiaires ne constituent pas des lots à livrer ou à valider séparément. Une seule CI de livraison sur le candidat complet, sans supprimer les tests existants ; aucune publication intermédiaire volontaire.
 
 - 05/12/2026 — retour v1.0.189 : utilisateur ne peut pas créer un carnet ; formulaire de création doit avoir **un seul interrupteur « Afficher bordures et fonds des notes »**, pas les deux interrupteurs fond/bordure séparés. Appliquer également à la feuille Mode cours partagée ; préserver les réglages fins par bloc et les préférences enregistrées, sans modifier la géométrie.
+
+- 05/12 — tests de création exigés : après résolution RG-64 isolée, parcours Cours avec diapos / portrait / 2 diapos / sans titre / Minimal / Carte / New York / Ligné / Blanc / portrait ; autre parcours Carnet libre / Sauge / Classique / Pastille / SF Pro / Quadrillé / Blanc / paysage. Ne pas relancer les tests sans rapport pour cette correction.

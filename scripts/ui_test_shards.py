@@ -7,7 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 # Répartition de la dernière campagne verte avant CI-03 (b7007e1).
-GROUPS = json.loads("""{"clavier-collage":["testPasteTextFromOtherApp","testKeyboardFastTypingNoRollback","testKeyboardOverflowKeepsEverything","testPersistenceAfterRelaunch","testNewPageLikePrevious"],"compagnon-couvertures":["testCompanionDance","testCoverLabelChoice","testCompanionMenu","testKeyboardPageTitleStyle","testNewNotebookSheetDarkMode","testCreateCourseFromNewNotebook"],"navigation-outils":["testTapOpensNotebook","testLongPressSelects","testItemMenuAndFavorite","testDrawUndoRedo","testFloatingBarToggle","testHighlighterInFloatingBar","testLectureModeAndAIPanel","testLectureNotebookAtCreation","testPagesPanelAndSettingsScreens"]}""")
+GROUPS = json.loads("""{"clavier-collage":["testPasteTextFromOtherApp","testKeyboardFastTypingNoRollback","testKeyboardOverflowKeepsEverything","testPersistenceAfterRelaunch","testNewPageLikePrevious"],"compagnon-couvertures":["testCompanionDance","testCoverLabelChoice","testCompanionMenu","testKeyboardPageTitleStyle","testNewNotebookSheetDarkMode","testCreateCourseFromNewNotebook","testCreateExactPortraitLectureNotebook","testCreateExactLandscapeFreeNotebook"],"navigation-outils":["testTapOpensNotebook","testLongPressSelects","testItemMenuAndFavorite","testDrawUndoRedo","testFloatingBarToggle","testHighlighterInFloatingBar","testLectureModeAndAIPanel","testLectureNotebookAtCreation","testPagesPanelAndSettingsScreens"]}""")
 TEST_PATTERN = re.compile(r"^\s*func (test\w+)\s*\(", re.MULTILINE)
 
 

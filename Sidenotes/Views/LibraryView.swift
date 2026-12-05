@@ -137,6 +137,27 @@ struct FolderContentView: View {
     private var subfolders: [LibraryFolder] { store.subfolders(of: folderID) }
     private var docs: [ScanDocument] { store.documents(in: folderID) }
 
+    /// Résumé accessible des propriétés réellement enregistrées, sans modifier l'apparence de la tuile.
+    private func notebookDescription(_ doc: ScanDocument) -> String {
+        var parts = [doc.lectureTemplate == nil ? "Carnet libre" : "Cours avec diapos"]
+        if let page = doc.slides.first(where: { !$0.isCover }) {
+            let paper = PaperSpec.of(page, in: doc)
+            parts += [paper.style.label, paper.tone.label,
+                      page.lecture?.landscape == true || (page.lecture == nil && (page.landscape ?? doc.landscape ?? false)) ? "Paysage" : "Portrait"]
+            if let template = page.lecture { parts.append("\(template.count) diapos par page") }
+        }
+        if doc.slides.contains(where: { $0.isCover }) {
+            parts.append("Avec couverture")
+            if let i = Swatches.covers.firstIndex(of: doc.coverHex ?? ""), Swatches.coverNames.indices.contains(i) {
+                parts.append(Swatches.coverNames[i])
+            }
+            parts.append((doc.coverStyle.flatMap(CoverStyle.init(rawValue:)) ?? .classic).label)
+            parts.append(doc.coverLabel.flatMap(CoverLabel.init(rawValue:))?.label ?? "Auto")
+            parts.append(NoteFonts.label(doc.coverFont ?? "system-serif"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             AppBackground()
@@ -188,6 +209,8 @@ struct FolderContentView: View {
                                     .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
                             }
                             .buttonStyle(PressStyle())
+                            .accessibilityIdentifier("library.notebook.\(doc.id.uuidString)")
+                            .accessibilityValue(notebookDescription(doc))
                             .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
@@ -881,6 +904,7 @@ struct NewNotebookSheet: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
+            .accessibilityIdentifier("newNotebook.form")
             .scrollDismissesKeyboard(.interactively)
             .disabled(creating || pendingCreation != nil)
             .safeAreaInset(edge: .bottom) {
