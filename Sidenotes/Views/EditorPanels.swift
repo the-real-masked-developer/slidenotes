@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Forme d'onglet (façon navigateur)
 
@@ -223,6 +224,7 @@ struct MorePanel: View {
     @Bindable var model: NotebookEditorModel
     @AppStorage(CompanionSettings.enabledKey) private var companion = true
     let compact: Bool
+    let onPaste: ([NSItemProvider]) -> Void
     let action: (MoreAction) -> Void
     @Environment(LibraryStore.self) private var store
 
@@ -240,7 +242,13 @@ struct MorePanel: View {
                         PanelRow(icon: land ? "rectangle.portrait" : "rectangle",
                                  title: land ? "Passer en portrait" : "Passer en paysage") { model.setLandscape(!land, pages: [id]) }
                     }
-                    PanelRow(icon: "doc.on.clipboard", title: "Coller (photo, texte, image, encre…)") { action(.paste) }
+                    PasteButton(supportedContentTypes: NotebookEditorModel.pasteTypes, payloadAction: onPaste)
+                        .labelStyle(.titleAndIcon)
+                        .tint(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityLabel("Coller (photo, texte, image, encre…)")
                     PanelRow(icon: "plus.square.on.square", title: "Dupliquer la page") {
                         if let id = model.currentPageID { model.duplicatePage(id) }
                     }

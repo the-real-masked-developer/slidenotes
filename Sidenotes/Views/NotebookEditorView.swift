@@ -858,7 +858,11 @@ private struct EditorScreen: View {
         .buttonStyle(PressStyle())
         .popover(isPresented: $showMorePanel) {
             MorePanel(model: model, compact: compact,
-                      action: { a in
+                      onPaste: { providers in
+                          let page = model.currentPageID
+                          showMorePanel = false
+                          model.paste(providers: providers, on: page)
+                      }, action: { a in
                           showMorePanel = false
                           // On laisse la fenêtre se fermer avant d'en ouvrir une autre.
                           DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {

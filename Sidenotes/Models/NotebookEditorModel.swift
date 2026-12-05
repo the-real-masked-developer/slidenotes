@@ -2324,6 +2324,7 @@ final class NotebookEditorModel {
         var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
     }
     static let clipType = "com.monnom.sidenotes.clip"
+    static var pasteTypes: [UTType] { [UTType(exportedAs: clipType), .image, .plainText] }
 
     /// Copie la sélection : pour Sidenotes (tout le contenu), et pour les autres apps (image + texte).
     func copySelection() {
@@ -2358,16 +2359,70 @@ final class NotebookEditorModel {
         toast = "Coupé"
     }
 
-    /// Colle sur la page affichée : contenu de Sidenotes (sélectionné, prêt à déplacer), image ou texte d'une autre app.
+    /// Le bouton système livre uniquement les objets explicitement autorisés par le toucher.
+    /// Les chargements asynchrones ne bloquent pas le fil UI pendant le transfert inter-apps.
+    func paste(providers: [NSItemProvider], on requestedPage: UUID? = nil, at point: CGPoint? = nil) {
+        guard let page = requestedPage ?? currentPageID, slide(page) != nil else {
+            toast = "Ouvre une page pour coller"
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(Self.clipType) {
+                    let data: Data? = await withCheckedContinuation { continuation in
+                        provider.loadDataRepresentation(forTypeIdentifier: Self.clipType) { data, _ in
+                            continuation.resume(returning: data)
+                        }
+                    }
+                    if let data, let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+                        self.insertPasted(clip: clip, on: page, at: point)
+                        return
+                    }
+                }
+            }
+            for provider in providers where provider.canLoadObject(ofClass: UIImage.self) {
+                let image: UIImage? = await withCheckedContinuation { continuation in
+                    provider.loadObject(ofClass: UIImage.self) { image, _ in
+                        continuation.resume(returning: image as? UIImage)
+                    }
+                }
+                if let image { self.insertPasted(image: image, on: page, at: point); return }
+            }
+            for provider in providers where provider.canLoadObject(ofClass: NSString.self) {
+                let text: String? = await withCheckedContinuation { continuation in
+                    provider.loadObject(ofClass: NSString.self) { text, _ in
+                        continuation.resume(returning: (text as? NSString).map { $0 as String })
+                    }
+                }
+                if let text, !text.isEmpty { self.insertPasted(text: text, on: page, at: point); return }
+            }
+            self.toast = "Rien à coller"
+        }
+    }
+
+    /// Menu contextuel existant : lecture seulement après un geste explicite.
     func paste(on requestedPage: UUID? = nil, at point: CGPoint? = nil) {
-        guard let page = requestedPage ?? currentPageID, let slide = slide(page) else { toast = "Ouvre une page pour coller"; return }
+        guard let page = requestedPage ?? currentPageID, slide(page) != nil else { toast = "Ouvre une page pour coller"; return }
         let pb = UIPasteboard.general
+        if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+            insertPasted(clip: clip, on: page, at: point)
+        } else if let image = pb.image {
+            insertPasted(image: image, on: page, at: point)
+        } else if let text = pb.string, !text.isEmpty {
+            insertPasted(text: text, on: page, at: point)
+        } else { toast = "Rien à coller" }
+    }
+
+    private func insertPasted(clip: ClipPayload? = nil, image: UIImage? = nil, text: String? = nil,
+                              on page: UUID, at point: CGPoint?) {
+        guard let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
         let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
         finalizeSelection()
-        if let data = pb.data(forPasteboardType: Self.clipType), let clip = try? JSONDecoder().decode(ClipPayload.self, from: data) {
+        if let clip {
             pasteClip(clip, on: page, pageSize: pageSize, at: point)
-        } else if let image = pb.image {
+        } else if let image {
             let id = UUID()
             store.writePageImage(image, id: id, in: docID)
             let aspect = image.size.width / max(image.size.height, 1)
@@ -2376,8 +2431,7 @@ final class NotebookEditorModel {
             startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [img], bounds: .zero))
             commit()
             toast = "Image collée"
-        } else if let text = pb.string, !text.isEmpty {
-            // Long texte : toute la largeur ; la police s'ajuste pour que tout tienne dans la page (rien n'est coupé).
+        } else if let text, !text.isEmpty {
             let full = pageSize.width - 2 * PageMetrics.margin
             var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
             box.autoFit = true
@@ -2385,8 +2439,6 @@ final class NotebookEditorModel {
             startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [], bounds: .zero))
             commit()
             toast = "Texte collé"
-        } else {
-            toast = "Rien à coller"
         }
     }
 

@@ -439,8 +439,7 @@ final class SidenotesUITests: XCTestCase {
         openMore()
         let paste = app.buttons["Coller (photo, texte, image, encre…)"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        // Toucher normal (≈ 60 s d'attente derrière l'alerte « Autoriser le collage ») : le toucher via l'écran
-        // laissait ensuite l'app sans réponse aux requêtes du test (CI-03, run 47459193461).
+        // Bouton de collage système : livraison autorisée des NSItemProvider, sans lecture directe du presse-papiers.
         paste.tap()
         allowPasteIfAsked()
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")

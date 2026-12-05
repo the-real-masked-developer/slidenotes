@@ -469,3 +469,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 / PR57 : correction des deux erreurs SwiftUI `ordinaryBody` des compilations 47536335794 et 47536335773 ; snapshot manuel complet, réinitialisation étendue, Prune au premier setup vide et reset, protection archive v2, focus inactif. CI globale et essais iPad encore requis. Aucun merge ni publication intermédiaire.
 
 - #55 : revue finale sécurité de rotation et format futur, focus du bloc vide, barre sans recouvrement en largeur réduite. Les résultats CI doivent porter sur la tête courante de PR57, pas sur les commits précédents.
+
+- #55 : 5fcbb08 IPA verte (47537465194), UI rouge (47537465297), seul `testPasteTextFromOtherApp` timeout snapshot après autorisation. Candidat correctif : PasteButton système et chargement NSItemProvider asynchrone depuis ⋯ ; chemin d'insertion partagé, test/assertion/capture conservés. CI exacte à vérifier, pas de fusion anticipée.

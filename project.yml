@@ -39,6 +39,9 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: true
         UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.monnom.sidenotes.clip
+            UTTypeDescription: Sélection Sidenotes
+            UTTypeConformsTo: [public.data, public.content]
           - UTTypeIdentifier: com.monnom.sidenotes.notebook
             UTTypeDescription: Cahier Sidenotes
             UTTypeConformsTo: [public.data, public.content]
