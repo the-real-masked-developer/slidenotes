@@ -365,7 +365,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 10 s après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
+| SYN-01 | P1 | Écrire, attendre 10 min après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -617,3 +617,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **CI-04 (05/12/2026, reprise ChatGPT, #53)** : retour ciblé à la partition verte CI-02 et à l'apparence réglée à chaque test. Conserver 19 UI + 16 encre, les contrôles de noms/couverture/compteurs, les attentes conditionnelles et le toucher sémantique corrigé par Claude (8e7cec3). CI 1782e7f : 31/35, 16/16 encre et COMP-06 vert ; quatre échecs UI (lancement, dessin doigt, deux couvertures de cours). Comparer la nouvelle campagne avant publication ; aucune assertion applicative retirée, aucune durée garantie.
 
 - **Résultat CI-04 / #53 (05/12/2026)** : 47470700672 (64f3de7), partition, compilation et quatre groupes verts, 35/35 XCTest, aucun ignoré. IPA 47468087993 verte sur base applicative identique ; pas de gain de durée affirmé. Validation physique à faire.
+
+- **RG-46 (#55, E01)** : remplace les seuils RG-29 de 10 s/30 par 600 s/500. Horloge simulée : 499/500, lot multiple, saturation, échéance non repoussée, brouillon, batterie inconnue/charge/5 %. Sur appareil : fermeture onglet actif/inactif, changement de scène, verrouillage, retour au carnet, batterie critique et arrêt normal si notification reçue ; réessai après échec, synchro, restauration des archives courante/précédente. Un crash/arrêt brutal peut perdre le lot ; clavier/tableaux inchangés. Archive à 600 s après persistance dirty et arrière-plan. Aucun test XCTest supprimé. CI à exécuter, autonomie à mesurer.

@@ -1305,10 +1305,35 @@ final class NotebookEditorModel {
         undoStack.append(current)
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
-        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
+        let next = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
+                            tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
+        let count = Self.changedObjectCount(from: current, to: next)
+        current = next
         historyVersion += 1
-        scheduleSave(committed: true)
+        scheduleSave(committed: true, objectCount: count)
+    }
+
+    /// Un trait ajouté, un objet modifié ou un lot d'objets ajoutés compte pour le seuil.
+    /// Les changements d'encre à nombre constant comptent au moins une opération validée :
+    /// ne pas rescanner chaque point du Pencil uniquement pour la comptabilité.
+    private static func changedObjectCount(from old: Snapshot, to new: Snapshot) -> Int {
+        func changes<T: Identifiable & Equatable>(_ a: [UUID: [T]], _ b: [UUID: [T]]) -> Int {
+            var count = 0
+            for page in Set(a.keys).union(b.keys) {
+                let before = a[page] ?? [], after = b[page] ?? []
+                guard before != after else { continue }
+                let previous = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let next = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                count += previous.keys.filter { next[$0] == nil }.count
+                count += next.values.filter { previous[$0.id] != $0 }.count
+            }
+            return count
+        }
+        let ink = Set(old.inks.keys).union(new.inks.keys).reduce(0) { count, page in
+            count + abs((new.inks[page]?.strokes.count ?? 0) - (old.inks[page]?.strokes.count ?? 0))
+        }
+        return max(1, ink + changes(old.boxes, new.boxes) + changes(old.images, new.images)
+                     + changes(old.photos, new.photos) + changes(old.tables, new.tables))
     }
 
     private func isSameAsCurrent() -> Bool {
@@ -1365,9 +1390,9 @@ final class NotebookEditorModel {
 
     // MARK: Enregistrement
 
-    func scheduleSave(committed: Bool = false) {
+    func scheduleSave(committed: Bool = false, objectCount: Int = 1) {
         let now = ProcessInfo.processInfo.systemUptime
-        let crossed = saveBatch.record(at: now, committed: committed)
+        let crossed = saveBatch.record(at: now, committed: committed, objectCount: objectCount)
         // Le premier changement arme l'échéance ; les suivants ne repoussent
         // jamais le délai, même lorsque le Pencil écrit sans interruption.
         guard saveTask == nil || crossed else { return }
@@ -1381,7 +1406,7 @@ final class NotebookEditorModel {
             guard !Task.isCancelled, let self else { return }
             self.saveTask = nil
             // Ne pas provoquer de rechargement de fusion pendant un geste.
-            // Le délai de 10 s est une échéance, pas une interruption du Pencil.
+            // Le délai de 10 min est une échéance, pas une interruption du Pencil.
             if self.inkGestureActive?() == true || self.objectDragging {
                 self.armSave(after: 0.25)
                 return
@@ -1488,7 +1513,7 @@ final class NotebookEditorModel {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
             saveBatch.record(at: ProcessInfo.processInfo.systemUptime, committed: false)
-            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.maxDelay
+            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.retryDelay
         } else {
             savedInkPrint = nextInkPrint
             saveBatch.markSaved()

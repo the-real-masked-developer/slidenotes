@@ -22,8 +22,9 @@ enum TextChunks {
 
 /// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
 struct SaveBatch {
-    static let maxDelay: TimeInterval = 10
-    static let maxCommits = 30
+    static let maxDelay: TimeInterval = 600
+    static let maxCommits = 500
+    static let retryDelay: TimeInterval = 10
     private(set) var firstChange: TimeInterval?
     private(set) var commits = 0
 
@@ -31,10 +32,10 @@ struct SaveBatch {
 
     /// Renvoie true uniquement lors du franchissement du seuil.
     @discardableResult
-    mutating func record(at now: TimeInterval, committed: Bool) -> Bool {
+    mutating func record(at now: TimeInterval, committed: Bool, objectCount: Int = 1) -> Bool {
         if firstChange == nil { firstChange = now }
         let wasDue = commits >= Self.maxCommits
-        if committed { commits = min(Self.maxCommits, commits + 1) }
+        if committed { commits += min(max(objectCount, 1), Self.maxCommits - commits) }
         return !wasDue && commits >= Self.maxCommits
     }
 
@@ -49,10 +50,17 @@ struct SaveBatch {
     }
 }
 
+/// Prévenir l'extinction sans sondage périodique ; -1 signifie batterie inconnue.
+enum EmergencySavePolicy {
+    static func needsSave(level: Float, charging: Bool) -> Bool {
+        !charging && level >= 0 && level <= 0.05
+    }
+}
+
 /// Une archive réussie ne valide que la génération réellement capturée.
 /// Les changements survenus pendant son écriture restent à sauvegarder.
 struct BackupRevisions {
-    static let interval: TimeInterval = 120
+    static let interval: TimeInterval = 600
     private(set) var dirty: [UUID: UInt64] = [:]
     private var revision: UInt64 = 0
 

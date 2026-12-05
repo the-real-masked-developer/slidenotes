@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import UIKit
 
 /// Carnet ouvert, façon GoodNotes : pages qui défilent, outils en haut, écriture directe.
 /// Onglets : plusieurs carnets ouverts, on passe de l'un à l'autre.
@@ -593,8 +594,18 @@ private struct EditorScreen: View {
 
     var body: some View {
         editorWithPresentations
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            model.flushForSceneChange()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in
+            saveIfBatteryCritical()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
+            saveIfBatteryCritical()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.flushForSceneChange() }
+            else { saveIfBatteryCritical() }
             // L'ordre des callbacks parent/enfant n'est pas garanti.
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
             if phase == .background { BackupManager.shared.flush() }
@@ -613,6 +624,10 @@ private struct EditorScreen: View {
             }
         }
         .onAppear {
+            #if !targetEnvironment(macCatalyst)
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            #endif
+            saveIfBatteryCritical()
             store.openNotebookID = model.docID
             if let doc = model.document { PhotoMode.shared.remember(doc) }
             if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
@@ -635,6 +650,16 @@ private struct EditorScreen: View {
                 if scenePhase == .active { model.pollRemote() }
             }
         }
+    }
+
+    private func saveIfBatteryCritical() {
+        #if !targetEnvironment(macCatalyst)
+        let device = UIDevice.current
+        let charging = device.batteryState == .charging || device.batteryState == .full
+        if EmergencySavePolicy.needsSave(level: device.batteryLevel, charging: charging) {
+            model.flushForSceneChange()
+        }
+        #endif
     }
 
     // MARK: Barre du haut (fixe, lavande unie)

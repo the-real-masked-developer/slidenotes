@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — E01, sauvegardes et autonomie (ChatGPT, 05/12/2026)
+- Utilisateur confirme 10 minutes OU 500 objets, sauvegarde immédiate à la fermeture d'onglet, arrière-plan et extinction si possible. Branche chatgpt/ipad-feedback-166, ChatGPT responsable. Le reste de #55 reste ouvert.
+- Implémenté : lot 600 s/500 modifications validées (objets ajoutés/supprimés/modifiés ; variation du nombre de traits ; geste encre à nombre constant au moins une opération), archives 600 s après persistance dirty, préservation des flush existants. Surveillance événementielle de batterie <=5 % hors charge et notification de terminaison si disponible ; aucun sondage périodique. Maintien du délai de réessai 10 s et des sauvegardes clavier/tableaux rapides ; aucune modification de format. Les archives conservent 2 générations. Aucun gain énergétique mesuré. Risque résiduel de perte du lot lors d'arrêt brutal ; iOS ne garantit pas de callback.
+- Tests purs adaptés et étendus (RG-46). À compiler en CI et à vérifier sur appareil. Pas de modification des branches Claude.
+ 
 ## Validation CI-04 / #53 — 05/12/2026 (ChatGPT)
 - ✅ Candidat 64f3de7 : campagne 47470700672 entièrement verte, compilation XCTest et 4 groupes réussis (19 UI + 16 encre, 35/35, aucun test ignoré). IPA 1782e7f : compilation et intégrité vertes (47468087993) ; comparaison exacte confirme que seuls tests, workflow UI et documentation ont changé depuis. Claude 8e7cec3 entièrement intégré ; sa dernière campagne 47468703051 est également verte.
 - Livraison demandée par l'utilisateur : fusion autorisée après ces contrôles ; publication stable par CI main et contrôle des artefacts à suivre. Vérification sur appareil physique non effectuée : gomme, latence, zoom, curseur Pencil, undo/sync et fidélité des exports restent à vérifier par l'utilisateur. Aucune courbe de pression modifiée.

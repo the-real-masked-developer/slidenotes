@@ -117,6 +117,9 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    LabeledContent("Enregistrement du carnet", value: "10 min ou 500 objets")
+                    Text("Enregistrement immédiat à la fermeture d'un onglet, au passage en arrière-plan et sur alerte de batterie critique (5 % ou moins), si iOS le permet. Clavier et tableaux restent enregistrés rapidement. Une extinction brutale ou un crash peuvent interrompre l'enregistrement.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Toggle("Sauvegarde automatique (.sidenotes)", isOn: $autoBackup)
                         .disabled(chooseDataFolder == nil)
                         .onChange(of: autoBackup) { _, _ in backup.resumePending() }
@@ -155,8 +158,8 @@ struct SettingsView: View {
                     Text("Sauvegardes")
                 } footer: {
                     Text(backup.usesExternalFolder
-                         ? "Chaque cahier est sauvegardé quelques secondes après chaque modification, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
-                         : "⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
+                         ? "Archive complète des carnets modifiés après environ 10 minutes depuis leur premier enregistrement ou lors du passage en arrière-plan, avec la version précédente. Ce dossier est hors de l'app : tes sauvegardes survivent même si l'app est supprimée. Pour restaurer : Mes cahiers › Importer."
+                         : "Archive complète après environ 10 minutes depuis le premier enregistrement modifié ou en arrière-plan, avec la version précédente. ⚠️ Ce dossier appartient à l'app : il est supprimé si l'app est supprimée (ce qui peut arriver avec l'installation gratuite). Choisis plutôt un dossier dans iCloud Drive ou ailleurs dans « Sur mon iPhone ». Pour restaurer : Mes cahiers › Importer.")
                 }
                 LocalShareSection()
                 }
