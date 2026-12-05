@@ -5,6 +5,7 @@ struct SelectionPreviewContent: View {
     let selection: NotebookEditorModel.Selection
     let ink: UIImage?
     let files: [UUID: UIImage]
+    var pageHeight: CGFloat = PageMetrics.minHeight
 
     var body: some View {
         let o = selection.bounds.origin
@@ -29,7 +30,7 @@ struct SelectionPreviewContent: View {
                     .position(x: t.frame.midX - o.x, y: t.frame.midY - o.y)
             }
             ForEach(selection.boxes) { box in
-                TextBoxStaticView(box: box, offset: o)
+                TextBoxStaticView(box: box, pageHeight: pageHeight, offset: o)
             }
             if let ink { Image(uiImage: ink).resizable() }
         }
@@ -481,7 +482,8 @@ struct SelectionLayer: View {
 
     static func chrome(rect: CGRect, page: CGSize, k: CGFloat, menu: CGSize) -> Chrome {
         // Mini-barre : jamais plus large que la page (page très dézoomée : elle rétrécit un peu).
-        let ms = min(k, (page.width - 8) / max(menu.width, 1))
+        let ms = max(0.001, min(k, max(page.width - 8, 1) / max(menu.width, 1),
+                                     max(page.height - 8, 1) / max(menu.height, 1)))
         let mw = menu.width * ms, mh = menu.height * ms
         let gap = 12 * k
         var y: CGFloat

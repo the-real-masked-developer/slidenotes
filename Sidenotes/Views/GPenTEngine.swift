@@ -19,6 +19,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let shapes: Bool
         let pressure: Bool
         let tilt: Bool
+        var pressureCurve: PressureCurve = .linear
     }
 
     struct Destination {
@@ -112,8 +113,10 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let isPencil = touch.type == .pencil
         let rawPressure = isPencil && touch.maximumPossibleForce > 0 ? touch.force / touch.maximumPossibleForce : 0.5
         guard p.x.isFinite, p.y.isFinite, rawPressure.isFinite, touch.timestamp.isFinite else { return nil }
+        let force = min(max(rawPressure, 0), 1)
+        let mapped = isPencil && config?.pressure == true ? (config?.pressureCurve.response(force) ?? force) : force
         return Sample(point: p, time: touch.timestamp,
-                      pressure: min(max(rawPressure, 0), 1),
+                      pressure: mapped,
                       azimuth: isPencil ? touch.azimuthAngle(in: target.coordinateView) : nil,
                       altitude: isPencil ? touch.altitudeAngle : nil)
     }
@@ -142,11 +145,11 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         return Dot(point: point, time: sample.time, width: w)
     }
 
-    /// Les deux derniers points des stylos restent provisoires ; les points
+    /// Les deux derniers points (quatre pour les grandes plumes) restent provisoires ; les points
     /// précédents ne sont plus recalculés. Le marqueur conserve sa fenêtre historique.
     private func settleAvailable() {
         guard let c = config, let target else { return }
-        let lookahead = c.nib == .marker ? 1 : 2
+        let lookahead = c.nib == .marker ? 1 : (c.nib == .fountain && c.width > 14 ? 4 : 2)
         while settledIndex + lookahead < real.count {
             let i = settledIndex, s = real[i]
             if c.nib == .marker {
@@ -195,14 +198,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         if c.nib == .fountain {
             width = GPenTMath.fountainAttack(width: width, nominal: c.width, distance: arcLengths[i])
             let unjoined = width
-            if i > 0, i + 1 < real.count {
-                width = GPenTMath.fountainJoinWidth(width: width, nominal: c.width, pressure: pressure,
-                    a: a, b: s.point, c: b,
-                    outerLeft: i >= 2 ? real[i - 2].point : nil,
-                    outerRight: i + 2 < real.count ? real[i + 2].point : nil,
-                    azimuth: s.azimuth, altitude: s.altitude,
-                    pressureEnabled: c.pressure, tiltEnabled: c.tilt)
-            }
+            width = GPenTMath.fountainWideJoinWidth(width: width, nominal: c.width, pressure: pressure,
+                index: i, count: real.count, point: { self.real[$0].point }, arc: { self.arcLengths[$0] },
+                azimuth: s.azimuth, altitude: s.altitude, pressureEnabled: c.pressure, tiltEnabled: c.tilt)
             return Dot(point: dot.point, time: dot.time, width: width, filterWidth: unjoined)
         }
         return Dot(point: dot.point, time: dot.time, width: width)

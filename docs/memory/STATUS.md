@@ -3,6 +3,34 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — courbe lissée et réinitialisation (ChatGPT, 05/12/2026)
+- Demande confirmée : lisser les segments et réinitialiser. Hermite monotone C1, tangentes précalculées, mêmes Bézier pour graphe et moteur, identité exacte en mode linéaire. Reset du carnet vers défaut global, reset des réglages vers usine. Anciens traits préservés, RG-53 étendu, CI/appareil requis.
+- Utilisateur demande de livrer le lot actuel avant de coder le reste de #55. Geler cette PR pour validation ; poursuivre ensuite sur branche séparée.
+ 
+## #55 — angles de plume (ChatGPT, 05/12/2026)
+- A06 : correction locale progressive au-delà de 14 pt, plafonnement aux deux points voisins avec fondu spatial, quatre échantillons provisoires (au lieu de deux pour grande plume uniquement). Le reste du trait, les anciennes encres, pression et calibrage ne sont pas modifiés. RG-51 calcul pur et test raster existant étendu, CI/appareil requis.
+ 
+## #55 — insertion des diapos (ChatGPT, 05/12/2026)
+- A04 : ordre linéaire des cadres de cours, déplacement par insertion sur l'intervalle source/destination, y compris entre pages. Les objets de notes et IDs des photos sont conservés. Une photo seule s'insère au lâcher ; le cadre source reste réservé pendant sa sélection. Conflit de réservation : remettre la photo au cadre source si libre ; sinon conserver comme photo libre. Une copie ne récupère pas l'ancien numéro de cadre. Sélection mixte transférée : photos libres, sans collision.
+- RG-50 tests purs ajoutés. Vérification CI et physique en attente ; annuler/rétablir, ordre et synchro à contrôler.
+ 
+## #55 — Pencil caméra (ChatGPT, 05/12/2026)
+- C01 : sélection en coordonnées normalisées dans UIScrollView zoomable ; recognizers UIKit séparés .pencil/.direct, OK actif seulement pour un cadre valide, Toute la photo disponible. C06 : garde de session et identifiant de capture AVFoundation contre résultats tardifs, retour de permission obsolète ignoré, résultat remis avant signal de fin.
+- RG-49 tests purs ajoutés. Le stylet réel, recadrage et cycle caméra restent à vérifier sur appareil. Pas de nouvelle interface majeure.
+ 
+## #55 — cours/caméra (ChatGPT, 05/12/2026)
+- Implémenté B01/B02, C03 (capture simple), C05/C06 (caméra cours, autres parcours à auditer), D01. Arrêt cours ne change que la page affichée et le modèle actif, garde photos/notes/ordre ; refuse pendant réservation photo ou écriture en attente.
+- Terminer utilise le binding de présentation et bloque les nouveaux déclenchements ; attend la capture en cours, renomme Rognage auto. Aucune modification du format. RG-48 tests purs ajoutés. À compiler et vérifier physiquement ; C06 non déclaré résolu sur tous les parcours. Pas de modification majeure de design sans maquette.
+ 
+## #55 — lot édition (ChatGPT, 05/12/2026)
+- Implémenté sur chatgpt/ipad-feedback-166 : A01, correctifs candidats A02/A03/A05. ABC garde édition des cellules, déplacement Objet/Lasso ; containment des textes et métriques de sélection liées à la page, références du drag des miniatures figées.
+- RG-47 tests purs ajoutés. À compiler et vérifier physiquement ; A03/A05 non déclarés résolus sans essai réel. Pas de modification majeure de design sans maquette.
+ 
+## #55 — E01, sauvegardes et autonomie (ChatGPT, 05/12/2026)
+- Utilisateur confirme 10 minutes OU 500 objets, sauvegarde immédiate à la fermeture d'onglet, arrière-plan et extinction si possible. Branche chatgpt/ipad-feedback-166, ChatGPT responsable. Le reste de #55 reste ouvert.
+- Implémenté : lot 600 s/500 modifications validées (objets ajoutés/supprimés/modifiés ; variation du nombre de traits ; geste encre à nombre constant au moins une opération), archives 600 s après persistance dirty, préservation des flush existants. Surveillance événementielle de batterie <=5 % hors charge et notification de terminaison si disponible ; aucun sondage périodique. Maintien du délai de réessai 10 s et des sauvegardes clavier/tableaux rapides ; aucune modification de format. Les archives conservent 2 générations. Aucun gain énergétique mesuré. Risque résiduel de perte du lot lors d'arrêt brutal ; iOS ne garantit pas de callback.
+- Tests purs adaptés et étendus (RG-46). À compiler en CI et à vérifier sur appareil. Pas de modification des branches Claude.
+ 
 ## Validation CI-04 / #53 — 05/12/2026 (ChatGPT)
 - ✅ Candidat 64f3de7 : campagne 47470700672 entièrement verte, compilation XCTest et 4 groupes réussis (19 UI + 16 encre, 35/35, aucun test ignoré). IPA 1782e7f : compilation et intégrité vertes (47468087993) ; comparaison exacte confirme que seuls tests, workflow UI et documentation ont changé depuis. Claude 8e7cec3 entièrement intégré ; sa dernière campagne 47468703051 est également verte.
 - Livraison demandée par l'utilisateur : fusion autorisée après ces contrôles ; publication stable par CI main et contrôle des artefacts à suivre. Vérification sur appareil physique non effectuée : gomme, latence, zoom, curseur Pencil, undo/sync et fidélité des exports restent à vérifier par l'utilisateur. Aucune courbe de pression modifiée.
@@ -417,3 +445,9 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 
 
 - 04/12/2026 — PR #45 : correctif RG-30 en cours sur branche intégrée. CI précédente IPA verte, UI rouge (-10,5 pt). Ancre SwiftUI du chrome fixe résolue dans le GeometryReader du volet ; aucune compensation constante. Nouvelle CI et validation physique requises.
+
+- #55 / RG-52 : bibliothèque (corbeille fixe/vider avec confirmation, sélection multiple et astuces), bouton cours direct et cycle sélecteur PDF corrigés sur la branche ChatGPT. Validation CI et appareil à confirmer.
+
+- #55 / RG-53 : courbe de pression monotone à cinq points, par carnet et défaut pour les créations/imports PDF ; métadonnée optionnelle compatible, moteur GPen T pour réponse personnalisée, validation physique à faire.
+
+- #55 / RG-54 : mode Multiple dans capture de cours active, stockage temporaire sur disque, insertion séquentielle, galerie des captures immédiates du mode cours et suppression par UUID. Erreur d’écriture explicite, photos restantes conservées ; appareil à vérifier.

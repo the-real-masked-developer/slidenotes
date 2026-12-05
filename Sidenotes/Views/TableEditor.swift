@@ -1,12 +1,11 @@
 import SwiftUI
 
 /// Tableaux en cours d'édition (outil Texte) : toucher une case pour écrire, barre au-dessus du tableau pour
-/// ajouter ou retirer des lignes et colonnes, le déplacer ou le supprimer.
+/// ajouter ou retirer des lignes et colonnes ou supprimer le tableau. Déplacement dans Objet/Lasso.
 struct TableEditorLayer: View {
     let model: NotebookEditorModel
     let pageID: UUID
     @FocusState private var focused: NotebookEditorModel.CellRef?
-    @State private var dragStart: [UUID: CGPoint] = [:]
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -25,9 +24,6 @@ struct TableEditorLayer: View {
                             .contentShape(Rectangle())
                             .onTapGesture { focused = NotebookEditorModel.CellRef(table: t.id, row: r, column: c) }
                     })
-                    // Quand une cellule est active, son appui long reste réservé à la
-                    // sélection de texte. Sinon maintenir puis déplacer depuis la grille.
-                    .simultaneousGesture(tableMove(t), including: focused?.table == t.id ? .subviews : .all)
                 }
                 .offset(x: t.origin.x, y: t.origin.y - 34)
             }
@@ -38,27 +34,7 @@ struct TableEditorLayer: View {
         .onAppear {
             if let ref = model.focusTableCell { DispatchQueue.main.async { focused = ref; model.focusTableCell = nil } }
         }
-        .onDisappear { model.setObjectDrag(false); model.flushTables() }
-    }
-
-    private func tableMove(_ t: PageTable) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .named("tablepage")))
-            .onChanged { value in
-                guard case .second(true, let drag?) = value, focused?.table != t.id else { return }
-                let start = dragStart[t.id] ?? t.origin
-                if dragStart[t.id] == nil { dragStart[t.id] = t.origin; model.setObjectDrag(true) }
-                model.updateTable(t.id, on: pageID) {
-                    $0.origin = CGPoint(x: max(0, start.x + drag.translation.width),
-                                        y: max(0, start.y + drag.translation.height))
-                }
-            }
-            .onEnded { _ in
-                guard dragStart.removeValue(forKey: t.id) != nil else { return }
-                model.setObjectDrag(false)
-                model.fitIntoPage(pageID, only: [t.id])
-                model.flushTables()
-            }
+        .onDisappear { model.flushTables() }
     }
 
     private func binding(_ id: UUID, _ r: Int, _ c: Int) -> Binding<String> {
@@ -76,21 +52,6 @@ struct TableEditorLayer: View {
 
     private func toolbar(_ t: PageTable) -> some View {
         HStack(spacing: 2) {
-            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                .font(.system(size: 13, weight: .bold))
-                .frame(width: 30, height: 28)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(coordinateSpace: .named("tablepage"))
-                    .onChanged { v in
-                        let start = dragStart[t.id] ?? t.origin
-                        if dragStart[t.id] == nil { dragStart[t.id] = t.origin }
-                        model.updateTable(t.id, on: pageID) {
-                            $0.origin = CGPoint(x: max(0, start.x + v.translation.width), y: max(0, start.y + v.translation.height))
-                        }
-                    }
-                    .onEnded { _ in dragStart[t.id] = nil; model.flushTables() })
-                .accessibilityLabel("Déplacer le tableau")
-            Divider().frame(height: 18)
             button("plus.rectangle", "Ajouter une ligne") {
                 model.updateTable(t.id, on: pageID) { $0.cells.append(Array(repeating: "", count: $0.columns)) }
             }

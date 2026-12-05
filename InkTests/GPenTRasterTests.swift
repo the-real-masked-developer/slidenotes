@@ -226,8 +226,10 @@ final class GPenTRasterTests: XCTestCase {
             let y: CGFloat = 40 + 0.6 * t
             points.append(CGPoint(x: x, y: y))
         }
-        let rect = CGRect(x: 0, y: 0, width: 90, height: 80)
-        for nominal in [CGFloat(2), 9, 12] {
+        let rect = CGRect(x: -40, y: -40, width: 180, height: 160)
+        var arc: [CGFloat] = [0]
+        for i in 1..<points.count { arc.append(arc[i-1] + GPenTMath.distance(points[i-1], points[i])) }
+        for nominal in [CGFloat(2), 9, 12, 14, 20, 40, 100] {
             let original: [(CGPoint, TimeInterval, CGFloat)] = points.enumerated().map { i, p in
                 let a = points[max(0, i - 1)], c = points[min(points.count - 1, i + 1)]
                 let width = GPenTMath.width(.fountain, nominal: nominal, pressure: 0.5,
@@ -237,10 +239,8 @@ final class GPenTRasterTests: XCTestCase {
             }
             var corrected = original
             for i in 1..<(points.count - 1) {
-                let width = GPenTMath.fountainJoinWidth(width: original[i].2, nominal: nominal, pressure: 0.5,
-                    a: points[i-1], b: points[i], c: points[i+1],
-                    outerLeft: i >= 2 ? points[i-2] : nil,
-                    outerRight: i+2 < points.count ? points[i+2] : nil,
+                let width = GPenTMath.fountainWideJoinWidth(width: original[i].2, nominal: nominal, pressure: 0.5,
+                    index: i, count: points.count, point: { points[$0] }, arc: { arc[$0] },
                     azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
                 corrected[i].2 = width
             }

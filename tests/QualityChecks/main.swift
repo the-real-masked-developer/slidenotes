@@ -520,20 +520,31 @@ print("PASS: object layer ordering and new cover variants")
 var batch = SaveBatch()
 require(batch.delay(at: 0) == nil, "clean batch has no timer")
 require(!batch.record(at: 100, committed: true), "first commit")
-for i in 1...28 { require(!batch.record(at: 100 + Double(i) / 10, committed: true), "below threshold") }
-require(batch.commits == 29, "29 commits")
-require(batch.delay(at: 105) == 5, "continuous edits never postpone deadline")
-require(batch.record(at: 105, committed: true), "30th commit triggers")
+for i in 1...498 { require(!batch.record(at: 100 + Double(i) / 100, committed: true), "below threshold") }
+require(batch.commits == 499, "499 objects")
+require(batch.delay(at: 105) == 595, "continuous edits never postpone deadline")
+require(batch.record(at: 105, committed: true), "500th object triggers")
 require(batch.delay(at: 105) == 0, "threshold due immediately")
 require(!batch.record(at: 106, committed: true), "one threshold trigger")
 batch.markSaved()
 require(!batch.isDirty && batch.commits == 0 && batch.delay(at: 106) == nil, "successful flush clears")
 batch.record(at: 200, committed: false)
-require(batch.commits == 0 && batch.delay(at: 210) == 0, "draft also has deadline")
+require(batch.commits == 0 && batch.delay(at: 799) == 1 && batch.delay(at: 800) == 0, "draft also has 10-minute deadline")
+batch.markSaved()
+require(!batch.record(at: 900, committed: true, objectCount: 480), "bulk edits below threshold")
+require(batch.record(at: 901, committed: true, objectCount: 25) && batch.commits == 500, "bulk crossing saturates")
+require(!batch.record(at: 902, committed: true, objectCount: Int.max), "saturated counter cannot overflow")
+batch.markSaved()
+require(!batch.record(at: 903, committed: false, objectCount: 500) && batch.commits == 0, "uncommitted draft does not count")
+require(EmergencySavePolicy.needsSave(level: 0.05, charging: false), "5 percent emergency")
+require(EmergencySavePolicy.needsSave(level: 0, charging: false), "empty battery emergency")
+require(!EmergencySavePolicy.needsSave(level: 0.06, charging: false), "no unnecessary save above threshold")
+require(!EmergencySavePolicy.needsSave(level: 0.03, charging: true), "charging is not critical")
+require(!EmergencySavePolicy.needsSave(level: -1, charging: false), "unknown battery not critical")
 let d1 = UUID(), d2 = UUID()
 var archives = BackupRevisions(pending: [d1])
 let firstRevision = archives.dirty[d1]
-require(firstRevision != nil && BackupRevisions.interval == 120, "restore pending archive and two-minute interval")
+require(firstRevision != nil && BackupRevisions.interval == 600, "restore pending archive and ten-minute interval")
 archives.markChanged(d1)
 archives.markChanged(d2)
 require(!archives.markSaved(d1, revision: firstRevision), "old archive cannot clear newer edits")
@@ -577,3 +588,112 @@ print("PASS: localized fountain joins and hover diameter")
 require(NotebookFormat.current == 3, "format des métadonnées Studio et plans image")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
 require(!NotebookFormat.canWrite(stored: 4), "format futur : lecture seule")
+
+// MARK: RG-47 — Texte au bord de page
+for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
+    let normal = CGRect(x: 100, y: 120, width: 180, height: 70)
+    require(PageContainment.translation(for: normal, in: size, inset: 12) == .zero, "no move inside page")
+    let beyond = CGRect(x: -100, y: size.height + 200, width: 180, height: 70)
+    let d = PageContainment.translation(for: beyond, in: size, inset: 12)
+    let fitted = beyond.offsetBy(dx: d.x, dy: d.y)
+    require(fitted.minX == 12 && fitted.maxY == size.height - 12 && fitted.size == beyond.size, "bottom text kept without shrinking")
+    let huge = CGRect(x: 30, y: 50, width: 120, height: size.height + 300)
+    let hd = PageContainment.translation(for: huge, in: size, inset: 12)
+    require(huge.minY + hd.y == 12, "oversize object anchored")
+}
+print("PASS: text placement")
+
+// MARK: RG-48 — Nouvelles pages après arrêt du cours
+let stoppedCourse = NewPageRule.Look<String>(paper: "lined", tone: "white", landscape: true, lecture: "course")
+let defaultLookAfterStop = NewPageRule.Look<String>(paper: "lined", tone: nil, landscape: false)
+let normalAfterStop = NewPageRule.next(after: stoppedCourse, notebook: defaultLookAfterStop, lectureActive: false)
+require(normalAfterStop.lecture == nil && normalAfterStop.landscape && normalAfterStop.paper == "lined", "stop lecture prevents copying slots, preserves paper and orientation")
+require(NewPageRule.next(after: stoppedCourse, notebook: defaultLookAfterStop).lecture == "course", "active course inherits slots")
+print("PASS: inactive lecture new page rule")
+
+// MARK: RG-49 — Sélection photo : coordonnées de l'image, pas de l'écran
+let cropA = CameraCropGeometry.normalizedRect(from: CGPoint(x: 250, y: 200), to: CGPoint(x: 750, y: 600), imageSize: CGSize(width: 1000, height: 800))
+let cropB = CameraCropGeometry.normalizedRect(from: CGPoint(x: 1500, y: 1200), to: CGPoint(x: 500, y: 400), imageSize: CGSize(width: 2000, height: 1600))
+require(cropA == cropB && cropA == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5), "crop stable across scale and drag direction")
+require(CameraCropGeometry.normalizedRect(from: CGPoint(x: -10, y: -10), to: CGPoint(x: 2000, y: 2000), imageSize: CGSize(width: 1000, height: 800)) == CGRect(x: 0, y: 0, width: 1, height: 1), "crop clipped to original image")
+require(CameraCropGeometry.isValid(cropA) && !CameraCropGeometry.isValid(.zero), "only nonempty crop confirmed")
+print("PASS: normalized camera crop")
+
+// MARK: RG-50 — Déplacement des diapos par insertion, pas échange
+let fullSlots: [String?] = ["A", "B", "C", "D"]
+require(LectureSlotInsertion.moving(fullSlots, from: 3, to: 1) == ["A", "D", "B", "C"], "insert later slide between existing slots")
+require(LectureSlotInsertion.moving(fullSlots, from: 0, to: 2) == ["B", "C", "A", "D"], "insert forward preserves interval order")
+let partialSlots: [String?] = ["A", nil, "B", "C", nil]
+require(LectureSlotInsertion.moving(partialSlots, from: 3, to: 1) == ["A", "C", nil, "B", nil], "empty slots preserved")
+require(LectureSlotInsertion.moving(partialSlots, from: 1, to: 2) == nil, "empty source rejected")
+require(LectureSlotInsertion.moving(fullSlots, from: 0, to: 4) == nil, "invalid target rejected")
+require(LectureSlotInsertion.moving(fullSlots, from: 2, to: 2) == fullSlots, "same slot unchanged")
+print("PASS: ordered lecture slot insertion")
+
+// MARK: RG-51 — Grande plume : correction de l'angle et des voisins, préfixe stable
+let wideCorner = (0...20).map { CGPoint(x: 20 + 2 * CGFloat($0), y: 28 + 0.6 * CGFloat($0)) }
+    + (1...20).map { CGPoint(x: 60 - 2 * CGFloat($0), y: 40 + 0.6 * CGFloat($0)) }
+var wideArc: [CGFloat] = [0]
+for i in 1..<wideCorner.count { wideArc.append(wideArc[i-1] + GPenTMath.distance(wideCorner[i-1], wideCorner[i])) }
+for nominal in [CGFloat(14), 20, 40, 100, 300] {
+    func capped(_ i: Int, _ count: Int) -> CGFloat {
+        GPenTMath.fountainWideJoinWidth(width: nominal, nominal: nominal, pressure: 0.5,
+            index: i, count: count, point: { wideCorner[$0] }, arc: { wideArc[$0] },
+            azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+    }
+    let count = wideCorner.count
+    require(capped(20, count) < nominal && capped(20, count) >= 0.6, "wide corner reduced")
+    require(capped(10, count) == nominal && capped(30, count) == nominal, "branches unchanged")
+    if nominal > 14 {
+        require(capped(19, count) < nominal && capped(21, count) < nominal, "adjacent discs taper")
+    } else {
+        require(capped(19, count) == nominal && capped(21, count) == nominal, "historical fine join")
+    }
+    for i in 0..<21 { require(capped(i, 25) == capped(i, count), "settled wide prefix unchanged") }
+}
+print("PASS: wide fountain joins and stable prefix")
+
+// RG-53 — Courbe de pression monotone et compatible.
+require(PressureCurve(nil) == .linear, "legacy curve")
+require(PressureCurve([0, 0.8, 0.2, 0.9, 1]) == .linear, "reject nonmonotone")
+require(PressureCurve(encoded: PressureCurve.soft.encoded) == .soft, "roundtrip curve")
+var adjustedCurve = PressureCurve.linear
+adjustedCurve.move(2, to: 0.99)
+require(adjustedCurve.values[2] == 0.75, "clamp to neighbour")
+for curve in [PressureCurve.linear, .soft, .firm, adjustedCurve] {
+    var previous: CGFloat = 0
+    for i in 0...100 {
+        let v = curve.response(CGFloat(i)/100)
+        require(v >= previous && v <= 1, "monotone bounded curve")
+        previous = v
+    }
+}
+require(PressureCurve.soft.response(0.25) > 0.25 && PressureCurve.firm.response(0.25) < 0.25, "curve response")
+print("PASS: pressure curves")
+
+// RG-53 — Continuité des tangentes et identité d'usine.
+let smoothCurves = [PressureCurve.linear, .soft, .firm, adjustedCurve,
+                    PressureCurve([0, 0, 0, 1, 1]),
+                    PressureCurve([0, 0.52, 0.98, 0.99, 1]),
+                    PressureCurve([0, 0.01, 0.99, 0.99, 1])]
+for curve in smoothCurves {
+    var previous: CGFloat = 0
+    for i in 0...4096 {
+        let x = CGFloat(i)/4096, y = curve.response(x)
+        require(y >= previous - 1e-12 && y >= 0 && y <= 1, "smooth monotone bounds")
+        if curve == .linear { require(x == y, "factory identity exact") }
+        previous = y
+    }
+    for i in 0...4 {
+        require(abs(curve.response(CGFloat(i)/4) - CGFloat(curve.values[i])) < 1e-12, "exact control")
+    }
+    for i in 1...3 {
+        let a = curve.segment(i-1), b = curve.segment(i)
+        require(abs((a.end-a.control2) - (b.control1-b.start)) < 1e-12, "continuous tangent")
+    }
+}
+var resetPressureCurve = PressureCurve.soft
+resetPressureCurve.move(1, to: 0.1)
+resetPressureCurve = .linear
+require(resetPressureCurve == .linear && resetPressureCurve.response(0.137) == 0.137, "factory reset")
+print("PASS: smooth pressure response and factory reset")

@@ -11,6 +11,8 @@ struct TextBoxesLayer: View {
     let onFinish: (UUID) -> Void
     let onDelete: (UUID) -> Void
     let onCommit: () -> Void
+    var onDragging: (Bool) -> Void = { _ in }
+    var pageWidth: CGFloat = PageMetrics.width
     /// Hauteur de la page : les zones « ajustées » réduisent leur police pour ne pas dépasser le bas.
     var pageHeight: CGFloat = PageMetrics.minHeight
     /// Poignées à taille d'écran constante (inverse du zoom de la page).
@@ -35,11 +37,13 @@ struct TextBoxesLayer: View {
             ForEach(boxes) { box in
                 EditableTextBox(box: binding(for: box.id, fallback: box),
                                 pageHeight: pageHeight,
+                                pageWidth: pageWidth,
                                 handleScale: handleScale,
                                 isSelected: interactive && selectedID == box.id,
                                 focused: $focused,
                                 onSelect: { selectedID = box.id },
                                 onCommit: onCommit,
+                                onDragging: onDragging,
                                 onDelete: { onDelete(box.id) })
                     .allowsHitTesting(interactive)
             }
@@ -70,11 +74,13 @@ struct TextBoxesLayer: View {
 private struct EditableTextBox: View {
     @Binding var box: TextBox
     let pageHeight: CGFloat
+    let pageWidth: CGFloat
     let handleScale: CGFloat
     let isSelected: Bool
     var focused: FocusState<UUID?>.Binding
     let onSelect: () -> Void
     let onCommit: () -> Void
+    let onDragging: (Bool) -> Void
     let onDelete: () -> Void
     @State private var moveStart: CGPoint?
     @State private var widthStart: CGFloat?
@@ -112,10 +118,16 @@ private struct EditableTextBox: View {
                         .gesture(DragGesture(coordinateSpace: .named("page"))
                             .onChanged { v in
                                 let s = moveStart ?? box.center
-                                moveStart = s
-                                box.center = CGPoint(x: s.x + v.translation.width, y: s.y + v.translation.height)
+                                if moveStart == nil { moveStart = s; onDragging(true) }
+                                var moved = box
+                                moved.center = CGPoint(x: s.x + v.translation.width, y: s.y + v.translation.height)
+                                let frame = NotebookEditorModel.unfittedBoxFrame(moved).rotatedBounds(moved.rotation)
+                                let d = PageContainment.translation(for: frame, in: CGSize(width: pageWidth, height: pageHeight),
+                                                                    inset: PageMetrics.margin / 2)
+                                moved.center.x += d.x; moved.center.y += d.y
+                                box = moved
                             }
-                            .onEnded { _ in moveStart = nil; onCommit() })
+                            .onEnded { _ in moveStart = nil; onDragging(false); onCommit() })
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -131,7 +143,7 @@ private struct EditableTextBox: View {
                             .onChanged { v in
                                 let s = widthStart ?? box.width
                                 widthStart = s
-                                box.width = min(max(s + v.translation.width, 60), PageMetrics.width - 40)
+                                box.width = min(max(s + v.translation.width, 60), pageWidth - 40)
                             }
                             .onEnded { _ in widthStart = nil; onCommit() })
                 }
@@ -162,6 +174,7 @@ private struct EditableTextBox: View {
             // Zone ajustée : son haut reste en place quand la police se réduit.
             .position(box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center)
             .onTapGesture { onSelect() }
+            .onDisappear { if moveStart != nil { onDragging(false) } }
     }
 
     private func handle(_ icon: String, tint: Color = .indigo) -> some View {

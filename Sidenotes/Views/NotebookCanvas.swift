@@ -939,7 +939,7 @@ struct NotebookCanvas: UIViewRepresentable {
             return .init(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
                          smoothing: CGFloat(model.engineSmoothing), straight: model.engineStraight,
                          shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
-                         tilt: NotebookEditorModel.tiltOn)
+                         tilt: NotebookEditorModel.tiltOn, pressureCurve: model.pressureCurve)
         }
 
         func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
@@ -1476,7 +1476,12 @@ struct EditorPageView: View {
                                onAdd: { model.addBox(on: pageID, at: $0) },
                                onFinish: { model.finishBox($0, on: pageID) },
                                onDelete: { model.deleteBox($0, on: pageID) },
-                               onCommit: { model.commit() },
+                               onCommit: {
+                                   if let id = model.selectedBoxID { model.fitIntoPage(pageID, only: [id]) }
+                                   model.commit()
+                               },
+                               onDragging: { model.setObjectDrag($0) },
+                               pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                handleScale: 1 / max(model.viewZoom, 0.05))
                     .allowsHitTesting(model.selection?.pageID != pageID)

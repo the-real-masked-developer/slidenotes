@@ -22,8 +22,9 @@ enum TextChunks {
 
 /// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
 struct SaveBatch {
-    static let maxDelay: TimeInterval = 10
-    static let maxCommits = 30
+    static let maxDelay: TimeInterval = 600
+    static let maxCommits = 500
+    static let retryDelay: TimeInterval = 10
     private(set) var firstChange: TimeInterval?
     private(set) var commits = 0
 
@@ -31,10 +32,10 @@ struct SaveBatch {
 
     /// Renvoie true uniquement lors du franchissement du seuil.
     @discardableResult
-    mutating func record(at now: TimeInterval, committed: Bool) -> Bool {
+    mutating func record(at now: TimeInterval, committed: Bool, objectCount: Int = 1) -> Bool {
         if firstChange == nil { firstChange = now }
         let wasDue = commits >= Self.maxCommits
-        if committed { commits = min(Self.maxCommits, commits + 1) }
+        if committed { commits += min(max(objectCount, 1), Self.maxCommits - commits) }
         return !wasDue && commits >= Self.maxCommits
     }
 
@@ -49,10 +50,56 @@ struct SaveBatch {
     }
 }
 
+/// Déplacement minimal pour garder un cadre dans sa page. Un objet plus grand garde son contenu :
+/// il s'aligne sur la marge haute/gauche, l'appelant décide du redimensionnement éventuel.
+enum PageContainment {
+    static func translation(for frame: CGRect, in page: CGSize, inset: CGFloat) -> CGPoint {
+        let mx = min(max(inset, 0), max(page.width / 2, 0))
+        let my = min(max(inset, 0), max(page.height / 2, 0))
+        let x = min(max(frame.minX, mx), max(mx, page.width - mx - frame.width))
+        let y = min(max(frame.minY, my), max(my, page.height - my - frame.height))
+        return CGPoint(x: x - frame.minX, y: y - frame.minY)
+    }
+}
+
+/// Insérer dans la suite des cadres : les éléments intermédiaires se décalent
+/// et les cadres vides restent des emplacements. Aucun objet ne disparaît.
+enum LectureSlotInsertion {
+    static func moving<T>(_ values: [T?], from: Int, to: Int) -> [T?]? {
+        guard values.indices.contains(from), values.indices.contains(to), let value = values[from] else { return nil }
+        var result = values
+        result.remove(at: from)
+        result.insert(value, at: to)
+        return result
+    }
+}
+
+/// Conversion du rectangle Pencil vers la photo originale, indépendante de l'échelle de la vue.
+enum CameraCropGeometry {
+    static func normalizedRect(from a: CGPoint, to b: CGPoint, imageSize: CGSize) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
+        func n(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(1, max(0, p.x / imageSize.width)), y: min(1, max(0, p.y / imageSize.height)))
+        }
+        let x = n(a), y = n(b)
+        return CGRect(x: min(x.x, y.x), y: min(x.y, y.y), width: abs(x.x - y.x), height: abs(x.y - y.y))
+    }
+    static func isValid(_ r: CGRect) -> Bool {
+        r.width > 0.001 && r.height > 0.001 && r.minX >= 0 && r.minY >= 0 && r.maxX <= 1.000001 && r.maxY <= 1.000001
+    }
+}
+
+/// Prévenir l'extinction sans sondage périodique ; -1 signifie batterie inconnue.
+enum EmergencySavePolicy {
+    static func needsSave(level: Float, charging: Bool) -> Bool {
+        !charging && level >= 0 && level <= 0.05
+    }
+}
+
 /// Une archive réussie ne valide que la génération réellement capturée.
 /// Les changements survenus pendant son écriture restent à sauvegarder.
 struct BackupRevisions {
-    static let interval: TimeInterval = 120
+    static let interval: TimeInterval = 600
     private(set) var dirty: [UUID: UInt64] = [:]
     private var revision: UInt64 = 0
 
@@ -467,7 +514,8 @@ enum GPenTMath {
         if let right = outerRight {
             neighbor = min(neighbor, cosine(v, CGPoint(x: right.x - c.x, y: right.y - c.y)))
         }
-        let sharpness = min(max((0.25 - central) / 0.9, 0), 1)
+        let wide = min(max((nominal - 14) / 26, 0), 1)
+        let sharpness = min(max((0.25 - central) / 0.9 * (1 + 1.15 * wide), 0), 1)
         let locality = min(max((neighbor - central) / 0.55, 0), 1)
         let scale = min(max((nominal - 1.5) / 2, 0), 1)
         let strength = sharpness * locality * scale
@@ -478,8 +526,38 @@ enum GPenTMath {
         let outgoing = Self.width(.fountain, nominal: nominal, pressure: pressure,
                                   direction: atan2(v.y, v.x), azimuth: azimuth, altitude: altitude,
                                   pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
-        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - 0.25 * strength))
+        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - (0.25 + 0.30 * wide) * strength))
         return width - max(0, width - cap) * strength
+    }
+
+    /// Grande plume : le disque au sommet d'un angle s'étend sur les points voisins.
+    /// Plafonner aussi deux échantillons de chaque côté, avec un fondu spatial.
+    /// Fenêtre bornée, pas de révision des points déjà figés ; sous 14 pt, comportement historique.
+    static func fountainWideJoinWidth(width: CGFloat, nominal: CGFloat, pressure: CGFloat,
+                                      index: Int, count: Int, point: (Int) -> CGPoint, arc: (Int) -> CGFloat,
+                                      azimuth: CGFloat?, altitude: CGFloat?,
+                                      pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        guard count >= 3, index >= 0, index < count else { return width }
+        let wide = min(max((nominal - 14) / 26, 0), 1)
+        let radius = max(nominal * 0.45, 1)
+        let reach = wide > 0 ? 2 : 0
+        let lo = max(1, index - reach), hi = min(count - 2, index + reach)
+        guard lo <= hi else { return width }
+        var result = width
+        for j in lo...hi {
+            let atCorner = fountainJoinWidth(width: width, nominal: nominal, pressure: pressure,
+                a: point(j-1), b: point(j), c: point(j+1),
+                outerLeft: j >= 2 ? point(j-2) : nil, outerRight: j+2 < count ? point(j+2) : nil,
+                azimuth: azimuth, altitude: altitude, pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+            if j == index {
+                result = min(result, atCorner)
+            } else {
+                let t = min(max(1 - abs(arc(j) - arc(index)) / radius, 0), 1)
+                let blend = t * t * (3 - 2 * t) * 0.85 * wide
+                result = min(result, width - (width - atCorner) * blend)
+            }
+        }
+        return max(minimumPenWidth, result)
     }
 
     /// Diamètre de la mine en points écran ; aucune limite arbitraire pour
@@ -1148,11 +1226,64 @@ enum NewPageRule {
         var isPDF = false
     }
 
-    static func next<L: Equatable>(after previous: Look<L>?, notebook: Look<L>) -> Look<L> {
+    static func next<L: Equatable>(after previous: Look<L>?, notebook: Look<L>, lectureActive: Bool = true) -> Look<L> {
         guard let p = previous, !p.isCover, !p.isPDF else {
             return Look(paper: notebook.paper, tone: nil, landscape: notebook.landscape)
         }
         return Look(paper: p.paper ?? notebook.paper, tone: p.tone, landscape: p.landscape,
-                    keyboardMargin: p.keyboardMargin, lecture: p.lecture)
+                    keyboardMargin: p.keyboardMargin, lecture: lectureActive ? p.lecture : nil)
+    }
+}
+
+/// Réponse monotone C1 de la pression : cinq points, bornes fixes, interpolation cubique de Hermite.
+struct PressureCurve: Equatable, Sendable {
+    static let defaultKey = "ink.defaultCurve"
+    static let linear = PressureCurve([0, 0.25, 0.5, 0.75, 1])
+    static let soft = PressureCurve([0, 0.48, 0.72, 0.9, 1])
+    static let firm = PressureCurve([0, 0.10, 0.28, 0.55, 1])
+    private(set) var values: [Double]
+    private var slopes: [Double]
+    init(_ values: [Double]?) {
+        guard let values, values.count == 5, values.allSatisfy({ $0.isFinite }),
+              values.first == 0, values.last == 1,
+              zip(values, values.dropFirst()).allSatisfy({ $0.0 <= $0.1 }) else {
+            let v: [Double] = [0, 0.25, 0.5, 0.75, 1]
+            self.values = v; self.slopes = Self.tangents(v); return
+        }
+        self.values = values
+        self.slopes = Self.tangents(values)
+    }
+    private static func tangents(_ v: [Double]) -> [Double] {
+        let d = (0..<4).map { v[$0+1] - v[$0] }
+        // Moyenne harmonique des sécantes ; nulle aux plateaux.
+        let mid = (1...3).map { i -> Double in
+            let a = d[i-1], b = d[i]
+            return a > 0 && b > 0 ? 2*a*b/(a+b) : 0
+        }
+        return [d[0]] + mid + [d[3]]
+    }
+    /// Contrôles Y exacts du Bézier commun au graphe et au moteur.
+    func segment(_ i: Int) -> (start: Double, control1: Double, control2: Double, end: Double) {
+        (values[i], values[i] + slopes[i]/3, values[i+1] - slopes[i+1]/3, values[i+1])
+    }
+    init(encoded: String) { self.init(encoded.split(separator: ",").compactMap { Double($0) }) }
+    var encoded: String { values.map { String($0) }.joined(separator: ",") }
+    static var storedDefault: PressureCurve {
+        PressureCurve(encoded: UserDefaults.standard.string(forKey: defaultKey) ?? "")
+    }
+    mutating func move(_ index: Int, to value: Double) {
+        guard (1...3).contains(index), value.isFinite else { return }
+        values[index] = min(values[index + 1], max(values[index - 1], value))
+        slopes = Self.tangents(values)
+    }
+    func response(_ force: CGFloat) -> CGFloat {
+        guard force.isFinite else { return 0.5 }
+        let clamped = min(1, max(0, force))
+        if values[1] == 0.25 && values[2] == 0.5 && values[3] == 0.75 { return clamped }
+        let x = Double(clamped) * 4
+        let i = min(Int(x), 3)
+        let t = x - Double(i), u = 1 - t, s = segment(i)
+        let y = u*u*u*s.start + 3*u*u*t*s.control1 + 3*u*t*t*s.control2 + t*t*t*s.end
+        return CGFloat(min(s.end, max(s.start, y)))
     }
 }

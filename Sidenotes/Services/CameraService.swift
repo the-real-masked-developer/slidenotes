@@ -28,6 +28,10 @@ final class CameraService: NSObject, ObservableObject {
     private let videoOutput = AVCaptureVideoDataOutput()
     private var device: AVCaptureDevice?
     private var configured = false
+    // Les entrées de cycle de vie et le résultat photo sont traités sur le fil principal.
+    private var wantsSession = false
+    private var sessionGeneration: UInt64 = 0
+    private var activePhotoID: Int64?
     private var wideFactor: CGFloat = 1
 
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
@@ -60,14 +64,22 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     func start() {
+        guard !wantsSession else { return }
+        wantsSession = true
+        detectionPaused = false
+        sessionGeneration &+= 1
+        let generation = sessionGeneration
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             authorized = true
             run()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { ok in
-                DispatchQueue.main.async { self.authorized = ok }
-                if ok { self.run() }
+                DispatchQueue.main.async {
+                    guard self.wantsSession, self.sessionGeneration == generation else { return }
+                    self.authorized = ok
+                    if ok { self.run() }
+                }
             }
         default:
             authorized = false
@@ -75,6 +87,11 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     func stop() {
+        wantsSession = false
+        sessionGeneration &+= 1
+        detectionPaused = true
+        activePhotoID = nil
+        isCapturing = false
         motion.stopGyroUpdates()
         sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
     }
@@ -162,16 +179,22 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Actions
 
     func capture() {
-        guard !isCapturing, configured else { return }
+        guard wantsSession, !isCapturing, configured else { return }
+        let settings = AVCapturePhotoSettings()
+        let id = settings.uniqueID
+        activePhotoID = id
         isCapturing = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         // Orientation physique du téléphone (fonctionne même si l'interface est bloquée en portrait).
         let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
         sessionQueue.async {
+            guard self.session.isRunning, let connection = self.photoOutput.connection(with: .video), connection.isActive else {
+                DispatchQueue.main.async { self.completeCapture(id: id, data: nil) }
+                return
+            }
             if let conn = self.photoOutput.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
                 conn.videoRotationAngle = angle
             }
-            let settings = AVCapturePhotoSettings()
             settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
             settings.photoQualityPrioritization = .balanced
             // Flash : désactivé par défaut (il se reflète sur l'écran de projection).
@@ -229,7 +252,7 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     private func handleLive(_ candidates: [Quad]) {
-        guard !detectionPaused, let layer = previewLayer else { return }
+        guard wantsSession, !detectionPaused, let layer = previewLayer else { return }
         let now = CACurrentMediaTime()
         guard !candidates.isEmpty else {
             // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).
@@ -354,10 +377,17 @@ extension CameraService {
 
 extension CameraService: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let data = photo.fileDataRepresentation()
-        DispatchQueue.main.async {
-            self.isCapturing = false
-            if let data { self.onPhoto?(data) }
-        }
+        let data = error == nil ? photo.fileDataRepresentation() : nil
+        let id = photo.resolvedSettings.uniqueID
+        DispatchQueue.main.async { self.completeCapture(id: id, data: data) }
+    }
+
+    private func completeCapture(id: Int64, data: Data?) {
+        guard wantsSession, activePhotoID == id else { return }
+        activePhotoID = nil
+        // Le résultat est remis avant le signal de fin, pour que Terminer
+        // ne ferme pas une session dont la dernière photo n'est pas encore remise.
+        if let data { onPhoto?(data) }
+        isCapturing = false
     }
 }

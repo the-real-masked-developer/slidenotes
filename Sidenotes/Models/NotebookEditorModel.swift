@@ -208,6 +208,11 @@ final class NotebookEditorModel {
     /// Réglages (Réglages › Pages › Écriture au stylet).
     static var pressureOn: Bool { UserDefaults.standard.object(forKey: "ink.pressure") as? Bool ?? true }
     static var tiltOn: Bool { UserDefaults.standard.object(forKey: "ink.tilt") as? Bool ?? true }
+    var pressureCurve: PressureCurve { PressureCurve(document?.pressureCurve) }
+    func setPressureCurve(_ curve: PressureCurve) {
+        saveNow()
+        store.setPressureCurve(curve, for: docID)
+    }
 
     /// Le moteur maison trace ce trait (sinon : tracé natif PencilKit). Le surligneur l'utilise toujours (pointe ronde) ;
     /// les stylos bille et plume quand la stabilisation est activée, ou quand la pression ou la rotation sont coupées.
@@ -218,6 +223,7 @@ final class NotebookEditorModel {
             let n = nativeWidth(activePenWidths[penWidthIndex], penStyle.inkType)
             let outOfRange = !penStyle.inkType.validWidthRange.contains(n)
             return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || outOfRange
+                || (Self.pressureOn && penStyle != .ballpoint && pressureCurve != .linear)
         case .highlighter: return true  // Un seul moteur de surlignage, quel que soit le stylo choisi.
         default: return false
         }
@@ -446,9 +452,9 @@ final class NotebookEditorModel {
                 var b = list[i]
                 b.width = min(b.width, W - 2 * m - 12)
                 if let bh = b.boxHeight { b.boxHeight = min(bh, H - 2 * m) }
-                let f = Self.frame(of: b, pageHeight: H).rotatedBounds(b.rotation)
-                var d = shift(f)
-                if f.height > H - 2 * m { d.y = m - f.minY }      // plus haute que la page : en haut (la police s'ajuste)
+                // Mesurer à taille souhaitée avant l'ajustement près du bord inférieur.
+                let f = Self.unfittedBoxFrame(b).rotatedBounds(b.rotation)
+                let d = PageContainment.translation(for: f, in: CGSize(width: W, height: H), inset: m)
                 b.center = CGPoint(x: b.center.x + d.x, y: b.center.y + d.y)
                 if b != list[i] { list[i] = b; changed = true }
             }
@@ -629,7 +635,8 @@ final class NotebookEditorModel {
 
     func addBox(on page: UUID, at point: CGPoint) {
         let color = penColors[penColorIndex]
-        var box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        let pageWidth = slide(page)?.pageWidth ?? PageMetrics.width
+        var box = TextBox(center: CGPoint(x: min(max(point.x, 80), pageWidth - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
         // Page à cadres : touchée dans la zone de notes d'une diapo, la zone de texte s'y cale (alignée sur la diapo).
         if let lt = slide(page)?.lecture {
@@ -640,6 +647,7 @@ final class NotebookEditorModel {
             }
         }
         textBoxes[page, default: []].append(box)
+        fitIntoPage(page, only: [box.id])
         selectedBoxID = box.id
         focusBoxID = box.id
         commit()
@@ -649,6 +657,8 @@ final class NotebookEditorModel {
         guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
         if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             textBoxes[page]?.removeAll { $0.id == id }
+        } else {
+            fitIntoPage(page, only: [id])
         }
         if selectedBoxID == id { selectedBoxID = nil }
         commit()
@@ -843,15 +853,15 @@ final class NotebookEditorModel {
 
     /// Mode cours actif : une page à cadres (modèle du carnet) juste après la page affichée.
     func addLecturePageHere() {
-        guard let template = lectureTemplate ?? pageIDs.reversed().compactMap({ slide($0)?.lecture }).first else { return }
+        guard let template = lectureTemplate else { return }
         saveNow()
         guard let new = store.addLecturePage(to: docID, after: currentPageID ?? pageIDs.last, template: template,
                                              paper: lecturePaper) else { return }
         didAddPage(new)
     }
 
-    /// Le carnet a des pages à cadres (pour proposer « Page de cours »).
-    var hasLectureMode: Bool { lectureTemplate != nil || pageIDs.contains { slide($0)?.lecture != nil } }
+    /// Le mode est actif indépendamment des anciennes pages à cadres.
+    var hasLectureMode: Bool { lectureTemplate != nil }
 
     private func didAddPage(_ id: UUID) {
         reload()
@@ -1305,10 +1315,35 @@ final class NotebookEditorModel {
         undoStack.append(current)
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
-        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
+        let next = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
+                            tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
+        let count = Self.changedObjectCount(from: current, to: next)
+        current = next
         historyVersion += 1
-        scheduleSave(committed: true)
+        scheduleSave(committed: true, objectCount: count)
+    }
+
+    /// Un trait ajouté, un objet modifié ou un lot d'objets ajoutés compte pour le seuil.
+    /// Les changements d'encre à nombre constant comptent au moins une opération validée :
+    /// ne pas rescanner chaque point du Pencil uniquement pour la comptabilité.
+    private static func changedObjectCount(from old: Snapshot, to new: Snapshot) -> Int {
+        func changes<T: Identifiable & Equatable>(_ a: [UUID: [T]], _ b: [UUID: [T]]) -> Int {
+            var count = 0
+            for page in Set(a.keys).union(b.keys) {
+                let before = a[page] ?? [], after = b[page] ?? []
+                guard before != after else { continue }
+                let previous = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let next = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                count += previous.keys.filter { next[$0] == nil }.count
+                count += next.values.filter { previous[$0.id] != $0 }.count
+            }
+            return count
+        }
+        let ink = Set(old.inks.keys).union(new.inks.keys).reduce(0) { count, page in
+            count + abs((new.inks[page]?.strokes.count ?? 0) - (old.inks[page]?.strokes.count ?? 0))
+        }
+        return max(1, ink + changes(old.boxes, new.boxes) + changes(old.images, new.images)
+                     + changes(old.photos, new.photos) + changes(old.tables, new.tables))
     }
 
     private func isSameAsCurrent() -> Bool {
@@ -1365,9 +1400,9 @@ final class NotebookEditorModel {
 
     // MARK: Enregistrement
 
-    func scheduleSave(committed: Bool = false) {
+    func scheduleSave(committed: Bool = false, objectCount: Int = 1) {
         let now = ProcessInfo.processInfo.systemUptime
-        let crossed = saveBatch.record(at: now, committed: committed)
+        let crossed = saveBatch.record(at: now, committed: committed, objectCount: objectCount)
         // Le premier changement arme l'échéance ; les suivants ne repoussent
         // jamais le délai, même lorsque le Pencil écrit sans interruption.
         guard saveTask == nil || crossed else { return }
@@ -1381,7 +1416,7 @@ final class NotebookEditorModel {
             guard !Task.isCancelled, let self else { return }
             self.saveTask = nil
             // Ne pas provoquer de rechargement de fusion pendant un geste.
-            // Le délai de 10 s est une échéance, pas une interruption du Pencil.
+            // Le délai de 10 min est une échéance, pas une interruption du Pencil.
             if self.inkGestureActive?() == true || self.objectDragging {
                 self.armSave(after: 0.25)
                 return
@@ -1488,7 +1523,7 @@ final class NotebookEditorModel {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
             saveBatch.record(at: ProcessInfo.processInfo.systemUptime, committed: false)
-            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.maxDelay
+            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.retryDelay
         } else {
             savedInkPrint = nextInkPrint
             saveBatch.markSaved()
@@ -1677,6 +1712,7 @@ final class NotebookEditorModel {
         var photos: [SlidePhoto] = []
         var tables: [PageTable] = []
         var originalObjectOrder: [UUID]? = nil
+        var lectureSourcePage: UUID? = nil  // emplacement initial, même après passage sur une autre page
         var bounds: CGRect
         var preview: UIImage?
     }
@@ -1822,6 +1858,7 @@ final class NotebookEditorModel {
                 return
             }
             if let table = tables(page).first(where: { $0.id == id && $0.frame.contains(point) }) {
+                guard tool != .text else { return }  // ABC : édition des cellules, pas déplacement.
                 setTables(tables(page).filter { $0.id != id }, on: page)
                 startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table],
                                          originalObjectOrder: order, bounds: .zero))
@@ -1862,7 +1899,7 @@ final class NotebookEditorModel {
             q.rotation = (tb.rotation ?? 0) + angle
             return q
         }
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         inkVersion += 1
         renderPreview()
@@ -1884,7 +1921,7 @@ final class NotebookEditorModel {
         let before = sel.photos[0]
         change(&sel.photos[0])
         guard sel.photos[0] != before else { return }
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         renderPreview()
         scheduleSave()
@@ -1893,7 +1930,7 @@ final class NotebookEditorModel {
     func updateSelectedTable(_ change: (inout PageTable) -> Void) {
         guard var sel = selection, sel.tables.count == 1 else { return }
         change(&sel.tables[0])
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         renderPreview()
         scheduleSave()
@@ -1901,7 +1938,8 @@ final class NotebookEditorModel {
 
     private func startSelection(_ sel: Selection) {
         var s = sel
-        s.bounds = Self.bounds(of: s)
+        if s.originalObjectOrder != nil, s.photos.contains(where: { $0.slot != nil }) { s.lectureSourcePage = s.pageID }
+        s.bounds = selectionBounds(of: s)
         selection = s
         keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
         inkVersion += 1
@@ -1918,10 +1956,21 @@ final class NotebookEditorModel {
         return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
     }
 
-    private static func bounds(of s: Selection) -> CGRect {
+    /// Cadre avant ajustement à la page : préserve la taille de police voulue lors du déplacement.
+    static func unfittedBoxFrame(_ b: TextBox) -> CGRect {
+        let natural = b.height(fontSize: b.fontSize)
+        if b.autoFit == true || b.ai == true {
+            return CGRect(x: b.center.x - b.width / 2 - 6, y: b.center.y - natural / 2,
+                          width: b.width + 12, height: max(natural, b.boxHeight ?? 0))
+        }
+        return frame(of: b)
+    }
+
+    private func selectionBounds(of s: Selection) -> CGRect {
         var r = CGRect.null
+        let height = slide(s.pageID)?.pageMinHeight ?? PageMetrics.minHeight
         for st in s.strokes { r = r.union(st.renderBounds) }
-        for b in s.boxes { r = r.union(frame(of: b).rotatedBounds(b.rotation)) }
+        for b in s.boxes { r = r.union(Self.frame(of: b, pageHeight: height).rotatedBounds(b.rotation)) }
         for i in s.images { r = r.union(i.frame.rotatedBounds(i.rotation)) }
         for p in s.photos { r = r.union(p.frame.rotatedBounds(p.rotation)) }
         for t in s.tables { r = r.union(t.frame.rotatedBounds(t.rotation)) }
@@ -1942,7 +1991,8 @@ final class NotebookEditorModel {
         var files: [UUID: UIImage] = [:]
         for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
         for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
-        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files)
+        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files,
+                                           pageHeight: slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         if let base = renderer.uiImage, !marks.isEmpty {
@@ -1958,7 +2008,27 @@ final class NotebookEditorModel {
         guard selection != nil else { return }
         applySelectionTransform(to: rect)
         relocateSelectionIfNeeded()
+        if var s = selection {
+            s.bounds = selectionBounds(of: s)
+            selection = s
+        }
         keepSelectionInPage()
+        if var s = selection {
+            s.bounds = selectionBounds(of: s)
+            selection = s
+            // Une diapo seule se réinsère au lâcher, pas au prochain toucher.
+            if s.photos.count == 1, s.boxes.isEmpty, s.images.isEmpty, s.tables.isEmpty, s.strokes.isEmpty,
+               let source = s.lectureSourcePage, let slot = s.photos[0].slot {
+                let photo = s.photos[0]
+                let center = CGPoint(x: photo.origin.x + photo.width / 2, y: photo.origin.y + photo.imageHeight / 2)
+                let destinationSlot = slide(s.pageID)?.lecture.flatMap { LectureGrid.slot(at: center, in: $0.frames) }
+                if s.pageID != source || (destinationSlot != nil && destinationSlot != slot) {
+                    finalizeSelection()
+                    relayout()
+                    return
+                }
+            }
+        }
         inkVersion += 1
         renderPreview()
         scheduleSave()
@@ -2015,7 +2085,7 @@ final class NotebookEditorModel {
         sel.boxes = sel.boxes.map { b in
             guard !moveOnly else { var c = b; c.center = map(b.center); return c }
             // La police garde sa taille : la zone change de largeur / hauteur et le texte se réorganise.
-            let f = Self.frame(of: b)
+            let f = Self.frame(of: b, pageHeight: slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight)
             let topLeft = map(CGPoint(x: f.minX, y: f.minY))
             var c = b
             c.width = max(40, f.width * sx - 12)
@@ -2045,7 +2115,7 @@ final class NotebookEditorModel {
             if abs(sx - 1) > 0.001 { c.columnWidths = t.columnWidths.map { max(24, $0 * sx) } }   // la police garde sa taille
             return c
         }
-        sel.bounds = moveOnly ? rect : Self.bounds(of: sel)
+        sel.bounds = moveOnly ? rect : selectionBounds(of: sel)
         selection = sel
     }
 
@@ -2118,6 +2188,7 @@ final class NotebookEditorModel {
         drawingRevision += 1
         var copy = sel
         copy.originalObjectOrder = nil
+        copy.lectureSourcePage = nil
         copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
         copy.photos = sel.photos.map { ph in
             var c = ph
@@ -2250,7 +2321,7 @@ final class NotebookEditorModel {
         }
         let photos = clip.photos.compactMap { ph -> SlidePhoto? in
             guard let cropped = clip.files["\(ph.id.uuidString)-photo"] else { return nil }
-            var c = ph; c.id = UUID()
+            var c = ph; c.id = UUID(); c.slot = nil  // une copie n'occupe pas un ancien cadre
             try? cropped.write(to: p.photoCropped(docID, c.id), options: .atomic)
             if let original = clip.files["\(ph.id.uuidString)-photo-original"] {
                 try? original.write(to: p.photoOriginal(docID, c.id), options: .atomic)
@@ -2304,7 +2375,11 @@ final class NotebookEditorModel {
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             var photos = sel.photos
-            snapToSlots(&photos, page: sel.pageID)           // page à cadres : échange ou retour dans le cadre
+            if photos.count == 1, let source = sel.lectureSourcePage, photos[0].slot != nil {
+                if insertFramedPhoto(photos[0], from: source, toward: sel.pageID) { photos = [] }
+            }
+            // Les sélections mixtes, copies et photos libérées ne doivent jamais écraser un cadre.
+            snapToSlots(&photos, page: sel.pageID, source: sel.lectureSourcePage)
             pagePhotos[sel.pageID, default: []] += photos
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
             if let order = sel.originalObjectOrder { restoreObjectOrder(order, on: sel.pageID) }
@@ -2473,7 +2548,7 @@ final class NotebookEditorModel {
     /// Mode cours : chaque diapo capturée devient une **fiche** à la fin du carnet : la photo, son texte lu
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
-    func addLectureSlide(_ data: Data, autoCrop: Bool = true) {
+    func addLectureSlide(_ data: Data, autoCrop: Bool = true, onInserted: ((UUID?) -> Void)? = nil) {
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
@@ -2483,14 +2558,14 @@ final class NotebookEditorModel {
                     guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
                     return (quad, crop)
                 }.value
-                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; return }
-                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance)
+                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; onInserted?(nil); return }
+                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, onInserted: onInserted)
             }
             return
         }
         saveNow()
         let layout = lectureLayout
-        guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { return }
+        guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { onInserted?(nil); return }
         if layout == .side { store.setLandscape(true, pages: [page], in: docID) }
         reload()
         if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
@@ -2502,7 +2577,7 @@ final class NotebookEditorModel {
                 guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
                 return (quad, crop)
             }.value
-            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; return }
+            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()
             let paths = store.paths
@@ -2527,6 +2602,7 @@ final class NotebookEditorModel {
             commit()
             relayout()
             saveNow()                                         // enregistrée tout de suite : l'iPad la reçoit au plus vite
+            onInserted?(id)
             await recognizeText(of: id, image: cropped)
             if layout == .side && showSlideText { placeSlideTextBox(for: id, on: page) }
             saveNow()                                         // puis son texte
@@ -2559,12 +2635,32 @@ final class NotebookEditorModel {
         set { store.setLectureTemplate(newValue, for: docID) }
     }
 
+    /// Convertit la page affichée uniquement, après persistance des notes ; les anciennes pages de cours restent intactes.
+    @discardableResult
+    func stopLectureAtCurrentPage() -> Bool {
+        guard reservedSlots.isEmpty else { toast = "Une photo est en cours de traitement. Réessaie après son insertion."; return false }
+        let page = currentPageID
+        finalizeSelection()
+        flushPendingRichEdit?()
+        saveNow()
+        guard !store.hasPendingWrites(for: docID) else { toast = "Enregistrement en attente : réessaie après la sauvegarde."; return false }
+        guard store.stopLecture(at: page, in: docID) else { return false }
+        // Mettre les brouillons locaux en accord avant reload pour ne pas restaurer des cadres anciens.
+        if let page, let updated = slide(page) { pagePhotos[page] = updated.photos }
+        reload()
+        if let page, let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        toast = store.hasPendingWrites(for: docID) ? "Mode cours arrêté · enregistrement à réessayer" : "Mode cours arrêté · les autres pages de cours sont conservées"
+        return true
+    }
+
     /// Cadres réservés par une photo en cours de traitement : deux photos rapprochées ne visent jamais le même cadre.
     @ObservationIgnored private var reservedSlots: [UUID: Set<Int>] = [:]
 
     private func filledSlots(_ page: UUID) -> Set<Int> {
         var filled = Set((pagePhotos[page] ?? slide(page)?.photos ?? []).compactMap(\.slot))
-        if let sel = selection, sel.pageID == page { filled.formUnion(sel.photos.compactMap(\.slot)) }
+        if let sel = selection, (sel.lectureSourcePage ?? sel.pageID) == page {
+            filled.formUnion(sel.photos.compactMap(\.slot))
+        }
         return filled.union(reservedSlots[page] ?? [])
     }
 
@@ -2612,13 +2708,24 @@ final class NotebookEditorModel {
     }
 
     /// Nouvelle diapo dans le cadre réservé : fichiers écrits, photo posée, texte lu ensuite (pour l'IA et la recherche).
+    @discardableResult
     private func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
-                             afterPlaced: (() -> Void)? = nil) async {
+                             afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil) async -> Bool {
         let id = UUID()
         let paths = store.paths
-        try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-        try? cropped.jpegData(compressionQuality: 0.9)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+            guard let jpeg = cropped.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileWriteUnknown) }
+            try data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+            try jpeg.write(to: paths.photoCropped(docID, id), options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: paths.photoOriginal(docID, id))
+            try? FileManager.default.removeItem(at: paths.photoCropped(docID, id))
+            releaseSlot(reserved.slot, on: reserved.page)
+            toast = "Photo non enregistrée : " + error.localizedDescription
+            onInserted?(nil)
+            return false
+        }
         let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
         var photo = SlidePhoto(id: id, origin: .zero, width: 100, aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
         fitPhoto(&photo, slot: reserved.slot, page: reserved.page)
@@ -2630,27 +2737,124 @@ final class NotebookEditorModel {
         if let i = pageIDs.firstIndex(of: reserved.page) { scrollTo(i) }
         saveNow()                                          // l'autre appareil la reçoit au plus vite
         afterPlaced?()
+        onInserted?(id)
         await recognizeText(of: id, image: cropped)
         saveNow()
+        return true
     }
 
-    /// Page à cadres : une diapo lâchée sur un autre cadre l'échange avec celle qui s'y trouve ;
-    /// lâchée ailleurs, elle revient dans son cadre. Elle ne sort d'un cadre que par « Sortir du cadre ».
-    private func snapToSlots(_ photos: inout [SlidePhoto], page: UUID) {
-        guard let lt = slide(page)?.lecture else { return }
-        let frames = lt.frames
+    /// Photos validées dans la galerie : insertion strictement dans l'ordre, une à la fois.
+    func insertQueuedLecturePhoto(_ url: URL) async -> Bool {
+        guard lectureTemplate != nil else { return false }
+        let enhance = SettingsKeys.enhanceByDefault
+        let result = await Task.detached(priority: .userInitiated) { () -> (Data, Quad, UIImage)? in
+            guard let data = try? Data(contentsOf: url), let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+            let quad = QuadDetector.detect(in: cg) ?? .full
+            guard let image = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+            return (data, quad, image)
+        }.value
+        guard let result, let reserved = reserveLectureSlot() else { return false }
+        return await placeInSlot(reserved, data: result.0, cropped: result.2, quad: result.1, enhance: enhance)
+    }
+
+    /// Retire uniquement la photo identifiée (les notes libres, les autres diapos et l’encre restent).
+    func removeCapturedLecturePhoto(_ id: UUID) {
+        finalizeSelection()
+        guard let page = pageIDs.first(where: { pagePhotos[$0]?.contains(where: { $0.id == id }) == true }) else { return }
+        pagePhotos[page]?.removeAll { $0.id == id }
+        pendingOCR.remove(id)
+        if companionPhoto == id { companionPhoto = nil }
+        commit(); relayout(); saveNow()
+    }
+
+    /// Emplacements en ordre de lecture, indépendants des objets de notes.
+    private struct LectureSlotAddress: Equatable {
+        let page: UUID
+        let slot: Int
+    }
+
+    private func lectureSlots() -> [LectureSlotAddress] {
+        pageIDs.flatMap { page in
+            (0..<(slide(page)?.lecture?.count ?? 0)).map { LectureSlotAddress(page: page, slot: $0) }
+        }
+    }
+
+    /// Une diapo unique est insérée dans la suite des cadres, et non échangée.
+    /// Les autres objets des pages (notes, texte, encre) ne sont jamais modifiés.
+    /// L'intervalle est préparé intégralement avant la moindre mutation.
+    @discardableResult
+    private func insertFramedPhoto(_ photo: SlidePhoto, from source: UUID, toward destination: UUID) -> Bool {
+        guard let oldSlot = photo.slot else { return false }
+        let addresses = lectureSlots()
+        let old = LectureSlotAddress(page: source, slot: oldSlot)
+        guard let from = addresses.firstIndex(of: old) else { return false }
+        let center = CGPoint(x: photo.origin.x + photo.width / 2, y: photo.origin.y + photo.imageHeight / 2)
+        let target = slide(destination)?.lecture.flatMap { LectureGrid.slot(at: center, in: $0.frames) }
+            .map { LectureSlotAddress(page: destination, slot: $0) } ?? old
+        guard let to = addresses.firstIndex(of: target) else { return false }
+
+        func restoreSource() -> Bool {
+            guard reservedSlots[source]?.contains(oldSlot) != true,
+                  !(pagePhotos[source] ?? []).contains(where: { $0.slot == oldSlot }) else { return false }
+            var restored = photo
+            fitPhoto(&restored, slot: oldSlot, page: source)
+            pagePhotos[source, default: []].append(restored)
+            return true
+        }
+        let lo = min(from, to), hi = max(from, to)
+        let range = Array(addresses[lo...hi])
+        var photos: [SlidePhoto?] = []
+        for address in range {
+            // Les prises de vue asynchrones gardent leur réservation.
+            if reservedSlots[address.page]?.contains(address.slot) == true {
+                toast = "Une photo est en cours de traitement · diapo remise dans son cadre"
+                return restoreSource()
+            }
+            let matches = (pagePhotos[address.page] ?? []).filter { $0.slot == address.slot }
+            guard matches.count <= 1, address != old || matches.isEmpty else {
+                // Ancien carnet incohérent : ne jamais écraser les photos existantes.
+                toast = "Cadre déjà occupé · diapo conservée"
+                return restoreSource()
+            }
+            photos.append(address == old ? photo : matches.first)
+        }
+        guard let moved = LectureSlotInsertion.moving(photos, from: from - lo, to: to - lo) else { return restoreSource() }
+        // Les photos déplacées entre pages gardent leur ID et leurs fichiers.
+        let originalPages = Dictionary(photos.enumerated().compactMap { i, value in value.map { ($0.id, range[i].page) } },
+                                       uniquingKeysWith: { first, _ in first })
+        let affected = Set(photos.compactMap { $0?.id })
+        for page in Set(range.map(\.page)) {
+            pagePhotos[page]?.removeAll { affected.contains($0.id) }
+        }
+        for (address, value) in zip(range, moved) {
+            guard var item = value else { continue }
+            if originalPages[item.id] != address.page { item.layerOrder = nil }
+            fitPhoto(&item, slot: address.slot, page: address.page)
+            pagePhotos[address.page, default: []].append(item)
+        }
+        return true
+    }
+
+    /// Sélection mixte : garder les photos visibles sans écraser un cadre.
+    private func snapToSlots(_ photos: inout [SlidePhoto], page: UUID, source: UUID?) {
+        guard let lt = slide(page)?.lecture else {
+            for i in photos.indices { photos[i].slot = nil }
+            return
+        }
+        var taken = filledSlots(page)
         for k in photos.indices {
             guard let from = photos[k].slot else { continue }
+            // Une sélection mixte déplacée entre pages reste libre : pas de collision de cadres.
+            guard source == page else { photos[k].slot = nil; continue }
             let center = CGPoint(x: photos[k].origin.x + photos[k].width / 2, y: photos[k].origin.y + photos[k].imageHeight / 2)
-            let to = LectureGrid.slot(at: center, in: frames) ?? from
-            if to != from {
-                if let j = pagePhotos[page]?.firstIndex(where: { $0.slot == to }) {
-                    fitPhoto(&pagePhotos[page]![j], slot: from, page: page)
-                } else if let j = photos.indices.first(where: { $0 != k && photos[$0].slot == to }) {
-                    fitPhoto(&photos[j], slot: from, page: page)
-                }
+            let proposed = LectureGrid.slot(at: center, in: lt.frames) ?? from
+            let slot = !taken.contains(proposed) ? proposed : from
+            if lt.frames.slots.indices.contains(slot), !taken.contains(slot) {
+                fitPhoto(&photos[k], slot: slot, page: page)
+                taken.insert(slot)
+            } else {
+                photos[k].slot = nil
             }
-            fitPhoto(&photos[k], slot: to, page: page)
         }
     }
 
@@ -2810,6 +3014,7 @@ final class NotebookEditorModel {
         guard let cg = image.cgImage else { pendingOCR.remove(id); return }
         let text = await TextRecognizer.recognize(cg)
         pendingOCR.remove(id)
+        guard photo(id) != nil else { return }
         // Le texte complet reste toujours enregistré (`ocrText` : recherche, IA, flashcards) ; le texte affiché peut
         // laisser de côté les étiquettes des schémas si on l'a choisi.
         let keep = keepSchemaText
@@ -2977,7 +3182,7 @@ final class NotebookEditorModel {
         if var sel = selection, let i = sel.photos.firstIndex(where: { $0.id == id }) {
             change(&sel.photos[i])
             selection = sel
-            selection?.bounds = Self.bounds(of: sel)
+            selection?.bounds = selectionBounds(of: sel)
             renderPreview()
         } else {
             for (page, list) in pagePhotos {

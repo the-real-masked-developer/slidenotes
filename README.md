@@ -183,7 +183,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 1. Une diapo importante ? Touche **📷**, vise : le contour violet montre la diapo détectée, puis déclenche.
    - Option **Auto** (activée par défaut) : la photo part toute seule quand la diapo reste immobile **environ 1 seconde**. Le cercle se remplit pendant ce temps.
    - **Touche la diapo à l'écran** : la mise au point se fait dessus, et c'est elle que l'app suit (pratique quand plusieurs écrans ou tableaux sont visibles).
-   - **Sélection** : si une partie de la diapo est cachée (un élève, un objet) ou si tu ne veux qu'un morceau, active *Sélection*. Après la photo, tire un cadre au stylet ou au doigt autour de la partie à garder.
+   - **Sélection** : si une partie de la diapo est cachée (un élève, un objet) ou si tu ne veux qu'un morceau, active *Sélection*. Après la photo, trace le cadre uniquement à l'Apple Pencil. Les doigts servent à zoomer et déplacer la photo ; OK valide la zone. « Toute la photo » reste disponible sans Pencil.
    - La diapo arrive sur ta page **sans changer d'outil** : touche-la du doigt pour la déplacer ou la redimensionner.
      - L'app **suit la même diapo** d'une image à l'autre : elle ne saute plus vers le cadre de l'écran ou un tableau voisin.
      - Les **petits tremblements** et quelques images ratées (reflet, quelqu'un qui passe) ne remettent plus le compte à zéro.
@@ -300,7 +300,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - **Marque-pages** : touche le ruban 🔖 d'une page. Le bouton 🔖 en haut du volet n'affiche que les pages marquées.
   - **Sous chaque page**, son numéro avec une petite flèche ⌄ : ajouter une page avant / après, copier (puis *coller après*, même dans un autre carnet), dupliquer, pivoter, **déplacer vers un autre carnet**, exporter (PDF ou PNG), **ouvrir une copie dans un nouvel onglet**, **effacer la page** et **mettre à la corbeille** (en rouge, avec confirmation).
   - **Sélection** (cercle coché ✓) : coche plusieurs pages, ou *Tout sélectionner*, puis **Exporter**, **Pivoter** ou **Plus** (marquer, déplacer, dupliquer, type de page, supprimer).
-- **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **3 secondes après ta dernière modification** (rien à faire, et la batterie est épargnée).
+- **Onglets** : la croix ✕ ferme le carnet **tout de suite**, comme dans GoodNotes : il est enregistré au moment de la fermeture. Pendant que tu écris, l'enregistrement se fait tout seul **après 10 minutes ou 500 modifications d'objets**, au premier seuil atteint (clavier et tableaux enregistrés rapidement).
 - **Tableaux** (icône ▦ dans la barre des outils) : **glisse le doigt sur la grille** pour choisir la taille, active ou non la **ligne d'en-tête** et choisis sa couleur. Touche un tableau (au doigt) pour le sélectionner : sa barre propose **en-tête**, **couleur de l'en-tête**, **couleur des bordures**, + ligne, + colonne, **Écrire**, pivoter, dupliquer, supprimer. Tire un coin pour le redimensionner. On peut en mettre sur **n'importe quelle page, couverture comprise**.
 - **Mode Objet** (séparé du lasso) : touche une image, une photo, une zone de texte ou un tableau. Il est sélectionné, quel que soit l'outil :
   - **doigt posé sur l'objet** : c'est l'objet qui se déplace (la page ne défile pas) ; **doigt ailleurs** : les pages défilent normalement, l'objet reste sélectionné ;
@@ -660,13 +660,13 @@ Ce qu'il faut savoir :
 | **Appareils pas à jour** | Un appareil resté sur une version plus ancienne (le Mac, par exemple, mis à jour à part) ouvre en **lecture seule** les carnets créés ou modifiés par une version plus récente, avec un bandeau : il ne réécrit jamais ce qu'il ne connaît pas. Mets-le à jour pour les modifier. Protection active à partir de cette version : mets le Mac à jour une fois avec elle. |
 | **Corbeille** | 30 jours pour restaurer un carnet. |
 | **Copie sur ton PC** | Avec Sidenotes pour PC, chaque carnet est aussi copié en PDF et en `.sidenotes` sur ton PC Windows, avec ses anciennes versions ([Sur PC Windows](#-sur-pc-windows--tes-carnets-copiés-tout-seuls)). |
-| **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 2 minutes ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
+| **Sauvegardes `.sidenotes`** | Archive complète des carnets modifiés après environ 10 minutes depuis leur premier enregistrement modifié ou lors du passage en arrière-plan, avec la **version précédente**. Le dossier se règle dans *Réglages › Sauvegardes* ; choisis-en un hors de l'app. |
 
 **Choisir un dossier** (bibliothèque ou sauvegardes) : dans la fenêtre Fichiers, **entre dans le dossier** (touche-le), puis touche **Ouvrir** en haut à droite. La bibliothèque est rangée **directement dans ce dossier**, sans sous-dossier caché. Astuce : crée d'abord un dossier vide « Sidenotes » dans iCloud Drive.
 
 **Avant une mise à jour** : Sidenotes crée une copie externe distincte de la bibliothèque, vérifie les tailles et les médias référencés, puis bloque le partage du lien de mise à jour dans l'app en cas d'erreur. Ce contrôle ne garantit pas la présence des fichiers manquants avant la copie. Si les accès au trousseau, à la caméra ou aux dossiers changent, l'app signale les écarts détectables après installation. Les clés API ne sont pas exportées. Une installation lancée directement depuis Sideloadly contourne cette sauvegarde préalable : fais une sauvegarde dans l'app avant.
 
-**Enregistrement courant** : l'encre et les modifications d'objets sont enregistrées par lots de 30 opérations validées ou après 10 secondes à partir du premier changement (un geste en cours peut différer l'échéance). Le clavier et les tableaux gardent leur enregistrement rapide. Quitter le carnet ou passer en inactivité sécurise les modifications ; l'archive complète est séparée. Une fermeture forcée ou un crash peuvent interrompre l'enregistrement. Les archives en attente reprennent à la réouverture ; les sauvegardes manuelles et avant mise à jour restent disponibles.
+**Enregistrement courant** : l'encre et les objets sont enregistrés après 10 minutes depuis le premier changement ou 500 modifications validées, au premier seuil atteint (un geste en cours peut différer l'échéance). Une insertion de plusieurs objets compte leur nombre ; pour les transformations d'encre à nombre constant, le geste validé compte au moins une fois. Le clavier et les tableaux gardent leur enregistrement rapide. Fermer un onglet, quitter le carnet, passer en inactivité/arrière-plan ou recevoir une alerte de batterie critique (5 % ou moins, hors charge) sécurise les modifications ; l'arrêt normal est également traité si iOS transmet l'événement. L'archive complète est séparée. Une extinction brutale, une fermeture forcée ou un crash peuvent interrompre l'enregistrement et perdre le lot encore en mémoire. Les archives en attente reprennent à la réouverture ; les sauvegardes manuelles et avant mise à jour restent disponibles.
 
 **Restaurer une sauvegarde** : *Mes carnets › + › Importer un carnet*, puis choisis le fichier `.sidenotes`.
 
@@ -813,6 +813,13 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Courbe du stylet (#55)** : courbe lissée sans cassure, bouton Réinitialiser (défaut global du carnet, ou linéaire d'usine dans Réglages). |
+| 05/12/2026 | **Grande plume (#55)** : correction locale des surépaisseurs aux angles au-delà de 14 pt, y compris les points voisins. Segments droits et courbes douces inchangés. À vérifier sur appareil. |
+| 05/12/2026 | **Réorganisation des diapos (#55)** : glisser une diapo dans un cadre insère la photo et décale les autres, même entre pages de cours ; les zones de notes restent à leur place. À vérifier sur appareil. |
+| 05/12/2026 | **Sélection photo (#55)** : cadre tracé uniquement au Pencil, zoom et déplacement aux doigts, coordonnées stables de la photo, protection contre les callbacks photo après fermeture. À vérifier sur appareil. |
+| 05/12/2026 | **Cours et caméra (#55)** : arrêt du mode cours sur la page courante seulement, croix d'effacement du titre et fermeture explicite du mode photo. À vérifier sur appareil. |
+| 05/12/2026 | **Édition (#55)** : ABC ne déplace plus les tableaux ; texte gardé dans la page, références du glissé de miniatures stabilisées. À vérifier sur appareil. |
+| 05/12/2026 | **Sauvegardes (#55)** : 10 min ou 500 modifications validées ; enregistrement immédiat aux transitions critiques et à 5 % de batterie hors charge, si le système le permet. Archives espacées à 10 min, deux générations conservées. À vérifier sur appareil. |
 | 05/12/2026 | **Fiabilité des tests** : retour aux quatre groupes précédemment validés, démarrage stable et vérification des interrupteurs ; les 35 tests et les optimisations de compilation et de contrôle utiles sont conservés. Aucun changement de l'app. |
 | 05/12/2026 | **Compagnon** : masquage depuis ses options directement appliqué à l'état d'affichage, sans attendre la fermeture animée du menu. Validation sur appareil à faire. |
 | 05/12/2026 | **Surligneur et gomme (candidat #52)** : fusion au premier plan Multiply/Screen, cercle de gomme vide et aperçu continu, repère logique commun, conservation et synchronisation des masques d'effacement. Nettoyage des anciens chemins de composition. Compilation et vérification iPad à confirmer. |
@@ -917,3 +924,15 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 
 
 **Calques et export Goodnotes (bêta)** : une nouvelle image est placée devant le texte et l'encre et peut franchir ces plans avec les commandes d'ordre. Les PNG transparents restent transparents. Nouveau rendu candidat #52 : le surligneur passe au-dessus de toute la page (Multiply clair, Screen sombre) ; aucune réécriture des annotations originales. Goodnotes natif sur les pages claires simples conserve l'éditabilité, avec une différence de rendu possible. Pour les compositions complexes, les éléments concernés et l'encre recouverte peuvent être intégrés au fond PDF de l'export. Le carnet Sidenotes d'origine reste intégralement modifiable. Le rendu pendant un tracé, la gomme et la qualité au zoom doivent être vérifiés physiquement.
+
+**#55 — Retours d'édition** : utilise Objet/Lasso pour déplacer un tableau, ABC pour le texte. Les zones de texte restent dans la page et leurs commandes utilisent sa taille réelle, y compris en paysage. Les références du glissé des miniatures restent fixes pendant le geste.
+
+**#55 — Cours et caméra** : arrêter le mode cours transforme uniquement la page courante en page normale, libère ses photos sans les déplacer et conserve toutes les autres pages. Les nouvelles pages sont normales tant que le mode est arrêté. En photo simple, la croix quitte la caméra et le déclencheur capture ; la sélection se valide sur la photo figée. Dans Mode photo, « Terminer » attend la photo en cours avant de fermer, et « Rognage auto » nomme le recadrage. La croix du champ Renommer efface le titre sans valider le changement.
+
+**Réorganiser les diapos** : glisse une diapo seule avec Objet vers le cadre souhaité. Les diapos intermédiaires se décalent dans l'ordre des cadres, sans déplacer l'encre ni les zones de texte. Une diapo lâchée hors cadre retourne au sien ; « Sortir du cadre » la rend libre. Les cadres réservés aux captures en cours ne sont pas déplacés.
+
+- #55 : Corbeille fixe accessible même vide, confirmation avant vidage, accès direct à la sélection multiple et au mode cours, aide par appui long des boutons de bibliothèque. Le sélecteur PDF propose Documents plutôt que l'emplacement des sauvegardes.
+
+- Mode cours : Multiple conserve les photos en attente dans une galerie ; OK les insère dans les cadres successifs. Les captures déjà envoyées en mode cours peuvent aussi être retirées depuis la galerie sans supprimer l’encre ni les notes libres.
+
+**Courbe de pression** : lissage automatique entre les points. Réinitialiser dans le carnet reprend le défaut défini dans Réglages ; dans Réglages revient à la diagonale d'usine. Linéaire reste disponible. Appliquer enregistre, Annuler ne modifie rien. Anciens traits inchangés.

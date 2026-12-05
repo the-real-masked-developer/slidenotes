@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import UIKit
 
 /// Carnet ouvert, façon GoodNotes : pages qui défilent, outils en haut, écriture directe.
 /// Onglets : plusieurs carnets ouverts, on passe de l'un à l'autre.
@@ -393,7 +394,9 @@ private struct EditorScreen: View {
                 } else {
                     model.insertCapturedPhoto(data, chosen: chosen)
                 }
-            }).environment(store)
+            }, onCaptureBatch: answering == nil && model.lectureTemplate != nil ? { url in
+                await model.insertQueuedLecturePhoto(url)
+            } : nil).environment(store)
         }
         .onChange(of: model.photoRequest?.id) { _, _ in handlePhotoRequest() }
         .fullScreenCover(item: $photoEdit, onDismiss: finishCrop) { edit in CropEditorView(model: edit.review) }
@@ -523,7 +526,7 @@ private struct EditorScreen: View {
                 .lavenderPanel()
         }
         .fullScreenCover(isPresented: $showLectureCamera) {
-            LectureCameraView(model: model)
+            LectureCameraView(model: model, onFinish: { showLectureCamera = false })
         }
         .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
@@ -593,8 +596,18 @@ private struct EditorScreen: View {
 
     var body: some View {
         editorWithPresentations
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            model.flushForSceneChange()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in
+            saveIfBatteryCritical()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
+            saveIfBatteryCritical()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.flushForSceneChange() }
+            else { saveIfBatteryCritical() }
             // L'ordre des callbacks parent/enfant n'est pas garanti.
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
             if phase == .background { BackupManager.shared.flush() }
@@ -613,6 +626,10 @@ private struct EditorScreen: View {
             }
         }
         .onAppear {
+            #if !targetEnvironment(macCatalyst)
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            #endif
+            saveIfBatteryCritical()
             store.openNotebookID = model.docID
             if let doc = model.document { PhotoMode.shared.remember(doc) }
             if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
@@ -635,6 +652,16 @@ private struct EditorScreen: View {
                 if scenePhase == .active { model.pollRemote() }
             }
         }
+    }
+
+    private func saveIfBatteryCritical() {
+        #if !targetEnvironment(macCatalyst)
+        let device = UIDevice.current
+        let charging = device.batteryState == .charging || device.batteryState == .full
+        if EmergencySavePolicy.needsSave(level: device.batteryLevel, charging: charging) {
+            model.flushForSceneChange()
+        }
+        #endif
     }
 
     // MARK: Barre du haut (fixe, lavande unie)
@@ -685,6 +712,7 @@ private struct EditorScreen: View {
                     showSearch = true
                 }
             }
+            barButton("rectangle.split.2x1", label: "Mode cours", tip: "Configurer, démarrer ou arrêter le mode cours.") { showLecture = true }
             addPageButton
             exportButton
             moreButton.padding(.trailing, 6)
@@ -742,12 +770,23 @@ private struct EditorScreen: View {
     private var renamePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Renommer le carnet").font(.headline)
-            TextField("Titre", text: $newTitle)
-                .textFieldStyle(.plain)
-                .padding(10)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-                .submitLabel(.done)
-                .onSubmit { store.rename(model.docID, to: newTitle); renaming = false }
+            HStack(spacing: 8) {
+                TextField("Titre", text: $newTitle)
+                    .textFieldStyle(.plain)
+                    .submitLabel(.done)
+                    .onSubmit { store.rename(model.docID, to: newTitle); renaming = false }
+                if !newTitle.isEmpty {
+                    Button { newTitle = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 32, minHeight: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Effacer le titre")
+                }
+            }
+            .padding(10)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
             HStack {
                 Spacer()
                 Button("Annuler") { renaming = false }
@@ -1617,6 +1656,9 @@ private struct ToolOptionsView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()
+                PressureCurveButton(title: "Courbe de pression du carnet", curve: model.pressureCurve, resetCurve: .storedDefault) {
+                    model.setPressureCurve($0)
+                }
                 StabilizationSlider(value: $model.penStabilization)
                     .disabled(!model.penEngineOn)
                     .opacity(model.penEngineOn ? 1 : 0.4)

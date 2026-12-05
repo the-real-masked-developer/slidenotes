@@ -42,6 +42,7 @@ struct StoredNotebook: Codable, Equatable {
     var keyboardFingerLasso: Bool?
     var captureRequest: CaptureRequest?
     var lectureTemplate: LectureTemplate?
+    var pressureCurve: [Double]?
     var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
 
     init(_ d: ScanDocument, rev: String) {
@@ -59,13 +60,14 @@ struct StoredNotebook: Codable, Equatable {
         keyboardFingerLasso = d.keyboardFingerLasso
         captureRequest = d.captureRequest
         lectureTemplate = d.lectureTemplate
+        pressureCurve = d.pressureCurve
         format = NotebookFormat.current
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve
     }
 
     init(from decoder: Decoder) throws {
@@ -98,6 +100,7 @@ struct StoredNotebook: Codable, Equatable {
         keyboardFingerLasso = try c.decodeIfPresent(Bool.self, forKey: .keyboardFingerLasso)
         captureRequest = try? c.decodeIfPresent(CaptureRequest.self, forKey: .captureRequest)
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
+        pressureCurve = try? c.decodeIfPresent([Double].self, forKey: .pressureCurve)
         format = try? c.decodeIfPresent(Int.self, forKey: .format)
     }
 
@@ -115,6 +118,7 @@ struct StoredNotebook: Codable, Equatable {
         d.keyboardFingerLasso = keyboardFingerLasso
         d.captureRequest = captureRequest
         d.lectureTemplate = lectureTemplate
+        d.pressureCurve = pressureCurve
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -198,6 +202,7 @@ enum Merge {
         pick(\StoredNotebook.coverLabel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.keyboardFingerLasso, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.pressureCurve, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)

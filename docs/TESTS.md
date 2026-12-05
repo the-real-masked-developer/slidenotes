@@ -365,7 +365,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 10 s après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
+| SYN-01 | P1 | Écrire, attendre 10 min après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -617,3 +617,23 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **CI-04 (05/12/2026, reprise ChatGPT, #53)** : retour ciblé à la partition verte CI-02 et à l'apparence réglée à chaque test. Conserver 19 UI + 16 encre, les contrôles de noms/couverture/compteurs, les attentes conditionnelles et le toucher sémantique corrigé par Claude (8e7cec3). CI 1782e7f : 31/35, 16/16 encre et COMP-06 vert ; quatre échecs UI (lancement, dessin doigt, deux couvertures de cours). Comparer la nouvelle campagne avant publication ; aucune assertion applicative retirée, aucune durée garantie.
 
 - **Résultat CI-04 / #53 (05/12/2026)** : 47470700672 (64f3de7), partition, compilation et quatre groupes verts, 35/35 XCTest, aucun ignoré. IPA 47468087993 verte sur base applicative identique ; pas de gain de durée affirmé. Validation physique à faire.
+
+- **RG-46 (#55, E01)** : remplace les seuils RG-29 de 10 s/30 par 600 s/500. Horloge simulée : 499/500, lot multiple, saturation, échéance non repoussée, brouillon, batterie inconnue/charge/5 %. Sur appareil : fermeture onglet actif/inactif, changement de scène, verrouillage, retour au carnet, batterie critique et arrêt normal si notification reçue ; réessai après échec, synchro, restauration des archives courante/précédente. Un crash/arrêt brutal peut perdre le lot ; clavier/tableaux inchangés. Archive à 600 s après persistance dirty et arrière-plan. Aucun test XCTest supprimé. CI à exécuter, autonomie à mesurer.
+
+- **RG-47 (#55 A01–A03/A05)** : texte ABC en bordure, paysage/portrait, zoom et transfert par Objet : vérifier taille et contenu après enregistrement/réouverture ; options de sélection accessibles aux bords ; tableau éditable par ABC sans déplacement, lasso/objet toujours déplaçable. Déplacer plusieurs miniatures sans disparition. Calculs purs de containment ; CI et appareil requis, aucun résultat encore vérifié.
+
+- **RG-48 (#55 B01–B02/C03/C05–C06/D01)** : arrêt cours sur une page entre deux autres : mêmes IDs, encre, textes, photos et ordre des autres pages ; seule la courante perd les cadres, nouvelles pages normales ; réactiver le cours. Caméra simple sans OK, sélection validée sur photo ; Terminer en continu/manuelle/pendant capture et retour sans photo tardive ; croix titre ne renomme pas avant OK. Calculs purs NewPageRule ; CI et appareil requis, aucun résultat encore vérifié.
+
+- **RG-49 (#55 C01/C06)** : calcul pur du cadre normalisé (zoom, inversion du glissé, bornes). Sur iPad : Pencil seul trace ; doigt seul ne trace jamais, pincement et panoramique gardent le même recadrage, rotation/zoom ne déplacent pas la sélection sur la photo ; OK et Toute la photo. Fermer puis rouvrir chaque caméra pendant une demande d'autorisation, une capture et un résultat tardif : aucune photo de la session précédente n'est remise. Vérifier la dernière photo au clic Terminer, flash, caméra distante et retour de revue. CI/appareil requis.
+
+- **RG-50 (#55 A04)** : insertion dans les deux sens, cadres vides, même cadre et cibles invalides (QualityChecks). Sur appareil : quatre diapos sur plusieurs pages, déplacer la dernière entre les deux premières, contrôler ordre/IDs/photos/originaux et notes/encre inchangés ; annuler/rétablir, sauvegarde et synchro, sortie explicite de cadre, réservation en cours, sélection mixte et copie. Tester aussi portrait/paysage. Aucune réorganisation globale des notes ; pas de suppression de données. CI à vérifier.
+
+- **RG-51 (#55 A06)** : calcul pur des jonctions de 14 à 300 pt, voisins, segments inchangés, préfixe figé. Test raster existant étendu jusqu'à 100 pt, stockage/relecture. Sur Pencil : angles aigus, droits, zigzags, tailles 14/20/40/100/300, zoom, levée et export PDF. Aucun gain de rendu réel affirmé avant CI/appareil.
+
+- **RG-52 (#55)** — Bibliothèque : corbeille visible vide/pleine en bas, annuler puis confirmer le vidage (seulement les carnets toujours dans la corbeille) ; sauvegardes externes intactes. Sélection multiple par bouton et appui long, infobulles, ouvrir/annuler/rouvrir PDF après choix du dossier de sauvegardes ; vérifier iPhone compact, iPad, Mac et accès direct au mode cours. Tests physiques à faire.
+
+- **RG-53 (#55)** — Courbe du carnet et défaut des nouveaux carnets, points monotones, annulation, presets, import/export et fusion des métadonnées. Anciens traits inchangés ; tester au Pencil et après réouverture sur iPad. Tests de calcul intégrés.
+
+- **RG-54 (#55)** — Cours : capture multiple, ordre des images après OK, suppression avant validation, annulation au singulier/pluriel, échec disque et reprise sans réinsérer les photos validées. Galerie des photos déjà envoyées : retrait de la seule photo et conservation des notes ; terminer pendant une capture/traitement. Test iPad physique et caméra nécessaire.
+
+- RG-53 complément : interpolation cubique monotone, 4097 échantillons par courbe, continuité de pente, points exacts, plateaux et extrêmes, identité usine ; vérifier reset carnet/global, Appliquer/Annuler, persistance et Pencil physique. CI à vérifier.

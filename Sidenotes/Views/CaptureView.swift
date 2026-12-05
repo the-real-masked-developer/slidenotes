@@ -1,11 +1,20 @@
 import SwiftUI
 import AVFoundation
+import UIKit
 
 struct CaptureView: View {
     let docID: UUID
     var insertAfter: UUID? = nil
     /// Mode « photo sur la page » : la photo est renvoyée telle quelle et l'appareil se ferme.
     var onCapture: ((Data, Quad?) -> Void)? = nil
+    /// Disponible uniquement dans un carnet en mode cours actif. Renvoie false si la photo doit rester en attente.
+    var onCaptureBatch: ((URL) async -> Bool)? = nil
+    @State private var multiple = false
+    @State private var batch: [CaptureGalleryItem] = []
+    @State private var showBatch = false
+    @State private var discardBatch = false
+    @State private var batchError: String?
+    @State private var insertingBatch = false
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = CameraService()
@@ -39,7 +48,7 @@ struct CaptureView: View {
             }
             .padding(.horizontal, 12)
 
-            if flash { Color.white.ignoresSafeArea().transition(.opacity) }
+            if flash { Color.white.ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             if processing {
                 ProgressView().controlSize(.large).tint(.white)
                     .padding(26).glass(RoundedRectangle(cornerRadius: 22))
@@ -52,14 +61,28 @@ struct CaptureView: View {
             camera.onPhoto = handlePhoto
             // Capture automatique activée par défaut ; flash toujours éteint par défaut (remis à zéro une fois).
             let d = UserDefaults.standard
-            camera.autoCapture = d.object(forKey: SettingsKeys.autoCaptureDefault) as? Bool ?? true
+            camera.autoCapture = !selectionMode && (d.object(forKey: SettingsKeys.autoCaptureDefault) as? Bool ?? true)
             if !d.bool(forKey: "flash.offByDefault") {
                 d.set(0, forKey: SettingsKeys.flashMode)
                 d.set(true, forKey: "flash.offByDefault")
             }
             camera.start()
         }
-        .onDisappear { camera.stop() }
+        .onDisappear { camera.stop(); if !insertingBatch { batch.forEach { $0.discardTemporary() } } }
+        .sheet(isPresented: $showBatch, onDismiss: { camera.detectionPaused = false }) {
+            CaptureGallerySheet(items: batch, remove: removeBatchPhoto, live: false)
+        }
+        .alert("Abandonner la capture ?", isPresented: $discardBatch) {
+            Button("Continuer", role: .cancel) { camera.detectionPaused = false }
+            Button("Abandonner", role: .destructive) {
+                batch.forEach { $0.discardTemporary() }; batch = []; dismiss()
+            }
+        } message: {
+            Text(batch.count == 1 ? "La photo en attente sera supprimée." : "Les \(batch.count) photos en attente seront supprimées.")
+        }
+        .alert("Capture multiple", isPresented: Binding(get: { batchError != nil }, set: { if !$0 { batchError = nil } })) {
+            Button("OK", role: .cancel) { batchError = nil }
+        } message: { Text(batchError ?? "") }
         .fullScreenCover(item: $pendingSelection) { pending in
             SelectionCaptureView(image: pending.image,
                                  onCancel: { pendingSelection = nil; camera.detectionPaused = false },
@@ -83,7 +106,10 @@ struct CaptureView: View {
 
     private var topBar: some View {
         HStack {
-            GlassIconButton(systemName: "xmark", size: 44) { dismiss() }
+            GlassIconButton(systemName: "xmark", size: 44) {
+                if batch.isEmpty { dismiss() }
+                else { camera.detectionPaused = true; discardBatch = true }
+            }.disabled(insertingBatch || camera.isCapturing)
             Spacer()
             if UserDefaults.standard.integer(forKey: SettingsKeys.flashMode) != 0 {
                 Image(systemName: "bolt.circle.fill").foregroundStyle(.yellow).font(.title3)
@@ -94,6 +120,7 @@ struct CaptureView: View {
                 .glassCapsule()
             Spacer()
             Button {
+                multiple = false
                 selectionMode.toggle()
                 if selectionMode { camera.autoCapture = false }
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -105,9 +132,24 @@ struct CaptureView: View {
             }
             .buttonStyle(PressStyle())
             .glassCapsule(tint: selectionMode ? .indigo : nil, interactive: true)
-            .accessibilityHint("Après la photo, entoure la partie à garder")
+            .accessibilityHint("Après la photo, trace le cadre au Pencil ; zoome et déplace avec les doigts")
+            .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
+            if onCaptureBatch != nil {
+                Button {
+                    multiple.toggle()
+                    if multiple { selectionMode = false; camera.autoCapture = false }
+                } label: {
+                    Image(systemName: "photo.stack").font(.headline).padding(10)
+                }
+                .buttonStyle(PressStyle())
+                .glassCapsule(tint: multiple ? .indigo : nil, interactive: true)
+                .accessibilityLabel("Multiple")
+                .accessibilityAddTraits(multiple ? .isSelected : [])
+                .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
+            }
             Button {
                 camera.autoCapture.toggle()
+                if camera.autoCapture { selectionMode = false; multiple = false }
                 UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 Label("Auto", systemImage: camera.autoCapture ? "timer" : "hand.tap")
@@ -117,6 +159,7 @@ struct CaptureView: View {
             }
             .buttonStyle(PressStyle())
             .glassCapsule(tint: camera.autoCapture ? .indigo : nil, interactive: true)
+            .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
         }
         .padding(.top, 8)
     }
@@ -175,7 +218,11 @@ struct CaptureView: View {
     private var bottomBar: some View {
         HStack {
             Group {
-                if let last = slides.last {
+                if multiple {
+                    CaptureGalleryButton(items: batch) {
+                        camera.detectionPaused = true; showBatch = true
+                    }.disabled(insertingBatch || camera.isCapturing)
+                } else if let last = slides.last {
                     SlideThumbnail(url: store.croppedURL(docID, last.id), key: "\(last.id)-\(last.version)")
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -198,13 +245,19 @@ struct CaptureView: View {
                 .frame(width: 80, height: 80)
             }
             .buttonStyle(PressStyle())
-            .disabled(camera.isCapturing || processing)
+            .disabled(camera.isCapturing || processing || insertingBatch)
             Spacer()
-            Button { dismiss() } label: {
-                Text("OK").font(.headline).foregroundStyle(.white).frame(width: 56, height: 56)
+            // Capture simple : déclencheur et croix ; la sélection se valide sur la photo figée.
+            if multiple {
+                Button { commitBatch() } label: {
+                    if insertingBatch { ProgressView().frame(width: 56, height: 56) }
+                    else { Text("OK").font(.headline).frame(width: 56, height: 56) }
+                }
+                .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
+                .disabled(batch.isEmpty || insertingBatch || camera.isCapturing)
+            } else {
+                Color.clear.frame(width: 56, height: 56).allowsHitTesting(false)
             }
-            .buttonStyle(PressStyle())
-            .glass(Circle(), tint: .indigo, interactive: true)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -224,7 +277,38 @@ struct CaptureView: View {
 
     // MARK: Logique
 
+    private func removeBatchPhoto(_ id: UUID) {
+        if let item = batch.first(where: { $0.id == id }) { item.discardTemporary() }
+        batch.removeAll { $0.id == id }
+    }
+
+    private func commitBatch() {
+        guard let insert = onCaptureBatch, !insertingBatch, !batch.isEmpty else { return }
+        insertingBatch = true; camera.autoCapture = false; camera.detectionPaused = true
+        Task { @MainActor in
+            while let first = batch.first, let url = first.url {
+                guard await insert(url) else {
+                    batchError = "L’insertion a échoué. Les photos restantes sont conservées dans la galerie : réessaie."
+                    break
+                }
+                removeBatchPhoto(first.id)
+            }
+            insertingBatch = false
+            if batch.isEmpty { dismiss() } else { camera.detectionPaused = false }
+        }
+    }
+
     private func handlePhoto(_ data: Data) {
+        if multiple {
+            do {
+                let item = try CaptureGalleryItem.make(data, temporary: true)
+                withAnimation(.snappy) { batch.append(item) }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                withAnimation(.easeOut(duration: 0.08)) { flash = true }
+                withAnimation(.easeIn(duration: 0.2).delay(0.08)) { flash = false }
+            } catch { batchError = "Impossible de conserver cette photo : " + error.localizedDescription }
+            return
+        }
         if selectionMode {
             camera.detectionPaused = true
             Task {
@@ -286,12 +370,12 @@ struct CameraPreview: UIViewRepresentable {
     func updateUIView(_ uiView: PreviewUIView, context: Context) {}
 }
 
-/// Mode Sélection : la photo figée, on tire un cadre (au stylet ou au doigt) autour de la partie à garder.
+/// Sélection d'une photo figée : Pencil pour le cadre, doigts pour naviguer.
+/// Le rectangle est exprimé dans l'image normalisée, indépendant du zoom et de la rotation de l'écran.
 struct SelectionCaptureView: View {
     let image: UIImage
     let onCancel: () -> Void
     let onConfirm: (Quad) -> Void
-    @State private var start: CGPoint?
     @State private var rect: CGRect?
 
     var body: some View {
@@ -299,64 +383,177 @@ struct SelectionCaptureView: View {
             HStack {
                 Button("Annuler", action: onCancel).foregroundStyle(.white)
                 Spacer()
-                Text("Entoure la partie à garder").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Text("Sélection").font(.headline).foregroundStyle(.white)
                 Spacer()
                 Button("Toute la photo") { onConfirm(.full) }.foregroundStyle(.white)
             }
             .padding(.horizontal, 16).padding(.top, 8)
-            GeometryReader { g in
-                let fit = fitted(in: g.size)
-                ZStack(alignment: .topLeading) {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .frame(width: fit.width, height: fit.height)
-                        .position(x: fit.midX, y: fit.midY)
-                    if let r = rect {
-                        Path { p in
-                            p.addRect(CGRect(origin: .zero, size: g.size))
-                            p.addRect(r)
-                        }
-                        .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
-                        Rectangle().stroke(Color.indigo, style: StrokeStyle(lineWidth: 2.5, dash: [8, 5]))
-                            .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .onChanged { v in
-                        let s = clamp(v.startLocation, fit), e = clamp(v.location, fit)
-                        rect = CGRect(x: min(s.x, e.x), y: min(s.y, e.y), width: abs(e.x - s.x), height: abs(e.y - s.y))
-                    })
-                .onChange(of: g.size) { _, _ in rect = nil }
-                .overlay(alignment: .bottom) {
-                    Button {
-                        guard let r = rect, r.width > 12, r.height > 12 else { return }
-                        // Cadre → coordonnées normalisées de la photo (origine en haut à gauche).
-                        func n(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - fit.minX) / fit.width, y: (p.y - fit.minY) / fit.height) }
-                        onConfirm(Quad(topLeft: n(CGPoint(x: r.minX, y: r.minY)), topRight: n(CGPoint(x: r.maxX, y: r.minY)),
-                                       bottomRight: n(CGPoint(x: r.maxX, y: r.maxY)), bottomLeft: n(CGPoint(x: r.minX, y: r.maxY))))
-                    } label: {
-                        Label("Garder cette partie", systemImage: "checkmark")
-                            .font(.headline).foregroundStyle(.white)
-                            .padding(.horizontal, 24).padding(.vertical, 14)
-                    }
-                    .buttonStyle(PressStyle())
-                    .glassCapsule(tint: .indigo, interactive: true)
-                    .opacity((rect?.width ?? 0) > 12 ? 1 : 0.4)
-                    .padding(.bottom, 16)
-                }
+            Text("Apple Pencil : cadre · Doigts : zoom et déplacement")
+                .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+            PencilCropCanvas(image: image, selection: $rect)
+                .accessibilityLabel("Photo à sélectionner au stylet")
+            Button {
+                guard let r = rect, CameraCropGeometry.isValid(r) else { return }
+                onConfirm(Quad(topLeft: CGPoint(x: r.minX, y: r.minY), topRight: CGPoint(x: r.maxX, y: r.minY),
+                               bottomRight: CGPoint(x: r.maxX, y: r.maxY), bottomLeft: CGPoint(x: r.minX, y: r.maxY)))
+            } label: {
+                Label("OK", systemImage: "checkmark")
+                    .font(.headline).foregroundStyle(.white)
+                    .padding(.horizontal, 28).padding(.vertical, 14)
             }
+            .buttonStyle(PressStyle())
+            .glassCapsule(tint: .indigo, interactive: true)
+            .disabled(!(rect.map(CameraCropGeometry.isValid) ?? false))
+            .accessibilityLabel("Garder cette partie")
+            .padding(.bottom, 16)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
+}
 
-    private func fitted(in size: CGSize) -> CGRect {
-        let s = min(size.width / max(image.size.width, 1), size.height / max(image.size.height, 1))
-        let w = image.size.width * s, h = image.size.height * s
-        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+/// Les deux recognizers filtrent le vrai type UIKit, pas le nombre de touches.
+/// Le zoom transforme image et cadre ensemble, sans rééchantillonnage de la sélection.
+private struct PencilCropCanvas: UIViewRepresentable {
+    let image: UIImage
+    @Binding var selection: CGRect?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> CropScrollView {
+        let scroll = CropScrollView()
+        scroll.backgroundColor = .black
+        scroll.delegate = context.coordinator
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.showsVerticalScrollIndicator = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.delaysContentTouches = false
+        scroll.bouncesZoom = true
+        scroll.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        scroll.pinchGestureRecognizer?.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        let imageView = context.coordinator.imageView
+        imageView.image = image
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        imageView.isUserInteractionEnabled = true
+        imageView.contentMode = .scaleToFill
+        scroll.addSubview(imageView)
+        scroll.contentSize = image.size
+        context.coordinator.attach(to: scroll)
+        let pencil = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.draw(_:)))
+        pencil.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        pencil.minimumNumberOfTouches = 1
+        pencil.maximumNumberOfTouches = 1
+        pencil.requiresExclusiveTouchType = true
+        imageView.addGestureRecognizer(pencil)
+        scroll.onLayout = { [weak coordinator = context.coordinator, weak scroll] in
+            if let scroll { coordinator?.fit(scroll) }
+        }
+        return scroll
     }
 
-    private func clamp(_ p: CGPoint, _ r: CGRect) -> CGPoint {
-        CGPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    func updateUIView(_ uiView: CropScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.render()
+    }
+
+    final class CropScrollView: UIScrollView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var parent: PencilCropCanvas
+        let imageView = UIImageView()
+        private let shade = CAShapeLayer()
+        private let border = CAShapeLayer()
+        private weak var scroll: UIScrollView?
+        private var lastBounds: CGSize = .zero
+        private var start: CGPoint?
+        private var initialSelection: CGRect?
+
+        init(_ parent: PencilCropCanvas) { self.parent = parent }
+
+        func attach(to scroll: UIScrollView) {
+            self.scroll = scroll
+            shade.fillRule = .evenOdd
+            shade.fillColor = UIColor.black.withAlphaComponent(0.50).cgColor
+            border.fillColor = UIColor.clear.cgColor
+            border.strokeColor = UIColor.systemIndigo.cgColor
+            imageView.layer.addSublayer(shade)
+            imageView.layer.addSublayer(border)
+        }
+
+        func fit(_ scroll: UIScrollView) {
+            let size = scroll.bounds.size
+            guard size.width > 0, size.height > 0, size != lastBounds else { return }
+            let previous = lastBounds == .zero ? 1 : scroll.zoomScale / max(scroll.minimumZoomScale, 0.0001)
+            lastBounds = size
+            let image = parent.image.size
+            let scale = min(size.width / max(image.width, 1), size.height / max(image.height, 1))
+            scroll.maximumZoomScale = max(scroll.minimumZoomScale, scale * 8)
+            scroll.minimumZoomScale = scale
+            scroll.maximumZoomScale = scale * 8
+            scroll.setZoomScale(min(scale * 8, max(scale, scale * previous)), animated: false)
+            scrollViewDidZoom(scroll)
+            render()
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            let x = max(0, (scrollView.bounds.width - scrollView.contentSize.width) / 2)
+            let y = max(0, (scrollView.bounds.height - scrollView.contentSize.height) / 2)
+            let inset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+            if scrollView.contentInset != inset { scrollView.contentInset = inset }
+            render()
+        }
+
+        @objc func draw(_ recognizer: UIPanGestureRecognizer) {
+            let point = recognizer.location(in: imageView)
+            switch recognizer.state {
+            case .began:
+                initialSelection = parent.selection
+                let t = recognizer.translation(in: imageView)
+                start = CGPoint(x: point.x - t.x, y: point.y - t.y)
+                fallthrough
+            case .changed, .ended:
+                if let start {
+                    parent.selection = CameraCropGeometry.normalizedRect(from: start, to: point, imageSize: imageView.bounds.size)
+                }
+                if recognizer.state == .ended { start = nil; initialSelection = nil }
+            case .cancelled, .failed:
+                parent.selection = initialSelection
+                start = nil
+                initialSelection = nil
+            default: break
+            }
+            render()
+        }
+
+        func render() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            let bounds = imageView.bounds
+            shade.frame = bounds
+            border.frame = bounds
+            guard let r = parent.selection, CameraCropGeometry.isValid(r) else {
+                shade.path = nil; border.path = nil; return
+            }
+            let pixel = CGRect(x: r.minX * bounds.width, y: r.minY * bounds.height,
+                               width: r.width * bounds.width, height: r.height * bounds.height)
+            let path = UIBezierPath(rect: bounds)
+            path.append(UIBezierPath(rect: pixel))
+            shade.path = path.cgPath
+            border.path = UIBezierPath(rect: pixel).cgPath
+            let zoom = max(scroll?.zoomScale ?? 1, 0.0001)
+            border.lineWidth = 2.5 / zoom
+            border.lineDashPattern = [NSNumber(value: Double(8 / zoom)), NSNumber(value: Double(5 / zoom))]
+        }
     }
 }
