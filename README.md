@@ -931,3 +931,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 **Réorganiser les diapos** : glisse une diapo seule avec Objet vers le cadre souhaité. Les diapos intermédiaires se décalent dans l'ordre des cadres, sans déplacer l'encre ni les zones de texte. Une diapo lâchée hors cadre retourne au sien ; « Sortir du cadre » la rend libre. Les cadres réservés aux captures en cours ne sont pas déplacés.
 
 - #55 : Corbeille fixe accessible même vide, confirmation avant vidage, accès direct à la sélection multiple et au mode cours, aide par appui long des boutons de bibliothèque. Le sélecteur PDF propose Documents plutôt que l'emplacement des sauvegardes.
+
+- Mode cours : Multiple conserve les photos en attente dans une galerie ; OK les insère dans les cadres successifs. Les captures déjà envoyées en mode cours peuvent aussi être retirées depuis la galerie sans supprimer l’encre ni les notes libres.

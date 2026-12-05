@@ -411,6 +411,8 @@ struct LectureCameraView: View {
     let onFinish: () -> Void
     @StateObject private var camera = CameraService()
     @State private var captured = 0
+    @State private var gallery: [CaptureGalleryItem] = []
+    @State private var showingGallery = false
     @State private var finishing = false
     @State private var paused = false
     @State private var dimmed = false
@@ -469,6 +471,9 @@ struct LectureCameraView: View {
                      : (camera.livePoints == nil ? "Vise l'écran du prof" : "Diapo suivie : chaque nouvelle diapo est prise toute seule"))
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 HStack(spacing: 14) {
+                    CaptureGalleryButton(items: gallery) {
+                        camera.detectionPaused = true; showingGallery = true
+                    }.disabled(finishing || camera.isCapturing)
                     if !manual {
                         Button { togglePause() } label: {
                             Label(paused ? "Reprendre" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
@@ -524,16 +529,40 @@ struct LectureCameraView: View {
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
             applyMode()
             camera.onPhoto = { data in
-                model.addLectureSlide(data, autoCrop: autoCrop)
-                captured += 1
+                if var item = try? CaptureGalleryItem.make(data, temporary: false) {
+                    item.pending = true
+                    let id = item.id
+                    withAnimation(.snappy) { gallery.append(item) }
+                    model.addLectureSlide(data, autoCrop: autoCrop) { photoID in
+                        guard let i = gallery.firstIndex(where: { $0.id == id }) else { return }
+                        if let photoID {
+                            gallery[i].placedID = photoID; gallery[i].pending = false
+                            captured += 1
+                        } else { gallery.remove(at: i) }
+                    }
+                } else {
+                    model.addLectureSlide(data, autoCrop: autoCrop) { id in if id != nil { captured += 1 } }
+                }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 withAnimation(.easeOut(duration: 0.08)) { flash = true }
                 withAnimation(.easeIn(duration: 0.3).delay(0.1)) { flash = false }
             }
             camera.start()
         }
+        .sheet(isPresented: $showingGallery, onDismiss: {
+            camera.detectionPaused = paused || finishing
+        }) {
+            CaptureGallerySheet(items: gallery, remove: { id in
+                guard let item = gallery.first(where: { $0.id == id }), !item.pending else { return }
+                if let photo = item.placedID { model.removeCapturedLecturePhoto(photo); captured = max(0, captured - 1) }
+                withAnimation(.snappy) { gallery.removeAll { $0.id == id } }
+            }, live: true)
+        }
         .onChange(of: camera.isCapturing) { _, capturing in
-            if finishing && !capturing { closeCamera() }
+            if finishing && !capturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
+        }
+        .onChange(of: gallery.filter { $0.pending }.count) { _, count in
+            if finishing && count == 0 && !camera.isCapturing { closeCamera() }
         }
         .onDisappear {
             camera.autoCapture = false
@@ -550,7 +579,7 @@ struct LectureCameraView: View {
         finishing = true
         camera.autoCapture = false
         camera.detectionPaused = true
-        if !camera.isCapturing { closeCamera() }
+        if !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
     }
 
     private func closeCamera() {

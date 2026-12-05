@@ -445,3 +445,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 / RG-52 : bibliothèque (corbeille fixe/vider avec confirmation, sélection multiple et astuces), bouton cours direct et cycle sélecteur PDF corrigés sur la branche ChatGPT. Validation CI et appareil à confirmer.
 
 - #55 / RG-53 : courbe de pression monotone à cinq points, par carnet et défaut pour les créations/imports PDF ; métadonnée optionnelle compatible, moteur GPen T pour réponse personnalisée, validation physique à faire.
+
+- #55 / RG-54 : mode Multiple dans capture de cours active, stockage temporaire sur disque, insertion séquentielle, galerie des captures immédiates du mode cours et suppression par UUID. Erreur d’écriture explicite, photos restantes conservées ; appareil à vérifier.

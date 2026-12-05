@@ -2548,7 +2548,7 @@ final class NotebookEditorModel {
     /// Mode cours : chaque diapo capturée devient une **fiche** à la fin du carnet : la photo, son texte lu
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
-    func addLectureSlide(_ data: Data, autoCrop: Bool = true) {
+    func addLectureSlide(_ data: Data, autoCrop: Bool = true, onInserted: ((UUID?) -> Void)? = nil) {
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
@@ -2558,14 +2558,14 @@ final class NotebookEditorModel {
                     guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
                     return (quad, crop)
                 }.value
-                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; return }
-                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance)
+                guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; onInserted?(nil); return }
+                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, onInserted: onInserted)
             }
             return
         }
         saveNow()
         let layout = lectureLayout
-        guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { return }
+        guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { onInserted?(nil); return }
         if layout == .side { store.setLandscape(true, pages: [page], in: docID) }
         reload()
         if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
@@ -2577,7 +2577,7 @@ final class NotebookEditorModel {
                 guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
                 return (quad, crop)
             }.value
-            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; return }
+            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()
             let paths = store.paths
@@ -2602,6 +2602,7 @@ final class NotebookEditorModel {
             commit()
             relayout()
             saveNow()                                         // enregistrée tout de suite : l'iPad la reçoit au plus vite
+            onInserted?(id)
             await recognizeText(of: id, image: cropped)
             if layout == .side && showSlideText { placeSlideTextBox(for: id, on: page) }
             saveNow()                                         // puis son texte
@@ -2707,13 +2708,24 @@ final class NotebookEditorModel {
     }
 
     /// Nouvelle diapo dans le cadre réservé : fichiers écrits, photo posée, texte lu ensuite (pour l'IA et la recherche).
+    @discardableResult
     private func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
-                             afterPlaced: (() -> Void)? = nil) async {
+                             afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil) async -> Bool {
         let id = UUID()
         let paths = store.paths
-        try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-        try? cropped.jpegData(compressionQuality: 0.9)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
+            guard let jpeg = cropped.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileWriteUnknown) }
+            try data.write(to: paths.photoOriginal(docID, id), options: .atomic)
+            try jpeg.write(to: paths.photoCropped(docID, id), options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: paths.photoOriginal(docID, id))
+            try? FileManager.default.removeItem(at: paths.photoCropped(docID, id))
+            releaseSlot(reserved.slot, on: reserved.page)
+            toast = "Photo non enregistrée : " + error.localizedDescription
+            onInserted?(nil)
+            return false
+        }
         let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
         var photo = SlidePhoto(id: id, origin: .zero, width: 100, aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
         fitPhoto(&photo, slot: reserved.slot, page: reserved.page)
@@ -2725,8 +2737,34 @@ final class NotebookEditorModel {
         if let i = pageIDs.firstIndex(of: reserved.page) { scrollTo(i) }
         saveNow()                                          // l'autre appareil la reçoit au plus vite
         afterPlaced?()
+        onInserted?(id)
         await recognizeText(of: id, image: cropped)
         saveNow()
+        return true
+    }
+
+    /// Photos validées dans la galerie : insertion strictement dans l'ordre, une à la fois.
+    func insertQueuedLecturePhoto(_ url: URL) async -> Bool {
+        guard lectureTemplate != nil else { return false }
+        let enhance = SettingsKeys.enhanceByDefault
+        let result = await Task.detached(priority: .userInitiated) { () -> (Data, Quad, UIImage)? in
+            guard let data = try? Data(contentsOf: url), let cg = ImageProcessor.uprightImage(from: data) else { return nil }
+            let quad = QuadDetector.detect(in: cg) ?? .full
+            guard let image = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
+            return (data, quad, image)
+        }.value
+        guard let result, let reserved = reserveLectureSlot() else { return false }
+        return await placeInSlot(reserved, data: result.0, cropped: result.2, quad: result.1, enhance: enhance)
+    }
+
+    /// Retire uniquement la photo identifiée (les notes libres, les autres diapos et l’encre restent).
+    func removeCapturedLecturePhoto(_ id: UUID) {
+        finalizeSelection()
+        guard let page = pageIDs.first(where: { pagePhotos[$0]?.contains(where: { $0.id == id }) == true }) else { return }
+        pagePhotos[page]?.removeAll { $0.id == id }
+        pendingOCR.remove(id)
+        if companionPhoto == id { companionPhoto = nil }
+        commit(); relayout(); saveNow()
     }
 
     /// Emplacements en ordre de lecture, indépendants des objets de notes.
@@ -2976,6 +3014,7 @@ final class NotebookEditorModel {
         guard let cg = image.cgImage else { pendingOCR.remove(id); return }
         let text = await TextRecognizer.recognize(cg)
         pendingOCR.remove(id)
+        guard photo(id) != nil else { return }
         // Le texte complet reste toujours enregistré (`ocrText` : recherche, IA, flashcards) ; le texte affiché peut
         // laisser de côté les étiquettes des schémas si on l'a choisi.
         let keep = keepSchemaText

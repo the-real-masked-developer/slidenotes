@@ -633,3 +633,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-52 (#55)** — Bibliothèque : corbeille visible vide/pleine en bas, annuler puis confirmer le vidage (seulement les carnets toujours dans la corbeille) ; sauvegardes externes intactes. Sélection multiple par bouton et appui long, infobulles, ouvrir/annuler/rouvrir PDF après choix du dossier de sauvegardes ; vérifier iPhone compact, iPad, Mac et accès direct au mode cours. Tests physiques à faire.
 
 - **RG-53 (#55)** — Courbe du carnet et défaut des nouveaux carnets, points monotones, annulation, presets, import/export et fusion des métadonnées. Anciens traits inchangés ; tester au Pencil et après réouverture sur iPad. Tests de calcul intégrés.
+
+- **RG-54 (#55)** — Cours : capture multiple, ordre des images après OK, suppression avant validation, annulation au singulier/pluriel, échec disque et reprise sans réinsérer les photos validées. Galerie des photos déjà envoyées : retrait de la seule photo et conservation des notes ; terminer pendant une capture/traitement. Test iPad physique et caméra nécessaire.

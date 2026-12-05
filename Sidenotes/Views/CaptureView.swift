@@ -7,6 +7,14 @@ struct CaptureView: View {
     var insertAfter: UUID? = nil
     /// Mode « photo sur la page » : la photo est renvoyée telle quelle et l'appareil se ferme.
     var onCapture: ((Data, Quad?) -> Void)? = nil
+    /// Disponible uniquement dans un carnet en mode cours actif. Renvoie false si la photo doit rester en attente.
+    var onCaptureBatch: ((URL) async -> Bool)? = nil
+    @State private var multiple = false
+    @State private var batch: [CaptureGalleryItem] = []
+    @State private var showBatch = false
+    @State private var discardBatch = false
+    @State private var batchError: String?
+    @State private var insertingBatch = false
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = CameraService()
@@ -40,7 +48,7 @@ struct CaptureView: View {
             }
             .padding(.horizontal, 12)
 
-            if flash { Color.white.ignoresSafeArea().transition(.opacity) }
+            if flash { Color.white.ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             if processing {
                 ProgressView().controlSize(.large).tint(.white)
                     .padding(26).glass(RoundedRectangle(cornerRadius: 22))
@@ -60,7 +68,21 @@ struct CaptureView: View {
             }
             camera.start()
         }
-        .onDisappear { camera.stop() }
+        .onDisappear { camera.stop(); if !insertingBatch { batch.forEach { $0.discardTemporary() } } }
+        .sheet(isPresented: $showBatch, onDismiss: { camera.detectionPaused = false }) {
+            CaptureGallerySheet(items: batch, remove: removeBatchPhoto, live: false)
+        }
+        .alert("Abandonner la capture ?", isPresented: $discardBatch) {
+            Button("Continuer", role: .cancel) { camera.detectionPaused = false }
+            Button("Abandonner", role: .destructive) {
+                batch.forEach { $0.discardTemporary() }; batch = []; dismiss()
+            }
+        } message: {
+            Text(batch.count == 1 ? "La photo en attente sera supprimée." : "Les \(batch.count) photos en attente seront supprimées.")
+        }
+        .alert("Capture multiple", isPresented: Binding(get: { batchError != nil }, set: { if !$0 { batchError = nil } })) {
+            Button("OK", role: .cancel) { batchError = nil }
+        } message: { Text(batchError ?? "") }
         .fullScreenCover(item: $pendingSelection) { pending in
             SelectionCaptureView(image: pending.image,
                                  onCancel: { pendingSelection = nil; camera.detectionPaused = false },
@@ -84,7 +106,10 @@ struct CaptureView: View {
 
     private var topBar: some View {
         HStack {
-            GlassIconButton(systemName: "xmark", size: 44) { dismiss() }
+            GlassIconButton(systemName: "xmark", size: 44) {
+                if batch.isEmpty { dismiss() }
+                else { camera.detectionPaused = true; discardBatch = true }
+            }.disabled(insertingBatch || camera.isCapturing)
             Spacer()
             if UserDefaults.standard.integer(forKey: SettingsKeys.flashMode) != 0 {
                 Image(systemName: "bolt.circle.fill").foregroundStyle(.yellow).font(.title3)
@@ -95,6 +120,7 @@ struct CaptureView: View {
                 .glassCapsule()
             Spacer()
             Button {
+                multiple = false
                 selectionMode.toggle()
                 if selectionMode { camera.autoCapture = false }
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -107,9 +133,23 @@ struct CaptureView: View {
             .buttonStyle(PressStyle())
             .glassCapsule(tint: selectionMode ? .indigo : nil, interactive: true)
             .accessibilityHint("Après la photo, trace le cadre au Pencil ; zoome et déplace avec les doigts")
+            .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
+            if onCaptureBatch != nil {
+                Button {
+                    multiple.toggle()
+                    if multiple { selectionMode = false; camera.autoCapture = false }
+                } label: {
+                    Image(systemName: "photo.stack").font(.headline).padding(10)
+                }
+                .buttonStyle(PressStyle())
+                .glassCapsule(tint: multiple ? .indigo : nil, interactive: true)
+                .accessibilityLabel("Multiple")
+                .accessibilityAddTraits(multiple ? .isSelected : [])
+                .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
+            }
             Button {
                 camera.autoCapture.toggle()
-                if camera.autoCapture { selectionMode = false }
+                if camera.autoCapture { selectionMode = false; multiple = false }
                 UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 Label("Auto", systemImage: camera.autoCapture ? "timer" : "hand.tap")
@@ -119,6 +159,7 @@ struct CaptureView: View {
             }
             .buttonStyle(PressStyle())
             .glassCapsule(tint: camera.autoCapture ? .indigo : nil, interactive: true)
+            .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
         }
         .padding(.top, 8)
     }
@@ -177,7 +218,11 @@ struct CaptureView: View {
     private var bottomBar: some View {
         HStack {
             Group {
-                if let last = slides.last {
+                if multiple {
+                    CaptureGalleryButton(items: batch) {
+                        camera.detectionPaused = true; showBatch = true
+                    }.disabled(insertingBatch || camera.isCapturing)
+                } else if let last = slides.last {
                     SlideThumbnail(url: store.croppedURL(docID, last.id), key: "\(last.id)-\(last.version)")
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -200,10 +245,19 @@ struct CaptureView: View {
                 .frame(width: 80, height: 80)
             }
             .buttonStyle(PressStyle())
-            .disabled(camera.isCapturing || processing)
+            .disabled(camera.isCapturing || processing || insertingBatch)
             Spacer()
             // Capture simple : déclencheur et croix ; la sélection se valide sur la photo figée.
-            Color.clear.frame(width: 56, height: 56).allowsHitTesting(false)
+            if multiple {
+                Button { commitBatch() } label: {
+                    if insertingBatch { ProgressView().frame(width: 56, height: 56) }
+                    else { Text("OK").font(.headline).frame(width: 56, height: 56) }
+                }
+                .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
+                .disabled(batch.isEmpty || insertingBatch || camera.isCapturing)
+            } else {
+                Color.clear.frame(width: 56, height: 56).allowsHitTesting(false)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -223,7 +277,38 @@ struct CaptureView: View {
 
     // MARK: Logique
 
+    private func removeBatchPhoto(_ id: UUID) {
+        if let item = batch.first(where: { $0.id == id }) { item.discardTemporary() }
+        batch.removeAll { $0.id == id }
+    }
+
+    private func commitBatch() {
+        guard let insert = onCaptureBatch, !insertingBatch, !batch.isEmpty else { return }
+        insertingBatch = true; camera.autoCapture = false; camera.detectionPaused = true
+        Task { @MainActor in
+            while let first = batch.first, let url = first.url {
+                guard await insert(url) else {
+                    batchError = "L’insertion a échoué. Les photos restantes sont conservées dans la galerie : réessaie."
+                    break
+                }
+                removeBatchPhoto(first.id)
+            }
+            insertingBatch = false
+            if batch.isEmpty { dismiss() } else { camera.detectionPaused = false }
+        }
+    }
+
     private func handlePhoto(_ data: Data) {
+        if multiple {
+            do {
+                let item = try CaptureGalleryItem.make(data, temporary: true)
+                withAnimation(.snappy) { batch.append(item) }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                withAnimation(.easeOut(duration: 0.08)) { flash = true }
+                withAnimation(.easeIn(duration: 0.2).delay(0.08)) { flash = false }
+            } catch { batchError = "Impossible de conserver cette photo : " + error.localizedDescription }
+            return
+        }
         if selectionMode {
             camera.detectionPaused = true
             Task {

@@ -394,7 +394,9 @@ private struct EditorScreen: View {
                 } else {
                     model.insertCapturedPhoto(data, chosen: chosen)
                 }
-            }).environment(store)
+            }, onCaptureBatch: answering == nil && model.lectureTemplate != nil ? { url in
+                await model.insertQueuedLecturePhoto(url)
+            } : nil).environment(store)
         }
         .onChange(of: model.photoRequest?.id) { _, _ in handlePhotoRequest() }
         .fullScreenCover(item: $photoEdit, onDismiss: finishCrop) { edit in CropEditorView(model: edit.review) }
