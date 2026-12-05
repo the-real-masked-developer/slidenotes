@@ -191,3 +191,5 @@
 
 
 - **04/12/2026 — Réconciliation v1.0.156** : format 3 pour les champs introduits par #46, afin que les apps connaissant le format 2 ne les effacent pas. Conserver les protections et données du mode cours. Réparer la complexité d'inférence Swift du test raster sans modification de scénario ; ajouter le test cours de Claude à la partition CI (31 tests).
+
+- **05/12/2026 — CI-02 audit de redondance** : chaque suite Python appartient à un workflow ; les filtres push suivent les entrées effectives du build/suite. Tests uniquement XCTest et partition ne produisent plus d'IPA, modifications de tests de logique/crypto et vecteurs ne déclenchent pas le simulateur. Les dépendances de génération d'icônes déclenchent les deux builds. Workflow_dispatch conservé. Ne jamais confondre tests de deux implémentations ni vérifications d'intégrité de deux transferts avec des doublons. Les attentes UI d'état sont préférées aux pauses d'un bouton absent ; garder les temporisations qui testent les animations ou la persistance. Couverture inchangée, validation CI et mesure à faire.

@@ -4,7 +4,15 @@ name: Tests de l'interface (iPad simulé)
 on:
   push:
     branches: [main, 'claude/**', 'chatgpt/**']
-    paths: ['Sidenotes/**', 'UITests/**', 'InkTests/**', 'tests/**', 'project.yml', '.github/workflows/ui-tests.yml', 'scripts/*ui_test_shards.py']
+    paths:
+      - 'Sidenotes/**'
+      - 'UITests/**'
+      - 'InkTests/**'
+      - 'project.yml'
+      - '.github/workflows/ui-tests.yml'
+      - 'scripts/*ui_test_shards.py'
+      - 'scripts/render_app_icons.swift'
+      - 'docs/design/approved/knowledge-flow-palettes.json'
   workflow_dispatch:
 
 permissions:

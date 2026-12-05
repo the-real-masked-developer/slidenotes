@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Audit CI — 05/12/2026 (ChatGPT, #47)
+- Inventaire de quatre workflows, 31 XCTest, 190 lignes d'assertions require dans QualityChecks, 9 tests Python, ShareChecks Swift et PC Checks (vecteurs, mDNS, versions, faux iPad, vrai serveur), 277 identifiants de scénarios documentés sans identifiant répété. Aucune suite complète démontrée redondante.
+- CI-02 : suppression de la double exécution des trois tests de partition Python dans l'IPA ; filtres de chemins explicitement liés aux builds/suites, ajout des entrées de génération des icônes au workflow UI ; attente conditionnelle configuration/accueil au lieu de 6 s systématiques. SHA et contrôle des artefacts distincts, vecteurs Swift/C# et tests de découverte/intégration distincts préservés.
+- CI de b789c1d : IPA verte, partition et build-tests verts, encre-rendu, clavier et compagnon verts ; navigation encore en cours à la consultation. La correction RG-44 passe le groupe encre. Les changements d'audit nécessitent leur propre validation. Aucun changement de code applicatif, ni gain chiffré vérifié.
+
 ## Validation #47 — 05/12/2026 (ChatGPT)
 - Tête 71e7bf6 : IPA et intégrité réussies (47438915147), PC/discovery réussis (47438915132), compilation commune XCTest et trois groupes UI réussis (18/18). Encre 12/13 : une assertion du canal vert du fond bleu système (0,5333) à la ligne 440, autres assertions vertes, y compris alpha et surlignage de l'image. Total 30/31 ; pas de fusion.
 - RG-44 : hypothèse de référence de couleur erronée, test désormais fond bleu sRGB pur explicite et comparaison au témoin bleu système dans les deux thèmes. Aucune modification du moteur et aucun seuil assoupli. Résultat de la nouvelle CI à confirmer ; rendu UIKit sur iPad réel non vérifié.

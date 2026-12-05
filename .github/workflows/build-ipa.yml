@@ -3,7 +3,19 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main, 'chatgpt/**', 'claude/**']
-    paths: ['Sidenotes/**', 'InkTests/**', 'UITests/**', 'project.yml', '.github/workflows/build-ipa.yml', 'scripts/**', 'tests/**', 'docs/design/approved/**']
+    # Les XCTest et leur partition sont validés par ui-tests.yml, pas par le build Release.
+    paths:
+      - 'Sidenotes/**'
+      - 'project.yml'
+      - '.github/workflows/build-ipa.yml'
+      - 'scripts/render_app_icons.swift'
+      - 'scripts/check_app_icons.py'
+      - 'scripts/release_metadata.py'
+      - 'scripts/test_release_metadata.py'
+      - 'tests/QualityChecks/**'
+      - 'tests/ShareChecks/**'
+      - 'tests/vectors/**'
+      - 'docs/design/approved/knowledge-flow-palettes.json'
   workflow_dispatch:
 
 permissions:
@@ -34,7 +46,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Tester les métadonnées de distribution
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: python3 -m unittest discover -s scripts -p 'test_release_metadata.py'
 
       - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
         run: |
