@@ -259,7 +259,7 @@ struct RichTextToolbar: View {
                 // Styles de paragraphe, comme dans un traitement de texte.
                 Button { showStyles = true } label: {
                     HStack(spacing: 4) {
-                        Text(ParagraphKind.detect(s).label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil).label).font(.subheadline.weight(.semibold)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     }
                     .padding(.horizontal, 10).frame(height: 32)
@@ -267,7 +267,7 @@ struct RichTextToolbar: View {
                 }
                 .help("Styles")
                 .accessibilityIdentifier("keyboard.styles")          // tests automatiques
-                .accessibilityValue(ParagraphKind.detect(s).label)
+                .accessibilityValue(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil).label)
                 .popover(isPresented: $showStyles) {
                     ParagraphStylePanel(model: model) { showStyles = false }
                         .presentationCompactAdaptation(.popover)
@@ -282,6 +282,8 @@ struct RichTextToolbar: View {
                     .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
                 }
                 .help("Police")
+                .accessibilityIdentifier("keyboard.font")
+                .accessibilityValue(NoteFonts.label(s.font))
                 .popover(isPresented: $showFonts) {
                     FontPanel(selected: s.font) { id in model.applyRichStyle(persistTypography: true) { $0.font = id }; showFonts = false }
                         .presentationCompactAdaptation(.popover)
@@ -296,6 +298,8 @@ struct RichTextToolbar: View {
                         .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
                 }
                 .accessibilityLabel("Taille du texte : \(Int(s.size)) points")
+                .accessibilityIdentifier("keyboard.size")
+                .accessibilityValue("\(Int(s.size))")
                 .help("Taille du texte")
                 .popover(isPresented: $showSize) {
                     TextSizePanel(model: model)
@@ -482,14 +486,25 @@ enum ParagraphKind: String, CaseIterable, Identifiable {
 
     /// Applique le style du thème d'écriture choisi (police, taille, graisse, couleur, retrait, interligne).
     @MainActor
-    func apply(_ s: inout RichStyle) {
-        if let t = WritingThemes.shared.current.styles[rawValue] {
+    func apply(_ s: inout RichStyle, notebook: RichStyle? = nil, overrideFont: Bool = false, overrideSize: Bool = false) {
+        let theme = WritingThemes.shared.current
+        if let t = theme.styles[rawValue] {
             let align = s.align
             s = t
             s.align = align
+            // Les thèmes personnels restent des choix explicites. Les thèmes
+            // intégrés utilisent la base typographique choisie dans le carnet.
+            if theme.builtIn, let notebook {
+                if overrideFont { s.font = notebook.font }
+                if overrideSize { s.size = min(96, max(6, (t.size * notebook.size / max(RichText.defaultStyle.size, 8)).rounded())) }
+            }
             return
         }
         applyClassic(&s)
+        if let notebook {
+            if overrideFont { s.font = notebook.font }
+            if overrideSize { s.size = min(96, max(6, (s.size * notebook.size / base).rounded())) }
+        }
     }
 
     private func applyClassic(_ s: inout RichStyle) {
@@ -507,10 +522,10 @@ enum ParagraphKind: String, CaseIterable, Identifiable {
 
     /// Style reconnu à l'endroit du curseur.
     @MainActor
-    static func detect(_ s: RichStyle) -> ParagraphKind {
+    static func detect(_ s: RichStyle, notebook: RichStyle? = nil, overrideFont: Bool = false, overrideSize: Bool = false) -> ParagraphKind {
         for k in allCases {
             var t = s
-            k.apply(&t)
+            k.apply(&t, notebook: notebook, overrideFont: overrideFont, overrideSize: overrideSize)
             if abs(t.size - s.size) < 0.5, t.bold == s.bold, t.italic == s.italic, t.colorHex == s.colorHex, abs(t.indent - s.indent) < 0.5 {
                 return k
             }
@@ -526,7 +541,7 @@ struct ParagraphStylePanel: View {
     private var themes: WritingThemes { WritingThemes.shared }
 
     var body: some View {
-        let current = ParagraphKind.detect(model.typingStyle)
+        let current = ParagraphKind.detect(model.typingStyle, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Thème d'écriture").font(.headline)
@@ -554,7 +569,7 @@ struct ParagraphStylePanel: View {
                 ForEach(ParagraphKind.allCases) { k in
                     let preview = styled(k)
                     Button {
-                        model.applyRichStyle(paragraph: true) { k.apply(&$0) }
+                        model.applyRichStyle(paragraph: true) { k.apply(&$0, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil) }
                         onDone()
                     } label: {
                         HStack {
@@ -592,7 +607,7 @@ struct ParagraphStylePanel: View {
 
     private func styled(_ k: ParagraphKind) -> RichStyle {
         var s = model.typingStyle
-        k.apply(&s)
+        k.apply(&s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil)
         return s
     }
 }

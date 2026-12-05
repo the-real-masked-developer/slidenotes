@@ -219,6 +219,15 @@ final class SidenotesUITests: XCTestCase {
             typed += b
             Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
         }
+        // Un changement de taille suivi d'une frappe ne doit pas revenir à la valeur précédente.
+        let size = app.buttons["keyboard.size"].firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.tap()
+        let preset = app.buttons["24"].firstMatch
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.45)).tap()
+        XCTAssertTrue(waitUntil(5) { (size.value as? String) == "24" }, "Taille explicitement choisie")
         let value = (editor.value as? String) ?? ""
         shot("page-clavier-frappe")
         XCTAssertEqual(value.replacingOccurrences(of: "\u{200B}", with: ""), typed, "RG-13 : texte intact après les enregistrements")
@@ -434,7 +443,7 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["notebook.paste"].exists, "Coller n'est plus dans les options")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).tap()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.9)
-        let paste = app.buttons["Coller"].firstMatch
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Coller")).firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 8), "Coller reste dans le menu contextuel de la page")
         paste.tap()
         // iOS peut demander l'autorisation de lire le presse-papiers externe.

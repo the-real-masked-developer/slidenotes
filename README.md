@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#59 (candidat, consolidation)** : déplacer aussi un tableau en mode Texte via sa poignée ; la police du carnet est respectée par les styles intégrés. Annulation de geste et sécurité des données renforcées. |
 | 05/12/2026 | **#59 (candidat, étape 4)** : sélection multiple par balayage à deux doigts dans la bibliothèque et le volet Pages ; corbeille animée par glisser-déposer, dossiers restaurables avec leur contenu. Les dossiers restent dans la corbeille jusqu'à suppression définitive confirmée ; les carnets supprimés seuls gardent la durée de 30 jours. Tests et appareil requis. |
 | 05/12/2026 | **#59 (candidat, étape 3)** : maintien-déplacement tableau hors texte, police/taille propres au carnet, gomme partielle plus robuste. Tests et appareil requis. |
 | 05/12/2026 | **#59 (candidat, étape 2)** : barre fixe validée V2, disquette, collage par appui long. Tests et appareil requis. |

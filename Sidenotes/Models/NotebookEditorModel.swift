@@ -840,6 +840,8 @@ final class NotebookEditorModel {
 
     func flushTables() {
         tableSaveTask?.cancel()
+        // Un tableau soulevé appartient encore à sa page avant le dépôt.
+        guard directDragPreview == nil || selection?.tables.isEmpty != false else { return }
         let drafts = tableDrafts
         for (page, list) in drafts { store.setTables(list, page: page, in: docID) }
         tableDrafts = [:]
@@ -861,8 +863,23 @@ final class NotebookEditorModel {
         setTables(tables(page) + [table], on: page)
         fitIntoPage(page, only: [table.id])      // page pleine : remonté dans la page
         flushTables()
+        commit()
         // Ne pas changer l’outil ni ouvrir le clavier à la création.
         toast = "Tableau ajouté · outil Texte pour écrire dans une case"
+    }
+
+    /// Poignée de maintien-déplacement en mode Texte : pas de mutation avant le dépôt.
+    func moveTable(_ id: UUID, on page: UUID, by delta: CGSize) {
+        guard delta.width.isFinite, delta.height.isFinite,
+              hypot(delta.width, delta.height) > 3,
+              tables(page).contains(where: { $0.id == id }) else { return }
+        updateTable(id, on: page) {
+            $0.origin.x += delta.width
+            $0.origin.y += delta.height
+        }
+        fitIntoPage(page, only: [id])
+        flushTables()
+        commit()
     }
 
     func updateTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) {
@@ -1263,11 +1280,11 @@ final class NotebookEditorModel {
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
         let at = min(tv.selectedRange.location, m.length)
         var next = typingStyle
-        if section { ParagraphKind.heading1.apply(&next) }
+        if section { ParagraphKind.heading1.apply(&next, notebook: notebookTypingStyle, overrideFont: document?.typingFont != nil, overrideSize: document?.typingSize != nil) }
         let insert = NSMutableAttributedString(string: RichText.pageBreak, attributes: typingStyle.attributes)
         insert.append(NSAttributedString(string: RichText.pageStart, attributes: next.attributes))
         m.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: insert)
-        if section { typingStyle = next }
+        if section { typingStyle = next; insertionStyle = next }
         tv.attributedText = m
         let cursor = at + insert.length
         let kept = richTextChanged(page, m, cursor: cursor)

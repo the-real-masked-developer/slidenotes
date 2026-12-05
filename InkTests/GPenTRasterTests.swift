@@ -583,6 +583,7 @@ final class PageCompositionTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testLegacyImagePlaneAndFontDecode() throws {
         let image = PageImage(center: CGPoint(x: 10, y: 10), width: 20, aspect: 1)
         XCTAssertEqual(image.plane, 2)
@@ -595,6 +596,37 @@ final class PageCompositionTests: XCTestCase {
         var modern = box
         modern.fontFamily = "Avenir Next"
         XCTAssertEqual(try JSONDecoder().decode(TextBox.self, from: JSONEncoder().encode(modern)).fontFamily, "Avenir Next")
+
+        // RG-71 : anciennes métadonnées lisibles, deux modifications indépendantes
+        // (police et taille) fusionnées, puis réouverture.
+        let doc = ScanDocument(id: UUID(), title: "Test", createdAt: .now, updatedAt: .now, slides: [])
+        let base = StoredNotebook(doc, rev: "base")
+        var ours = base
+        ours.typingFont = "Avenir Next"
+        var theirs = base
+        theirs.typingSize = 23
+        let merged = Merge.meta(base: base, ours: ours, theirs: theirs, deleted: [])
+        let roundTrip = try JSONDecoder().decode(StoredNotebook.self, from: JSONEncoder().encode(merged))
+        var reopened = doc
+        roundTrip.apply(to: &reopened)
+        XCTAssertEqual(reopened.typingFont, "Avenir Next")
+        XCTAssertEqual(reopened.typingSize, 23)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(roundTrip)) as? [String: Any])
+        legacy.removeValue(forKey: "typingFont")
+        legacy.removeValue(forKey: "typingSize")
+        let oldMeta = try JSONDecoder().decode(StoredNotebook.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(oldMeta.typingFont)
+        XCTAssertNil(oldMeta.typingSize)
+        // RG-73 : un dossier ancien sans tombstone est toujours actif.
+        let folder = LibraryFolder(name: "Cours")
+        let savedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(folder))
+        XCTAssertNil(savedFolder.deletedAt)
+        var trashed = folder
+        trashed.deletedAt = .now
+        let decodedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(trashed))
+        XCTAssertEqual(decodedFolder.id, folder.id)
+        XCTAssertEqual(decodedFolder.parentID, folder.parentID)
+        XCTAssertNotNil(decodedFolder.deletedAt)
     }
 
     private func pixel(_ image: UIImage, x: Int) throws -> [CGFloat] {

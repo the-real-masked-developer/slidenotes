@@ -685,7 +685,10 @@ final class LibraryStore {
             .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
 
-    func trashItems(documents ids: Set<UUID>, folders folderIDs: Set<UUID>) {
+    @discardableResult
+    func trashItems(documents ids: Set<UUID>, folders folderIDs: Set<UUID>) -> Bool {
+        retryPendingWrites()
+        guard !hasPendingWrites else { return false }
         let now = Date.now
         // Une seule mutation des métadonnées des dossiers. Aucun carnet ni sous-dossier
         // n'est déplacé ou modifié par la mise à la corbeille de son parent.
@@ -702,7 +705,7 @@ final class LibraryStore {
             if foldersDirty {
                 folderRecords = previous
                 foldersDirty = false
-                return
+                return false
             }
         }
         // Un carnet déjà masqué par un dossier sélectionné n'a pas de tombstone
@@ -711,9 +714,12 @@ final class LibraryStore {
             guard let doc = document(id), doc.deletedAt == nil, !folderIsTrashed(doc.folderID) else { continue }
             deleteDocument(id)
         }
+        return !hasPendingWrites
     }
 
     func restoreFolder(_ id: UUID) {
+        retryPendingWrites()
+        guard !hasPendingWrites else { return }
         guard let i = folderRecords.firstIndex(where: { $0.id == id }),
               folderRecords[i].deletedAt != nil else { return }
         let previous = folderRecords

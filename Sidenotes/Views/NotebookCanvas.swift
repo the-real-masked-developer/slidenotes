@@ -1234,12 +1234,15 @@ struct NotebookCanvas: UIViewRepresentable {
             if g === pagePress {
                 // Ne pas voler les appuis longs de sélection de texte ou les objets.
                 guard !blocksInk, !toolOptionsOpen, model.selection == nil, model.captionEdit == nil,
-                      model.tool != .lasso,
                       !model.fingerDrawing || !drawMode || liveMode else { return false }
                 for (id, cell) in cells {
                     let p = g.location(in: cell)
                     if cell.bounds.contains(p) {
                         let q = CGPoint(x: p.x / zoom, y: p.y / zoom)
+                        if model.tool == .lasso {
+                            guard let object = model.directMedia(at: q, on: id) else { return false }
+                            return model.tables(id).contains { $0.id == object }
+                        }
                         return model.directMedia(at: q, on: id) != nil || !model.hasObject(at: q, on: id, includeLectureNotes: false)
                     }
                 }

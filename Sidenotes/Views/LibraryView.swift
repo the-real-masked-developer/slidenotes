@@ -72,7 +72,7 @@ struct LibraryView: View {
     private func openRequested(_ id: UUID?) {
         guard let id, !store.documents.isEmpty else { return }      // bibliothèque pas encore chargée : on attend
         photoMode.openRequest = nil
-        guard store.documents.contains(where: { $0.id == id && $0.deletedAt == nil }) else {
+        guard store.activeDocuments.contains(where: { $0.id == id }) else {
             photoMode.pendingCamera = nil
             photoMode.showPicker = true                               // le dernier cours n'existe plus : choisir
             return
@@ -123,6 +123,7 @@ struct FolderContentView: View {
     @State private var dropFrames: [UUID: CGRect] = [:]
     @State private var sweepFrames: [UUID: CGRect] = [:]
     @State private var sweepActive = false
+    @GestureState private var liftActive = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let trashDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AB")!
     private static let parentDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
@@ -314,6 +315,15 @@ struct FolderContentView: View {
         .coordinateSpace(name: "home")
         .onPreferenceChange(DropFramesKey.self) { dropFrames = $0 }
         .overlay(alignment: .topLeading) { dragPreview }
+        .onChange(of: liftActive) { _, active in
+            guard !active else { return }
+            // Un geste annulé ne doit pas laisser une grille bloquée.
+            DispatchQueue.main.async {
+                guard !liftActive else { return }
+                liftedID = nil
+                dragItem = nil
+            }
+        }
         .navigationTitle(folder?.name ?? "Mes carnets")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -450,6 +460,9 @@ struct FolderContentView: View {
     private func liftGesture(_ item: MoveItem) -> some Gesture {
         LongPressGesture(minimumDuration: 0.4)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("home")))
+            .updating($liftActive) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
             .onChanged { value in
                 // `.first(true)` = le doigt vient de se poser (simple toucher possible) : on ne fait RIEN.
                 // `.second` = l'appui long a réussi : sélection, puis glisser.
@@ -483,8 +496,12 @@ struct FolderContentView: View {
                 var docsToMove = selectedDocs, foldersToMove = selectedFolders
                 if item.kind == .document { docsToMove.insert(item.id) } else { foldersToMove.insert(item.id) }
                 if target == Self.trashDrop {
-                    withAnimation(reduceMotion ? nil : Motion.snappy) {
+                    let saved = withAnimation(reduceMotion ? nil : Motion.snappy) {
                         store.trashItems(documents: docsToMove, folders: foldersToMove)
+                    }
+                    guard saved else {
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                        return
                     }
                 } else {
                     let dest: UUID? = target == Self.parentDrop ? folder?.parentID : target

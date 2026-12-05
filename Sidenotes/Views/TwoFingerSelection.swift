@@ -48,6 +48,7 @@ struct TwoFingerSelectionBridge: UIViewRepresentable {
         coordinator.detach()
     }
 
+    @MainActor
     final class Coordinator: NSObject {
         var onSweep: (CGPoint, CGPoint) -> Void
         var onActive: (Bool) -> Void
