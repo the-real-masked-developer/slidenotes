@@ -1472,3 +1472,38 @@ struct PressureCurve: Equatable, Sendable {
         return CGFloat(min(s.end, max(s.start, y)))
     }
 }
+
+/// Traversée d'une case par un segment de balayage, même entre deux événements espacés.
+enum SweepMath {
+    static func crosses(_ rect: CGRect, from a: CGPoint, to b: CGPoint) -> Bool {
+        guard !rect.isNull, !rect.isEmpty, [a.x, a.y, b.x, b.y].allSatisfy({ $0.isFinite }) else { return false }
+        var lo: CGFloat = 0, hi: CGFloat = 1
+        let axes: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (a.x, b.x - a.x, rect.minX, rect.maxX),
+            (a.y, b.y - a.y, rect.minY, rect.maxY)
+        ]
+        for (start, delta, minimum, maximum) in axes {
+            if abs(delta) < 0.000001 {
+                if start < minimum || start > maximum { return false }
+            } else {
+                let t1 = (minimum - start) / delta, t2 = (maximum - start) / delta
+                lo = max(lo, min(t1, t2)); hi = min(hi, max(t1, t2))
+                if lo > hi { return false }
+            }
+        }
+        return true
+    }
+}
+
+/// Remonter les parents par UUID en tolérant les cycles ou un parent absent.
+enum FolderHierarchy {
+    static func hasAncestor(_ start: UUID?, parent: (UUID) -> UUID?, matches: (UUID) -> Bool) -> Bool {
+        var current = start
+        var visited = Set<UUID>()
+        while let id = current, visited.insert(id).inserted {
+            if matches(id) { return true }
+            current = parent(id)
+        }
+        return false
+    }
+}

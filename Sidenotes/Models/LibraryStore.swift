@@ -105,7 +105,9 @@ struct PageNotes {
 @MainActor @Observable
 final class LibraryStore {
     private(set) var documents: [ScanDocument] = []
-    private(set) var folders: [LibraryFolder] = []
+    private var folderRecords: [LibraryFolder] = []
+    /// Les autres écrans (favoris, déplacement, création) ne voient que les dossiers actifs.
+    var folders: [LibraryFolder] { folderRecords.filter { !folderIsTrashed($0.id) } }
     private(set) var persistenceError: String?
     @ObservationIgnored private var failedDocuments: Set<UUID> = []
     /// Carnets écrits par une version plus récente de Sidenotes : lecture seule ici (rien n'est réécrit, rien n'est perdu).
@@ -151,9 +153,12 @@ final class LibraryStore {
     private var foldersURL: URL { root.appendingPathComponent("folders.json") }
 
     /// Carnets actifs (hors corbeille).
-    var activeDocuments: [ScanDocument] { documents.filter { $0.deletedAt == nil } }
+    var activeDocuments: [ScanDocument] { documents.filter { $0.deletedAt == nil && !folderIsTrashed($0.folderID) } }
     var sortedDocuments: [ScanDocument] { activeDocuments.sorted { $0.updatedAt > $1.updatedAt } }
-    var trashedDocuments: [ScanDocument] { documents.filter { $0.deletedAt != nil }.sorted { $0.deletedAt! > $1.deletedAt! } }
+    var trashedDocuments: [ScanDocument] {
+        documents.filter { $0.deletedAt != nil && !folderIsTrashed($0.folderID) }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
     func document(_ id: UUID) -> ScanDocument? { documents.first { $0.id == id } }
     private func index(_ id: UUID) -> Int? { documents.firstIndex { $0.id == id } }
 
@@ -190,10 +195,10 @@ final class LibraryStore {
         }
         documents = docs
         if fm.fileExists(atPath: foldersURL.path) {
-            do { folders = try decoder.decode([LibraryFolder].self, from: Data(contentsOf: foldersURL)) }
+            do { folderRecords = try decoder.decode([LibraryFolder].self, from: Data(contentsOf: foldersURL)) }
             catch { reportError("Les dossiers ne sont pas lisibles : " + error.localizedDescription) }
         } else if !fm.fileExists(atPath: root.appendingPathComponent(".folders.json.icloud").path) {
-            folders = []
+            folderRecords = []
         }
         purgeTrash()
     }
@@ -395,7 +400,7 @@ final class LibraryStore {
     func leavePresence(_ docID: UUID) { SyncIO.leave(folder(docID)) }
 
     private func saveFolders() {
-        foldersDirty = !SyncIO.write(folders, to: foldersURL)
+        foldersDirty = !SyncIO.write(folderRecords, to: foldersURL)
         if foldersDirty { reportError("Impossible d'enregistrer les dossiers. Réessaie avant de fermer l'app.") }
     }
 
@@ -668,7 +673,82 @@ final class LibraryStore {
     }
 
     func documents(in folderID: UUID?) -> [ScanDocument] { sortedDocuments.filter { $0.folderID == folderID } }
-    func folder(id: UUID) -> LibraryFolder? { folders.first { $0.id == id } }
+    func folder(id: UUID) -> LibraryFolder? { folderRecords.first { $0.id == id } }
+
+    private func folderIsTrashed(_ id: UUID?) -> Bool {
+        FolderHierarchy.hasAncestor(id, parent: { self.folder(id: $0)?.parentID },
+                                    matches: { self.folder(id: $0)?.deletedAt != nil })
+    }
+
+    var trashedFolders: [LibraryFolder] {
+        folderRecords.filter { $0.deletedAt != nil && !folderIsTrashed($0.parentID) }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    func trashItems(documents ids: Set<UUID>, folders folderIDs: Set<UUID>) {
+        let now = Date.now
+        // Une seule mutation des métadonnées des dossiers. Aucun carnet ni sous-dossier
+        // n'est déplacé ou modifié par la mise à la corbeille de son parent.
+        let roots = folderIDs.filter { id in
+            !folderIsTrashed(id) && !FolderHierarchy.hasAncestor(folder(id: id)?.parentID,
+                parent: { self.folder(id: $0)?.parentID }, matches: { folderIDs.contains($0) })
+        }
+        let previous = folderRecords
+        for i in folderRecords.indices where roots.contains(folderRecords[i].id) {
+            folderRecords[i].deletedAt = now
+        }
+        if previous != folderRecords {
+            saveFolders()
+            if foldersDirty {
+                folderRecords = previous
+                foldersDirty = false
+                return
+            }
+        }
+        // Un carnet déjà masqué par un dossier sélectionné n'a pas de tombstone
+        // indépendant : restaurer le dossier restaure son contenu à l'identique.
+        for id in ids {
+            guard let doc = document(id), doc.deletedAt == nil, !folderIsTrashed(doc.folderID) else { continue }
+            deleteDocument(id)
+        }
+    }
+
+    func restoreFolder(_ id: UUID) {
+        guard let i = folderRecords.firstIndex(where: { $0.id == id }),
+              folderRecords[i].deletedAt != nil else { return }
+        let previous = folderRecords
+        folderRecords[i].deletedAt = nil
+        saveFolders()
+        if foldersDirty { folderRecords = previous; foldersDirty = false }
+    }
+
+    /// Retrait définitif d'un dossier uniquement après confirmation explicite.
+    /// Ne pas lancer un effacement récursif automatique sur des données iCloud
+    /// potentiellement non téléchargées. Un carnet non relu bloque l'opération.
+    func deleteTrashedFolderPermanently(_ id: UUID) {
+        guard trashedFolders.contains(where: { $0.id == id }) else { return }
+        retryPendingWrites()
+        guard !hasPendingWrites, persistenceError == nil else {
+            reportError("La bibliothèque doit être entièrement disponible avant de supprimer ce dossier.")
+            return
+        }
+        let subtree = Set(folderRecords.filter { f in
+            FolderHierarchy.hasAncestor(f.id, parent: { self.folder(id: $0)?.parentID }, matches: { $0 == id })
+        }.map(\.id))
+        let children = documents.filter { $0.folderID.map(subtree.contains) == true }.map(\.id)
+        // Vérifier tous les répertoires physiques : un document qui n'a pas été
+        // chargé pourrait appartenir au dossier. Ne jamais le rendre orphelin.
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil),
+              Set(entries.compactMap { UUID(uuidString: $0.lastPathComponent) }).isSubset(of: Set(documents.map(\.id))),
+              children.allSatisfy({ !newerFormat.contains($0) }) else {
+            reportError("Certains carnets ne sont pas disponibles. Aucun dossier n'a été supprimé.")
+            return
+        }
+        for child in children { deletePermanently(child) }
+        guard children.allSatisfy({ document($0) == nil }) else { return }
+        folderRecords.removeAll { subtree.contains($0.id) }
+        saveFolders()
+    }
 
     /// Chemin « Parent › Enfant » (pour les menus de déplacement).
     func folderPath(_ f: LibraryFolder) -> String {
@@ -683,7 +763,7 @@ final class LibraryStore {
 
     @discardableResult
     func saveFolder(_ f: LibraryFolder) -> LibraryFolder {
-        if let i = folders.firstIndex(where: { $0.id == f.id }) { folders[i] = f } else { folders.append(f) }
+        if let i = folderRecords.firstIndex(where: { $0.id == f.id }) { folderRecords[i] = f } else { folderRecords.append(f) }
         saveFolders()
         return f
     }
@@ -691,26 +771,27 @@ final class LibraryStore {
     /// Supprime le dossier ; son contenu remonte d'un niveau (rien n'est perdu).
     func deleteFolder(_ id: UUID) {
         guard let f = folder(id: id) else { return }
-        for i in folders.indices where folders[i].parentID == id { folders[i].parentID = f.parentID }
+        for i in folderRecords.indices where folderRecords[i].parentID == id { folderRecords[i].parentID = f.parentID }
         for i in documents.indices where documents[i].folderID == id {
             documents[i].folderID = f.parentID
             persist(i)
         }
-        folders.removeAll { $0.id == id }
+        folderRecords.removeAll { $0.id == id }
         saveFolders()
     }
 
     func moveDocument(_ docID: UUID, to folderID: UUID?) {
-        guard let i = index(docID) else { return }
+        guard let i = index(docID), !folderIsTrashed(folderID), !folderIsTrashed(documents[i].folderID) else { return }
         documents[i].folderID = folderID
         persist(i)
     }
 
     func moveFolder(_ id: UUID, to parent: UUID?) {
-        guard id != parent, let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        guard id != parent, !folderIsTrashed(id), !folderIsTrashed(parent),
+              let i = folderRecords.firstIndex(where: { $0.id == id }) else { return }
         var p = parent                                   // pas de boucle : on ne range pas un dossier dans lui-même
         while let cur = p { if cur == id { return }; p = folder(id: cur)?.parentID }
-        folders[i].parentID = parent
+        folderRecords[i].parentID = parent
         saveFolders()
     }
 
@@ -1223,8 +1304,8 @@ final class LibraryStore {
     }
 
     func setFolderFavorite(_ on: Bool, for folderID: UUID) {
-        guard let i = folders.firstIndex(where: { $0.id == folderID }) else { return }
-        folders[i].favorite = on
+        guard let i = folderRecords.firstIndex(where: { $0.id == folderID }), !folderIsTrashed(folderID) else { return }
+        folderRecords[i].favorite = on
         saveFolders()
     }
 

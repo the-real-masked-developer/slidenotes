@@ -737,6 +737,7 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var parentID: UUID?
     var createdAt = Date()
     var favorite: Bool?
+    var deletedAt: Date? = nil       // racine d'un dossier mis à la corbeille, sans déplacer ses enfants
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }

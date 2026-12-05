@@ -793,3 +793,15 @@ resetPressureCurve.move(1, to: 0.1)
 resetPressureCurve = .linear
 require(resetPressureCurve == .linear && resetPressureCurve.response(0.137) == 0.137, "factory reset")
 print("PASS: smooth pressure response and factory reset")
+
+// RG-72 : sélection à deux doigts, balayage continu et hiérarchie restaurable.
+let sweepRect = CGRect(x: 10, y: 10, width: 20, height: 20)
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 20), to: CGPoint(x: 40, y: 20)), "sélection entre deux événements")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 5), to: CGPoint(x: 40, y: 5)), "ne pas sélectionner la ligne voisine")
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 20, y: 20), to: CGPoint(x: 20, y: 20)), "départ dans une case")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 0), to: CGPoint(x: 9, y: 9)), "pas de sélection par boîte englobante seule")
+let trashParent = UUID(), trashChild = UUID(), unrelatedFolder = UUID()
+let folderParents = [trashChild: trashParent]
+require(FolderHierarchy.hasAncestor(trashChild, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "enfant masqué par le dossier dans la corbeille")
+require(!FolderHierarchy.hasAncestor(unrelatedFolder, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "dossier voisin intact")
+require(!FolderHierarchy.hasAncestor(trashChild, parent: { $0 }, matches: { $0 == unrelatedFolder }), "cycle de dossiers sans boucle infinie")
