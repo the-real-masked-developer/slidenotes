@@ -86,7 +86,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-20, COURS-21, COURS-23 (rôles, page à cadres, diapos d'exemple dans les cadres), IA-05, IA-08 |
 | testLectureNotebookAtCreation | COURS-32 (＋ › Nouveau cours avec diapos, première page à cadres, modèle repris, diapos d'exemple), COURS-33 (Mode photo depuis l'accueil) |
-| testNewPageLikePrevious | CAR-16 (Comme cette page), COURS-34 (Page de cours proposée, nouvelle page à cadres identique) |
+| testNewPageLikePrevious | CAR-16 (Comme cette page), COURS-34 (Page de cours proposée, nouvelle page à cadres identique), COURS-35 (encadré des notes désactivé) |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
 ## 1. Installation et mise à jour (INS)
@@ -314,6 +314,7 @@ Nécessite une clé IA (Réglages › IA).
 | COURS-32 | P1 | Bibliothèque › **＋ › Nouveau cours avec diapos** (aussi : appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier* ; bibliothèque vide › *Nouveau cours avec diapos* ; ou Nouveau carnet › Type : **Cours avec diapos**) : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
 | COURS-33 | P1 | [iPhone] Accueil › **📷 Mode photo** ; puis appui long sur l'icône Sidenotes › Mode photo ; puis appui long sur un carnet de cours › Mode photo sur ce cours. | La fenêtre propose le dernier cours en premier (« Photographier »), les autres cours et « Nouveau cours avec diapos ». Un toucher : le carnet s'ouvre et la caméra du cours démarre. Depuis l'icône : directement la caméra du dernier cours (ou le choix, s'il n'y en a pas). « Terminer » ramène dans le carnet. Pas de Mode photo sur Mac. |
 | COURS-34 | P1 | Carnet en mode cours (paysage, 4 diapos) : sur une page de cours, tirer après la dernière page ; puis, depuis une page ordinaire, 📄＋ › **Page de cours**. | La nouvelle page a les mêmes cadres (4 en paysage). « Page de cours » ajoute une page à cadres après la page affichée, même si celle-ci n'en est pas une ; absent si le carnet n'a jamais eu le mode cours. |
+| COURS-35 | P2 | Options de la page de cours (création ou Mode cours…) : désactiver **Encadré violet autour des zones de notes**. | L'aperçu et toutes les pages de cours n'ont plus la teinte ni le bord violets sur la partie écriture (les lignes du papier restent). Réactiver : ils reviennent. Préférence de l'appareil (l'iPad et le Mac peuvent différer). |
 
 ## 15. PDF (PDF)
 
@@ -509,7 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
-| 05/12/2026 | Nouvelle page comme la précédente : CAR-16, COURS-34, AUTO-20, testNewPageLikePrevious. |
+| 05/12/2026 | Nouvelle page comme la précédente : CAR-16, COURS-34, AUTO-20, testNewPageLikePrevious ; encadré des notes optionnel : COURS-35. |
 | 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
 | 04/12/2026 | Garde de version : SYN-06, AUTO-19. |
 | 04/12/2026 | Mode cours à cadres : COURS-20 à 33 (dont Mode photo) (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |

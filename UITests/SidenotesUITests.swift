@@ -486,7 +486,8 @@ final class SidenotesUITests: XCTestCase {
         app.buttons["Terminer"].firstMatch.tap()
     }
 
-    /// CAR-16 / COURS-34 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours est actif.
+    /// CAR-16 / COURS-34 / COURS-35 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours
+    /// est actif ; encadré des zones de notes optionnel.
     func testNewPageLikePrevious() {
         app.buttons["Ajouter"].firstMatch.tap()
         let direct = app.buttons["Nouveau cours avec diapos"].firstMatch
@@ -500,6 +501,13 @@ final class SidenotesUITests: XCTestCase {
         if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
         app.buttons["lecture.landscape"].firstMatch.tap()
         app.buttons["lecture.count.4"].firstMatch.tap()
+        // COURS-35 : l'encadré violet des zones de notes est optionnel.
+        let frames = app.switches["lecture.noteFrames"].firstMatch
+        XCTAssertTrue(frames.waitForExistence(timeout: 5), "COURS-35 : interrupteur de l'encadré")
+        if !frames.isHittable { app.swipeUp() }
+        if (frames.value as? String) == "1" { frames.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+        XCTAssertEqual(frames.value as? String, "0", "COURS-35 : encadré désactivé")
+        shot("nouveau-cours-sans-encadre")
         app.buttons["Créer"].tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
         let add = app.buttons["Ajouter une page"].firstMatch
