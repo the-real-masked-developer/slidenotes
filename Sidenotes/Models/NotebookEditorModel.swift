@@ -847,15 +847,15 @@ final class NotebookEditorModel {
 
     /// Mode cours actif : une page à cadres (modèle du carnet) juste après la page affichée.
     func addLecturePageHere() {
-        guard let template = lectureTemplate ?? pageIDs.reversed().compactMap({ slide($0)?.lecture }).first else { return }
+        guard let template = lectureTemplate else { return }
         saveNow()
         guard let new = store.addLecturePage(to: docID, after: currentPageID ?? pageIDs.last, template: template,
                                              paper: lecturePaper) else { return }
         didAddPage(new)
     }
 
-    /// Le carnet a des pages à cadres (pour proposer « Page de cours »).
-    var hasLectureMode: Bool { lectureTemplate != nil || pageIDs.contains { slide($0)?.lecture != nil } }
+    /// Le mode est actif indépendamment des anciennes pages à cadres.
+    var hasLectureMode: Bool { lectureTemplate != nil }
 
     private func didAddPage(_ id: UUID) {
         reload()
@@ -2607,6 +2607,24 @@ final class NotebookEditorModel {
     var lectureTemplate: LectureTemplate? {
         get { document?.lectureTemplate }
         set { store.setLectureTemplate(newValue, for: docID) }
+    }
+
+    /// Convertit la page affichée uniquement, après persistance des notes ; les anciennes pages de cours restent intactes.
+    @discardableResult
+    func stopLectureAtCurrentPage() -> Bool {
+        guard reservedSlots.isEmpty else { toast = "Une photo est en cours de traitement. Réessaie après son insertion."; return false }
+        let page = currentPageID
+        finalizeSelection()
+        flushPendingRichEdit?()
+        saveNow()
+        guard !store.hasPendingWrites(for: docID) else { toast = "Enregistrement en attente : réessaie après la sauvegarde."; return false }
+        guard store.stopLecture(at: page, in: docID) else { return false }
+        // Mettre les brouillons locaux en accord avant reload pour ne pas restaurer des cadres anciens.
+        if let page, let updated = slide(page) { pagePhotos[page] = updated.photos }
+        reload()
+        if let page, let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        toast = store.hasPendingWrites(for: docID) ? "Mode cours arrêté · enregistrement à réessayer" : "Mode cours arrêté · les autres pages de cours sont conservées"
+        return true
     }
 
     /// Cadres réservés par une photo en cours de traitement : deux photos rapprochées ne visent jamais le même cadre.

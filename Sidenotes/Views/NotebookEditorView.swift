@@ -524,7 +524,7 @@ private struct EditorScreen: View {
                 .lavenderPanel()
         }
         .fullScreenCover(isPresented: $showLectureCamera) {
-            LectureCameraView(model: model)
+            LectureCameraView(model: model, onFinish: { showLectureCamera = false })
         }
         .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
             if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }
@@ -767,12 +767,23 @@ private struct EditorScreen: View {
     private var renamePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Renommer le carnet").font(.headline)
-            TextField("Titre", text: $newTitle)
-                .textFieldStyle(.plain)
-                .padding(10)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-                .submitLabel(.done)
-                .onSubmit { store.rename(model.docID, to: newTitle); renaming = false }
+            HStack(spacing: 8) {
+                TextField("Titre", text: $newTitle)
+                    .textFieldStyle(.plain)
+                    .submitLabel(.done)
+                    .onSubmit { store.rename(model.docID, to: newTitle); renaming = false }
+                if !newTitle.isEmpty {
+                    Button { newTitle = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 32, minHeight: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Effacer le titre")
+                }
+            }
+            .padding(10)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
             HStack {
                 Spacer()
                 Button("Annuler") { renaming = false }

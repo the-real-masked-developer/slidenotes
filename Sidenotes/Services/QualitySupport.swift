@@ -1168,11 +1168,11 @@ enum NewPageRule {
         var isPDF = false
     }
 
-    static func next<L: Equatable>(after previous: Look<L>?, notebook: Look<L>) -> Look<L> {
+    static func next<L: Equatable>(after previous: Look<L>?, notebook: Look<L>, lectureActive: Bool = true) -> Look<L> {
         guard let p = previous, !p.isCover, !p.isPDF else {
             return Look(paper: notebook.paper, tone: nil, landscape: notebook.landscape)
         }
         return Look(paper: p.paper ?? notebook.paper, tone: p.tone, landscape: p.landscape,
-                    keyboardMargin: p.keyboardMargin, lecture: p.lecture)
+                    keyboardMargin: p.keyboardMargin, lecture: lectureActive ? p.lecture : nil)
     }
 }

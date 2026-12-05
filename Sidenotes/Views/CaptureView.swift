@@ -108,6 +108,7 @@ struct CaptureView: View {
             .accessibilityHint("Après la photo, entoure la partie à garder")
             Button {
                 camera.autoCapture.toggle()
+                if camera.autoCapture { selectionMode = false }
                 UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 Label("Auto", systemImage: camera.autoCapture ? "timer" : "hand.tap")
@@ -200,11 +201,8 @@ struct CaptureView: View {
             .buttonStyle(PressStyle())
             .disabled(camera.isCapturing || processing)
             Spacer()
-            Button { dismiss() } label: {
-                Text("OK").font(.headline).foregroundStyle(.white).frame(width: 56, height: 56)
-            }
-            .buttonStyle(PressStyle())
-            .glass(Circle(), tint: .indigo, interactive: true)
+            // Capture simple : déclencheur et croix ; la sélection se valide sur la photo figée.
+            Color.clear.frame(width: 56, height: 56).allowsHitTesting(false)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)

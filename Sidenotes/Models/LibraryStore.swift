@@ -744,7 +744,8 @@ final class LibraryStore {
         }
         let notebook = NewPageRule.Look<LectureTemplate>(paper: doc.defaultPaper ?? PaperStyle.defaultStyle.rawValue, tone: nil,
                                                          landscape: doc.landscape ?? false)
-        let next = NewPageRule.next(after: ref.flatMap { r in doc.slides.first { $0.id == r } }.map(look), notebook: notebook)
+        let next = NewPageRule.next(after: ref.flatMap { r in doc.slides.first { $0.id == r } }.map(look),
+                                    notebook: notebook, lectureActive: doc.lectureTemplate != nil)
         var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
                           ocrText: "", createdAt: .now, version: 0, paper: next.paper, tone: next.tone)
         slide.landscape = next.landscape ? true : nil
@@ -1048,6 +1049,21 @@ final class LibraryStore {
         guard let i = index(docID), documents[i].lectureTemplate != template else { return }
         documents[i].lectureTemplate = template
         persist(i)
+    }
+
+    /// Arrêt du mode cours : seule la page affichée devient normale. Les autres pages et leurs objets restent intacts.
+    @discardableResult
+    func stopLecture(at page: UUID?, in docID: UUID) -> Bool {
+        guard let i = index(docID), !newerFormat.contains(docID) else { return false }
+        documents[i].lectureTemplate = nil
+        if let page, let j = documents[i].slides.firstIndex(where: { $0.id == page && $0.lecture != nil }) {
+            documents[i].slides[j].lecture = nil
+            for k in documents[i].slides[j].photos.indices {
+                documents[i].slides[j].photos[k].slot = nil
+            }
+        }
+        persist(i)
+        return true
     }
 
     /// Carnet créé « Cours avec diapos » : modèle du mode cours, et sa première page devient une page à cadres.

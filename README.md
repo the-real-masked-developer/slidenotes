@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Cours et caméra (#55)** : arrêt du mode cours sur la page courante seulement, croix d'effacement du titre et fermeture explicite du mode photo. À vérifier sur appareil. |
 | 05/12/2026 | **Édition (#55)** : ABC ne déplace plus les tableaux ; texte gardé dans la page, références du glissé de miniatures stabilisées. À vérifier sur appareil. |
 | 05/12/2026 | **Sauvegardes (#55)** : 10 min ou 500 modifications validées ; enregistrement immédiat aux transitions critiques et à 5 % de batterie hors charge, si le système le permet. Archives espacées à 10 min, deux générations conservées. À vérifier sur appareil. |
 | 05/12/2026 | **Fiabilité des tests** : retour aux quatre groupes précédemment validés, démarrage stable et vérification des interrupteurs ; les 35 tests et les optimisations de compilation et de contrôle utiles sont conservés. Aucun changement de l'app. |
@@ -921,3 +922,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 **Calques et export Goodnotes (bêta)** : une nouvelle image est placée devant le texte et l'encre et peut franchir ces plans avec les commandes d'ordre. Les PNG transparents restent transparents. Nouveau rendu candidat #52 : le surligneur passe au-dessus de toute la page (Multiply clair, Screen sombre) ; aucune réécriture des annotations originales. Goodnotes natif sur les pages claires simples conserve l'éditabilité, avec une différence de rendu possible. Pour les compositions complexes, les éléments concernés et l'encre recouverte peuvent être intégrés au fond PDF de l'export. Le carnet Sidenotes d'origine reste intégralement modifiable. Le rendu pendant un tracé, la gomme et la qualité au zoom doivent être vérifiés physiquement.
 
 **#55 — Retours d'édition** : utilise Objet/Lasso pour déplacer un tableau, ABC pour le texte. Les zones de texte restent dans la page et leurs commandes utilisent sa taille réelle, y compris en paysage. Les références du glissé des miniatures restent fixes pendant le geste.
+
+**#55 — Cours et caméra** : arrêter le mode cours transforme uniquement la page courante en page normale, libère ses photos sans les déplacer et conserve toutes les autres pages. Les nouvelles pages sont normales tant que le mode est arrêté. En photo simple, la croix quitte la caméra et le déclencheur capture ; la sélection se valide sur la photo figée. Dans Mode photo, « Terminer » attend la photo en cours avant de fermer, et « Rognage auto » nomme le recadrage. La croix du champ Renommer efface le titre sans valider le changement.

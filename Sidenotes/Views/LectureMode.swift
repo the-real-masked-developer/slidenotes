@@ -69,11 +69,9 @@ struct LectureModeSheet: View {
                     }
                     .buttonStyle(.borderless)
                     startButton
-                    if model.lectureTemplate != nil {
+                    if model.lectureTemplate != nil || model.currentPageID.flatMap({ model.slide($0)?.lecture }) != nil {
                         Button(role: .destructive) {
-                            model.lectureTemplate = nil
-                            model.toast = "Mode cours arrêté : les photos sont de nouveau libres"
-                            dismiss()
+                            if model.stopLectureAtCurrentPage() { dismiss() }
                         } label: {
                             Label("Arrêter le mode cours", systemImage: "stop.circle").frame(maxWidth: .infinity)
                         }
@@ -410,9 +408,10 @@ struct LecturePagePreview: View {
 /// Économe : analyses espacées, écran assombri, et rien n'est envoyé deux fois pour la même diapo.
 struct LectureCameraView: View {
     let model: NotebookEditorModel
-    @Environment(\.dismiss) private var dismiss
+    let onFinish: () -> Void
     @StateObject private var camera = CameraService()
     @State private var captured = 0
+    @State private var finishing = false
     @State private var paused = false
     @State private var dimmed = false
     @State private var flash = false
@@ -443,7 +442,7 @@ struct LectureCameraView: View {
                     }
                     .pickerStyle(.segmented)
                     Button { autoCrop.toggle(); lastTouch = Date() } label: {
-                        Label("Rogner", systemImage: autoCrop ? "crop" : "rectangle")
+                        Label("Rognage auto", systemImage: autoCrop ? "crop" : "rectangle")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(autoCrop ? Color.white : Color.white.opacity(0.7))
                             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -482,17 +481,18 @@ struct LectureCameraView: View {
                             .frame(width: manual ? 96 : 64, height: manual ? 64 : 50)
                     }
                     .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
-                    .disabled(camera.isCapturing)
+                    .disabled(camera.isCapturing || finishing)
                     .accessibilityLabel("Prendre cette diapo maintenant")
-                    Button { dismiss() } label: {
-                        Text("Terminer").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    Button { requestFinish() } label: {
+                        Text(finishing ? "Finalisation…" : "Terminer").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     .buttonStyle(PressStyle()).glassCapsule(interactive: true)
+                    .disabled(finishing)
                 }
                 .foregroundStyle(.white)
             }
             .padding(14)
-            if flash { Color.white.opacity(0.6).ignoresSafeArea().transition(.opacity) }
+            if flash { Color.white.opacity(0.6).ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             // Écran assombri : un toucher le rallume (la capture continue dans tous les cas).
             if dimmed {
                 Color.black.opacity(0.85).ignoresSafeArea()
@@ -532,14 +532,36 @@ struct LectureCameraView: View {
             }
             camera.start()
         }
+        .onChange(of: camera.isCapturing) { _, capturing in
+            if finishing && !capturing { closeCamera() }
+        }
         .onDisappear {
+            camera.autoCapture = false
+            camera.detectionPaused = true
+            camera.onPhoto = nil
             camera.stop()
             UIApplication.shared.isIdleTimerDisabled = false
             UIScreen.main.brightness = savedBrightness
         }
     }
 
+    private func requestFinish() {
+        guard !finishing else { return }
+        finishing = true
+        camera.autoCapture = false
+        camera.detectionPaused = true
+        if !camera.isCapturing { closeCamera() }
+    }
+
+    private func closeCamera() {
+        camera.autoCapture = false
+        camera.detectionPaused = true
+        camera.stop()
+        onFinish()
+    }
+
     private func applyMode() {
+        guard !finishing else { return }
         paused = false
         camera.detectionPaused = false
         camera.autoCapture = !manual
@@ -547,6 +569,7 @@ struct LectureCameraView: View {
     }
 
     private func togglePause() {
+        guard !finishing else { return }
         paused.toggle()
         camera.autoCapture = !paused
         camera.detectionPaused = paused

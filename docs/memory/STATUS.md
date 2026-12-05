@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — cours/caméra (ChatGPT, 05/12/2026)
+- Implémenté B01/B02, C03 (capture simple), C05/C06 (caméra cours, autres parcours à auditer), D01. Arrêt cours ne change que la page affichée et le modèle actif, garde photos/notes/ordre ; refuse pendant réservation photo ou écriture en attente.
+- Terminer utilise le binding de présentation et bloque les nouveaux déclenchements ; attend la capture en cours, renomme Rognage auto. Aucune modification du format. RG-48 tests purs ajoutés. À compiler et vérifier physiquement ; C06 non déclaré résolu sur tous les parcours. Pas de modification majeure de design sans maquette.
+ 
 ## #55 — lot édition (ChatGPT, 05/12/2026)
 - Implémenté sur chatgpt/ipad-feedback-166 : A01, correctifs candidats A02/A03/A05. ABC garde édition des cellules, déplacement Objet/Lasso ; containment des textes et métriques de sélection liées à la page, références du drag des miniatures figées.
 - RG-47 tests purs ajoutés. À compiler et vérifier physiquement ; A03/A05 non déclarés résolus sans essai réel. Pas de modification majeure de design sans maquette.

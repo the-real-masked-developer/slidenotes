@@ -602,3 +602,11 @@ for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
     require(huge.minY + hd.y == 12, "oversize object anchored")
 }
 print("PASS: text placement")
+
+// MARK: RG-48 — Nouvelles pages après arrêt du cours
+let stoppedCourse = NewPageRule.Look<String>(paper: "lined", tone: "white", landscape: true, lecture: "course")
+let defaultLookAfterStop = NewPageRule.Look<String>(paper: "lined", tone: nil, landscape: false)
+let normalAfterStop = NewPageRule.next(after: stoppedCourse, notebook: defaultLookAfterStop, lectureActive: false)
+require(normalAfterStop.lecture == nil && normalAfterStop.landscape && normalAfterStop.paper == "lined", "stop lecture prevents copying slots, preserves paper and orientation")
+require(NewPageRule.next(after: stoppedCourse, notebook: defaultLookAfterStop).lecture == "course", "active course inherits slots")
+print("PASS: inactive lecture new page rule")
