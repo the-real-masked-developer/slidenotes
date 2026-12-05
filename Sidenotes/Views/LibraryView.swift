@@ -1168,6 +1168,7 @@ struct StorageSetupView: View {
     @State private var message: String?
     @State private var ok = true
     @State private var reconnecting = StorageManager.shared.needsReconnect
+    @State private var newInstallation = StorageManager.shared.isFirstLaunch && !StorageManager.shared.needsReconnect
     private var storage: StorageManager { StorageManager.shared }
     private var backup: BackupManager { BackupManager.shared }
 
@@ -1217,7 +1218,9 @@ struct StorageSetupView: View {
                 Button {
                     if reconnecting && !storage.isExternal { storage.dismissReconnect(); store.load() }
                     else if !storage.isExternal { storage.markConfigured() }
+                    let shouldChoosePrune = newInstallation && store.documents.isEmpty
                     onFinish()
+                    if shouldChoosePrune { Task { _ = await AppIconPreferences.applyPrune(firstSetup: true) } }
                 } label: {
                     Text(storage.isExternal ? "Terminer" : (reconnecting ? "Continuer sans (bibliothèque vide pour l'instant)" : "Plus tard : garder dans l'app"))
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)

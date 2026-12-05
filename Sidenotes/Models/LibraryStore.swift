@@ -31,7 +31,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 }
 
 /// Archive du format natif : le document + tous ses fichiers (encodés en base64 dans le JSON).
-private struct NotebookArchive: Codable {
+struct NotebookArchive: Codable {
     var format = "sidenotes-notebook"
     var version = 1
     var document: ScanDocument
@@ -376,7 +376,7 @@ final class LibraryStore {
 
     /// Relit le carnet depuis le disque (après avoir enregistré et fusionné nos modifications).
     func refresh(_ docID: UUID) {
-        guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
+        guard !newerFormat.contains(docID), !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
         guard let i = index(docID), let r = readNotebook(folder(docID)) else { return }
         documents[i] = r.0
         bases[docID] = r.1
@@ -526,7 +526,7 @@ final class LibraryStore {
                     files[name] = data
                 }
             }
-            return try JSONEncoder().encode(NotebookArchive(document: doc, files: files))
+            return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
         }.value
     }
 
@@ -1452,7 +1452,7 @@ final class LibraryStore {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         let archive = try JSONDecoder().decode(NotebookArchive.self, from: data)
-        guard archive.format == "sidenotes-notebook", archive.version == 1,
+        guard archive.format == "sidenotes-notebook", [1, 2].contains(archive.version),
               Set(archive.document.slides.map(\.id)).count == archive.document.slides.count,
               archive.files.keys.allSatisfy({ !$0.isEmpty && !$0.contains("/") && !$0.contains("..") }) else {
             throw CocoaError(.fileReadCorruptFile)

@@ -941,3 +941,6 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 - Mode cours : Multiple conserve les photos en attente dans une galerie ; OK les insère dans les cadres successifs. Les captures déjà envoyées en mode cours peuvent aussi être retirées depuis la galerie sans supprimer l’encre ni les notes libres.
 
 **Courbe de pression** : lissage automatique entre les points. Réinitialiser dans le carnet reprend le défaut défini dans Réglages ; dans Réglages revient à la diagonale d'usine. Linéaire reste disponible. Appliquer enregistre, Annuler ne modifie rien. Anciens traits inchangés.
+
+### Ticket #55 — intégration (5 décembre 2026)
+Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est demandée via iOS lors de la première configuration d’une bibliothèque vide, ou après réinitialisation explicite ; les icônes déjà choisies sont conservées lors d’une mise à jour. Validation appareil nécessaire.

@@ -47,6 +47,8 @@ struct SidenotesApp: App {
                 .task { await AppUpdater.shared.checkIfNeeded() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
+                    case .inactive:
+                        BackupManager.shared.flush()
                     case .background:
                         LocalShareServer.shared.setForeground(false)
                         BackupManager.shared.flush()

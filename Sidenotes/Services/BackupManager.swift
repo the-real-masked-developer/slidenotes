@@ -211,24 +211,10 @@ final class BackupManager {
         }
     }
 
-    /// Copies manuelles de tous les carnets : aucune rotation des archives automatiques.
+    /// Copie manuelle complète, indépendante : dossiers, carnets et réglages restaurables ensemble.
     func backupAll() async {
-        guard let store, !isRunning, !updateSnapshotRunning else {
-            lastError = "Une sauvegarde est déjà en cours ou la bibliothèque est indisponible."
-            return
-        }
-        isRunning = true
-        defer { isRunning = false; startFlushIfPossible() }
-        var failures: [String] = []
-        let ids = store.documents.map(\.id)
-        for id in ids {
-            pending[id]?.cancel()
-            pending[id] = nil
-            if !(await runCycle(id, manual: true)) {
-                failures.append(lastError ?? "Sauvegarde manuelle impossible.")
-            }
-        }
-        lastError = ids.isEmpty ? "Aucun carnet à sauvegarder." : (failures.isEmpty ? nil : failures.joined(separator: "\n"))
+        do { try await backupLibrarySnapshot(beforeUpdate: false) }
+        catch { lastError = "Sauvegarde impossible : " + error.localizedDescription }
     }
 
     @discardableResult
@@ -248,25 +234,33 @@ final class BackupManager {
     /// Snapshot indépendant : ne fait pas tourner les deux sauvegardes courantes.
     /// Une erreur bloque la préparation du lien de mise à jour dans l’app.
     func backupBeforeUpdate() async throws {
+        try await backupLibrarySnapshot(beforeUpdate: true)
+    }
+
+    private func backupLibrarySnapshot(beforeUpdate: Bool) async throws {
         guard !updateSnapshotRunning, !isRunning, let store, store.openNotebookID == nil else {
             throw NSError(domain: "Sidenotes.Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet et attends la fin des sauvegardes en cours."])
         }
         updateSnapshotRunning = true
         defer { updateSnapshotRunning = false; startFlushIfPossible() }
-        guard let external = externalFolder, SecurityScope.begin(external) else {
+        let external = externalFolder
+        let scoped = external.map(SecurityScope.begin) ?? false
+        defer { if scoped { external?.stopAccessingSecurityScopedResource() } }
+        guard (!beforeUpdate || external != nil), (external == nil || scoped),
+              (external != nil || UserDefaults.standard.data(forKey: Self.bookmarkKey) == nil) else {
             throw NSError(domain: "Sidenotes.Update", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde hors de l’app dans Réglages."
+                NSLocalizedDescriptionKey: "Choisis ou reconnecte un dossier de sauvegarde dans Réglages."
             ])
         }
-        defer { external.stopAccessingSecurityScopedResource() }
+        let destination = external.map(backupDestination) ?? internalFolder
         let root = store.root
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
-        let target = external.standardizedFileURL.resolvingSymlinksInPath().path
+        let target = destination.standardizedFileURL.resolvingSymlinksInPath().path
         let source = root.standardizedFileURL.resolvingSymlinksInPath().path
-        guard target != home, !target.hasPrefix(home + "/"),
+        guard (!beforeUpdate || (target != home && !target.hasPrefix(home + "/"))),
               target != source, !target.hasPrefix(source + "/") else {
             throw NSError(domain: "Sidenotes.Update", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Choisis un dossier extérieur à l’app et distinct de la bibliothèque."
+                NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde distinct de la bibliothèque (hors de l’app avant une mise à jour)."
             ])
         }
         guard !store.hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
@@ -276,17 +270,21 @@ final class BackupManager {
             ])
         }
         SettingsMirror.save()
-        let snapshot = external.appendingPathComponent("Sidenotes avant mise à jour - \(UUID().uuidString)", isDirectory: true)
+        let folder = beforeUpdate ? destination : destination.appendingPathComponent("Sauvegardes manuelles", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let date = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
+        let prefix = beforeUpdate ? "Sidenotes avant mise à jour" : "Bibliothèque Sidenotes"
+        let snapshot = folder.appendingPathComponent("\(prefix) - \(date) - \(UUID().uuidString)", isDirectory: true)
         let count = store.documents.count
         let expected = store.documents.map(\.id)
         let paths = store.paths
         let requiredMedia = store.documents.flatMap { doc in
             doc.slides.flatMap { slide -> [URL] in
-                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id)] : []
+                var urls: [URL] = slide.hasPhoto ? [paths.cropped(doc.id, slide.id), paths.original(doc.id, slide.id)] : []
                 if slide.isPDF { urls.append(paths.pdfPage(doc.id, slide.id)) }
                 urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
                 urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
-                urls += slide.photos.map { paths.photoCropped(doc.id, $0.id) }
+                urls += slide.photos.flatMap { [paths.photoCropped(doc.id, $0.id), paths.photoOriginal(doc.id, $0.id)] }
                 return urls
             }
         }.map { String($0.path.dropFirst(root.path.count + 1)) }
@@ -372,18 +370,20 @@ final class BackupManager {
             cycling.remove(docID)
             arm(docID, after: retry)
         }
-        if let flush = editorFlushes[docID], !flush() {
-            retry = SaveBatch.retryDelay
-            if manual { lastError = "Enregistrement du carnet en attente. Réessaie après la fin du geste." }
-            return false
+        if let flush = editorFlushes[docID] {
+            guard flush() else {
+                retry = SaveBatch.retryDelay
+                if manual { lastError = "Enregistrement du carnet en attente. Réessaie après la fin du geste." }
+                return false
+            }
+            editorFlushes[docID] = nil
         }
         guard !Task.isCancelled else { return false }
         let captured = revisions.dirty[docID]
         guard manual || (isEnabled && captured != nil) else { return true }
         if await performBackup(docID, revision: captured, manual: manual) {
-            // Une copie manuelle est une sauvegarde valide de cette génération ;
-            // ne pas dupliquer automatiquement un état déjà sauvegardé.
-            if revisions.markSaved(docID, revision: captured), captured != nil {
+            // Une copie manuelle ne remplace jamais la génération de rotation automatique.
+            if !manual, revisions.markSaved(docID, revision: captured), captured != nil {
                 persistPendingIDs()
             }
             return true
@@ -476,7 +476,11 @@ final class BackupManager {
                 let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
                 defer { try? fm.removeItem(at: temporary) }
                 try data.write(to: temporary, options: .atomic)
-                if let current {
+                if let current,
+                   let oldData = try? Data(contentsOf: current, options: .mappedIfSafe),
+                   let oldArchive = try? JSONDecoder().decode(NotebookArchive.self, from: oldData),
+                   oldArchive.format == "sidenotes-notebook",
+                   "[\(oldArchive.document.id.uuidString)]" == tag {
                     let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
                     defer { try? fm.removeItem(at: prior) }
                     try fm.copyItem(at: current, to: prior)
@@ -486,7 +490,13 @@ final class BackupManager {
                 if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
                 else { try fm.moveItem(at: temporary, to: target) }
                 // Aucun ancien fichier n'est supprimé avant le succès de la nouvelle archive.
-                for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
+                // Si une ancienne version est illisible ou porte un autre nom, la conserver plutôt que risquer la dernière copie valide.
+                if fm.fileExists(atPath: previous.path) {
+                    for old in mine where old != target && old != previous {
+                        if old == current { continue }
+                        try? fm.removeItem(at: old)
+                    }
+                }
             } catch {
                 writeError = error
             }

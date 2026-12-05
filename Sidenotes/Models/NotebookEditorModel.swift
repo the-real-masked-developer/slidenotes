@@ -2255,7 +2255,7 @@ final class NotebookEditorModel {
         for i in sel.photos.indices { sel.photos[i].layerOrder = nil }
         for i in sel.tables.indices { sel.tables[i].layerOrder = nil }
         selection = sel
-        UISelectionFeedbackGenerator().selectionChanged()
+        if directDragPreview == nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
     func recolorSelection(_ hex: String) {

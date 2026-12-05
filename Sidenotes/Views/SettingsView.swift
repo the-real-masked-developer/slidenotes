@@ -478,7 +478,12 @@ struct SettingsView: View {
             .confirmationDialog("Réinitialiser les paramètres ?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Réinitialiser", role: .destructive) {
                     SettingsKeys.resetDisplayAndInputPreferences()
+                    noteKinds = Set(SideNotes.enabledKinds)
+                    BackupManager.shared.resumePending()
                     resetMessage = "Paramètres réinitialisés. Rouvre un carnet pour réappliquer ses outils."
+                    Task {
+                        if let error = await AppIconPreferences.applyPrune() { resetMessage = "Paramètres réinitialisés. " + error }
+                    }
                 }
                 Button("Annuler", role: .cancel) {}
             } message: {

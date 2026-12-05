@@ -60,7 +60,15 @@ enum SettingsKeys {
                     AppTheme.key, "keyboard.font", "keyboard.size", "ink.pressure", "ink.tilt",
                     "ink.scribbleErase", "fingerDrawing", "gesture.tapUndo", "editor.floatingBar",
                     SlidePhoto.captionSizeKey, LectureTemplate.noteFramesKey, "lecture.manual", "lecture.autoCrop",
-                    CompanionSettings.enabledKey, CompanionSettings.bubblesKey, CompanionSettings.tricksKey]
+                    CompanionSettings.enabledKey, CompanionSettings.bubblesKey, CompanionSettings.tricksKey,
+                    chatModel, imageModel, aiProvider, shortcutName, githubModel, geminiModel, geminiImageModel,
+                    imageProvider, SideNotes.kindsKey, "geminiRouting", "githubFallback", "notesLanguage", "studyField",
+                    BackupManager.enabledKey, "lecture.role",
+                    "tool.penStyle", "tool.penColors", "tool.penColorIndex", "tool.penWidthIndex",
+                    "tool.hlColors", "tool.hlColorIndex", "tool.hlWidthIndex", "tool.eraserPartial",
+                    "tool.eraserWidthIndex", "tool.shapeSnap", "tool.penStab", "tool.penEngine", "tool.penEngineChoice",
+                    "tool.gpenWidths", "tool.penStraight", "tool.hlStab", "tool.hlStraight", "tool.hlOpacity",
+                    "tool.lassoShape", "tool.penPalette", "tool.hlPalette", "tool.penWidths", "tool.hlWidths", "tool.eraserWidths"]
         for key in keys { UserDefaults.standard.removeObject(forKey: key) }
         SettingsMirror.save()
     }

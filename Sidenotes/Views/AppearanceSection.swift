@@ -52,6 +52,31 @@ private enum AppIconChoice: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor
+enum AppIconPreferences {
+    static let changed = Notification.Name("sidenotes.appearance.iconChanged")
+    private static let initialAttempt = "appearance.initialPruneAttempt"
+
+    static func applyPrune(firstSetup: Bool = false) async -> String? {
+        let app = UIApplication.shared
+        if firstSetup {
+            guard !UserDefaults.standard.bool(forKey: initialAttempt),
+                  app.alternateIconName == nil else { return nil }
+            UserDefaults.standard.set(true, forKey: initialAttempt)
+        }
+        guard app.supportsAlternateIcons else { return "Le changement d’icône n’est pas disponible sur cet appareil." }
+        guard app.alternateIconName != AppIconChoice.plum.alternateName else { return nil }
+        let failure: String? = await withCheckedContinuation { continuation in
+            app.setAlternateIconName(AppIconChoice.plum.alternateName) { error in
+                continuation.resume(returning: error?.localizedDescription)
+            }
+        }
+        NotificationCenter.default.post(name: changed, object: nil)
+        if let failure { return "Impossible de choisir Prune : " + failure }
+        return app.alternateIconName == AppIconChoice.plum.alternateName ? nil : "Prune n’a pas été confirmée par iOS."
+    }
+}
+
 struct AppearanceSection: View {
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
@@ -98,6 +123,7 @@ struct AppearanceSection: View {
             Text("L’icône est indépendante du thème. Les préférences restent sur cet appareil ; les papiers et les couleurs d’encre ne changent pas.")
         }
         .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: AppIconPreferences.changed)) { _ in refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
         }

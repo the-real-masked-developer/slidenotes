@@ -155,7 +155,7 @@ private struct EditableTextBox: View {
             .position(x: layout.bounds.midX, y: layout.bounds.midY)
     }
 
-    private var ordinaryBody: some View {
+    @ViewBuilder private var ordinaryBody: some View {
         let lay = box.fitted(pageHeight: pageHeight)
         let ai = box.ai == true
         Group {
@@ -341,7 +341,9 @@ private struct LectureNoteEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> LectureNoteTextView {
-        let view = LectureNoteTextView(frame: .zero, textContainer: NSTextContainer(size: layout.innerSize))
+        let view = LectureNoteTextView(frame: .zero, textContainer: nil)
+        // Accès explicite au layoutManager : TextKit 1, comme le rendu statique.
+        _ = view.layoutManager
         view.backgroundColor = .clear
         view.isOpaque = false
         view.delegate = context.coordinator
@@ -464,7 +466,7 @@ struct TextBoxStaticView: View {
         }
     }
 
-    private var ordinaryBody: some View {
+    @ViewBuilder private var ordinaryBody: some View {
         let lay = box.fitted(pageHeight: pageHeight)
         let c = box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center
         Text(box.ai == true ? TextBoxText.rich(box.text) : AttributedString(box.text))
