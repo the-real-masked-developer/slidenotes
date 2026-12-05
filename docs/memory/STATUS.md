@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Validation CI-04 / #53 — 05/12/2026 (ChatGPT)
+- ✅ Candidat 64f3de7 : campagne 47470700672 entièrement verte, compilation XCTest et 4 groupes réussis (19 UI + 16 encre, 35/35, aucun test ignoré). IPA 1782e7f : compilation et intégrité vertes (47468087993) ; comparaison exacte confirme que seuls tests, workflow UI et documentation ont changé depuis. Claude 8e7cec3 entièrement intégré ; sa dernière campagne 47468703051 est également verte.
+- Livraison demandée par l'utilisateur : fusion autorisée après ces contrôles ; publication stable par CI main et contrôle des artefacts à suivre. Vérification sur appareil physique non effectuée : gomme, latence, zoom, curseur Pencil, undo/sync et fidélité des exports restent à vérifier par l'utilisateur. Aucune courbe de pression modifiée.
+ 
 ## Reprise CI-04 — 05/12/2026 (ChatGPT, #53)
 - L'utilisateur confie les tests et la livraison à ChatGPT et autorise le retour ciblé à la baseline fiable en conservant les améliorations utiles. Dernier travail publié Claude 8e7cec3 intégré à l'historique ; ne plus faire évoluer la CI en parallèle sur ce sujet. Aucune branche Claude modifiée.
 - Diagnostic : CI-03 quatre campagnes rouges sur la branche Claude après la campagne verte 47456855383 (b7007e1). Sur 1782e7f, IPA verte 47468087993, 31/35 XCTest : 16/16 encre, compagnon vert (RG-45), échecs UI sur commande doigt, couverture cours et lancement simulateur. Les coordonnées 95 % ont reproduit les mêmes échecs sur les deux branches.
