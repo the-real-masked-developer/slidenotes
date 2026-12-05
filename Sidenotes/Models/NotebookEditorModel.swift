@@ -1810,6 +1810,84 @@ final class NotebookEditorModel {
         }?.id
     }
 
+    /// Le geste direct ne sélectionne que le média au premier plan, jamais une cellule ou un texte.
+    func directMedia(at point: CGPoint, on page: UUID) -> UUID? {
+        let height = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
+        for id in objectOrder(page).reversed() {
+            if let p = pagePhotos[page]?.first(where: { $0.id == id }), p.frame.contains(point) { return id }
+            if let image = pageImages[page]?.first(where: { $0.id == id }), image.frame.contains(point) { return id }
+            if tables(page).contains(where: { $0.id == id && $0.frame.contains(point) }) { return nil }
+            if (textBoxes[page] ?? []).contains(where: { $0.id == id && Self.frame(of: $0, pageHeight: height).contains(point) }) { return nil }
+        }
+        return nil
+    }
+
+    /// Le cadre d'aperçu seul bouge pendant le maintien. L'objet et ses métadonnées
+    /// ne sont transformés qu'au relâchement, via la sélection existante.
+    var directDragPreview: CGRect? = nil
+
+    func beginDirectMediaDrag(at point: CGPoint, on page: UUID) -> Bool {
+        guard selection == nil, let id = directMedia(at: point, on: page) else { return false }
+        let order = objectOrder(page)
+        var s: Selection
+        if let photo = pagePhotos[page]?.first(where: { $0.id == id }) {
+            pagePhotos[page]?.removeAll { $0.id == id }
+            s = Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo],
+                          originalObjectOrder: order, bounds: .zero)
+            if photo.slot != nil { s.lectureSourcePage = page }
+        } else if let image = pageImages[page]?.first(where: { $0.id == id }) {
+            pageImages[page]?.removeAll { $0.id == id }
+            s = Selection(pageID: page, strokes: [], boxes: [], images: [image],
+                          originalObjectOrder: order, bounds: .zero)
+        } else { return false }
+        s.bounds = selectionBounds(of: s)
+        directDragPreview = s.bounds
+        selection = s
+        setObjectDrag(true)
+        inkVersion += 1
+        renderPreview()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return true
+    }
+
+    func updateDirectMediaDrag(dx: CGFloat, dy: CGFloat) {
+        guard let selection, directDragPreview != nil else { return }
+        directDragPreview = selection.bounds.offsetBy(dx: dx, dy: dy)
+    }
+
+    func directInsertionFrame(on page: UUID) -> CGRect? {
+        guard let selection, let preview = directDragPreview,
+              let source = selection.lectureSourcePage, let photo = selection.photos.first,
+              let a = pageIDs.firstIndex(of: source), let b = pageIDs.firstIndex(of: page),
+              let from = pageFrame(a), let to = pageFrame(b),
+              let frames = slide(page)?.lecture?.frames else { return nil }
+        let point = CGPoint(x: from.minX - to.minX + photo.origin.x + photo.width / 2 + preview.minX - selection.bounds.minX,
+                            y: from.minY - to.minY + photo.origin.y + photo.imageHeight / 2 + preview.minY - selection.bounds.minY)
+        guard let slot = LectureGrid.slot(at: point, in: frames) else { return nil }
+        return frames.slots[slot]
+    }
+
+    func finishDirectMediaDrag(cancelled: Bool) {
+        guard let s = selection, let preview = directDragPreview else { setObjectDrag(false); directDragPreview = nil; return }
+        let moved = hypot(preview.minX - s.bounds.minX, preview.minY - s.bounds.minY) > 3
+        if cancelled || !moved {
+            // Annulation : restituer les données exactes, sans reclamp, insertion ni historique.
+            selection = nil
+            pagePhotos[s.pageID, default: []] += s.photos
+            pageImages[s.pageID, default: []] += s.images
+            if let order = s.originalObjectOrder { restoreObjectOrder(order, on: s.pageID) }
+            inkVersion += 1
+        } else {
+            // Même chemin que sélectionner puis glisser, avec insertion des diapos encadrées.
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.16)) {
+                transformSelection(to: preview)
+                finalizeSelection()
+            }
+        }
+        directDragPreview = nil
+        setObjectDrag(false)
+    }
+
     func selectElement(at point: CGPoint, on page: UUID) {
         finalizeSelection()
         let order = objectOrder(page)
@@ -2598,6 +2676,31 @@ final class NotebookEditorModel {
     }
 
     // MARK: Mode cours : pages à cadres
+
+    var lectureNoteAppearance: LectureNoteAppearance {
+        get { document?.lectureNoteAppearance ?? LectureTemplate.legacyNoteAppearance }
+        set {
+            saveNow()
+            store.setLectureNoteAppearance(newValue, for: docID)
+            thumbnails.removeAll()
+            inkVersion += 1
+        }
+    }
+
+    func noteRegion(at point: CGPoint, on page: UUID) -> Int? {
+        slide(page)?.lecture?.noteRegions.firstIndex { $0.contains(point) }
+    }
+
+    func noteOverride(on page: UUID, region: Int) -> LectureNoteOverride? {
+        slide(page)?.lectureNoteOverrides?[region]
+    }
+
+    func setNoteOverride(_ value: LectureNoteOverride?, on page: UUID, region: Int) {
+        saveNow()
+        store.setLectureNoteOverride(value, region: region, page: page, in: docID)
+        thumbnails.removeAll()
+        inkVersion += 1
+    }
 
     /// Modèle des pages à cadres de ce carnet (nil : ancien mode cours, photos libres).
     var lectureTemplate: LectureTemplate? {

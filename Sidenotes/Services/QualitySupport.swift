@@ -1295,12 +1295,51 @@ enum LectureGrid {
     }
 }
 
+/// Aspect des notes : le masque global ne détruit pas les choix fins.
+struct LectureNoteAppearance: Codable, Equatable {
+    var visible = true
+    var fill = true
+    var border = true
+
+    func resolved(_ local: LectureNoteOverride? = nil) -> LectureNoteAppearance {
+        LectureNoteAppearance(visible: visible, fill: local?.fill ?? fill, border: local?.border ?? border)
+    }
+
+    var drawsFill: Bool { visible && fill }
+    var drawsBorder: Bool { visible && border }
+
+    static func merged(base: Self?, ours: Self?, theirs: Self?) -> Self? {
+        guard let ours, let theirs else { return ours == base ? theirs : ours }
+        let b = base ?? Self()
+        return Self(visible: ours.visible != b.visible ? ours.visible : theirs.visible,
+                    fill: ours.fill != b.fill ? ours.fill : theirs.fill,
+                    border: ours.border != b.border ? ours.border : theirs.border)
+    }
+}
+
+struct LectureNoteOverride: Codable, Equatable {
+    var fill: Bool? = nil
+    var border: Bool? = nil
+
+    static func merged(base: [Int: Self]?, ours: [Int: Self]?, theirs: [Int: Self]?) -> [Int: Self]? {
+        let b = base ?? [:], o = ours ?? [:], t = theirs ?? [:]
+        var result: [Int: Self] = [:]
+        for index in Set(b.keys).union(o.keys).union(t.keys) {
+            let fill = o[index]?.fill != b[index]?.fill ? o[index]?.fill : t[index]?.fill
+            let border = o[index]?.border != b[index]?.border ? o[index]?.border : t[index]?.border
+            if fill != nil || border != nil { result[index] = Self(fill: fill, border: border) }
+        }
+        return result.isEmpty ? nil : result
+    }
+}
+
 /// Génération du format des carnets. Un appareil resté sur une version plus ancienne (ex. le Mac, mis à jour à part)
 /// ne doit jamais réécrire un carnet d'une version plus récente : il effacerait ce qu'il ne connaît pas (les cadres
 /// du mode cours, par exemple). Il l'ouvre en lecture seule et demande la mise à jour.
 enum NotebookFormat {
     /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
-    static let current = 3
+    // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
+    static let current = 4
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

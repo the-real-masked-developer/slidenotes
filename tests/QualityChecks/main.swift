@@ -393,6 +393,20 @@ func lectureNoteRegionChecks() {
     }
 }
 lectureNoteRegionChecks()
+// #55 B05 : le masque général ne détruit pas les préférences, fusion par champ.
+var appearance = LectureNoteAppearance(visible: true, fill: false, border: true)
+let override = LectureNoteOverride(fill: true, border: false)
+require(appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 local priority")
+appearance.visible = false
+require(!appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 master OFF")
+appearance.visible = true
+require(appearance.resolved(override).drawsFill && !appearance.resolved(override).drawsBorder, "B05 restore local")
+let mergedAppearance = LectureNoteAppearance.merged(base: .init(), ours: .init(fill: false), theirs: .init(border: false))
+require(mergedAppearance == LectureNoteAppearance(fill: false, border: false), "B05 independent sync fields")
+let mergedOverrides = LectureNoteOverride.merged(base: nil, ours: [0: .init(fill: false)], theirs: [0: .init(border: false), 1: .init(fill: true)])
+require(mergedOverrides?[0] == LectureNoteOverride(fill: false, border: false) && mergedOverrides?[1]?.fill == true, "B05 concurrent regional prefs")
+let appearanceData = try! JSONEncoder().encode(appearance)
+require((try? JSONDecoder().decode(LectureNoteAppearance.self, from: appearanceData)) == appearance, "B05 persistence roundtrip")
 // #55 E03 : cadence distincte de l'aperçu ; préserver les points significatifs.
 require(EnergyProfile.performance.sampleInterval == 0 && EnergyProfile.performance.previewFPS == 120, "E03 performance")
 require(EnergyProfile.balanced.sampleInterval == 1.0 / 120 && EnergyProfile.endurance.sampleInterval == 1.0 / 60, "E03 cadences")
@@ -643,9 +657,9 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 3, "format des métadonnées Studio et plans image")
+require(NotebookFormat.current == 4, "format des préférences de notes")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
-require(!NotebookFormat.canWrite(stored: 4), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 5), "format futur : lecture seule")
 
 // MARK: RG-47 — Texte au bord de page
 for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
