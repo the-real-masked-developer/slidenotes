@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#55 (candidat)** : écriture clavier en L indépendante par emplacement en portrait, texte conservé pendant les déplacements de diapos et à l'export. Le texte complet reste modifiable dans la fenêtre du bloc si la place devient insuffisante. Les anciennes notes libres restent conservées ; une zone simple unique déjà dans le bloc peut être reprise au premier toucher. Paysage inchangé. |
 | 05/12/2026 | **#55 (candidat)** : afficher/masquer ensemble fond et bordures des notes par carnet ; personnalisation fine par bloc au maintien. Maintenir une image ou diapo puis glisser, ou sélectionner puis déplacer comme avant. Les notes ne suivent pas les diapos. Format 4 : les anciens clients ouvrent les carnets mis à jour en lecture seule. Contrôle sur appareil requis. |
 | 05/12/2026 | **#55 (candidat)** : profils énergétiques manuels dans Réglages › App, aperçu du papier et de sa couleur, réinitialisation des préférences d'affichage/capture/stylet sans effacer les données. Fréquences de traitement expérimentales ; aucun gain énergétique mesuré. |
 | 05/12/2026 | **#55 (candidat)** : échéance unique de 20 minutes sans compteur, copie manuelle horodatée du carnet ou de tous les carnets, seuils batterie 5 % et 1 %. À vérifier sur iPad ; contrôle complet de rétention et sauvegarde des métadonnées bibliothèque restant à faire. |

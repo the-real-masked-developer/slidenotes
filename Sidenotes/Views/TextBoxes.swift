@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Calque des zones de texte d'une page : touche une zone vide pour en créer une,
 /// déplace (poignée ✥), élargis (poignée ↔), supprime (×).
@@ -18,6 +19,7 @@ struct TextBoxesLayer: View {
     /// Poignées à taille d'écran constante (inverse du zoom de la page).
     var handleScale: CGFloat = 1
     @FocusState private var focused: UUID?
+    @State private var lectureFocus: UUID?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -28,7 +30,8 @@ struct TextBoxesLayer: View {
                     if let id = selectedID {
                         // Terminer la zone une seule fois (le changement de focus le ferait aussi), après la mise à jour.
                         selectedID = nil
-                        if focused == id { focused = nil } else { DispatchQueue.main.async { onFinish(id) } }
+                        if lectureFocus == id { lectureFocus = nil }
+                        else if focused == id { focused = nil } else { DispatchQueue.main.async { onFinish(id) } }
                     } else {
                         onAdd(p)
                     }
@@ -41,6 +44,9 @@ struct TextBoxesLayer: View {
                                 handleScale: handleScale,
                                 isSelected: interactive && selectedID == box.id,
                                 focused: $focused,
+                                lectureFocused: lectureFocus == box.id,
+                                onLectureFocus: { focused = nil; lectureFocus = box.id; selectedID = box.id },
+                                onLectureBlur: { if lectureFocus == box.id { lectureFocus = nil } },
                                 onSelect: { selectedID = box.id },
                                 onCommit: onCommit,
                                 onDragging: onDragging,
@@ -50,8 +56,15 @@ struct TextBoxesLayer: View {
         }
         .coordinateSpace(name: "page")
         .onChange(of: focused) { old, new in
+            if let new { lectureFocus = nil; selectedID = new }
+            if let old, old != new { DispatchQueue.main.async { onFinish(old) } }
+        }
+        .onChange(of: lectureFocus) { old, new in
             if let new { selectedID = new }
             if let old, old != new { DispatchQueue.main.async { onFinish(old) } }
+        }
+        .onChange(of: selectedID) { _, value in
+            if let active = lectureFocus, value != active { lectureFocus = nil }
         }
         .onChange(of: focusID) { _, id in claimFocus(id) }
         .onAppear { claimFocus(focusID) }
@@ -65,7 +78,15 @@ struct TextBoxesLayer: View {
     private func claimFocus(_ id: UUID?) {
         guard let id, boxes.contains(where: { $0.id == id }) else { return }
         DispatchQueue.main.async {
-            focused = id
+            guard focusID == id else { return }
+            if boxes.first(where: { $0.id == id })?.lectureNoteLayout != nil {
+                focused = nil
+                lectureFocus = id
+                selectedID = id
+            } else {
+                lectureFocus = nil
+                focused = id
+            }
             focusID = nil
         }
     }
@@ -78,6 +99,9 @@ private struct EditableTextBox: View {
     let handleScale: CGFloat
     let isSelected: Bool
     var focused: FocusState<UUID?>.Binding
+    var lectureFocused: Bool
+    var onLectureFocus: () -> Void
+    var onLectureBlur: () -> Void
     let onSelect: () -> Void
     let onCommit: () -> Void
     let onDragging: (Bool) -> Void
@@ -85,8 +109,53 @@ private struct EditableTextBox: View {
     @State private var moveStart: CGPoint?
     @State private var widthStart: CGFloat?
     @State private var heightStart: CGFloat?
+    @State private var fullNote = false
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let layout = box.lectureNoteLayout {
+            lectureBody(layout)
+        } else {
+            ordinaryBody
+        }
+    }
+
+    private func lectureBody(_ layout: LectureNoteLayout) -> some View {
+        LectureNoteEditor(box: $box, layout: layout, wantsFocus: lectureFocused && !fullNote,
+                          onFocus: onLectureFocus, onBlur: onLectureBlur)
+            .frame(width: layout.bounds.width, height: layout.bounds.height)
+            .contentShape(LectureNoteShape(layout: layout))
+            .overlay {
+                LectureNoteShape(layout: layout).strokeBorderForNote(isSelected: isSelected)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isSelected {
+                    Button { fullNote = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 12, weight: .semibold)).padding(8)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ouvrir le texte complet du bloc")
+                    .padding(3)
+                }
+            }
+            .sheet(isPresented: $fullNote) {
+                NavigationStack {
+                    TextEditor(text: $box.text)
+                        .font(NoteFonts.font(box.fontFamily, size: max(14, box.fontSize)))
+                        .padding()
+                        .navigationTitle("Notes de la diapo")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) {
+                            Button("OK") { fullNote = false; onCommit() }
+                        } }
+                }
+            }
+            .position(x: layout.bounds.midX, y: layout.bounds.midY)
+    }
+
+    private var ordinaryBody: some View {
         let lay = box.fitted(pageHeight: pageHeight)
         let ai = box.ai == true
         Group {
@@ -189,6 +258,179 @@ private struct EditableTextBox: View {
     }
 }
 
+/// Forme locale : l'angle vide ne reçoit ni texte, ni interaction.
+private struct LectureNoteShape: Shape {
+    let layout: LectureNoteLayout
+    func path(in rect: CGRect) -> Path {
+        guard let c = layout.cutout else { return Path(roundedRect: rect, cornerRadius: 4) }
+        return Path { p in
+            p.move(to: CGPoint(x: c.maxX, y: 0))
+            p.addLine(to: CGPoint(x: rect.maxX, y: 0))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: 0, y: rect.maxY))
+            p.addLine(to: CGPoint(x: 0, y: c.maxY))
+            p.addLine(to: CGPoint(x: c.maxX, y: c.maxY))
+            p.closeSubpath()
+        }
+    }
+    func strokeBorderForNote(isSelected: Bool) -> some View {
+        stroke(isSelected ? Color.indigo : .clear, style: StrokeStyle(lineWidth: 0.8, dash: [4, 3]))
+    }
+}
+
+/// TextKit 1 : même exclusion géométrique en édition et dans l'export.
+private enum LectureNoteTypesetting {
+    static func configure(_ container: NSTextContainer, layout: LectureNoteLayout) {
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = 0
+        container.lineBreakMode = .byWordWrapping
+        container.size = layout.innerSize
+        container.exclusionPaths = layout.textExclusion.map { [UIBezierPath(rect: $0)] } ?? []
+    }
+
+    static func build(_ box: TextBox, layout: LectureNoteLayout, size: CGFloat)
+        -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
+        let storage = NSTextStorage(string: box.text, attributes: [
+            .font: NoteFonts.uiFont(box.fontFamily, size: size),
+            .foregroundColor: UIColor(Color(hex: box.colorHex))
+        ])
+        let manager = NSLayoutManager()
+        manager.usesFontLeading = true
+        let container = NSTextContainer(size: layout.innerSize)
+        configure(container, layout: layout)
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return (storage, manager, container)
+    }
+
+    static func fits(_ typeset: (NSTextStorage, NSLayoutManager, NSTextContainer)) -> Bool {
+        let (_, manager, container) = typeset
+        return manager.glyphRange(for: container).length >= manager.numberOfGlyphs
+            && manager.usedRect(for: container).maxY <= container.size.height + 0.5
+    }
+
+    /// Une police peut diminuer dans son propre bloc, jamais faire déborder le texte
+    /// dans un autre bloc. Le texte complet reste éditable dans la fenêtre dédiée.
+    static func fontSize(_ box: TextBox, layout: LectureNoteLayout) -> CGFloat {
+        let preferred = max(0.5, box.fontSize)
+        if fits(build(box, layout: layout, size: preferred)) { return preferred }
+        var lo: CGFloat = min(preferred, 0.5), hi = preferred
+        for _ in 0..<8 {
+            let mid = (lo + hi) / 2
+            if fits(build(box, layout: layout, size: mid)) { lo = mid } else { hi = mid }
+        }
+        return lo
+    }
+}
+
+private final class LectureNoteTextView: UITextView {
+    var cutout: CGRect?
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) && cutout?.contains(point) != true
+    }
+}
+
+private struct LectureNoteEditor: UIViewRepresentable {
+    @Binding var box: TextBox
+    let layout: LectureNoteLayout
+    let wantsFocus: Bool
+    let onFocus: () -> Void
+    let onBlur: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> LectureNoteTextView {
+        let view = LectureNoteTextView(frame: .zero, textContainer: NSTextContainer(size: layout.innerSize))
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.delegate = context.coordinator
+        view.isScrollEnabled = false
+        view.textContainerInset = UIEdgeInsets(top: layout.inset, left: layout.inset, bottom: layout.inset, right: layout.inset)
+        view.textContainer.widthTracksTextView = false
+        view.textContainer.heightTracksTextView = false
+        view.cutout = layout.cutout
+        view.accessibilityLabel = "Notes de la diapo \(layout.index + 1)"
+        LectureNoteTypesetting.configure(view.textContainer, layout: layout)
+        view.text = box.text
+        return view
+    }
+
+    func updateUIView(_ view: LectureNoteTextView, context: Context) {
+        let c = context.coordinator
+        c.parent = self
+        if view.markedTextRange == nil {
+            if view.text != box.text {
+                let previous = view.selectedRange
+                view.text = box.text
+                let length = (box.text as NSString).length
+                let start = min(previous.location, length)
+                view.selectedRange = NSRange(location: start, length: min(previous.length, length - start))
+            }
+            if c.styledBox != box {
+                c.styledBox = box
+                view.font = NoteFonts.uiFont(box.fontFamily, size: LectureNoteTypesetting.fontSize(box, layout: layout))
+                view.textColor = UIColor(Color(hex: box.colorHex))
+                view.tintColor = UIColor(Color(hex: box.colorHex))
+                LectureNoteTypesetting.configure(view.textContainer, layout: layout)
+            }
+        }
+        if wantsFocus && !view.isFirstResponder {
+            DispatchQueue.main.async { [weak view, weak c] in
+                guard let view, let c, c.parent.wantsFocus, view.window != nil else { return }
+                view.becomeFirstResponder()
+            }
+        } else if !wantsFocus && view.isFirstResponder {
+            view.resignFirstResponder()
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: LectureNoteEditor
+        var styledBox: TextBox?
+        init(_ parent: LectureNoteEditor) { self.parent = parent }
+        func textViewDidChange(_ textView: UITextView) {
+            parent.box.text = textView.text ?? ""
+        }
+        func textViewDidBeginEditing(_ textView: UITextView) { parent.onFocus() }
+        func textViewDidEndEditing(_ textView: UITextView) { parent.onBlur() }
+    }
+}
+
+/// Canvas partagé avec l'export PDF/PNG ; UIKit ne doit pas être rasterisé via UIViewRepresentable.
+private struct LectureNoteStaticText: View {
+    let box: TextBox
+    let layout: LectureNoteLayout
+
+    var body: some View {
+        Canvas { ctx, _ in
+            let font = LectureNoteTypesetting.fontSize(box, layout: layout)
+            let typeset = LectureNoteTypesetting.build(box, layout: layout, size: font)
+            let (_, manager, container) = typeset
+            let glyphs = manager.glyphRange(for: container)
+            ctx.withCGContext { context in
+                UIGraphicsPushContext(context)
+                defer { UIGraphicsPopContext() }
+                let origin = CGPoint(x: layout.inset, y: layout.inset)
+                manager.drawBackground(forGlyphRange: glyphs, at: origin)
+                manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+                if !LectureNoteTypesetting.fits(typeset) {
+                    let warning = "Texte complet dans le carnet"
+                    let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 7), .foregroundColor: UIColor.systemRed]
+                    let size = (warning as NSString).size(withAttributes: attributes)
+                    (warning as NSString).draw(at: CGPoint(x: max(layout.inset, layout.bounds.width - size.width - layout.inset),
+                                                          y: max(layout.inset, layout.bounds.height - size.height - layout.inset)),
+                                              withAttributes: attributes)
+                }
+                // Conserver le stockage pendant le dessin TextKit (le manager ne le retient pas).
+                withExtendedLifetime(typeset.0) {}
+            }
+        }
+        .frame(width: layout.bounds.width, height: layout.bounds.height)
+        .accessibilityLabel(box.text)
+    }
+}
+
 /// Texte d'une zone (gras en **…** pour les zones de l'IA).
 enum TextBoxText {
     static func rich(_ s: String) -> AttributedString {
@@ -213,7 +455,16 @@ struct TextBoxStaticView: View {
     var pageHeight: CGFloat = PageMetrics.minHeight
     var offset: CGPoint = .zero
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let layout = box.lectureNoteLayout {
+            LectureNoteStaticText(box: box, layout: layout)
+                .position(x: layout.bounds.midX - offset.x, y: layout.bounds.midY - offset.y)
+        } else {
+            ordinaryBody
+        }
+    }
+
+    private var ordinaryBody: some View {
         let lay = box.fitted(pageHeight: pageHeight)
         let c = box.autoFit == true ? CGPoint(x: lay.frame.midX, y: lay.frame.midY) : box.center
         Text(box.ai == true ? TextBoxText.rich(box.text) : AttributedString(box.text))

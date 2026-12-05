@@ -1295,6 +1295,42 @@ enum LectureGrid {
     }
 }
 
+/// Géométrie persistante d'une zone clavier liée à un emplacement, jamais à une photo.
+struct LectureNoteLayout: Codable, Equatable {
+    let index: Int
+    let bounds: CGRect
+    /// Coin supérieur gauche exclu, dans les coordonnées locales du bloc.
+    let cutout: CGRect?
+
+    init(index: Int, region: LectureGrid.NoteRegion) {
+        self.index = index
+        let union = region.rectangles.reduce(CGRect.null) { $0.union($1) }
+        bounds = union
+        if region.rectangles.count == 2, let top = region.rectangles.first {
+            cutout = CGRect(x: 0, y: 0, width: top.minX - union.minX, height: top.height)
+        } else {
+            cutout = nil
+        }
+    }
+
+    var inset: CGFloat { min(6, max(0, min(bounds.width, bounds.height) / 8)) }
+    var innerSize: CGSize {
+        CGSize(width: max(1, bounds.width - 2 * inset), height: max(1, bounds.height - 2 * inset))
+    }
+    var textExclusion: CGRect? {
+        guard let cutout else { return nil }
+        // La marge intérieure est aussi appliquée au bord concave.
+        return CGRect(x: 0, y: 0, width: min(innerSize.width, cutout.width),
+                      height: min(innerSize.height, cutout.height))
+    }
+
+    func contains(_ point: CGPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        let local = CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY)
+        return cutout?.contains(local) != true
+    }
+}
+
 /// Aspect des notes : le masque global ne détruit pas les choix fins.
 struct LectureNoteAppearance: Codable, Equatable {
     var visible = true

@@ -448,6 +448,7 @@ final class NotebookEditorModel {
         if var list = textBoxes[page] {
             for i in list.indices where wanted(list[i].id) {
                 var b = list[i]
+                guard b.lectureNoteLayout == nil else { continue } // ancrée à son emplacement de cours
                 b.width = min(b.width, W - 2 * m - 12)
                 if let bh = b.boxHeight { b.boxHeight = min(bh, H - 2 * m) }
                 // Mesurer à taille souhaitée avant l'ajustement près du bord inférieur.
@@ -636,8 +637,47 @@ final class NotebookEditorModel {
         let pageWidth = slide(page)?.pageWidth ?? PageMetrics.width
         var box = TextBox(center: CGPoint(x: min(max(point.x, 80), pageWidth - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
-        // Page à cadres : touchée dans la zone de notes d'une diapo, la zone de texte s'y cale (alignée sur la diapo).
-        if let lt = slide(page)?.lecture {
+        // En portrait, une zone clavier par emplacement, indépendante de la photo qui le remplit.
+        if let lt = slide(page)?.lecture, !lt.landscape,
+           let index = lt.noteRegions.firstIndex(where: { $0.contains(point) }) {
+            if let existing = textBoxes[page]?.first(where: { $0.lectureNoteLayout?.index == index }) {
+                selectedBoxID = existing.id
+                focusBoxID = existing.id
+                return
+            }
+            let layout = LectureNoteLayout(index: index, region: lt.noteRegions[index])
+            box.lectureNoteLayout = layout
+            box.autoFit = nil
+            box.width = layout.innerSize.width
+            box.center = CGPoint(x: layout.bounds.midX, y: layout.bounds.midY)
+            box.fontFamily = UserDefaults.standard.string(forKey: "keyboard.font") ?? NoteFonts.defaultID
+            let size = UserDefaults.standard.object(forKey: "keyboard.size") as? Double ?? 14
+            box.fontSize = CGFloat(min(36, max(8, size)))
+            // Réutiliser une unique zone libre ancienne entièrement contenue dans le bloc,
+            // sans fusionner les textes ou supprimer les anciens objets.
+            let candidates = (textBoxes[page] ?? []).filter { old in
+                guard old.lectureNoteLayout == nil, old.ai != true, old.linkURL == nil,
+                      abs(old.rotation ?? 0) < 0.0001 else { return false }
+                let rect = Self.frame(of: old, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight)
+                return layout.bounds.contains(rect) && [CGPoint(x: rect.minX, y: rect.minY),
+                    CGPoint(x: rect.midX, y: rect.midY),
+                    CGPoint(x: rect.maxX - 0.01, y: rect.maxY - 0.01)].allSatisfy(layout.contains)
+            }
+            if candidates.count == 1, var existing = candidates.first,
+               let i = textBoxes[page]?.firstIndex(where: { $0.id == existing.id }) {
+                existing.lectureNoteLayout = layout
+                existing.center = box.center
+                existing.width = box.width
+                existing.autoFit = nil
+                existing.boxHeight = nil
+                textBoxes[page]?[i] = existing
+                selectedBoxID = existing.id
+                focusBoxID = existing.id
+                commit()
+                return
+            }
+        // Paysage historique : les zones de texte gardent leur fonctionnement.
+        } else if let lt = slide(page)?.lecture {
             let f = lt.frames
             if let zone = (f.notes + (f.extra.map { [$0] } ?? [])).first(where: { $0.contains(point) }) {
                 box.width = max(60, zone.width - 24)
@@ -705,11 +745,12 @@ final class NotebookEditorModel {
             || (pageImages[page] ?? []).contains { $0.frame.contains(p) }
     }
 
-    func hasObject(at p: CGPoint, on page: UUID) -> Bool {
+    func hasObject(at p: CGPoint, on page: UUID, includeLectureNotes: Bool = true) -> Bool {
         hasPhotoOrImage(at: p, on: page)
             || tables(page).contains { $0.frame.contains(p) }
             || (textBoxes[page] ?? []).contains {
-                Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(p)
+                if let layout = $0.lectureNoteLayout { return includeLectureNotes && layout.contains(p) }
+                return Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight).contains(p)
             }
     }
 
@@ -728,7 +769,7 @@ final class NotebookEditorModel {
         // Zone de texte (de l'IA, texte d'une diapo, ou écrite au clavier) : touchée, elle se sélectionne aussi
         // (déplacer, élargir, allonger, pivoter).
         let pageH = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
-        let onBox = (textBoxes[page] ?? []).contains { Self.frame(of: $0, pageHeight: pageH).contains(p) }
+        let onBox = (textBoxes[page] ?? []).contains { ($0.lectureNoteLayout?.contains(p) ?? Self.frame(of: $0, pageHeight: pageH).contains(p)) }
         guard onPhoto || onImage || onTable || onBox else { return }
         selectElement(at: p, on: page)            // mode objet : l'outil ne change pas
     }
@@ -1784,7 +1825,7 @@ final class NotebookEditorModel {
         func hit(_ frame: CGRect, _ rotation: Double?) -> Bool {
             InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: CGFloat(rotation ?? 0)), polygon)
         }
-        let boxes = (textBoxes[page] ?? []).filter { hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
+        let boxes = (textBoxes[page] ?? []).filter { $0.lectureNoteLayout == nil && hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
         let images = (pageImages[page] ?? []).filter { hit($0.frame, $0.rotation) }
         let photos = (pagePhotos[page] ?? []).filter { hit($0.frame, $0.rotation) }
         let tbls = tables(page).filter { hit($0.frame, $0.rotation) }
@@ -1817,7 +1858,7 @@ final class NotebookEditorModel {
             if let p = pagePhotos[page]?.first(where: { $0.id == id }), p.frame.contains(point) { return id }
             if let image = pageImages[page]?.first(where: { $0.id == id }), image.frame.contains(point) { return id }
             if tables(page).contains(where: { $0.id == id && $0.frame.contains(point) }) { return nil }
-            if (textBoxes[page] ?? []).contains(where: { $0.id == id && Self.frame(of: $0, pageHeight: height).contains(point) }) { return nil }
+            if (textBoxes[page] ?? []).contains(where: { $0.id == id && ($0.lectureNoteLayout?.contains(point) ?? Self.frame(of: $0, pageHeight: height).contains(point)) }) { return nil }
         }
         return nil
     }
@@ -1912,7 +1953,13 @@ final class NotebookEditorModel {
                                          originalObjectOrder: order, bounds: .zero))
                 return
             }
-            if let box = textBoxes[page]?.first(where: { $0.id == id && Self.frame(of: $0, pageHeight: height).contains(point) }) {
+            if let box = textBoxes[page]?.first(where: { $0.id == id && ($0.lectureNoteLayout?.contains(point) ?? Self.frame(of: $0, pageHeight: height).contains(point)) }) {
+                if box.lectureNoteLayout != nil {
+                    tool = .text
+                    selectedBoxID = box.id
+                    focusBoxID = box.id
+                    return
+                }
                 textBoxes[page]?.removeAll { $0.id == id }
                 startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [],
                                          originalObjectOrder: order, bounds: .zero))
@@ -1996,6 +2043,7 @@ final class NotebookEditorModel {
     }
 
     static func frame(of box: TextBox, pageHeight: CGFloat = PageMetrics.minHeight) -> CGRect {
+        if let layout = box.lectureNoteLayout { return layout.bounds }
         if box.autoFit == true || box.ai == true { return box.fitted(pageHeight: pageHeight).frame }
         let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
         let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -2006,6 +2054,7 @@ final class NotebookEditorModel {
 
     /// Cadre avant ajustement à la page : préserve la taille de police voulue lors du déplacement.
     static func unfittedBoxFrame(_ b: TextBox) -> CGRect {
+        if let layout = b.lectureNoteLayout { return layout.bounds }
         let natural = b.height(fontSize: b.fontSize)
         if b.autoFit == true || b.ai == true {
             return CGRect(x: b.center.x - b.width / 2 - 6, y: b.center.y - natural / 2,

@@ -393,6 +393,16 @@ func lectureNoteRegionChecks() {
     }
 }
 lectureNoteRegionChecks()
+// #55 B03 : géométrie clavier enregistrée et indépendante des médias.
+let noteRegion = LectureGrid.NoteRegion(upper: CGRect(x: 300, y: 12, width: 283, height: 100),
+                                       lower: CGRect(x: 12, y: 112, width: 571, height: 70))
+let noteLayout = LectureNoteLayout(index: 2, region: noteRegion)
+require(noteLayout.index == 2 && noteLayout.bounds == CGRect(x: 12, y: 12, width: 571, height: 170), "B03 fixed bounds")
+require(noteLayout.cutout == CGRect(x: 0, y: 0, width: 288, height: 100), "B03 exclusion")
+require(!noteLayout.contains(CGPoint(x: 100, y: 50)) && noteLayout.contains(CGPoint(x: 400, y: 50)) && noteLayout.contains(CGPoint(x: 100, y: 130)), "B03 hit shape")
+require(noteLayout.textExclusion?.width == 288 && noteLayout.textExclusion?.height == 100, "B03 text exclusion margin")
+let noteLayoutData = try! JSONEncoder().encode(noteLayout)
+require((try? JSONDecoder().decode(LectureNoteLayout.self, from: noteLayoutData)) == noteLayout, "B03 layout persistence")
 // #55 B05 : le masque général ne détruit pas les préférences, fusion par champ.
 var appearance = LectureNoteAppearance(visible: true, fill: false, border: true)
 let override = LectureNoteOverride(fill: true, border: false)

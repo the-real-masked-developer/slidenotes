@@ -505,6 +505,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     /// Jamais plus petite que le texte : rien n'est caché.
     var boxHeight: CGFloat?
     var linkURL: String?           // URL facultative, anciens fichiers compatibles
+    var lectureNoteLayout: LectureNoteLayout?  // texte lié à une position fixe de cours, indépendant des diapos
 }
 
 extension TextBox {
@@ -525,6 +526,7 @@ extension TextBox {
     /// Mise en page d'une zone « ajustée à la page » : le haut de la zone reste en place ; si le texte descendrait
     /// sous la marge du bas, la police est réduite (jusqu'à 6 pt). La largeur ne change jamais la taille de police.
     func fitted(pageHeight: CGFloat) -> (fontSize: CGFloat, frame: CGRect) {
+        if let lectureNoteLayout { return (fontSize, lectureNoteLayout.bounds) }
         let base = height(fontSize: fontSize)
         let top = center.y - base / 2
         let available = pageHeight - PageMetrics.margin - top

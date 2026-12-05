@@ -1240,7 +1240,7 @@ struct NotebookCanvas: UIViewRepresentable {
                     let p = g.location(in: cell)
                     if cell.bounds.contains(p) {
                         let q = CGPoint(x: p.x / zoom, y: p.y / zoom)
-                        return model.directMedia(at: q, on: id) != nil || !model.hasObject(at: q, on: id)
+                        return model.directMedia(at: q, on: id) != nil || !model.hasObject(at: q, on: id, includeLectureNotes: false)
                     }
                 }
                 return false
