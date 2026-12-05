@@ -7,14 +7,14 @@ app = pathlib.Path(sys.argv[1])
 with (app / "Info.plist").open("rb") as stream:
     info = plistlib.load(stream)
 
-expected = {"AppIconPrune", "AppIconPorcelaine"}
+expected = {"AppIconLavande", "AppIconPrune", "AppIconPorcelaine"}
 for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
     if key.endswith("~ipad") and key not in info:
         continue  # iPad uses the generic declaration when no override exists.
     icons = info[key]
     primary = icons["CFBundlePrimaryIcon"]
     if primary.get("CFBundleIconName") != "AppIcon":
-        raise ValueError(f"{key}: Lavande is not the primary AppIcon")
+        raise ValueError(f"{key}: Prune is not the primary AppIcon")
     alternates = icons.get("CFBundleAlternateIcons", {})
     if not expected.issubset(alternates):
         raise ValueError(f"{key}: missing alternate icons: {expected - alternates.keys()}")
@@ -24,4 +24,4 @@ for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
 
 if not (app / "Assets.car").stat().st_size:
     raise ValueError("Empty asset catalog")
-print("Icon catalog: Lavande primary; Prune and Porcelaine declared.")
+print("Icon catalog: Prune primary; Lavande, legacy Prune and Porcelaine declared.")

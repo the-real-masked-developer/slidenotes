@@ -377,7 +377,9 @@ private struct EditorScreen: View {
                     .padding(.top, chromeHeight + 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: t) {
-                        do { try await Task.sleep(for: .seconds(2.5)) }
+                        // Laisser le temps de lire la confirmation d'un transfert inter-apps.
+                        let duration: Double = t == "Texte collé" || t == "Image collée" ? 6 : 2.5
+                        do { try await Task.sleep(for: .seconds(duration)) }
                         catch { return }
                         guard !Task.isCancelled, model.toast == t else { return }
                         withAnimation { model.toast = nil }

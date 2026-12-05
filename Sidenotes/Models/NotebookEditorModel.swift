@@ -2389,13 +2389,27 @@ final class NotebookEditorModel {
                 }
                 if let image { self.insertPasted(image: image, on: page, at: point); return }
             }
-            for provider in providers where provider.canLoadObject(ofClass: NSString.self) {
-                let text: String? = await withCheckedContinuation { continuation in
-                    provider.loadObject(ofClass: NSString.self) { text, _ in
-                        continuation.resume(returning: (text as? NSString).map { $0 as String })
+            for provider in providers {
+                if provider.canLoadObject(ofClass: NSString.self) {
+                    let text: String? = await withCheckedContinuation { continuation in
+                        provider.loadObject(ofClass: NSString.self) { text, _ in
+                            continuation.resume(returning: (text as? NSString).map { $0 as String })
+                        }
+                    }
+                    if let text, !text.isEmpty { self.insertPasted(text: text, on: page, at: point); return }
+                }
+                // Certains fournisseurs exposent le texte comme données UTF-8 plutôt que NSString.
+                for type in [UTType.utf8PlainText, UTType.plainText] where provider.hasItemConformingToTypeIdentifier(type.identifier) {
+                    let data: Data? = await withCheckedContinuation { continuation in
+                        provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                            continuation.resume(returning: data)
+                        }
+                    }
+                    if let data, let text = String(data: data, encoding: .utf8), !text.isEmpty {
+                        self.insertPasted(text: text, on: page, at: point)
+                        return
                     }
                 }
-                if let text, !text.isEmpty { self.insertPasted(text: text, on: page, at: point); return }
             }
             self.toast = "Rien à coller"
         }

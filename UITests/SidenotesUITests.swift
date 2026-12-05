@@ -29,11 +29,8 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 21), .completed, "L'accueil ou la configuration s'affiche")
         if later.exists && later.isHittable {
             later.tap()
-            // Le changement d'icône natif de la première installation peut afficher une confirmation iOS.
-            // La traiter explicitement avant de toucher un bouton de la bibliothèque.
             XCTAssertTrue(waitUntil(25) {
-                _ = self.dismissIconConfirmationIfPresent()
-                return !later.exists && home.exists && home.isHittable
+                !later.exists && home.exists && home.isHittable
             }, "L'accueil est accessible après la configuration")
         }
     }
@@ -54,13 +51,8 @@ final class SidenotesUITests: XCTestCase {
     @discardableResult
     private func createNotebook(_ title: String, keyboard: Bool = false, cover: Bool = false) -> Bool {
         let create = app.buttons["Nouveau carnet"].firstMatch
-        _ = dismissIconConfirmationIfPresent()
         create.tap()
         let field = app.textFields.firstMatch
-        if !field.waitForExistence(timeout: 3), dismissIconConfirmationIfPresent() {
-            // Le premier toucher a été intercepté par la confirmation d'icône, pas par le carnet.
-            if !field.exists && create.exists && create.isHittable { create.tap() }
-        }
         XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
         field.tap()
         field.typeText(title)
@@ -112,19 +104,6 @@ final class SidenotesUITests: XCTestCase {
             waitUntil(2) { state() == want }
         }
         XCTAssertEqual(state(), want, message)
-    }
-
-    /// Uniquement la confirmation de changement d'icône ; ne ferme aucune autre alerte.
-    @discardableResult
-    private func dismissIconConfirmationIfPresent() -> Bool {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for host in [app!, springboard] {
-            let alert = host.alerts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "icon", "icône")).firstMatch
-            guard alert.exists else { continue }
-            let ok = alert.buttons["OK"]
-            if ok.exists && ok.isHittable { ok.tap(); return true }
-        }
-        return false
     }
 
     // MARK: Accueil
@@ -452,12 +431,11 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
-        let paste = app.buttons["Coller (photo, texte, image, encre…)"]
+        let paste = app.buttons["notebook.paste"].firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        // Bouton de collage système : livraison autorisée des NSItemProvider, sans lecture directe du presse-papiers.
+        XCTAssertTrue(waitUntil(8) { paste.isEnabled && paste.isHittable }, "Le contrôle natif accepte le texte copié")
         paste.tap()
-        // PasteButton donne une autorisation explicite : pas de recherche de l'ancienne alerte
-        // pendant les 2,5 secondes du message. Ne pas confondre disparition du toast et échec du collage.
+        XCTAssertTrue(waitUntilGone(paste, timeout: 8), "Le contrôle natif remet les fournisseurs et ferme le volet")
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
@@ -474,7 +452,7 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(query.waitForExistence(timeout: 8))
         query.tap()
         query.typeText("Texte collé par le test automatique")
-        let result = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Texte collé par le test automatique")).firstMatch
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Texte collé par le test automatique")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 8), "Le contenu collé est retrouvé après réouverture")
     }
 

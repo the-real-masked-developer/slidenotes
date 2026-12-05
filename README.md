@@ -38,13 +38,13 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 | Masquer le texte d'une diapo | Touche la photo (en mode Lasso), puis l'icône **texte** de la mini-barre. |
 | Comprendre une diapo | Touche la photo, puis **✨** : description, compléments, explication simplifiée… |
 | Réviser | Menu **⋯ › Flashcards**, puis **Générer**. |
-| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Lavande (par défaut), Prune ou Porcelaine. |
+| Personnaliser l'apparence | Réglages › Apparence : thème système, clair ou sombre ; icône Prune (par défaut), Lavande ou Porcelaine. |
 | Envoyer dans GoodNotes | Menu **⋯ › Exporter › Goodnotes (bêta)**. |
 | Options de la dernière diapo | Touche le **petit trombone** 📎 sur le bord de l'écran (ou sa bulle quand il en affiche une). |
 
 ### Apparence
 
-Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Lavande est l'icône principale à la première installation. Prune et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par Sideloadly.
+Dans **Réglages › Apparence**, choisis le thème de l'application (système, clair, sombre), puis l'icône de ton choix. Prune est l'icône principale dès l'installation. Lavande et Porcelaine sont des alternatives ; changer l'icône ne réinstalle pas l'app. iOS peut afficher une confirmation et adapter le rendu selon les réglages de l'écran d'accueil. Les préférences sont locales à chaque appareil. Les papiers et couleurs d'encre ne changent pas. [Maquette HTML/CSS](docs/design/approved/knowledge-flow-appearance.html). La finition verre des icônes est précalculée dans des PNG ; les commandes SwiftUI conservent le Liquid Glass natif sur iOS 26. À vérifier sur iPhone/iPad signé par Sideloadly.
 
 ### Aperçu
 
@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
 | 05/12/2026 | **#55 (candidat)** : première configuration protégée pendant le changement d’icône, notification de collage protégée contre une ancienne animation ; test de collage avec vérification après réouverture. |
 | 05/12/2026 | **#55 (candidat)** : bouton Coller natif iOS, transfert asynchrone du texte, des images et des objets Sidenotes ; test de collage conservé. |
 | 05/12/2026 | **#55 (candidat)** : écriture clavier en L indépendante par emplacement en portrait, texte conservé pendant les déplacements de diapos et à l'export. Le texte complet reste modifiable dans la fenêtre du bloc si la place devient insuffisante. Les anciennes notes libres restent conservées ; une zone simple unique déjà dans le bloc peut être reprise au premier toucher. Paysage inchangé. |
@@ -945,4 +946,4 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 **Courbe de pression** : lissage automatique entre les points. Réinitialiser dans le carnet reprend le défaut défini dans Réglages ; dans Réglages revient à la diagonale d'usine. Linéaire reste disponible. Appliquer enregistre, Annuler ne modifie rien. Anciens traits inchangés.
 
 ### Ticket #55 — intégration (5 décembre 2026)
-Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est demandée via iOS lors de la première configuration d’une bibliothèque vide, ou après réinitialisation explicite ; les icônes déjà choisies sont conservées lors d’une mise à jour. Validation appareil nécessaire.
+Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.

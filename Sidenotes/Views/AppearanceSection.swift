@@ -37,8 +37,8 @@ private enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var alternateName: String? {
         switch self {
-        case .lavender: return nil
-        case .plum: return "AppIconPrune"
+        case .lavender: return "AppIconLavande"
+        case .plum: return nil
         case .porcelain: return "AppIconPorcelaine"
         }
     }
@@ -55,17 +55,11 @@ private enum AppIconChoice: String, CaseIterable, Identifiable {
 @MainActor
 enum AppIconPreferences {
     static let changed = Notification.Name("sidenotes.appearance.iconChanged")
-    private static let initialAttempt = "appearance.initialPruneAttempt"
-
-    static func applyPrune(firstSetup: Bool = false) async -> String? {
+    static func applyPrune() async -> String? {
         let app = UIApplication.shared
-        if firstSetup {
-            guard !UserDefaults.standard.bool(forKey: initialAttempt),
-                  app.alternateIconName == nil else { return nil }
-            UserDefaults.standard.set(true, forKey: initialAttempt)
-        }
+        // AppIconPrune est l'ancien identifiant alternatif, toujours reconnu.
+        guard app.alternateIconName != nil && app.alternateIconName != "AppIconPrune" else { return nil }
         guard app.supportsAlternateIcons else { return "Le changement d’icône n’est pas disponible sur cet appareil." }
-        guard app.alternateIconName != AppIconChoice.plum.alternateName else { return nil }
         let failure: String? = await withCheckedContinuation { continuation in
             app.setAlternateIconName(AppIconChoice.plum.alternateName) { error in
                 continuation.resume(returning: error?.localizedDescription)
@@ -131,7 +125,8 @@ struct AppearanceSection: View {
 
     @ViewBuilder private var iconChoices: some View {
         ForEach(AppIconChoice.allCases) { choice in
-            let selected = currentName == choice.alternateName
+            let selected = currentName == choice.alternateName ||
+                (choice == .plum && currentName == "AppIconPrune")
             Button {
                 select(choice)
             } label: {
