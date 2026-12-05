@@ -5,12 +5,17 @@ import XCTest
 /// Chaque test porte l'identifiant du test correspondant dans `docs/TESTS.md`.
 final class SidenotesUITests: XCTestCase {
     private var app: XCUIApplication!
+    private static var appearanceSet = false
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // Changer l'apparence fait attendre XCTest que l'app précédente soit au repos (jusqu'à 20 s) :
-        // seulement si elle n'est pas déjà claire (après le test du mode sombre).
-        if XCUIDevice.shared.appearance != .light { XCUIDevice.shared.appearance = .light }
+        // Régler l'apparence attend que SpringBoard soit au repos : indispensable au premier test (simulateur
+        // tout juste démarré, sinon le lancement de l'app peut expirer). Ensuite seulement si besoin (après le
+        // mode sombre), car l'attente du repos de l'app précédente peut coûter jusqu'à 20 s.
+        if !Self.appearanceSet || XCUIDevice.shared.appearance != .light {
+            XCUIDevice.shared.appearance = .light
+            Self.appearanceSet = true
+        }
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
