@@ -311,7 +311,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
 - **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
   - **Raccourcis tactiles** : **2 tapes rapides à deux doigts** = annuler, **à trois doigts** = rétablir. Désactivable dans *⋯ › Carnet*.
-- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. Dans ⋯, le bouton de collage natif iOS charge le contenu autorisé sans bloquer l'interface pendant le transfert.
+- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : maintiens une zone vide de la page, puis touche **Coller**. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. iOS peut demander une autorisation lors du collage depuis une autre application.
 - **Icônes des objets toujours à la même taille** : la mini-barre et les poignées d'une photo, d'une image, d'un texte ou d'un tableau gardent la taille des icônes de la barre d'outils, quel que soit le zoom.
 - **Barres flottantes** : gris chaud uni, pour qu'elles se distinguent de la page.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#59 (candidat, étape 2)** : barre fixe validée V2, disquette, collage par appui long. Tests et appareil requis. |
 | 05/12/2026 | **#59 (candidat, étape 1)** : moteur GPen T seul, déplacement des pages par identifiants stables, gribouillage plus accessible, insertion de tableau sans changer d'outil, retrait de la palette générique sur image/tableau. En attente de compilation et validation sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
 | 05/12/2026 | **Correctif création (candidat)** : un seul interrupteur « Afficher bordures et fonds des notes » ; création du carnet complet en un enregistrement initial, ouverture après fermeture du formulaire, possibilité de réessayer l'enregistrement sans dupliquer le carnet. |

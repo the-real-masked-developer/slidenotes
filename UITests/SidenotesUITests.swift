@@ -431,11 +431,16 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
-        let paste = app.buttons["notebook.paste"].firstMatch
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil(8) { paste.isEnabled && paste.isHittable }, "Le contrôle natif accepte le texte copié")
+        XCTAssertFalse(app.buttons["notebook.paste"].exists, "Coller n'est plus dans les options")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.9)
+        let paste = app.buttons["Coller"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 8), "Coller reste dans le menu contextuel de la page")
         paste.tap()
-        XCTAssertTrue(waitUntilGone(paste, timeout: 8), "Le contrôle natif remet les fournisseurs et ferme le volet")
+        // iOS peut demander l'autorisation de lire le presse-papiers externe.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.

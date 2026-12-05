@@ -726,12 +726,6 @@ private struct EditorScreen: View {
                     .padding(.horizontal, 6)
                 }
                 Spacer(minLength: 4)
-                if !compact {
-                    barButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
-                        showSearch = true
-                    }
-                }
-                barButton("rectangle.split.2x1", label: "Mode cours", tip: "Configurer, démarrer ou arrêter le mode cours.") { showLecture = true }
                 addPageButton
                 exportButton
                 moreButton.padding(.trailing, 6)
@@ -824,7 +818,7 @@ private struct EditorScreen: View {
     private func barButton(_ icon: String, label: String, tip: String, size: CGFloat = 18,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: 42, height: 40)
+            Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: compact ? 36 : 42, height: 40)
         }
         .accessibilityLabel(label)
         .buttonStyle(PressStyle())
@@ -876,12 +870,7 @@ private struct EditorScreen: View {
         .accessibilityLabel("Plus d'options")
         .buttonStyle(PressStyle())
         .popover(isPresented: $showMorePanel) {
-            MorePanel(model: model, compact: compact,
-                      onPaste: { providers in
-                          let page = model.currentPageID
-                          showMorePanel = false
-                          model.paste(providers: providers, on: page)
-                      }, action: { a in
+            MorePanel(model: model, compact: compact, action: { a in
                           showMorePanel = false
                           // On laisse la fenêtre se fermer avant d'en ouvrir une autre.
                           DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -897,7 +886,6 @@ private struct EditorScreen: View {
                           case .rename: newTitle = title; renaming = true
                           case .deletePage: confirmDeletePage = true
                           case .newTab: model.saveNow(); tabs.add()
-                          case .paste: model.paste()
                           case .lecture: showLecture = true
                           }
                           }
@@ -910,80 +898,96 @@ private struct EditorScreen: View {
 
     // MARK: Outils (barre fixe)
 
-    /// Volet des pages à gauche ; outils au centre ; galerie et appareil photo tout à droite.
+    /// Maquette #59 v2 : extrémités fixes, seuls les outils centraux peuvent défiler.
     private var toolsRow: AnyView {
         AnyView(
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    pageTools
-                    Spacer(minLength: 4)
-                    editorTools
-                    Spacer(minLength: 4)
-                    captureTools
-                }.fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: compact ? 0 : 4) {
+                pageTools.fixedSize(horizontal: true, vertical: false)
+                ViewThatFits(in: .horizontal) {
+                    centralTools.fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: .infinity)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        centralTools.fixedSize(horizontal: true, vertical: false)
+                    }
                     .frame(maxWidth: .infinity)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) { pageTools; editorTools; captureTools }
-                        .fixedSize(horizontal: true, vertical: false)
                 }
+                captureTools.fixedSize(horizontal: true, vertical: false)
             }
         )
     }
 
     private var pageTools: AnyView {
         AnyView(
+            HStack(spacing: compact ? 0 : 4) {
+                barButton("sidebar.left", label: "Pages",
+                          tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
+                    withAnimation(Motion.snappy) { showPages.toggle() }
+                }
+                Button {
+                    Task { await model.saveManually() }
+                } label: {
+                    SaveDiskIcon().stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                        .frame(width: 19, height: 19)
+                        .frame(width: compact ? 36 : 42, height: 40)
+                }
+                .accessibilityLabel("Sauvegarder le carnet")
+                .buttonStyle(PressStyle())
+                .tip("Sauvegarder le carnet", "Enregistre le carnet et crée une copie manuelle indépendante.", icon: "square.and.arrow.down")
+                .disabled(BackupManager.shared.isRunning)
+                barButton("magnifyingglass", label: "Rechercher", tip: "Chercher un mot dans le texte des diapos et des notes.") {
+                    showSearch = true
+                }
+            }
+        )
+    }
+
+    private var centralTools: AnyView {
+        AnyView(
             HStack(spacing: 4) {
-                    barButton("sidebar.left", label: "Pages",
-                              tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
-                        withAnimation(Motion.snappy) { showPages.toggle() }
+                editorTools
+                Button { showTablePicker = true } label: {
+                    Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)
+                }
+                .accessibilityLabel("Insérer un tableau")
+                .buttonStyle(PressStyle())
+                .tip("Tableau", "Insérer un tableau sur la page, comme dans un traitement de texte.", icon: "tablecells")
+                .popover(isPresented: $showTablePicker) {
+                    TableSizePicker { r, c, header, hex in
+                        showTablePicker = false
+                        model.insertTable(rows: r, columns: c, header: header, headerHex: hex)
                     }
-                    barButton("externaldrive.badge.checkmark", label: "Sauvegarder le carnet",
-                              tip: "Enregistre le carnet et crée une copie manuelle indépendante.") {
-                        Task { await model.saveManually() }
+                        .presentationCompactAdaptation(.popover)
+                        .lavenderPanel()
+                }
+                barButton("photo.on.rectangle", label: "Galerie photo",
+                          tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
+                    model.saveNow(); openGallery(asSlides: false)
+                }
+                if model.aiInPanel {
+                    barButton("sparkles.rectangle.stack", label: "Volet IA",
+                              tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
+                        withAnimation(Motion.snappy) { showAIPanel.toggle() }
                     }
-                    .disabled(BackupManager.shared.isRunning)
+                }
             }
         )
     }
 
     private var captureTools: AnyView {
         AnyView(
-            HStack(spacing: 4) {
-                    Button { showTablePicker = true } label: {
-                        Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)
-                    }
-                    .accessibilityLabel("Insérer un tableau")
-                    .buttonStyle(PressStyle())
-                    .tip("Tableau", "Insérer un tableau sur la page, comme dans un traitement de texte.", icon: "tablecells")
-                    .popover(isPresented: $showTablePicker) {
-                        TableSizePicker { r, c, header, hex in
-                            showTablePicker = false
-                            model.insertTable(rows: r, columns: c, header: header, headerHex: hex)
-                        }
-                            .presentationCompactAdaptation(.popover)
-                            .lavenderPanel()
-                    }
-                    barButton("photo.on.rectangle", label: "Galerie photo",
-                              tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
-                        model.saveNow(); openGallery(asSlides: false)
-                    }
-                    Button {
-                        model.saveNow()
-                        if Platform.isMac { showRemoteCapture = true } else { showPhotoCamera = true }   // Mac : photo par l'iPhone / l'iPad
-                    } label: {
-                        Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(Theme.panel).frame(width: 44, height: 38)
-                            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .accessibilityLabel("Photographier une diapo sur cette page")
-                    .buttonStyle(PressStyle())
-                    .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
-                    if model.aiInPanel {
-                        barButton("sparkles.rectangle.stack", label: "Volet IA",
-                                  tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
-                            withAnimation(Motion.snappy) { showAIPanel.toggle() }
-                        }
-                    }
+            HStack(spacing: compact ? 0 : 4) {
+                barButton("rectangle.split.2x1", label: "Mode cours", tip: "Configurer, démarrer ou arrêter le mode cours.") { showLecture = true }
+                Button {
+                    model.saveNow()
+                    if Platform.isMac { showRemoteCapture = true } else { showPhotoCamera = true }   // Mac : photo par l'iPhone / l'iPad
+                } label: {
+                    Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.panel).frame(width: 44, height: 38)
+                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .accessibilityLabel("Photographier une diapo sur cette page")
+                .buttonStyle(PressStyle())
+                .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
             }
         )
     }
@@ -1859,5 +1863,22 @@ private struct PenInputToggles: View {
         Toggle(isOn: $pressure) { Label("Sensibilité à la pression", systemImage: "hand.point.up.left") }
         Toggle(isOn: $tilt) { Label("Détection de la rotation", systemImage: "rotate.3d") }
         Toggle(isOn: $scribble) { Label("Gribouiller pour effacer", systemImage: "scribble") }
+    }
+}
+
+/// Disquette vectorielle (aucune dépendance à un symbole SF absent sur les anciennes versions).
+private struct SaveDiskIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let x = rect.width, y = rect.height
+        var p = Path()
+        p.move(to: CGPoint(x: x * 0.1, y: y * 0.06))
+        p.addLine(to: CGPoint(x: x * 0.72, y: y * 0.06))
+        p.addLine(to: CGPoint(x: x * 0.94, y: y * 0.28))
+        p.addLine(to: CGPoint(x: x * 0.94, y: y * 0.94))
+        p.addLine(to: CGPoint(x: x * 0.1, y: y * 0.94))
+        p.closeSubpath()
+        p.addRect(CGRect(x: x * 0.26, y: y * 0.06, width: x * 0.4, height: y * 0.32))
+        p.addRect(CGRect(x: x * 0.25, y: y * 0.57, width: x * 0.54, height: y * 0.37))
+        return p
     }
 }
