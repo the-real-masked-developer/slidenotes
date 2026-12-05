@@ -231,7 +231,7 @@ enum InkMath {
     }
 }
 
-/// « Gribouiller pour effacer » : un vrai va-et-vient serré (≥ 4 allers-retours qui balaient presque toute la zone).
+/// « Gribouiller pour effacer » : un vrai va-et-vient serré (≥ 3 allers-retours qui balaient presque toute la zone).
 /// L'écriture, même liée ou rapide, avance : elle n'en fait jamais autant sur toute sa largeur.
 enum ScribbleShape {
     static func isZigzag(_ pts: [CGPoint]) -> Bool {
@@ -261,7 +261,8 @@ enum ScribbleShape {
         let full = sweeps.filter { $0 >= span * 0.55 }.count
         var length: CGFloat = 0
         for (a, c) in zip(pts, pts.dropFirst()) { length += hypot(c.x - a.x, c.y - a.y) }
-        return full >= 8 && length > span * 6 && cross <= span * 0.9
+        // Trois allers-retours francs suffisent ; garder les garde-fous contre l’écriture normale.
+        return full >= 6 && length > span * 5 && cross <= span * 0.9
     }
 }
 
@@ -277,6 +278,15 @@ enum ReorderMath {
     static func destination(from: Int, gap: Int) -> Int? {
         guard gap != from, gap != from + 1 else { return nil }
         return gap > from ? gap - 1 : gap
+    }
+
+    /// Déplacement relatif par identifiants : si un élément a disparu, annuler sans modifier la liste.
+    static func movingIDs<T: Hashable>(_ values: [T], selected: Set<T>, target: T, after: Bool) -> [T] {
+        let known = Set(values)
+        guard known.count == values.count, !selected.isEmpty, selected.isSubset(of: known),
+              let index = values.firstIndex(of: target) else { return values }
+        let sources = IndexSet(values.indices.filter { selected.contains(values[$0]) })
+        return moving(values, sources: sources, gap: index + (after ? 1 : 0))
     }
 
     /// Même sémantique que Array.move : le gap est exprimé avant retrait.

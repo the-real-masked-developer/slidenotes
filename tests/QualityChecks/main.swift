@@ -129,6 +129,8 @@ func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
 require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 10).map { CGPoint(x: $0.y, y: $0.x) }), "vrai gribouillage vertical reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 8)), "4 allers-retours suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6)), "3 allers-retours francs suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6).map { CGPoint(x: $0.y, y: $0.x) }), "3 allers-retours verticaux francs suffisent")
 require(!ScribbleShape.isZigzag(zigzag(passes: 4)), "2 allers-retours ne suffisent pas")
 require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour un gribouillage")
 require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
@@ -162,6 +164,11 @@ require(PagePullMath.progress(armed: true, overscroll: 140, forward: 120, cross:
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 5) == [0, 2, 4, 1, 3], "groupe vers la fin")
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 0) == [1, 3, 0, 2, 4], "groupe vers le début")
 require(ReorderMath.moving([0, 1, 2, 3], sources: IndexSet([1, 2]), gap: 2) == [0, 1, 2, 3], "groupe déjà à destination")
+require(ReorderMath.movingIDs([0, 1, 2, 3, 4], selected: [1, 3], target: 4, after: true) == [0, 2, 4, 1, 3], "déplacement groupé par ID")
+require(ReorderMath.movingIDs([4, 0, 1, 2, 3], selected: [1, 3], target: 4, after: false) == [1, 3, 4, 0, 2], "ordre modifié avant le dépôt")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1, 3], target: 2, after: true) == [0, 1, 2], "source disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1], target: 3, after: false) == [0, 1, 2], "cible disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 1], selected: [1], target: 0, after: false) == [0, 1, 1], "ID dupliqué : annulation")
 
 // MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
 var slideA = [UInt8](repeating: 230, count: 24 * 16)

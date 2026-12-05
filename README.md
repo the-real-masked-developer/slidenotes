@@ -336,8 +336,7 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 | Réglage | Effet |
 |---|---|
 | **Moteur : GPen T** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
-| **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
-| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
+| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
 Le moteur maison (GPen T) :
@@ -352,7 +351,7 @@ Le moteur maison (GPen T) :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / GPen T** (GPen T par défaut). Couper la pression ou l'inclinaison fait passer par GPen T.
+**Moteur** : GPen T est le seul mode de tracé proposé. Les anciennes écritures restent lisibles et modifiables ; pression et inclinaison restent réglables.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
@@ -813,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#59 (candidat, étape 1)** : moteur GPen T seul, déplacement des pages par identifiants stables, gribouillage plus accessible, insertion de tableau sans changer d'outil, retrait de la palette générique sur image/tableau. En attente de compilation et validation sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
 | 05/12/2026 | **Correctif création (candidat)** : un seul interrupteur « Afficher bordures et fonds des notes » ; création du carnet complet en un enregistrement initial, ouverture après fermeture du formulaire, possibilité de réessayer l'enregistrement sans dupliquer le carnet. |
 | 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
@@ -915,7 +915,7 @@ Sidenotes/
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
 
 ### GPen T — moteur expérimental
-Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'ancien moteur a été retiré ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
+GPen T est le seul moteur de tracé proposé ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
 
 - **Marges clavier par page :** règle la largeur de la zone de texte dans la barre clavier, indépendamment des styles de paragraphe. Le réglage est enregistré avec la page, avec redistribution du texte et annulation/rétablissement.
 

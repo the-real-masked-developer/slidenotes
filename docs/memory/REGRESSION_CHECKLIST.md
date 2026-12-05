@@ -104,3 +104,5 @@
 - RG-65 : ne pas tester uniquement le chemin direct cours ou le carnet sans couverture. Tester les deux configurations exactes utilisateur depuis Nouveau carnet, titre vide, sélectionner réellement chaque option, confirmer ouverture et propriétés persistées après relance. Ne pas déduire une validation globale d'une campagne ciblée.
 
 - RG-66 : vérifier création et réouverture sur iPad physique avec l'IPA optimisée ; garder les frontières de types stables autour de l'éditeur, tester propagation de l'ancre du chrome fixe au volet Pages, ouverture/fermeture des présentations, barre flottante, sélection d'outil et état des onglets. Pas de migration ni réinitialisation de données.
+
+- RG-67/68/69 (#59) : jamais d'indices périmés après sauvegarde/merge ; réordonner par UUID et annuler si source/cible absente ; page active stable. Gomme multi-traits après sérialisation, pas uniquement dernier trait. GPen T seul pour nouveaux gestes, anciennes encres compatibles. Trois allers-retours, conserver tests négatifs manuscrits. Tableau sans autofocus ni changement d'outil, couleurs spécifiques et options des autres objets intactes. Validation physique obligatoire.

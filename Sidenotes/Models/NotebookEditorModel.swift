@@ -177,7 +177,8 @@ final class NotebookEditorModel {
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
-    var penEngine: PenEngineChoice = .gpenT { didSet { savePrefs() } }
+    // #59 : les nouveaux gestes utilisent exclusivement GPen T ; les anciennes encres restent lisibles.
+    let penEngine: PenEngineChoice = .gpenT
     var penEngineOn: Bool { penEngine != .native }
     var usesGPenT: Bool { liveStabilization && (tool == .pen || tool == .highlighter) }
     // Les quatre mines GPen T sont indépendantes pour chaque type de plume.
@@ -850,9 +851,8 @@ final class NotebookEditorModel {
         setTables(tables(page) + [table], on: page)
         fitIntoPage(page, only: [table.id])      // page pleine : remonté dans la page
         flushTables()
-        tool = .text
-        focusTableCell = CellRef(table: table.id, row: 0, column: 0)
-        toast = "Tableau ajouté · touche une case pour écrire"
+        // Ne pas changer l’outil ni ouvrir le clavier à la création.
+        toast = "Tableau ajouté · outil Texte pour écrire dans une case"
     }
 
     func updateTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) {
@@ -1640,9 +1640,20 @@ final class NotebookEditorModel {
     }
 
     func movePages(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let before = pageIDs
+        guard !source.isEmpty, source.allSatisfy({ before.indices.contains($0) }),
+              (0...before.count).contains(destination), !before.isEmpty else { return }
+        let target = before[min(destination, before.count - 1)]
+        movePages(Set(source.map { before[$0] }), relativeTo: target, after: destination == before.count)
+    }
+
+    /// Résoudre les identifiants après saveNow : une fusion iCloud peut avoir déplacé des indices.
+    func movePages(_ ids: Set<UUID>, relativeTo target: UUID, after: Bool) {
+        let active = currentPageID
         saveNow()
-        store.moveSlides(fromOffsets: source, toOffset: destination, in: docID)
+        guard store.moveSlides(ids, relativeTo: target, after: after, in: docID) else { return }
         reload()
+        if let active, let index = pageIDs.firstIndex(of: active) { scrollTo(index) }
     }
 
     func duplicatePage(_ id: UUID) {
@@ -3574,7 +3585,6 @@ final class NotebookEditorModel {
         loadingToolPrefs = true
         defer { loadingToolPrefs = false; savePrefs() }
         let d = UserDefaults.standard
-        let storedEngine = d.string(forKey: "tool.penEngineChoice").flatMap(PenEngineChoice.init(rawValue:))
         let rawGPen = d.dictionary(forKey: "tool.gpenWidths") as? [String: [Double]] ?? [:]
         let wasFive = !d.bool(forKey: "tool.widths4")
         let oldPenIndex = max(0, min(4, d.integer(forKey: "tool.penWidthIndex") + (d.bool(forKey: "tool.widths5") ? 0 : 1)))
@@ -3600,9 +3610,7 @@ final class NotebookEditorModel {
         if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
         if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
-        // Les anciennes préférences de moteur non reconnues deviennent GPen T ; Natif reste au choix.
-        // Lire avant tout didSet (savePrefs écrit les valeurs courantes).
-        penEngine = storedEngine ?? .gpenT
+        // Les anciennes préférences de moteur, y compris Natif, migrent vers GPen T.
         gpenWidths = storedGPenWidths
         d.set(true, forKey: "tool.engineReset59")
         penStraight = d.bool(forKey: "tool.penStraight")

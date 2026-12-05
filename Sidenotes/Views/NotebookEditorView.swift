@@ -1659,10 +1659,6 @@ private struct ToolOptionsView: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.tool == .highlighter {
                 Text("Surligneur").font(.headline)
-                Picker("Moteur d'écriture", selection: $model.penEngine) {
-                    ForEach(PenEngineChoice.allCases) { choice in Text(choice.label).tag(choice) }
-                }
-                .pickerStyle(.segmented)
                 Text("Pointe ronde et transparente. Les passages superposés intensifient la couleur. Maintiens le stylet à la fin d'un trait pour le rendre droit.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -1704,26 +1700,11 @@ private struct ToolOptionsView: View {
                     }
                 }
                 Divider()
-                // Moteur d'écriture : natif de l'iPad, ou moteur maison (lissage en direct).
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Moteur d'écriture", systemImage: "scribble.variable").font(.subheadline.weight(.semibold))
-                    Picker("Moteur d'écriture", selection: $model.penEngine.animation(Motion.snappy)) {
-                        ForEach(PenEngineChoice.allCases) { choice in
-                            Text(choice.label).tag(choice)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    Text(model.penEngine == .gpenT ? "GPen T : rendu partagé, stabilisation locale et pointe directe."
-                         : "Tracé PencilKit ; GPen T prend le relais pour les réglages personnalisés incompatibles.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
                 PenInputToggles()
                 PressureCurveButton(title: "Courbe de pression du carnet", curve: model.pressureCurve, resetCurve: .storedDefault) {
                     model.setPressureCurve($0)
                 }
                 StabilizationSlider(value: $model.penStabilization)
-                    .disabled(!model.penEngineOn)
-                    .opacity(model.penEngineOn ? 1 : 0.4)
                 Toggle(isOn: $model.penStraight) { Label("Lignes droites", systemImage: "line.diagonal") }
                 Toggle(isOn: $model.dashed) { Label("Pointillés", systemImage: "line.horizontal.3") }
             }

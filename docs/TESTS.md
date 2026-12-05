@@ -153,7 +153,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vérifier aussi la migration de l'ancien choix vers GPen T.
+Faire ces tests avec **GPen T**. Vérifier la migration de l'ancien choix Natif vers GPen T et la lecture/édition/export des anciennes encres.
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -667,3 +667,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-65 (parcours exacts demandés)** : testCreateExactPortraitLectureNotebook : lancement, Nouveau carnet, Cours avec diapos, Portrait, 2 diapos/page, titre laissé vide, couverture conservée, Minimal, Carte, New York, Ligné, Blanc, Portrait. testCreateExactLandscapeFreeNotebook : Nouveau carnet, Carnet libre, Sauge, Classique, Pastille, SF Pro, Quadrillé, Blanc, Paysage (titre non saisi, autres choix par défaut). Chaque option touchée et sélection vérifiée ; ouverture effective, une seule nouvelle tuile, même UUID après relance, propriétés réellement persistées exposées au résumé accessible, réouverture et captures. Après RG-64 isolé, campagne uniquement RG-64 et ces deux scénarios ; aucun autre test UI lancé sur cette branche. Appareil réel toujours nécessaire.
 
 - **RG-66 (v1.0.189, crash physique)** : rapport du 05/12 20:08 : EXC_BAD_ACCESS sur Stack Guard, thread principal, récursion du décodeur de types Swift depuis EditorScreen.editorSurface. Réutiliser les trois XCTest ciblés RG-64/65 (ouverture après Créer, fermeture, relance, réouverture, unicité et persistance) et compiler l'IPA Release. Sur iPad réel : ouvrir un carnet existant, créer libre/cours, importer PDF et .sidenotes, vérifier barre fixe/flottante, volet Pages joint au chrome, options, caméra, alertes et retour accueil. Pas de preuve de résolution physique à partir du simulateur.
+
+- **RG-67 (#59)** : sélection de pages non contiguës, déplacement avant/après, toutes les pages, marque-pages filtrés, suppression d'une source/cible et modification de l'ordre pendant sauvegarde ; annulation sans mutation, ordre et page active après réouverture. Tests purs d'identité ajoutés ; crash physique non reproduit.
+- **RG-68 (#59)** : étendre `testNativePenErasureKeepsStrokeGeometry` à trois traits déjà sérialisés ; un geste transversal doit supprimer les pixels des trois après sérialisation et conserver les zones intactes. Sur iPad : aperçu, levée, deuxième geste, annuler/rétablir, réouverture et export ; cause non établie, pas de correction de gomme dans cette étape.
+- **RG-69 (#59)** : trois allers-retours francs reconnus dans les deux orientations ; quatre balayages, écriture liée, mmm, lll, cercle et trait droit restent négatifs. Vérifier fausses détections et couverture du trait réel au Pencil. Anciennes préférences Natif → GPen T, réglages par type de stylo et lecture anciennes encres ; insertion tableau depuis chaque outil sans changement ni autofocus ; palette générique absente sur image/tableau uniquement, commandes de couleur du tableau conservées. Déplacement direct du tableau reste à réaliser.

@@ -1294,8 +1294,29 @@ final class LibraryStore {
 
     func moveSlides(fromOffsets source: IndexSet, toOffset destination: Int, in docID: UUID) {
         guard let i = index(docID) else { return }
-        documents[i].slides.move(fromOffsets: source, toOffset: destination)
+        let slides = documents[i].slides
+        guard !source.isEmpty, source.allSatisfy({ slides.indices.contains($0) }),
+              (0...slides.count).contains(destination) else { return }
+        let ordered = ReorderMath.moving(slides, sources: source, gap: destination)
+        guard ordered.map(\.id) != slides.map(\.id) else { return }
+        documents[i].slides = ordered
         persist(i)
+    }
+
+    /// Déplacement atomique d'un groupe, résolu par UUID sur la version actuelle.
+    @discardableResult
+    func moveSlides(_ ids: Set<UUID>, relativeTo target: UUID, after: Bool, in docID: UUID) -> Bool {
+        guard let i = index(docID) else { return false }
+        let slides = documents[i].slides
+        let before = slides.map(\.id)
+        let ordered = ReorderMath.movingIDs(before, selected: ids, target: target, after: after)
+        guard ordered != before else { return false }
+        let byID = Dictionary(uniqueKeysWithValues: slides.map { ($0.id, $0) })
+        let result = ordered.compactMap { byID[$0] }
+        guard result.count == slides.count else { return false }
+        documents[i].slides = result
+        persist(i)
+        return true
     }
 
     func moveSlide(_ slideID: UUID, to targetID: UUID, in docID: UUID) {

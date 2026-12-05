@@ -554,6 +554,28 @@ final class PageCompositionTests: XCTestCase {
         InkMask.hash(stroke, into: &a)
         InkMask.hash(masked, into: &b)
         XCTAssertNotEqual(a.finalize(), b.finalize())
+
+        // RG-68 : traverser plusieurs traits déjà enregistrés, pas uniquement le dernier.
+        let rows: [CGFloat] = [25, 55, 85]
+        let strokes = rows.enumerated().map { index, y in
+            let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+                (CGPoint(x: 20 + $0 * 2, y: y), Double($0) * 0.01, 4)
+            }
+            return GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples,
+                                         created: Date(timeIntervalSince1970: Double(index + 1)))
+        }
+        let stored = try PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation())
+        let multiCut = InkEraser.coverage([CGPoint(x: 60, y: 12), CGPoint(x: 60, y: 98)], width: 14)
+        let multi = InkEraser.erase(stored, coverage: multiCut, partial: true)
+        XCTAssertTrue(multi.changed)
+        let saved = try PKDrawing(data: multi.drawing.dataRepresentation())
+        XCTAssertEqual(saved.strokes.count, 3)
+        for y in rows {
+            let rect = CGRect(x: 0, y: y - 10, width: 120, height: 20)
+            let image = saved.image(from: rect, scale: 1)
+            XCTAssertLessThan(try pixel(image, x: 60)[3], 0.03, "Ancien trait gommé durablement")
+            XCTAssertGreaterThan(try pixel(image, x: 30)[3], 0.5, "Partie non gommée conservée")
+        }
     }
 
     func testLegacyImagePlaneAndFontDecode() throws {

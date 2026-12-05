@@ -111,13 +111,14 @@ struct PagesSidebar: View {
             .onEnded { value in
                 guard case .second(true, let drag?) = value,
                       hypot(drag.translation.width, drag.translation.height) >= 8,
-                      let gap = dropGap(at: drag.location, moving: id) else { return }
+                      let target = dropTarget(at: drag.location) else { return }
                 let ids = model.pageIDs
                 let moving = movingIDs(id)
-                let sources = IndexSet(ids.indices.filter { moving.contains(ids[$0]) })
-                guard !sources.isEmpty, ReorderMath.moving(ids, sources: sources, gap: gap) != ids else { return }
+                guard ReorderMath.movingIDs(ids, selected: moving, target: target.id, after: target.after) != ids else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(Motion.snappy) { model.movePages(fromOffsets: sources, toOffset: gap) }
+                withAnimation(Motion.snappy) {
+                    model.movePages(moving, relativeTo: target.id, after: target.after)
+                }
             }
     }
 
