@@ -496,6 +496,46 @@ final class SidenotesUITests: XCTestCase {
 
     /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
     /// COURS-33 : Mode photo depuis l'accueil.
+    /// RG-64 : le chemin ordinaire Nouveau carnet permet de choisir un cours,
+    /// avec couverture par défaut, un seul réglage d'aspect et ouverture persistante.
+    func testCreateCourseFromNewNotebook() {
+        let title = unique("Création cours")
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "La création ordinaire s'ouvre")
+        field.tap()
+        field.typeText(title)
+        let course = app.buttons["newNotebook.kind.lecture"].firstMatch
+        if !course.isHittable { app.swipeDown() }
+        XCTAssertTrue(course.waitForExistence(timeout: 5))
+        course.tap()
+        XCTAssertTrue(course.isSelected)
+        let frames = app.switches["lecture.noteFrames"].firstMatch
+        for _ in 0..<4 where !frames.isHittable { app.swipeUp() }
+        XCTAssertTrue(frames.waitForExistence(timeout: 5), "Commande unique fond et bordures")
+        XCTAssertFalse(app.switches["Fond des notes"].exists)
+        XCTAssertFalse(app.switches["Bordures des notes"].exists)
+        setSwitch(frames, on: false, "Masquer fond et bordures ensemble")
+        setSwitch(frames, on: true, "Réafficher fond et bordures ensemble")
+        setSwitch(frames, on: false, "Conserver le choix OFF")
+        app.buttons["newNotebook.create"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "Le carnet créé s'ouvre")
+        goHome()
+        app.terminate()
+        app.launch()
+        passSetup()
+        let created = notebook(title)
+        XCTAssertTrue(created.waitForExistence(timeout: 10), "Le carnet créé est bien enregistré")
+        created.tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
+        app.buttons["Mode cours"].firstMatch.tap()
+        let persisted = app.switches["lecture.noteFrames"].firstMatch
+        for _ in 0..<4 where !persisted.isHittable { app.swipeUp() }
+        XCTAssertTrue(persisted.waitForExistence(timeout: 8))
+        XCTAssertEqual(persisted.value as? String, "0", "Choix du fond et des bordures conservé après relance")
+        shot("creation-cours-reg64")
+    }
+
     func testLectureNotebookAtCreation() {
         // Directement depuis la bibliothèque : ＋ › Nouveau cours avec diapos (fenêtre préréglée en mode cours).
         app.buttons["Ajouter"].firstMatch.tap()

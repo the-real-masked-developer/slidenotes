@@ -260,13 +260,11 @@ struct LectureTemplatePicker: View {
                  : "Écris dans la zone à côté de chaque diapo. Le clavier (outil Texte) marche aussi.")
                 .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
             Toggle(isOn: $noteAppearance.visible.animation(Motion.snappy)) {
-                Text("Afficher le fond et les bordures des notes").font(.caption.weight(.semibold))
+                Text("Afficher bordures et fonds des notes").font(.caption.weight(.semibold))
             }
             .tint(Theme.lavenderDeep)
             .accessibilityIdentifier("lecture.noteFrames")
-            Toggle("Fond des notes", isOn: $noteAppearance.fill).font(.caption)
-            Toggle("Bordures des notes", isOn: $noteAppearance.border).font(.caption)
-            Text("Le réglage général masque les deux sans effacer tes préférences. Maintiens un bloc de notes pour le personnaliser.")
+            Text("Maintiens un bloc de notes pour personnaliser son fond et sa bordure.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

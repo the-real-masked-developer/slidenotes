@@ -538,13 +538,22 @@ final class LibraryStore {
     func createDocument(title: String? = nil, cover: Bool = false, coverHex: String = Swatches.covers[0],
                         paper: PaperStyle = .defaultStyle, tone: PaperTone = .defaultTone,
                         folderID: UUID? = nil, coverFont: String? = nil, landscape: Bool = false,
-                        horizontal: Bool = false) -> ScanDocument {
+                        horizontal: Bool = false, coverStyle: String? = nil, coverLabel: String? = nil,
+                        lectureTemplate: LectureTemplate? = nil, lectureAppearance: LectureNoteAppearance? = nil) -> ScanDocument {
         let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var doc = ScanDocument(id: UUID(),
                                title: t.isEmpty ? "Cours du " + Date.now.formatted(.dateTime.day().month(.wide).year()) : t,
                                createdAt: .now, updatedAt: .now, slides: [], coverHex: coverHex, folderID: folderID,
                                defaultPaper: paper.rawValue, defaultTone: tone.rawValue)
         doc.coverFont = coverFont
+        if cover {
+            doc.coverStyle = coverStyle
+            doc.coverLabel = coverLabel
+        }
+        doc.lectureTemplate = lectureTemplate
+        if lectureTemplate != nil {
+            doc.lectureNoteAppearance = lectureAppearance ?? LectureTemplate.legacyNoteAppearance
+        }
         doc.pressureCurve = PressureCurve.storedDefault.values
         if landscape { doc.landscape = true }
         if horizontal { doc.horizontal = true }
@@ -553,13 +562,27 @@ final class LibraryStore {
                                     text: "", ocrText: "", createdAt: .now, version: 0, isCover: true))
         }
         // Page « Écriture clavier » marquée comme telle (sinon la zone d'écriture au clavier ne s'ouvrait pas).
-        doc.slides.append(Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
-                                text: "", ocrText: "", createdAt: .now, version: 0,
-                                paper: paper == .keyboard ? paper.rawValue : nil,
-                                landscape: landscape ? true : nil))
+        var firstPage = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                              text: "", ocrText: "", createdAt: .now, version: 0,
+                              paper: paper == .keyboard ? paper.rawValue : nil,
+                              landscape: landscape ? true : nil)
+        if let lectureTemplate {
+            firstPage.lecture = lectureTemplate
+            firstPage.landscape = lectureTemplate.landscape ? true : nil
+            if firstPage.paper == PaperStyle.keyboard.rawValue { firstPage.paper = PaperStyle.lined.rawValue }
+        }
+        doc.slides.append(firstPage)
+        // Les réglages de création sont complets avant la première écriture coordonnée.
         documents.append(doc)
         persist(documents.count - 1)
-        return doc
+        return documents.first(where: { $0.id == doc.id }) ?? doc
+    }
+
+    /// Réessaie le même carnet, sans créer un autre UUID ni supprimer les données en attente.
+    func retryNotebookCreation(_ id: UUID) -> Bool {
+        guard let i = index(id), !newerFormat.contains(id) else { return false }
+        if hasPendingWrites(for: id) { persist(i) }
+        return !hasPendingWrites(for: id)
     }
 
     /// Carnets « Écriture clavier » créés avant le correctif : leurs pages vierges sans papier propre
