@@ -5,17 +5,10 @@ import XCTest
 /// Chaque test porte l'identifiant du test correspondant dans `docs/TESTS.md`.
 final class SidenotesUITests: XCTestCase {
     private var app: XCUIApplication!
-    private static var appearanceSet = false
-
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // Régler l'apparence attend que SpringBoard soit au repos : indispensable au premier test (simulateur
-        // tout juste démarré, sinon le lancement de l'app peut expirer). Ensuite seulement si besoin (après le
-        // mode sombre), car l'attente du repos de l'app précédente peut coûter jusqu'à 20 s.
-        if !Self.appearanceSet || XCUIDevice.shared.appearance != .light {
-            XCUIDevice.shared.appearance = .light
-            Self.appearanceSet = true
-        }
+        // Baseline CI-02 : attendre le repos de SpringBoard avant chaque lancement.
+        XCUIDevice.shared.appearance = .light
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
@@ -97,15 +90,18 @@ final class SidenotesUITests: XCTestCase {
         return XCTWaiter.wait(for: [met], timeout: timeout) == .completed
     }
 
-    /// Met un interrupteur dans l'état voulu et le vérifie. Toucher côté bouton : au centre de la ligne, le toucher
-    /// peut tomber sur le libellé sans basculer (carnet créé avec couverture par erreur, CI-03). Jusqu'à 3 essais.
+    /// Met un interrupteur dans l'état voulu et le vérifie. D'abord le toucher habituel (sur l'élément) ; s'il n'a pas
+    /// basculé (toucher tombé sur le libellé : carnet créé avec couverture par erreur, CI-03), toucher le bouton
+    /// lui-même. Jusqu'à 3 essais ; aucune lecture si l'interrupteur a disparu.
     private func setSwitch(_ sw: XCUIElement, on: Bool, _ message: String) {
         let want = on ? "1" : "0"
-        for _ in 0..<3 where (sw.value as? String) != want {
-            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            waitUntil(2) { (sw.value as? String) == want }
+        func state() -> String? { sw.exists ? sw.value as? String : nil }
+        for attempt in 0..<3 where sw.exists && state() != want {
+            let knob = sw.switches.firstMatch
+            if attempt > 0, knob.exists { knob.tap() } else { sw.tap() }
+            waitUntil(2) { state() == want }
         }
-        XCTAssertEqual(sw.value as? String, want, message)
+        XCTAssertEqual(state(), want, message)
     }
 
     /// Alerte système « Autoriser le collage » (lecture du presse-papiers).

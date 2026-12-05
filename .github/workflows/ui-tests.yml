@@ -1,7 +1,7 @@
 name: Tests de l'interface (iPad simulé)
 
-# Compilation commune (sans index), quatre groupes équilibrés par durée mesurée
-# (tests d'encre inclus dans l'un d'eux), aucun test supprimé.
+# Compilation commune (sans index), quatre groupes CI-02 isolés.
+# Les contrôles de partition, les assertions et les captures restent intacts.
 on:
   push:
     branches: [main, 'claude/**', 'chatgpt/**']
