@@ -110,3 +110,5 @@
 - RG-70/71 (#59) : garder les frontières RG-66 ; trois groupes de chrome responsive avec Tableau/Galerie au centre, volet joint ; collage contextuel et permission système ; style d'insertion explicite et champs optionnels par carnet, pas d'écrasement global, texte existant intact ; déplacement et annulation de tableau en préservant les données. Gomme partielle multi-traits, modes, masques cumulés, export et sauvegarde ; tester sur iPad réel.
 
 - RG-72/73 : balayage strictement deux doigts, ne pas intercepter un tap/appui long/défilement à un doigt ; tester déplacement multiple après balayage, volet joint ; corbeille zone fixe avec cadre stable, aucune mutation hors cible, dossiers restaurables avec descendants et éléments individuellement supprimés inchangés, sauvegardes intactes et réduction de mouvement. Vérifier iCloud et appareils synchronisés.
+
+- RG-74 : vérifier compilation optimisée de la bibliothèque après refactorisation SwiftUI ; conserver la chaîne des présentations et alertes, le repère commun home, les préférences de cadres, sélection simple/multiple, glisser-déposer et importer. Ne pas déduire une validation physique d'une compilation verte.
