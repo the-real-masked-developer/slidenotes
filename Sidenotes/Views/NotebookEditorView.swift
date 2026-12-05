@@ -889,8 +889,24 @@ private struct EditorScreen: View {
 
     /// Volet des pages à gauche ; outils au centre ; galerie et appareil photo tout à droite.
     private var toolsRow: some View {
-        ZStack {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 4) {
+                pageTools
+                Spacer(minLength: 4)
+                editorTools
+                Spacer(minLength: 4)
+                captureTools
+            }.fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { pageTools; editorTools; captureTools }
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
+
+    private var pageTools: some View {
+        HStack(spacing: 4) {
                 barButton("sidebar.left", label: "Pages",
                           tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
                     withAnimation(Motion.snappy) { showPages.toggle() }
@@ -900,7 +916,11 @@ private struct EditorScreen: View {
                     Task { await model.saveManually() }
                 }
                 .disabled(BackupManager.shared.isRunning)
-                Spacer(minLength: 0)
+        }
+    }
+
+    private var captureTools: some View {
+        HStack(spacing: 4) {
                 Button { showTablePicker = true } label: {
                     Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)
                 }
@@ -936,8 +956,11 @@ private struct EditorScreen: View {
                         withAnimation(Motion.snappy) { showAIPanel.toggle() }
                     }
                 }
-            }
-            HStack(spacing: 2) {
+        }
+    }
+
+    private var editorTools: some View {
+        HStack(spacing: 2) {
                 // Le surligneur est dans la barre flottante (entre le stylo et la gomme) : ici, le stylo reste
                 // allumé pendant qu'on surligne.
                 ForEach(EditorTool.allCases.filter { ($0 != .hand || model.showHandTool) && $0 != .highlighter }, id: \.self) { t in
@@ -975,7 +998,6 @@ private struct EditorScreen: View {
                 }
             }
             .animation(Motion.snappy, value: model.tool)
-        }
     }
 
     // MARK: Barre flottante (propriétés de l'outil + annuler/rétablir)

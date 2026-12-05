@@ -163,6 +163,12 @@ struct BackupRevisions {
 
 /// Le sous-dossier évite de mélanger les archives et les documents actifs.
 enum BackupDestination {
+    static func isOutsideLibrary(_ destination: URL, library: URL) -> Bool {
+        let source = library.standardizedFileURL.resolvingSymlinksInPath().path
+        let chosen = destination.standardizedFileURL.resolvingSymlinksInPath().path
+        return chosen != source && !chosen.hasPrefix(source + "/")
+    }
+
     static func resolve(_ selected: URL, library: URL) -> URL {
         let source = library.standardizedFileURL.resolvingSymlinksInPath()
         let chosen = selected.standardizedFileURL.resolvingSymlinksInPath()

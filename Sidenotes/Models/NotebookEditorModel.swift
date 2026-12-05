@@ -693,7 +693,7 @@ final class NotebookEditorModel {
 
     func finishBox(_ id: UUID, on page: UUID) {
         guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
-        if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, box.lectureNoteLayout == nil {
             textBoxes[page]?.removeAll { $0.id == id }
         } else {
             fitIntoPage(page, only: [id])

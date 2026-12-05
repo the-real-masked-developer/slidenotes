@@ -467,3 +467,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 B03 : véritable édition clavier ancrée en L candidate, avec affichage export et texte complet. Vérifier notamment focus UIKit, TextKit, persistance, conversion des anciennes notes, changement d'orientation et lasso. CI non vérifiée. Le choix du défaut Prune et la couverture de réinitialisation/sauvegarde bibliothèque restent à finir, ainsi que l'audit de chaque exigence A–E. Ne pas fusionner avant CI globale du candidat complet.
 
 - #55 / PR57 : correction des deux erreurs SwiftUI `ordinaryBody` des compilations 47536335794 et 47536335773 ; snapshot manuel complet, réinitialisation étendue, Prune au premier setup vide et reset, protection archive v2, focus inactif. CI globale et essais iPad encore requis. Aucun merge ni publication intermédiaire.
+
+- #55 : revue finale sécurité de rotation et format futur, focus du bloc vide, barre sans recouvrement en largeur réduite. Les résultats CI doivent porter sur la tête courante de PR57, pas sur les commits précédents.

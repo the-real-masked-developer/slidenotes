@@ -33,11 +33,16 @@ require(BackupDestination.resolve(library, library: library).path == backup.path
 require(BackupDestination.resolve(notebook, library: library).path == notebook.appendingPathComponent("Sauvegardes").path, "notebook root")
 require(BackupDestination.resolve(backup, library: library).path == backup.path, "no nested backups")
 require(BackupDestination.resolve(other, library: library).path == other.path, "external folder")
+require(!BackupDestination.isOutsideLibrary(library, library: library), "snapshot cannot copy into its source")
+require(!BackupDestination.isOutsideLibrary(backup, library: library), "snapshot cannot recurse into backup folder")
+require(BackupDestination.isOutsideLibrary(other, library: library), "snapshot distinct folder")
+require(BackupDestination.isOutsideLibrary(similar, library: library), "snapshot similar prefix allowed")
 require(BackupDestination.resolve(similar, library: library).path == similar.path, "similar prefix")
 let alias = root.appendingPathComponent("Alias", isDirectory: true)
 try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
 try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
 require(BackupDestination.resolve(alias, library: library).resolvingSymlinksInPath().path == backup.resolvingSymlinksInPath().path, "library alias")
+require(!BackupDestination.isOutsideLibrary(alias, library: library), "snapshot cannot recurse via symlink")
 
 // MARK: Non-régression : épaisseurs (curseur logarithmique)
 let widthRange: ClosedRange<CGFloat> = 0.1...60

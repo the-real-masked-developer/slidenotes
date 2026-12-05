@@ -121,7 +121,7 @@ private struct EditableTextBox: View {
 
     private func lectureBody(_ layout: LectureNoteLayout) -> some View {
         LectureNoteEditor(box: $box, layout: layout, wantsFocus: lectureFocused && !fullNote,
-                          onFocus: onLectureFocus, onBlur: onLectureBlur)
+                          onFocus: onLectureFocus, onBlur: { if !fullNote { onLectureBlur() } })
             .frame(width: layout.bounds.width, height: layout.bounds.height)
             .contentShape(LectureNoteShape(layout: layout))
             .overlay {
@@ -140,7 +140,7 @@ private struct EditableTextBox: View {
                     .padding(3)
                 }
             }
-            .sheet(isPresented: $fullNote) {
+            .sheet(isPresented: $fullNote, onDismiss: onCommit) {
                 NavigationStack {
                     TextEditor(text: $box.text)
                         .font(NoteFonts.font(box.fontFamily, size: max(14, box.fontSize)))
@@ -148,7 +148,7 @@ private struct EditableTextBox: View {
                         .navigationTitle("Notes de la diapo")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) {
-                            Button("OK") { fullNote = false; onCommit() }
+                            Button("OK") { fullNote = false }
                         } }
                 }
             }

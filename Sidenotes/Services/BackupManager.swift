@@ -256,9 +256,8 @@ final class BackupManager {
         let root = store.root
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
         let target = destination.standardizedFileURL.resolvingSymlinksInPath().path
-        let source = root.standardizedFileURL.resolvingSymlinksInPath().path
         guard (!beforeUpdate || (target != home && !target.hasPrefix(home + "/"))),
-              target != source, !target.hasPrefix(source + "/") else {
+              BackupDestination.isOutsideLibrary(destination, library: root) else {
             throw NSError(domain: "Sidenotes.Update", code: 2, userInfo: [
                 NSLocalizedDescriptionKey: "Choisis un dossier de sauvegarde distinct de la bibliothèque (hors de l’app avant une mise à jour)."
             ])
@@ -471,31 +470,35 @@ final class BackupManager {
                     let name = $0.deletingPathExtension().lastPathComponent
                     return $0.pathExtension == "sidenotes" && (name.hasSuffix(tag) || name.hasSuffix(tag + " (précédent)"))
                 }
-                let current = mine.first { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
+                let currents = mine.filter { !$0.deletingPathExtension().lastPathComponent.hasSuffix(tag + " (précédent)") }
+                let current = currents.contains(target) ? target : currents.sorted { a, b in
+                    let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    return da > db
+                }.first
                 // Préparer la nouvelle archive et la précédente avant de remplacer la version actuelle.
                 let temporary = dir.appendingPathComponent(".backup-" + UUID().uuidString)
                 defer { try? fm.removeItem(at: temporary) }
                 try data.write(to: temporary, options: .atomic)
+                var rotated = false
                 if let current,
                    let oldData = try? Data(contentsOf: current, options: .mappedIfSafe),
                    let oldArchive = try? JSONDecoder().decode(NotebookArchive.self, from: oldData),
-                   oldArchive.format == "sidenotes-notebook",
+                   oldArchive.format == "sidenotes-notebook", [1, 2].contains(oldArchive.version),
                    "[\(oldArchive.document.id.uuidString)]" == tag {
                     let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
                     defer { try? fm.removeItem(at: prior) }
                     try fm.copyItem(at: current, to: prior)
                     if fm.fileExists(atPath: previous.path) { _ = try fm.replaceItemAt(previous, withItemAt: prior) }
                     else { try fm.moveItem(at: prior, to: previous) }
+                    rotated = true
                 }
                 if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: temporary) }
                 else { try fm.moveItem(at: temporary, to: target) }
                 // Aucun ancien fichier n'est supprimé avant le succès de la nouvelle archive.
-                // Si une ancienne version est illisible ou porte un autre nom, la conserver plutôt que risquer la dernière copie valide.
-                if fm.fileExists(atPath: previous.path) {
-                    for old in mine where old != target && old != previous {
-                        if old == current { continue }
-                        try? fm.removeItem(at: old)
-                    }
+                // Nettoyer seulement après création confirmée des deux générations ; sinon conserver les anciennes copies.
+                if rotated {
+                    for old in mine where old != target && old != previous { try? fm.removeItem(at: old) }
                 }
             } catch {
                 writeError = error

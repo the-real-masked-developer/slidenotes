@@ -376,7 +376,7 @@ final class LibraryStore {
 
     /// Relit le carnet depuis le disque (après avoir enregistré et fusionné nos modifications).
     func refresh(_ docID: UUID) {
-        guard !newerFormat.contains(docID), !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
+        guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
         guard let i = index(docID), let r = readNotebook(folder(docID)) else { return }
         documents[i] = r.0
         bases[docID] = r.1
@@ -506,6 +506,7 @@ final class LibraryStore {
     }
 
     private func archiveData(of doc: ScanDocument) async throws -> Data {
+        guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
         let required = Set(doc.slides.flatMap { slide -> [URL] in
