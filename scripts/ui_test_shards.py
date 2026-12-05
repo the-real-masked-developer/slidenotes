@@ -6,7 +6,22 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-GROUPS = json.loads("""{"clavier-collage":["testPasteTextFromOtherApp","testKeyboardFastTypingNoRollback","testKeyboardOverflowKeepsEverything","testPersistenceAfterRelaunch","testNewPageLikePrevious"],"compagnon-couvertures":["testCompanionDance","testCoverLabelChoice","testCompanionMenu","testKeyboardPageTitleStyle","testNewNotebookSheetDarkMode"],"navigation-outils":["testTapOpensNotebook","testLongPressSelects","testItemMenuAndFavorite","testDrawUndoRedo","testFloatingBarToggle","testHighlighterInFloatingBar","testLectureModeAndAIPanel","testLectureNotebookAtCreation","testPagesPanelAndSettingsScreens"]}""")
+# Quatre groupes de durées voisines : médianes des durées mesurées en CI (runs 78, 80, 83), chemin critique
+# ≈ 4,7 min de tests au lieu de ≈ 9 min. Dans un groupe, XCTest joue les tests par ordre alphabétique :
+# testCompanionDance passe avant testCompanionMenu (qui masque le compagnon). Les tests d'encre (quelques
+# secondes) rejoignent un groupe au lieu d'occuper une machine macOS à eux seuls. Nouveau test : l'ajouter
+# au groupe le plus court.
+GROUPS = {
+    "compagnon-couvertures": ["testCompanionDance", "testCompanionMenu", "testCoverLabelChoice", "testLongPressSelects",
+                              "testNewNotebookSheetDarkMode", "testPasteTextFromOtherApp"],
+    "dessin-barre-encre": ["testDrawUndoRedo", "testFloatingBarToggle", "testHighlighterInFloatingBar",
+                           "testItemMenuAndFavorite"],
+    "mode-cours": ["testLectureModeAndAIPanel", "testLectureNotebookAtCreation", "testNewPageLikePrevious",
+                   "testPersistenceAfterRelaunch"],
+    "clavier-volets": ["testKeyboardFastTypingNoRollback", "testKeyboardOverflowKeepsEverything",
+                       "testKeyboardPageTitleStyle", "testPagesPanelAndSettingsScreens", "testTapOpensNotebook"],
+}
+INK_GROUP = "dessin-barre-encre"
 TEST_PATTERN = re.compile(r"^\s*func (test\w+)\s*\(", re.MULTILINE)
 
 
@@ -26,15 +41,16 @@ def plan(root=ROOT):
         raise ValueError("Partition UI incomplète ou dupliquée : "
                          f"manquants={Counter(ui) - Counter(assigned)}, "
                          f"en trop={Counter(assigned) - Counter(ui)}")
-    if len(set(ink)) != len(ink):
+    if len(set(ink)) != len(ink) or set(ink) & set(ui):
         raise ValueError("Noms de tests d'encre dupliqués : préciser les identifiants.")
-    shards = [{"group": "encre-rendu", "filters": ["SidenotesInkTests"], "expected": ink}]
-    shards.extend(
-        {"group": group,
-         "filters": [f"SidenotesUITests/SidenotesUITests/{name}" for name in names],
-         "expected": names}
-        for group, names in GROUPS.items()
-    )
+    shards = []
+    for group, names in GROUPS.items():
+        filters = [f"SidenotesUITests/SidenotesUITests/{name}" for name in names]
+        expected = list(names)
+        if group == INK_GROUP:
+            filters.append("SidenotesInkTests")
+            expected.extend(ink)
+        shards.append({"group": group, "filters": filters, "expected": expected})
     return {"include": shards}
 
 
