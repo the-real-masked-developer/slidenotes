@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Compagnon** : masquage depuis ses options directement appliqué à l'état d'affichage, sans attendre la fermeture animée du menu. Validation sur appareil à faire. |
 | 05/12/2026 | **Surligneur et gomme (candidat #52)** : fusion au premier plan Multiply/Screen, cercle de gomme vide et aperçu continu, repère logique commun, conservation et synchronisation des masques d'effacement. Nettoyage des anciens chemins de composition. Compilation et vérification iPad à confirmer. |
 | 05/12/2026 | **Tests automatiques plus rapides** : les quatre groupes de tests sur iPad simulé ont maintenant des durées voisines (avant, le plus long durait jusqu'à trois fois plus que les autres et fixait l'attente), les tests d'encre ne mobilisent plus une machine à eux seuls, et des pauses fixes sont remplacées par l'attente de l'état réel. Mêmes tests, mêmes vérifications, mêmes captures. Aucun changement de l'app. |
 | 05/12/2026 | **Tests plus efficaces** : la compilation de l'IPA ne se déclenche plus pour les modifications exclusivement liées aux tests d'interface ou aux scripts PC ; chaque suite Python est exécutée une seule fois dans son workflow. Attente du premier écran adaptée à l'état réel. Couverture et contrôles de publication conservés. |

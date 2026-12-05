@@ -5,12 +5,17 @@ import XCTest
 /// Chaque test porte l'identifiant du test correspondant dans `docs/TESTS.md`.
 final class SidenotesUITests: XCTestCase {
     private var app: XCUIApplication!
+    private static var appearanceSet = false
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // Changer l'apparence fait attendre XCTest que l'app précédente soit au repos (jusqu'à 20 s) :
-        // seulement si elle n'est pas déjà claire (après le test du mode sombre).
-        if XCUIDevice.shared.appearance != .light { XCUIDevice.shared.appearance = .light }
+        // Régler l'apparence attend que SpringBoard soit au repos : indispensable au premier test (simulateur
+        // tout juste démarré, sinon le lancement de l'app peut expirer). Ensuite seulement si besoin (après le
+        // mode sombre), car l'attente du repos de l'app précédente peut coûter jusqu'à 20 s.
+        if !Self.appearanceSet || XCUIDevice.shared.appearance != .light {
+            XCUIDevice.shared.appearance = .light
+            Self.appearanceSet = true
+        }
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
@@ -59,7 +64,7 @@ final class SidenotesUITests: XCTestCase {
         if !cover {
             // Sans page de couverture : la première page (à écrire) est visible tout de suite.
             let sw = app.switches["Page de couverture"].firstMatch
-            if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+            if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
         }
         if keyboard {
             let tile = app.buttons["Écriture clavier"].firstMatch
@@ -90,6 +95,17 @@ final class SidenotesUITests: XCTestCase {
     private func waitUntil(_ timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
         let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
         return XCTWaiter.wait(for: [met], timeout: timeout) == .completed
+    }
+
+    /// Met un interrupteur dans l'état voulu et le vérifie. Toucher côté bouton : au centre de la ligne, le toucher
+    /// peut tomber sur le libellé sans basculer (carnet créé avec couverture par erreur, CI-03). Jusqu'à 3 essais.
+    private func setSwitch(_ sw: XCUIElement, on: Bool, _ message: String) {
+        let want = on ? "1" : "0"
+        for _ in 0..<3 where (sw.value as? String) != want {
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            waitUntil(2) { (sw.value as? String) == want }
+        }
+        XCTAssertEqual(sw.value as? String, want, message)
     }
 
     /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
@@ -277,7 +293,7 @@ final class SidenotesUITests: XCTestCase {
         openMore()
         let finger = app.switches["Dessiner avec le doigt"]
         XCTAssertTrue(finger.waitForExistence(timeout: 5))
-        if (finger.value as? String) != "1" { finger.tap() }
+        setSwitch(finger, on: true, "Dessiner avec le doigt")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()       // ferme le panneau
         let pen = app.buttons["Stylo"].firstMatch
         if !pen.isSelected { pen.tap() }              // déjà choisi : le toucher ouvrirait ses options
@@ -310,7 +326,7 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(unique("Couverture"))
         let sw = app.switches["Page de couverture"].firstMatch
-        if sw.waitForExistence(timeout: 3), (sw.value as? String) != "1" { sw.tap() }
+        if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: true, "Avec page de couverture") }
         let preview = app.descendants(matching: .any)["newNotebook.coverPreview"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 5), "Aperçu de la couverture")
         XCTAssertEqual(preview.value as? String, "auto", "Étiquette « Auto » par défaut")
@@ -410,9 +426,14 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(camera.waitForExistence(timeout: 5), "COMP-02 : ses options s'ouvrent")
         shot("compagnon-options")
         let hide = app.buttons["Masquer le compagnon"].firstMatch
-        XCTAssertTrue(hide.exists)
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        XCTAssertTrue(hide.isHittable, "COMP-06 : commande de masquage accessible")
         hide.tap()
-        XCTAssertTrue(waitUntilGone(app.descendants(matching: .any)["Compagnon"].firstMatch, timeout: 3), "COMP-06 : compagnon masqué")
+        XCTAssertTrue(waitUntilGone(buddy, timeout: 10), "COMP-06 : compagnon masqué")
+        goHome()
+        XCTAssertTrue(createNotebook(unique("Compagnon masqué")))
+        XCTAssertTrue(waitUntilGone(app.descendants(matching: .any)["Compagnon"].firstMatch, timeout: 10),
+                      "COMP-06 : le réglage de masquage persiste dans un autre carnet")
     }
 
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
@@ -481,7 +502,7 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(unique("Biologie"))
         let sw = app.switches["Page de couverture"].firstMatch
-        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
         let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
         XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
         XCTAssertTrue(kind.isSelected, "COURS-32 : déjà choisi depuis l'entrée directe")
@@ -530,15 +551,14 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(unique("Physio"))
         let sw = app.switches["Page de couverture"].firstMatch
-        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
         app.buttons["lecture.landscape"].firstMatch.tap()
         app.buttons["lecture.count.4"].firstMatch.tap()
         // COURS-35 : l'encadré violet des zones de notes est optionnel.
         let frames = app.switches["lecture.noteFrames"].firstMatch
         XCTAssertTrue(frames.waitForExistence(timeout: 5), "COURS-35 : interrupteur de l'encadré")
         if !frames.isHittable { app.swipeUp() }
-        if (frames.value as? String) == "1" { frames.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
-        XCTAssertEqual(frames.value as? String, "0", "COURS-35 : encadré désactivé")
+        setSwitch(frames, on: false, "COURS-35 : encadré désactivé")
         shot("nouveau-cours-sans-encadre")
         app.buttons["Créer"].tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
