@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#59 (candidat, étape 3)** : maintien-déplacement tableau hors texte, police/taille propres au carnet, gomme partielle plus robuste. Tests et appareil requis. |
 | 05/12/2026 | **#59 (candidat, étape 2)** : barre fixe validée V2, disquette, collage par appui long. Tests et appareil requis. |
 | 05/12/2026 | **#59 (candidat, étape 1)** : moteur GPen T seul, déplacement des pages par identifiants stables, gribouillage plus accessible, insertion de tableau sans changer d'outil, retrait de la palette générique sur image/tableau. En attente de compilation et validation sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |

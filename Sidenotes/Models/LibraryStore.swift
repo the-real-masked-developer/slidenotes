@@ -247,7 +247,7 @@ final class LibraryStore {
                                showSlideText: meta.showSlideText, schemaText: meta.schemaText,
                                coverLabel: meta.coverLabel, captureRequest: meta.captureRequest,
                                lectureTemplate: meta.lectureTemplate, pressureCurve: meta.pressureCurve,
-                               lectureNoteAppearance: meta.lectureNoteAppearance)
+                               lectureNoteAppearance: meta.lectureNoteAppearance, typingFont: meta.typingFont, typingSize: meta.typingSize)
         for (id, p) in pages { inkHashes[id] = p.inkHash }
         return (doc, DocBase(meta: meta, pages: pages, seen: seenDates(dir)))
     }
@@ -1073,6 +1073,19 @@ final class LibraryStore {
     }
 
     /// Mode cours : modèle des nouvelles pages à cadres de ce carnet.
+    func setNotebookTypography(font: String?, size: CGFloat?, for docID: UUID) {
+        guard let i = index(docID), !newerFormat.contains(docID) else { return }
+        var changed = false
+        if let font, !font.isEmpty, documents[i].typingFont != font {
+            documents[i].typingFont = font; changed = true
+        }
+        if let size, size.isFinite {
+            let bounded = min(96, max(6, size))
+            if documents[i].typingSize != bounded { documents[i].typingSize = bounded; changed = true }
+        }
+        if changed { persist(i) }
+    }
+
     func setPressureCurve(_ curve: PressureCurve, for docID: UUID) {
         guard let i = index(docID), documents[i].pressureCurve != curve.values else { return }
         documents[i].pressureCurve = curve.values

@@ -44,6 +44,8 @@ struct StoredNotebook: Codable, Equatable {
     var lectureTemplate: LectureTemplate?
     var pressureCurve: [Double]?
     var lectureNoteAppearance: LectureNoteAppearance?
+    var typingFont: String?
+    var typingSize: CGFloat?
     var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
 
     init(_ d: ScanDocument, rev: String) {
@@ -63,13 +65,14 @@ struct StoredNotebook: Codable, Equatable {
         lectureTemplate = d.lectureTemplate
         pressureCurve = d.pressureCurve
         lectureNoteAppearance = d.lectureNoteAppearance
+        typingFont = d.typingFont; typingSize = d.typingSize
         format = NotebookFormat.current
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve, lectureNoteAppearance
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve, lectureNoteAppearance, typingFont, typingSize
     }
 
     init(from decoder: Decoder) throws {
@@ -104,6 +107,8 @@ struct StoredNotebook: Codable, Equatable {
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
         pressureCurve = try? c.decodeIfPresent([Double].self, forKey: .pressureCurve)
         lectureNoteAppearance = try? c.decodeIfPresent(LectureNoteAppearance.self, forKey: .lectureNoteAppearance)
+        typingFont = try? c.decodeIfPresent(String.self, forKey: .typingFont)
+        typingSize = try? c.decodeIfPresent(CGFloat.self, forKey: .typingSize)
         format = try? c.decodeIfPresent(Int.self, forKey: .format)
     }
 
@@ -123,6 +128,7 @@ struct StoredNotebook: Codable, Equatable {
         d.lectureTemplate = lectureTemplate
         d.pressureCurve = pressureCurve
         d.lectureNoteAppearance = lectureNoteAppearance
+        d.typingFont = typingFont; d.typingSize = typingSize
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -209,6 +215,8 @@ enum Merge {
         pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
         r.lectureNoteAppearance = LectureNoteAppearance.merged(base: base.lectureNoteAppearance, ours: ours.lectureNoteAppearance, theirs: theirs.lectureNoteAppearance)
         pick(\StoredNotebook.pressureCurve, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.typingFont, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.typingSize, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)

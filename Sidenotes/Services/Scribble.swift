@@ -7,7 +7,7 @@ enum Scribble {
     /// Activé dans les options du stylo (« Gribouiller pour effacer »).
     static var enabled: Bool { UserDefaults.standard.object(forKey: "ink.scribbleErase") as? Bool ?? true }
 
-    /// Est-ce un gribouillage ? Un vrai va-et-vient serré : au moins 4 allers-retours qui balaient chacun
+    /// Est-ce un gribouillage ? Un vrai va-et-vient serré : au moins 3 allers-retours qui balaient chacun
     /// presque toute la zone. L'écriture (même liée, même rapide : « m », « w », boucles) n'en fait jamais autant
     /// sur toute sa largeur, elle avance.
     static func isScribble(_ stroke: PKStroke) -> Bool {

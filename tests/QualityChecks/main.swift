@@ -679,9 +679,11 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 4, "format des préférences de notes")
+require(NotebookFormat.current == 5, "format des préférences typographiques du carnet")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
-require(!NotebookFormat.canWrite(stored: 5), "format futur : lecture seule")
+require(NotebookFormat.canWrite(stored: 4), "format des notes précédent modifiable")
+require(!NotebookFormat.canWrite(stored: 6), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 5, app: 4), "les anciens clients ne peuvent pas effacer les préférences typographiques")
 
 // MARK: RG-47 — Texte au bord de page
 for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {

@@ -1391,7 +1391,8 @@ struct LectureNoteOverride: Codable, Equatable {
 enum NotebookFormat {
     /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
     // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
-    static let current = 4
+    // 5 : choix typographiques propres au carnet, protégés des clients antérieurs.
+    static let current = 5
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

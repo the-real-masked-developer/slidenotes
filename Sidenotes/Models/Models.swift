@@ -661,6 +661,8 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
     var pressureCurve: [Double]? // nil : réponse historique linéaire
     var lectureNoteAppearance: LectureNoteAppearance?
+    var typingFont: String? = nil
+    var typingSize: CGFloat? = nil
 }
 
 /// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des

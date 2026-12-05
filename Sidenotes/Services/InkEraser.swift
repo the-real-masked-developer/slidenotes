@@ -130,8 +130,11 @@ enum InkEraser {
         for stroke in drawing.strokes {
             let b = bounds(stroke)
             let overlap = b.intersection(zone)
+            // En partiel, soustraire la couverture géométrique de chaque trait qui
+            // croise la zone, même si le raster PencilKit local ne détecte pas son alpha.
+            // Le trait entier conserve son test de contact strict.
             guard !overlap.isNull, !overlap.isEmpty,
-                  hits(stroke, coverage: coverage, rect: overlap) else {
+                  partial || hits(stroke, coverage: coverage, rect: overlap) else {
                 kept.append(stroke)
                 continue
             }
@@ -152,6 +155,7 @@ enum InkEraser {
             let outer = CGPath(rect: b.insetBy(dx: -4, dy: -4).applying(inverse), transform: nil)
             let previous = InkMask.visible(stroke) ?? outer
             let visible = previous.subtracting(localCut, using: .winding)
+            if InkMask.equal(previous, visible) { kept.append(stroke); continue }
             changed = true
             if visible.isEmpty || CGPath(rect: b, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
             let next = InkMask.setting(visible, on: stroke)

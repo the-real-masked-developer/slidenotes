@@ -494,3 +494,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #59 — Précision utilisateur : Tableau et Galerie appartiennent au groupe central défilant, y compris en largeur compacte (ne pas les reléguer dans les options). Groupe gauche fixe : Pages, Sauvegarder (disquette), Rechercher. Groupe droit fixe : Cours puis Photo, à l'extrémité. Préserver les autres commandes ; le volet Pages reste joint au chrome fixe. Maquette HTML v2 corrigée dans la conversation ; reste à implémenter dans SwiftUI.
 
 - #59 étape 2 : utilisateur valide la maquette V2 et demande tout le ticket. Chrome V2 et retrait de Coller des options implémentés, test de collage déplacé au menu contextuel. Candidat précédent f508fef : compilation tests et groupe encre-rendu verts (47577030438), autres groupes encore en cours lors de la lecture. Pas de fusion/publication.
+
+- #59 étape 3 : R04/R15, maintien tableau hors texte et correctif candidat gomme partielle implémentés ; CI et appareil requis. Format 5 optionnel, rétrolecture, protection des nouvelles préférences sur clients antérieurs. R14/R16 restent à intégrer ; pas de fusion/publication.

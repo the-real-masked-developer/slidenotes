@@ -139,6 +139,16 @@ struct RichTextEditor: UIViewRepresentable {
         func textViewDidBeginEditing(_ tv: UITextView) {
             model.activeTextView = tv
             model.activeRichPage = pageID
+            if let explicit = model.insertionStyle {
+                tv.typingAttributes = explicit.attributes
+            } else if model.document?.typingFont != nil || model.document?.typingSize != nil {
+                var style = RichStyle.of(tv.typingAttributes)
+                let saved = model.notebookTypingStyle
+                if model.document?.typingFont != nil { style.font = saved.font }
+                if model.document?.typingSize != nil { style.size = saved.size }
+                model.insertionStyle = style
+                tv.typingAttributes = style.attributes
+            }
             syncStyle(tv)
         }
 
@@ -148,6 +158,14 @@ struct RichTextEditor: UIViewRepresentable {
                 model.activeRichPage = nil
                 model.activeTextView = nil
             }
+        }
+
+        func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            if range.length == 0, !text.isEmpty, tv.markedTextRange == nil, let explicit = model.insertionStyle,
+               RichStyle.of(tv.typingAttributes) != explicit {
+                tv.typingAttributes = explicit.attributes
+            }
+            return true
         }
 
         func textViewDidChange(_ tv: UITextView) {
@@ -197,11 +215,16 @@ struct RichTextEditor: UIViewRepresentable {
 
         /// La barre clavier affiche le style là où se trouve le curseur.
         private func syncStyle(_ tv: UITextView) {
+            guard !model.applyingTypingStyle, tv.markedTextRange == nil else { return }
             let sel = tv.selectedRange
             let text = tv.attributedText ?? NSAttributedString()
             let attrs: [NSAttributedString.Key: Any]
-            if sel.length > 0, sel.location < text.length {
+            if sel.length == 0, let explicit = model.insertionStyle {
+                // Le caractère précédent peut avoir une autre taille/police.
+                attrs = explicit.attributes
+            } else if sel.length > 0, sel.location < text.length {
                 // Texte sélectionné : on montre son style (gras, italique, souligné… visibles sur les icônes).
+                model.insertionStyle = nil
                 attrs = text.attributes(at: sel.location, effectiveRange: nil)
             } else if text.length > 0, sel.location > 0 {
                 attrs = text.attributes(at: min(sel.location - 1, text.length - 1), effectiveRange: nil)
@@ -260,13 +283,13 @@ struct RichTextToolbar: View {
                 }
                 .help("Police")
                 .popover(isPresented: $showFonts) {
-                    FontPanel(selected: s.font) { id in model.applyRichStyle { $0.font = id }; showFonts = false }
+                    FontPanel(selected: s.font) { id in model.applyRichStyle(persistTypography: true) { $0.font = id }; showFonts = false }
                         .presentationCompactAdaptation(.popover)
                         .lavenderPanel()
                 }
 
                 // Taille du texte : − / + , valeur (touche = tailles prêtes + grand curseur), et curseur rapide.
-                Button { model.applyRichStyle { $0.size = max(Self.sizeRange.lowerBound, $0.size - 1) } } label: { icon("minus") }
+                Button { model.applyRichStyle(persistTypography: true) { $0.size = max(Self.sizeRange.lowerBound, $0.size - 1) } } label: { icon("minus") }
                 Button { showSize = true } label: {
                     Text("\(Int(s.size.rounded()))").font(.subheadline.monospacedDigit().weight(.semibold))
                         .frame(minWidth: 30).frame(height: 32)
@@ -279,9 +302,9 @@ struct RichTextToolbar: View {
                         .presentationCompactAdaptation(.popover)
                         .lavenderPanel()
                 }
-                Button { model.applyRichStyle { $0.size = min(Self.sizeRange.upperBound, $0.size + 1) } } label: { icon("plus") }
+                Button { model.applyRichStyle(persistTypography: true) { $0.size = min(Self.sizeRange.upperBound, $0.size + 1) } } label: { icon("plus") }
                 Slider(value: Binding(get: { Double(model.typingStyle.size) },
-                                      set: { v in model.applyRichStyle { $0.size = CGFloat(v.rounded()) } }),
+                                      set: { v in model.applyRichStyle(persistTypography: true) { $0.size = CGFloat(v.rounded()) } }),
                        in: Double(Self.sizeRange.lowerBound)...Double(Self.sizeRange.upperBound))
                     .frame(width: 120)
                     .accessibilityLabel("Curseur de taille du texte")
@@ -638,7 +661,7 @@ struct TextSizePanel: View {
             LazyVGrid(columns: grid, spacing: 8) {
                 ForEach(Self.presets, id: \.self) { p in
                     let on = abs(size - p) < 0.5
-                    Button { model.applyRichStyle { $0.size = p } } label: {
+                    Button { model.applyRichStyle(persistTypography: true) { $0.size = p } } label: {
                         Text("\(Int(p))")
                             .font(.system(size: min(9 + p * 0.25, 22), weight: on ? .bold : .medium))
                             .frame(maxWidth: .infinity).frame(height: 38)
@@ -649,7 +672,7 @@ struct TextSizePanel: View {
                 }
             }
             Slider(value: Binding(get: { Double(model.typingStyle.size) },
-                                  set: { v in model.applyRichStyle { $0.size = CGFloat(v.rounded()) } }),
+                                  set: { v in model.applyRichStyle(persistTypography: true) { $0.size = CGFloat(v.rounded()) } }),
                    in: Double(RichTextToolbar.sizeRange.lowerBound)...Double(RichTextToolbar.sizeRange.upperBound))
             HStack {
                 Text("\(Int(RichTextToolbar.sizeRange.lowerBound))"); Spacer(); Text("\(Int(RichTextToolbar.sizeRange.upperBound))")
