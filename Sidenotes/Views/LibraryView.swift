@@ -14,6 +14,7 @@ struct LibraryView: View {
     private var storage: StorageManager { StorageManager.shared }
     @State private var keepSetup = false
     @State private var newCourse = false
+    @State private var createdPhotoCourse: UUID?
     private var photoMode: PhotoMode { PhotoMode.shared }
 
     var body: some View {
@@ -55,10 +56,14 @@ struct LibraryView: View {
             })
             .environment(store)
         }
-        .sheet(isPresented: $newCourse) {
+        .sheet(isPresented: $newCourse, onDismiss: {
+            guard let id = createdPhotoCourse else { return }
+            createdPhotoCourse = nil
+            photoMode.start(id)
+        }) {
             NewNotebookSheet(folderID: nil, startAsLecture: true) { id in
+                createdPhotoCourse = id
                 newCourse = false
-                photoMode.start(id)
             }
             .environment(store)
         }
@@ -89,6 +94,7 @@ struct FolderContentView: View {
         var folder: LibraryFolder? = nil
     }
     @State private var newNotebookRequest: NewNotebookRequest?
+    @State private var createdNotebookRoute: [LibraryRoute]?
     @State private var editingFolder: LibraryFolder?
     @State private var renameID: UUID?
     @State private var renameText = ""
@@ -130,6 +136,27 @@ struct FolderContentView: View {
     private var folder: LibraryFolder? { folderID.flatMap { store.folder(id: $0) } }
     private var subfolders: [LibraryFolder] { store.subfolders(of: folderID) }
     private var docs: [ScanDocument] { store.documents(in: folderID) }
+
+    /// Résumé accessible des propriétés réellement enregistrées, sans modifier l'apparence de la tuile.
+    private func notebookDescription(_ doc: ScanDocument) -> String {
+        var parts = [doc.lectureTemplate == nil ? "Carnet libre" : "Cours avec diapos"]
+        if let page = doc.slides.first(where: { !$0.isCover }) {
+            let paper = PaperSpec.of(page, in: doc)
+            parts += [paper.style.label, paper.tone.label,
+                      page.lecture?.landscape == true || (page.lecture == nil && (page.landscape ?? doc.landscape ?? false)) ? "Paysage" : "Portrait"]
+            if let template = page.lecture { parts.append("\(template.count) diapos par page") }
+        }
+        if doc.slides.contains(where: { $0.isCover }) {
+            parts.append("Avec couverture")
+            if let i = Swatches.covers.firstIndex(of: doc.coverHex ?? ""), Swatches.coverNames.indices.contains(i) {
+                parts.append(Swatches.coverNames[i])
+            }
+            parts.append((doc.coverStyle.flatMap(CoverStyle.init(rawValue:)) ?? .classic).label)
+            parts.append(doc.coverLabel.flatMap(CoverLabel.init(rawValue:))?.label ?? "Auto")
+            parts.append(NoteFonts.label(doc.coverFont ?? "system-serif"))
+        }
+        return parts.joined(separator: ", ")
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -182,6 +209,8 @@ struct FolderContentView: View {
                                     .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
                             }
                             .buttonStyle(PressStyle())
+                            .accessibilityIdentifier("library.notebook.\(doc.id.uuidString)")
+                            .accessibilityValue(notebookDescription(doc))
                             .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
                             .overlay(alignment: .topTrailing) {
                                 if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
@@ -308,11 +337,14 @@ struct FolderContentView: View {
                 }
             }
         }
-        .sheet(item: $newNotebookRequest) { req in
+        .sheet(item: $newNotebookRequest, onDismiss: {
+            guard let route = createdNotebookRoute else { return }
+            createdNotebookRoute = nil
+            path.append(contentsOf: route)
+        }) { req in
             NewNotebookSheet(folderID: req.folder?.id ?? folderID, startAsLecture: req.asCourse) { id in
+                createdNotebookRoute = (req.folder.map { [.folder($0.id)] } ?? []) + [.notebook(id)]
                 newNotebookRequest = nil
-                if let f = req.folder { path.append(.folder(f.id)) }
-                path.append(.notebook(id))
             }
             .environment(store)
         }
@@ -807,6 +839,9 @@ struct NewNotebookSheet: View {
     @State private var lecture = false                 // « Cours avec diapos » : pages à cadres du mode cours
     @State private var lectureTemplate = LectureTemplate()
     @State private var lectureAppearance = LectureTemplate.legacyNoteAppearance
+    @State private var creating = false
+    @State private var pendingCreation: UUID?
+    @State private var creationError: String?
 
     var body: some View {
         NavigationStack {
@@ -869,33 +904,78 @@ struct NewNotebookSheet: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
+            .accessibilityIdentifier("newNotebook.form")
             .scrollDismissesKeyboard(.interactively)
+            .disabled(creating || pendingCreation != nil)
+            .safeAreaInset(edge: .bottom) {
+                if let creationError {
+                    Text(creationError)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Theme.card)
+                        .accessibilityIdentifier("newNotebook.creationError")
+                }
+            }
             .background(Theme.panel.ignoresSafeArea())
             .navigationTitle("Nouveau carnet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(pendingCreation == nil ? "Annuler" : "Fermer") { dismiss() }
+                        .disabled(creating)
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Créer") {
-                        let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
-                                                       paper: paper, tone: tone, folderID: folderID,
-                                                       coverFont: coverFont, landscape: landscape, horizontal: horizontal)
-                        if cover {
-                            store.setCoverStyle(coverStyle.rawValue, for: doc.id)
-                            store.setCoverLabel(coverLabel, for: doc.id)
-                        }
-                        if lecture { store.startLectureNotebook(doc.id, template: lectureTemplate, appearance: lectureAppearance) }
-                        onCreate(doc.id)
+                    if creating {
+                        ProgressView().accessibilityLabel("Création du carnet")
+                    } else {
+                        Button(pendingCreation == nil ? "Créer" : "Réessayer") { createNotebook() }
+                            .bold()
+                            .accessibilityIdentifier("newNotebook.create")
                     }
-                    .bold()
                 }
             }
         }
         .presentationDetents([.large])
         .presentationCornerRadius(28)
         .modifier(PageSizedSheet())
+        .interactiveDismissDisabled(creating)
         .onAppear { if startAsLecture { lecture = true } }
         .lavenderPanel()       // fenêtre claire : texte foncé lisible même en mode sombre
+    }
+
+    private func createNotebook() {
+        guard !creating else { return }
+        creating = true
+        creationError = nil
+        Task { @MainActor in
+            await Task.yield()
+            let id: UUID
+            if let pendingCreation {
+                id = pendingCreation
+            } else {
+                let doc = store.createDocument(title: title, cover: cover, coverHex: coverHex,
+                                               paper: paper, tone: tone, folderID: folderID,
+                                               coverFont: coverFont, landscape: landscape, horizontal: horizontal,
+                                               coverStyle: cover ? coverStyle.rawValue : nil, coverLabel: coverLabel,
+                                               lectureTemplate: lecture ? lectureTemplate : nil,
+                                               lectureAppearance: lecture ? lectureAppearance : nil)
+                id = doc.id
+                pendingCreation = id
+                if store.hasPendingWrites(for: id) {
+                    creating = false
+                    creationError = store.persistenceError ?? "Impossible d'enregistrer le carnet."
+                    return
+                }
+            }
+            guard store.retryNotebookCreation(id) else {
+                creating = false
+                creationError = store.persistenceError ?? "Impossible d'enregistrer le carnet. Réessaie."
+                return
+            }
+            onCreate(id)
+        }
     }
 
     /// Aperçu en direct : couverture + première page, dans l'orientation choisie.

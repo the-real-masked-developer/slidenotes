@@ -79,6 +79,8 @@ struct CoverColorPicker: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .accessibilityIdentifier("coverColor.\(i)")
+                .accessibilityAddTraits(hex == h ? .isSelected : [])
             }
         }
     }
@@ -97,6 +99,7 @@ struct CoverStylePicker: View {
                     CoverThumb(cover: CoverInfo(title: title.isEmpty ? "Mon cours" : title, colorHex: hex, date: .now,
                                                 font: font, style: st.rawValue, label: label), width: 76)
                 } action: { withAnimation(Motion.snappy) { style = st } }
+                .accessibilityIdentifier("coverStyle.\(st.rawValue)")
             }
         }
     }
@@ -139,6 +142,7 @@ struct CoverFontPicker: View {
                         Text("Aa").font(NoteFonts.font(f.id, size: 30, bold: true)).foregroundStyle(Theme.ink)
                     }
                 } action: { withAnimation(Motion.snappy) { font = f.id } }
+                .accessibilityIdentifier("coverFont.\(f.id)")
             }
             Button { showAll = true } label: {
                 VStack(spacing: 5) {
@@ -166,6 +170,7 @@ struct PaperTypePicker: View {
                 OptionTile(label: p.label, selected: style == p, width: 64) {
                     PaperPreview(style: p, tone: tone)
                 } action: { withAnimation(Motion.snappy) { style = p } }
+                .accessibilityIdentifier("paperStyle.\(p.rawValue)")
             }
         }
     }
@@ -179,6 +184,7 @@ struct PaperTonePicker: View {
                 OptionTile(label: t.label, selected: tone == t, width: 56) {
                     PaperPreview(style: .blank, tone: t)
                 } action: { withAnimation(Motion.snappy) { tone = t } }
+                .accessibilityIdentifier("paperTone.\(t.rawValue)")
             }
         }
     }
@@ -193,9 +199,11 @@ struct LayoutPickers: View {
             OptionTile(label: "Portrait", selected: !landscape, width: 64) {
                 ZStack { Theme.card; RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 30, height: 42).shadow(radius: 1) }
             } action: { withAnimation(Motion.snappy) { landscape = false } }
+            .accessibilityIdentifier("layout.portrait")
             OptionTile(label: "Paysage", selected: landscape, width: 64) {
                 ZStack { Theme.card; RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 46, height: 32).shadow(radius: 1) }
             } action: { withAnimation(Motion.snappy) { landscape = true } }
+            .accessibilityIdentifier("layout.landscape")
             Divider().frame(height: 80)
             OptionTile(label: "Défilement vertical", selected: !horizontal, width: 64) {
                 ZStack {
