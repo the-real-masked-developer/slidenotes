@@ -557,12 +557,17 @@ final class PageCompositionTests: XCTestCase {
 
         // RG-68 : traverser plusieurs traits déjà enregistrés, pas uniquement le dernier.
         let rows: [CGFloat] = [25, 55, 85]
-        let strokes = rows.enumerated().map { index, y in
-            let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
-                (CGPoint(x: 20 + $0 * 2, y: y), Double($0) * 0.01, 4)
+        var strokes: [PKStroke] = []
+        for (index, y) in rows.enumerated() {
+            var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+            for point in 0...40 {
+                let x = CGFloat(20 + point * 2)
+                let time = Double(point) * 0.01
+                samples.append((CGPoint(x: x, y: y), time, CGFloat(4)))
             }
-            return GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples,
-                                         created: Date(timeIntervalSince1970: Double(index + 1)))
+            let created = Date(timeIntervalSince1970: Double(index + 1))
+            let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: created)
+            strokes.append(stroke)
         }
         let stored = try PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation())
         let multiCut = InkEraser.coverage([CGPoint(x: 60, y: 12), CGPoint(x: 60, y: 98)], width: 14)
