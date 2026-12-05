@@ -1599,9 +1599,9 @@ final class NotebookEditorModel {
         set { store.setShowSlideText(newValue, for: docID) }
     }
 
-    /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (oui par défaut).
+    /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (non par défaut).
     var keepSchemaText: Bool {
-        get { document?.schemaText ?? SettingsKeys.schemaTextByDefault }
+        get { CaptureDisplayDefaults.resolvedSchemaText(notebook: document?.schemaText, device: SettingsKeys.schemaTextByDefault) }
         set { store.setSchemaText(newValue, for: docID) }
     }
 

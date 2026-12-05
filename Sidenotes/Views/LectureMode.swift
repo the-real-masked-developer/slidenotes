@@ -334,6 +334,35 @@ struct MiniLecturePage: View {
     }
 }
 
+/// Contour commun des notes, en coordonnées de page. Les rectangles historiques
+/// conservent leurs coins arrondis ; le L forme un seul contour sans trait de jonction.
+enum LectureNoteOutline {
+    static func path(for region: LectureGrid.NoteRegion, radius: CGFloat) -> Path {
+        if region.rectangles.count == 1, let rect = region.rectangles.first {
+            return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+        }
+        let points = region.outline
+        guard points.count >= 3 else { return Path() }
+        func near(_ corner: CGPoint, toward neighbor: CGPoint) -> CGPoint {
+            let dx = neighbor.x - corner.x, dy = neighbor.y - corner.y
+            let length = hypot(dx, dy)
+            guard length > 0 else { return corner }
+            let t = min(radius / length, 0.5)
+            return CGPoint(x: corner.x + dx * t, y: corner.y + dy * t)
+        }
+        return Path { path in
+            for i in points.indices {
+                let corner = points[i]
+                let before = near(corner, toward: points[(i + points.count - 1) % points.count])
+                let after = near(corner, toward: points[(i + 1) % points.count])
+                if i == 0 { path.move(to: before) } else { path.addLine(to: before) }
+                path.addQuadCurve(to: after, control: corner)
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
 /// Aperçu fidèle d'une page à cadres : diapos (les premières remplies), cadre suivant, zones de notes.
 struct LecturePagePreview: View {
     let template: LectureTemplate
@@ -354,11 +383,16 @@ struct LecturePagePreview: View {
                        lineWidth: 1)
             let f = template.frames
             if !mini {
-                for (i, z) in (f.notes + (f.extra.map { [$0] } ?? [])).enumerated() {
-                    let zr = r(z)
-                    if noteFrames {
-                        ctx.fill(Path(roundedRect: zr, cornerRadius: 4), with: .color(Theme.lavender.opacity(0.22)))
+                let regions = template.noteRegions
+                if noteFrames {
+                    let transform = CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: ox, ty: oy)
+                    for region in regions {
+                        let outline = LectureNoteOutline.path(for: region, radius: 4 / max(k, 0.001)).applying(transform)
+                        ctx.fill(outline, with: .color(Theme.lavender.opacity(0.22)))
                     }
+                }
+                for (i, z) in regions.flatMap(\.rectangles).enumerated() {
+                    let zr = r(z)
                     if template.keyboardNotes {
                         for j in 0..<(i < 2 ? 3 : 0) {
                             let w = zr.width * [0.8, 0.62, 0.7][j]

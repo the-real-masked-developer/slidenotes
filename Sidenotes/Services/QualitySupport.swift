@@ -1,6 +1,14 @@
 import Foundation
 import CoreGraphics
 
+/// Valeurs d'affichage, indépendantes du texte OCR conservé.
+enum CaptureDisplayDefaults {
+    static let schemaText = false
+    static func resolvedSchemaText(notebook: Bool?, device: Bool?) -> Bool {
+        notebook ?? device ?? schemaText
+    }
+}
+
 /// Découpe sans perte de caractères, avec préférence pour une frontière de ligne.
 enum TextChunks {
     static func split(_ text: String, limit: Int) -> [String] {

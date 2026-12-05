@@ -681,6 +681,10 @@ struct LectureTemplate: Codable, Equatable {
         LectureGrid.frames(page: pageSize, landscape: landscape, count: count, aspect: aspect, large: large)
     }
 
+    var noteRegions: [LectureGrid.NoteRegion] {
+        LectureGrid.noteRegions(page: pageSize, landscape: landscape, count: count, aspect: aspect, large: large)
+    }
+
     init() {}
 
     private enum CodingKeys: String, CodingKey { case landscape, count, ratio, large, keyboardNotes }

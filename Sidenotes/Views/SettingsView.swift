@@ -8,7 +8,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.autoCaptureDefault) private var autoCapture = true
     @AppStorage(SettingsKeys.enhanceDefault) private var enhance = false
     @AppStorage(SettingsKeys.showSlideTextKey) private var showSlideText = false
-    @AppStorage(SettingsKeys.schemaTextKey) private var schemaText = true
+    @AppStorage(SettingsKeys.schemaTextKey) private var schemaText = CaptureDisplayDefaults.schemaText
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
     @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
@@ -172,7 +172,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Pages")
                 } footer: {
-                    Text("Dans le carnet, le menu Exporter propose Goodnotes (bêta) et PDF avec aperçu.")
+                    Text("Ces valeurs sont les réglages de départ des nouveaux carnets. Les pages existantes conservent leurs réglages. Dans le carnet, le menu Exporter propose Goodnotes (bêta) et PDF avec aperçu.")
                 }
                 }
 
@@ -619,7 +619,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .capture: return "Appareil photo, flash, capture automatique et placement des diapos."
-        case .pages: return "Papier par défaut et écriture au clavier."
+        case .pages: return "Valeurs par défaut des nouveaux carnets : papier et écriture au clavier."
         case .ia: return "Fournisseur d'IA, clés, notes en marge, images et coûts."
         case .data: return "Emplacement de la bibliothèque (iCloud), sauvegardes et partage avec ton PC."
         case .app: return "Mises à jour, icône et thème de l'app."

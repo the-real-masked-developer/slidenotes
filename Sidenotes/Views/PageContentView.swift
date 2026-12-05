@@ -1144,12 +1144,13 @@ struct LectureFramesView: View {
         let next = LectureGrid.nextSlot(filled: filled, count: f.slots.count)
         ZStack(alignment: .topLeading) {
             Color.clear
-            ForEach(Array((noteFrames ? f.notes + (f.extra.map { [$0] } ?? []) : []).enumerated()), id: \.offset) { _, r in
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Theme.lavender.opacity(0.16))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lavender.opacity(0.55), lineWidth: 0.6))
-                    .frame(width: r.width, height: r.height)
-                    .offset(x: r.minX, y: r.minY)
+            if noteFrames {
+                ForEach(Array(template.noteRegions.enumerated()), id: \.offset) { _, region in
+                    let outline = LectureNoteOutline.path(for: region, radius: 6)
+                    outline.fill(Theme.lavender.opacity(0.16))
+                        .overlay(outline.stroke(Theme.lavender.opacity(0.55), lineWidth: 0.6))
+                        .frame(width: template.pageSize.width, height: template.pageSize.height, alignment: .topLeading)
+                }
             }
             if hints {
                 ForEach(Array(f.slots.enumerated()), id: \.offset) { i, r in

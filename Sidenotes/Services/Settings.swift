@@ -48,9 +48,9 @@ enum SettingsKeys {
     /// Afficher le texte lu sous la photo (par défaut : non ; il est quand même lu pour la recherche et l'IA).
     static let showSlideTextKey = "photo.showText"
     static var showSlideTextByDefault: Bool { UserDefaults.standard.object(forKey: showSlideTextKey) as? Bool ?? false }
-    /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : oui ; toujours conservé en mémoire).
+    /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : non ; toujours conservé en mémoire).
     static let schemaTextKey = "ocr.schemaText"
-    static var schemaTextByDefault: Bool { UserDefaults.standard.object(forKey: schemaTextKey) as? Bool ?? true }
+    static var schemaTextByDefault: Bool { CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: UserDefaults.standard.object(forKey: schemaTextKey) as? Bool) }
 }
 
 enum Keychain {

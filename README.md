@@ -484,7 +484,7 @@ La mini-barre :
 ### Lecture du texte de la diapo 🔤
 **Par défaut, le texte n'est pas affiché sous la photo** (il est quand même lu, pour la recherche, les flashcards et l'IA). Pour l'afficher : *Réglages › Photos de diapo › Afficher le texte de la diapo sous la photo*, ou pour un seul carnet *⋯ › Carnet › Texte de la diapo sous la photo*. Touche **📝** dans la mini-barre d'une photo pour l'afficher sur cette photo seulement.
 
-**Texte des schémas** (diapo avec un schéma et du texte) : *Garder le texte des schémas* (activé par défaut) garde les étiquettes du schéma dans le texte affiché ; désactivé, seul le texte de la diapo est affiché. Dans les deux cas, tout reste enregistré.
+**Texte des schémas** (diapo avec un schéma et du texte) : *Garder le texte des schémas* (désactivé par défaut) garde les étiquettes du schéma dans le texte affiché ; désactivé, seul le texte de la diapo est affiché. Dans les deux cas, tout reste enregistré.
 
 L'app retape le texte de la diapo **sans rien perdre** et dans le bon ordre :
 - le **titre** d'abord, puis le texte **colonne par colonne**, même quand un schéma occupe la moitié de la diapo ;
@@ -577,7 +577,7 @@ Les réglages sont rangés en **onglets** en haut de l'écran :
 | Onglet | Contenu |
 |---|---|
 | **Photo** | Flash, capture automatique, retouche de l'image, **accès à la galerie**, placement des diapos |
-| **Pages** | Papier par défaut, écriture au clavier (police, taille) |
+| **Pages** | Valeurs de départ des nouveaux carnets : papier, écriture au clavier (police, taille) |
 | **IA** | Fournisseur (Gemini par défaut), clés, notes en marge, images, coûts |
 | **Données** | Emplacement de la bibliothèque (iCloud Drive), sauvegardes, **partage avec ton PC** (Wi-Fi, appareils jumelés) |
 | **App** | **Compagnon** (afficher ou masquer, bulles), mises à jour, icône, thème |
@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#55 (candidat)** : fond des zones de notes en L en portrait, cadres de diapos inchangés ; texte des schémas masqué par défaut sans supprimer l'OCR ; clarification des valeurs de départ des nouveaux carnets. Édition clavier en L et réglages par bloc encore à compléter. |
 | 05/12/2026 | **Courbe du stylet (#55)** : courbe lissée sans cassure, bouton Réinitialiser (défaut global du carnet, ou linéaire d'usine dans Réglages). |
 | 05/12/2026 | **Grande plume (#55)** : correction locale des surépaisseurs aux angles au-delà de 14 pt, y compris les points voisins. Segments droits et courbes douces inchangés. À vérifier sur appareil. |
 | 05/12/2026 | **Réorganisation des diapos (#55)** : glisser une diapo dans un cadre insère la photo et décale les autres, même entre pages de cours ; les zones de notes restent à leur place. À vérifier sur appareil. |

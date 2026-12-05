@@ -393,6 +393,11 @@ func lectureNoteRegionChecks() {
     }
 }
 lectureNoteRegionChecks()
+// #55 D07 : les choix explicites restent prioritaires, y compris OFF.
+require(!CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: nil), "D07 : schémas masqués par défaut")
+require(CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: true), "D07 : choix appareil ON conservé")
+require(!CaptureDisplayDefaults.resolvedSchemaText(notebook: false, device: true), "D07 : choix carnet OFF prioritaire")
+require(CaptureDisplayDefaults.resolvedSchemaText(notebook: true, device: false), "D07 : choix carnet ON prioritaire")
 // Garde de version : un appareil plus ancien ne réécrit jamais un carnet plus récent.
 require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(stored: 2, app: 2), "carnet ancien ou du même format : modifiable")
 require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")
