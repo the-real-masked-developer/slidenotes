@@ -20,8 +20,18 @@ final class SidenotesUITests: XCTestCase {
     /// Premier lancement : on garde la bibliothèque dans l'app (pas d'explorateur de fichiers dans les tests).
     private func passSetup() {
         let later = app.buttons["Plus tard : garder dans l'app"]
-        if later.waitForExistence(timeout: 6) { later.tap() }
-        XCTAssertTrue(app.buttons["Nouveau carnet"].firstMatch.waitForExistence(timeout: 15), "L'accueil s'affiche")
+        let home = app.buttons["Nouveau carnet"].firstMatch
+        // Une seule attente : l'accueil peut être présent derrière l'overlay
+        // de configuration, donc il doit être réellement accessible au toucher.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (later.exists && later.isHittable) || (home.exists && home.isHittable)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 21), .completed, "L'accueil ou la configuration s'affiche")
+        if later.exists && later.isHittable {
+            later.tap()
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: home)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 15), .completed, "L'accueil est accessible après la configuration")
+        }
     }
 
     private func shot(_ name: String) {

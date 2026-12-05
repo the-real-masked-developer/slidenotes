@@ -184,6 +184,32 @@ enum ReorderMath {
         guard gap != from, gap != from + 1 else { return nil }
         return gap > from ? gap - 1 : gap
     }
+
+    /// Même sémantique que Array.move : le gap est exprimé avant retrait.
+    static func moving<T>(_ values: [T], sources: IndexSet, gap: Int) -> [T] {
+        let bounded = min(max(gap, 0), values.count)
+        let indices = sources.filter { values.indices.contains($0) }
+        let moving = indices.map { values[$0] }
+        let removed = Set(indices)
+        var result = values.indices.filter { !removed.contains($0) }.map { values[$0] }
+        let destination = bounded - indices.filter { $0 < bounded }.count
+        result.insert(contentsOf: moving, at: destination)
+        return result
+    }
+}
+
+enum PagePullMath {
+    static func overscroll(offset: CGFloat, viewport: CGFloat, content: CGFloat,
+                           leading: CGFloat, trailing: CGFloat) -> CGFloat {
+        let end = max(-leading, content - viewport + trailing)
+        return max(0, offset - end)
+    }
+
+    static func progress(armed: Bool, overscroll: CGFloat, forward: CGFloat,
+                         cross: CGFloat, threshold: CGFloat) -> CGFloat {
+        guard armed, threshold > 0, forward > abs(cross) else { return 0 }
+        return min(1, max(0, min(overscroll, forward) / threshold))
+    }
 }
 
 /// Mode cours : la diapo visée est-elle une NOUVELLE diapo (et pas celle déjà prise) ?
@@ -259,14 +285,27 @@ enum SlideShape {
 
 /// Couverture : étiquette du titre réellement utilisée et couleur du texte (règles testées en CI).
 enum CoverLayout {
-    static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none"]
-    static let styles: [String] = ["classic", "minimal", "band", "framed", "gradient", "notebook"]
+    static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none", "cartouche", "finePill"]
+    static let styles: [String] = ["classic", "minimal", "band", "framed", "gradient", "notebook", "edition", "silence", "colophon", "intervalle"]
+
+    /// Rayon de 5 px sur la vignette de référence HTML de 190 px.
+    static func studioCartoucheRadius(width: CGFloat) -> CGFloat { width * 5 / 190 }
+
+    static func studioLightText(_ hex: String) -> Bool {
+        let raw = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard raw.count == 6, let rgb = UInt32(raw, radix: 16) else { return true }
+        func channel(_ shift: UInt32) -> Double {
+            let v = Double((rgb >> shift) & 255) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) <= 0.37
+    }
 
     /// Étiquette de chaque style quand on n'en choisit pas (« Auto »).
     static func styleDefault(_ style: String?) -> String {
         switch style ?? "classic" {
         case "classic", "notebook": return "card"
-        case "minimal", "band", "framed", "gradient": return "none"
+        case "minimal", "band", "framed", "gradient", "edition", "silence", "colophon", "intervalle": return "none"
         default: return "card"
         }
     }
@@ -280,13 +319,13 @@ enum CoverLayout {
     /// Le titre est-il posé directement sur la couleur du carnet (texte blanc) ? Sinon : sur le papier
     /// (étiquette pleine, ou style à fond papier) avec un texte foncé — clair si le papier est « Nuit ».
     static func titleOnColor(style: String?, label: String) -> Bool {
-        guard label == "none" || label == "outline" else { return false }
-        return (style ?? "classic") != "framed"
+        guard label == "none" || label == "outline" || label == "finePill" else { return false }
+        return !["framed", "edition", "intervalle"].contains(style ?? "classic")
     }
 
     /// Couleur du texte : clair sur la couleur du carnet ou sur un papier sombre, foncé sinon.
     static func lightText(style: String?, label: String, darkPaper: Bool) -> Bool {
-        titleOnColor(style: style, label: label) || darkPaper
+        label != "cartouche" && (titleOnColor(style: style, label: label) || darkPaper)
     }
 }
 
@@ -446,6 +485,16 @@ enum GPenTMath {
     /// Diamètre de la mine en points écran ; aucune limite arbitraire pour
     /// les grandes mines. Le marqueur de position des très petites mines
     /// est un élément UI distinct de cette mesure.
+    /// Estimation de l'attaque GPen T, calculée comme le premier point.
+    /// La force avant contact est inconnue : estimation faible, pas une mesure.
+    static func hoverWidth(_ nib: Nib, nominal: CGFloat, azimuth: CGFloat?, altitude: CGFloat?,
+                           pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        let w = width(nib, nominal: nominal, pressure: 0.1, direction: 0,
+                      azimuth: azimuth, altitude: altitude,
+                      pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+        return nib == .fountain ? fountainAttack(width: w, nominal: nominal, distance: 0) : w
+    }
+
     static func hoverDiameter(width: CGFloat, zoom: CGFloat) -> CGFloat? {
         guard width.isFinite, zoom.isFinite, width > 0, zoom > 0 else { return nil }
         let diameter = width * zoom
@@ -711,6 +760,20 @@ enum InkHitGeometry {
 /// rang sont ajoutés au-dessus des rangs existants.
 enum ObjectLayerOrder {
     enum Action { case front, back, forward, backward }
+    // Repères virtuels, jamais stockés comme objets ni sélectionnés au lasso.
+    static let keyboardBoundary = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    static let inkBoundary = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+    static func moveWithinPlanes(_ order: [UUID], selected: Set<UUID>, action: Action) -> [UUID] {
+        guard let keyboard = order.firstIndex(of: keyboardBoundary),
+              let ink = order.firstIndex(of: inkBoundary), keyboard < ink else {
+            return move(order, selected: selected, action: action)
+        }
+        let behind = move(Array(order[..<keyboard]), selected: selected, action: action)
+        let middle = move(Array(order[(keyboard + 1)..<ink]), selected: selected, action: action)
+        let front = move(Array(order[(ink + 1)...]), selected: selected, action: action)
+        return behind + [keyboardBoundary] + middle + [inkBoundary] + front
+    }
     static func sorted(_ entries: [(UUID, Int?)]) -> [UUID] {
         entries.enumerated().sorted { a, b in
             switch (a.element.1, b.element.1) {
@@ -1065,8 +1128,8 @@ enum LectureGrid {
 /// ne doit jamais réécrire un carnet d'une version plus récente : il effacerait ce qu'il ne connaît pas (les cadres
 /// du mode cours, par exemple). Il l'ouvre en lecture seule et demande la mise à jour.
 enum NotebookFormat {
-    /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo).
-    static let current = 2
+    /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
+    static let current = 3
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

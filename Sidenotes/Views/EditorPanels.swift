@@ -229,6 +229,9 @@ struct MorePanel: View {
                     .padding(12)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     toggleRow("Dessiner avec le doigt", icon: "hand.draw", isOn: $model.fingerDrawing)
+                    toggleRow("Lasso au doigt sur les pages clavier", icon: "lasso", isOn: $model.keyboardFingerLasso)
+                    Text("Sinon, seul le stylet trace le lasso ; le doigt fait défiler.")
+                        .font(.caption).foregroundStyle(.secondary)
                     toggleRow("Notes de l'IA après chaque photo", icon: "sparkles", isOn: Binding(
                         get: { model.autoAINotes }, set: { model.autoAINotes = $0 }))
                     toggleRow("Texte de la diapo sous la photo", icon: "text.below.photo", isOn: Binding(

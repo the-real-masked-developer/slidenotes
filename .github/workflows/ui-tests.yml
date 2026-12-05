@@ -1,11 +1,18 @@
 name: Tests de l'interface (iPad simulé)
 
-# Joue automatiquement les tests de docs/TESTS.md qui n'ont pas besoin d'Apple Pencil, de caméra, d'iCloud
-# ni de deux appareils, sur un iPad simulé, et garde les captures d'écran. Ne bloque pas la fabrication de l'IPA.
+# Compilation commune, quatre groupes isolés, aucun test supprimé.
 on:
   push:
     branches: [main, 'claude/**', 'chatgpt/**']
-    paths: ['Sidenotes/**', 'UITests/**', 'InkTests/**', 'tests/**', 'project.yml', '.github/workflows/ui-tests.yml']
+    paths:
+      - 'Sidenotes/**'
+      - 'UITests/**'
+      - 'InkTests/**'
+      - 'project.yml'
+      - '.github/workflows/ui-tests.yml'
+      - 'scripts/*ui_test_shards.py'
+      - 'scripts/render_app_icons.swift'
+      - 'docs/design/approved/knowledge-flow-palettes.json'
   workflow_dispatch:
 
 permissions:
@@ -16,26 +23,101 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ui-tests:
-    runs-on: macos-latest
-    timeout-minutes: 60
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.partition.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Vérifier la partition
+        id: partition
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_ui_test_shards.py'
+          matrix=$(python3 scripts/ui_test_shards.py plan)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
+  build-tests:
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Choisir Xcode 26
         run: |
+          set -euo pipefail
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then echo "Xcode 26 introuvable"; ls -d /Applications/Xcode*.app; exit 1; fi
+          test -n "$XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
-
+          mkdir -p test-package
+          basename "$XCODE" > test-package/xcode-app.txt
+          xcodebuild -version | tee test-package/xcode-version.txt
+          uname -m > test-package/architecture.txt
       - name: Générer le projet Xcode
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: Compiler une seule fois
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing \
+            -project Sidenotes.xcodeproj \
+            -scheme Sidenotes \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-tests 2>&1 | tee build-tests.log
+          test -n "$(find build-tests/Build/Products -maxdepth 1 -name '*.xctestrun' -print -quit)"
+          # tar conserve les permissions et liens symboliques des bundles.
+          mv build-tests/Build/Products test-package/Products
+          tar -czf simulator-tests.tar.gz -C test-package .
+      - name: Transférer les binaires de test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-test-products
+          path: simulator-tests.tar.gz
+          retention-days: 14
+          overwrite: true
+          compression-level: 0
+          if-no-files-found: error
+      - name: Conserver le journal de compilation
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-build-log-${{ github.run_attempt }}
+          path: build-tests.log
+          if-no-files-found: ignore
+          retention-days: 14
 
+  ui-tests:
+    needs: [plan, build-tests]
+    name: Tests / ${{ matrix.group }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simulator-test-products
+          digest-mismatch: error
+      - name: Vérifier la compatibilité des binaires
+        run: |
+          set -euo pipefail
+          mkdir -p test-package results
+          tar -xzf simulator-tests.tar.gz -C test-package
+          XCODE="/Applications/$(cat test-package/xcode-app.txt)"
+          test -d "$XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version | diff - test-package/xcode-version.txt
+          uname -m | diff - test-package/architecture.txt
       - name: Choisir un iPad simulé
         run: |
           python3 - <<'PY' >> "$GITHUB_ENV"
@@ -60,58 +142,52 @@ jobs:
           PY
           cat "$GITHUB_ENV"
 
-      # Exécuter d'abord les tests d'encre : ne pas attendre la campagne
-      # UI complète pour découvrir un échec raster. Les deux restent requis.
-      - name: Tester l'encre et les marges
+      - name: Exécuter le groupe sans recompiler
+        env:
+          FILTERS: ${{ toJSON(matrix.filters) }}
+          EXPECTED: ${{ toJSON(matrix.expected) }}
         run: |
+          set -euo pipefail
           xcrun simctl boot "$SIM_UDID" || true
-          set +e
-          xcodebuild test \
-            -project Sidenotes.xcodeproj \
-            -scheme Sidenotes \
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          XCTESTRUN=$(find test-package/Products -maxdepth 1 -name '*.xctestrun' -print -quit)
+          test -n "$XCTESTRUN"
+          python3 -c 'import json,os; print("\n".join("-only-testing:"+s for s in json.loads(os.environ["FILTERS"])))' > filters.txt
+          args=()
+          while IFS= read -r filter; do args+=("$filter"); done < filters.txt
+          xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
             -destination "id=$SIM_UDID" \
-            -derivedDataPath build-tests \
-            -only-testing:SidenotesInkTests \
-            -resultBundlePath ink-tests.xcresult > ink-tests.log 2>&1
-          STATUS=$?
-          grep -E "Test Case .*(passed|failed)|error:|: error|XCTAssert" ink-tests.log | tail -120
-          exit $STATUS
-
-      - name: Lancer les tests de l'interface
-        run: |
-          set +e
-          xcodebuild test \
-            -project Sidenotes.xcodeproj \
-            -scheme Sidenotes \
-            -destination "id=$SIM_UDID" \
-            -derivedDataPath build-tests \
-            -only-testing:SidenotesUITests \
-            -resultBundlePath ui-tests.xcresult > ui-tests.log 2>&1
-          STATUS=$?
-          grep -E "Test Case .*(passed|failed)|error:|: error|XCTAssert" ui-tests.log | tail -120
-          exit $STATUS
+            -parallel-testing-enabled NO \
+            -resultBundlePath results/tests.xcresult \
+            "${args[@]}" 2>&1 | tee results/tests.log
+          xcrun xcresulttool get test-results summary --path results/tests.xcresult > results/summary.json
+          python3 scripts/ui_test_shards.py verify --expected "$EXPECTED" \
+            --summary results/summary.json --log results/tests.log
+          cat results/summary.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Extraire les captures d'écran
         if: always()
         run: |
-          mkdir -p captures small
-          xcrun xcresulttool export attachments --path ui-tests.xcresult --output-path captures || true
-          ls -la captures | head -60
+          mkdir -p results/captures small
+          if [ ! -d results/tests.xcresult ]; then exit 0; fi
+          xcrun xcresulttool export attachments --path results/tests.xcresult --output-path results/captures || true
+          ls -la results/captures | head -60
           # Copie réduite de chaque capture, écrite dans le journal (lisible même sans télécharger l'artefact).
           python3 - <<'PY'
           import json, os, subprocess
-          manifest = os.path.join("captures", "manifest.json")
+          manifest = os.path.join("results/captures", "manifest.json")
           names = {}
           if os.path.exists(manifest):
               for test in json.load(open(manifest)):
                   for att in test.get("attachments", []):
                       names[att.get("exportedFileName")] = att.get("suggestedHumanReadableName") or att.get("exportedFileName")
-          for f in sorted(os.listdir("captures")):
+          for f in sorted(os.listdir("results/captures")):
               if not f.lower().endswith((".png", ".jpg", ".jpeg", ".heic")):
                   continue
               out = os.path.join("small", f.rsplit(".", 1)[0] + ".jpg")
               subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "55",
-                              os.path.join("captures", f), "--out", out], capture_output=True)
+                              os.path.join("results/captures", f), "--out", out], capture_output=True)
               if not os.path.exists(out):
                   continue
               data = subprocess.check_output(["base64", "-i", out]).decode().replace("\n", "")
@@ -121,13 +197,27 @@ jobs:
               print("CAPTURE-END")
           PY
 
-      - name: Garder les résultats
+      - name: Garder les résultats de ce groupe
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tests-interface
-          path: |
-            captures
-            ui-tests.log
-            ink-tests.log
+          name: tests-interface-${{ matrix.group }}-${{ github.run_attempt }}
+          path: results
           retention-days: 14
+          if-no-files-found: ignore
+
+  validation:
+    name: Validation globale iPad
+    if: always()
+    needs: [plan, build-tests, ui-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Exiger la réussite de tous les groupes
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build-tests.result }}
+          TESTS: ${{ needs.ui-tests.result }}
+        run: |
+          echo "Partition: $PLAN / Compilation: $BUILD / Groupes: $TESTS"
+          test "$PLAN" = success && test "$BUILD" = success && test "$TESTS" = success

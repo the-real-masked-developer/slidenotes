@@ -68,22 +68,22 @@ struct PageRenderView: View {
     var footer: String? = nil
 
     var body: some View {
-        PageContentView(content: page.content, textBoxes: page.textBoxes)
+        let marks = page.drawing.strokes.filter(InkOrder.isHighlight)
+        let marker: PageMarkerPresentation? = marks.isEmpty ? nil : .snapshot(PageMarkerSource.prepare(marks))
+        PageContentView(content: page.content, textBoxes: page.textBoxes,
+                        marker: marker, includeForegroundImages: false)
             .overlay(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    Color.clear
-                    // Comme dans le carnet : source-over sur le papier, puis encre au-dessus.
-                    if let d = drawingImage(highlights: true) {
-                        Image(uiImage: d.image).resizable()
-                            .frame(width: d.rect.width, height: d.rect.height)
-                            .position(x: d.rect.midX, y: d.rect.midY)
-                    }
-                    if let d = drawingImage(highlights: false) {
+                if let d = drawingImage() {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
                         Image(uiImage: d.image).resizable()
                             .frame(width: d.rect.width, height: d.rect.height)
                             .position(x: d.rect.midX, y: d.rect.midY)
                     }
                 }
+            }
+            .overlay(alignment: .topLeading) {
+                PageObjectsLayer(content: page.content, marker: marker, plane: 2)
             }
             .overlay(alignment: .bottomTrailing) {
                 if let footer {
@@ -93,14 +93,13 @@ struct PageRenderView: View {
     }
 
     /// Les tracés sont rendus en mode clair (sinon l'encre noire devient blanche en mode sombre).
-    private func drawingImage(highlights: Bool) -> (image: UIImage, rect: CGRect)? {
-        let drawing = PKDrawing(strokes: page.drawing.strokes.filter { InkOrder.isHighlight($0) == highlights })
+    private func drawingImage() -> (image: UIImage, rect: CGRect)? {
+        let drawing = PKDrawing(strokes: page.drawing.strokes.filter { !InkOrder.isHighlight($0) })
         guard !drawing.strokes.isEmpty else { return nil }
         let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
         var image = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = highlights ? GPenMarkerRenderer.render(drawing.strokes, rect: rect, scale: 3)
-                               : drawing.image(from: rect, scale: 3)
+            image = drawing.image(from: rect, scale: 3)
         }
         return (image: image, rect: rect)
     }

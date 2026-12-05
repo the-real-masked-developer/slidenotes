@@ -146,6 +146,18 @@ require(ReorderMath.destination(from: 0, gap: ReorderMath.gap(from: 0, dx: 90, s
 require(ReorderMath.destination(from: 5, gap: ReorderMath.gap(from: 5, dx: -180, slot: 30, count: 8)) == 0, "glisser jusqu'au début")
 require(ReorderMath.destination(from: 6, gap: ReorderMath.gap(from: 6, dx: 900, slot: 30, count: 8)) == 7, "glisser au-delà de la fin")
 
+// RG-32 : un carnet plus court que l'écran n'est pas déjà en dépassement.
+require(PagePullMath.overscroll(offset: -60, viewport: 900, content: 240, leading: 60, trailing: 90) == 0, "carnet court au repos")
+require(PagePullMath.overscroll(offset: 55, viewport: 900, content: 240, leading: 60, trailing: 90) == 115, "vrai dépassement carnet court")
+require(PagePullMath.progress(armed: false, overscroll: 400, forward: 400, cross: 0, threshold: 110) == 0, "zoom invalide le swipe")
+require(PagePullMath.progress(armed: true, overscroll: 400, forward: 5, cross: 0, threshold: 110) < 1, "pas d'ajout sans déplacement volontaire")
+require(PagePullMath.progress(armed: true, overscroll: 140, forward: 150, cross: 10, threshold: 110) == 1, "tirage volontaire")
+require(PagePullMath.progress(armed: true, overscroll: 140, forward: 120, cross: 160, threshold: 110) == 0, "geste transversal exclu")
+// RG-33 : déplacement multiple, y compris non contigu, ordre relatif conservé.
+require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 5) == [0, 2, 4, 1, 3], "groupe vers la fin")
+require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 0) == [1, 3, 0, 2, 4], "groupe vers le début")
+require(ReorderMath.moving([0, 1, 2, 3], sources: IndexSet([1, 2]), gap: 2) == [0, 1, 2, 3], "groupe déjà à destination")
+
 // MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
 var slideA = [UInt8](repeating: 230, count: 24 * 16)
 for i in stride(from: 30, to: 120, by: 3) { slideA[i] = 40 }                 // quelques lignes de texte
@@ -190,7 +202,7 @@ require(CoverLayout.label(style: "gradient", chosen: "inconnue") == "none", "val
 for st in CoverLayout.styles {
     for lb in CoverLayout.labels {
         require(CoverLayout.label(style: st, chosen: lb) == lb, "toute combinaison style × étiquette est possible")
-        let filled: Bool = lb != "none" && lb != "outline"
+        let filled: Bool = lb != "none" && lb != "outline" && lb != "finePill"
         if filled { require(!CoverLayout.titleOnColor(style: st, label: lb), "étiquette pleine : texte sur le papier") }
     }
 }
@@ -469,7 +481,20 @@ require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .front
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .back) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "arrière-plan")
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .forward) == [layerIDs[2], layerIDs[0], layerIDs[3], layerIDs[1], layerIDs[4]], "avancer d'un rang")
 require(ObjectLayerOrder.move(layerOrder, selected: pickedLayers, action: .backward) == [layerIDs[3], layerIDs[1], layerIDs[2], layerIDs[0], layerIDs[4]], "reculer d'un rang")
-print("PASS: object layer ordering")
+let behindID = layerIDs[0], middleID = layerIDs[1], frontID = layerIDs[2]
+let planes = [behindID, ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID]
+require(ObjectLayerOrder.move(planes, selected: [frontID], action: .back) == [frontID, behindID, ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary], "image derrière texte et encre")
+require(ObjectLayerOrder.move(planes, selected: [behindID], action: .front) == [ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID, behindID], "image devant texte et encre")
+require(ObjectLayerOrder.move(planes, selected: [frontID], action: .backward) == [behindID, ObjectLayerOrder.keyboardBoundary, middleID, frontID, ObjectLayerOrder.inkBoundary], "reculer franchit l'encre")
+require(ObjectLayerOrder.moveWithinPlanes(planes, selected: [frontID, middleID], action: .back) == planes, "sélection mixte garde ses plans")
+require(CoverLayout.styles.suffix(4) == ["edition", "silence", "colophon", "intervalle"], "collection approuvée uniquement")
+require(CoverLayout.labels.suffix(2) == ["cartouche", "finePill"], "deux étiquettes approuvées")
+require(CoverLayout.studioCartoucheRadius(width: 190) == 5, "cartouche 5 px à la taille de référence")
+require(CoverLayout.studioCartoucheRadius(width: 380) == 10, "proportions conservées")
+require(CoverLayout.studioLightText("#34433e") && !CoverLayout.studioLightText("#eeeeee"), "contraste Studio")
+require(!CoverLayout.lightText(style: "silence", label: "cartouche", darkPaper: true), "cartouche ivoire : texte foncé")
+require(CoverLayout.label(style: "edition", chosen: "glass") == "none", "choix refusé : repli Auto")
+print("PASS: object layer ordering and new cover variants")
 
 // MARK: RG-29 — Politique hybride de sauvegarde (horloge simulée)
 var batch = SaveBatch()
@@ -522,4 +547,13 @@ require(GPenTMath.hoverDiameter(width: 14, zoom: 2) == 28, "marker hover size")
 require(GPenTMath.hoverDiameter(width: 300, zoom: 5) == 1500, "wide pen hover not clipped in sizing")
 require(GPenTMath.hoverDiameter(width: 0.6, zoom: 0.5) == 0.3, "fine nib optical diameter")
 require(GPenTMath.hoverDiameter(width: .nan, zoom: 1) == nil, "invalid hover width")
+let lightBrush = GPenTMath.hoverWidth(.brush, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+let fixedBrush = GPenTMath.hoverWidth(.brush, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: false, tiltEnabled: false)
+require(lightBrush < fixedBrush && fixedBrush == 12, "hover pinceau : attaque légère si pression")
+require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) <= 4.3, "hover plume : plafond attaque")
+require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
+
+require(NotebookFormat.current == 3, "format des métadonnées Studio et plans image")
+require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
+require(!NotebookFormat.canWrite(stored: 4), "format futur : lecture seule")

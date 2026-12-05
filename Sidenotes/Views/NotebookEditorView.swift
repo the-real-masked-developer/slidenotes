@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// Carnet ouvert, façon GoodNotes : pages qui défilent, outils en haut, écriture directe.
 /// Onglets : plusieurs carnets ouverts, on passe de l'un à l'autre.
@@ -147,8 +148,12 @@ private struct PickerFolderLevel: View {
         }
         .navigationTitle(folderID.flatMap { store.folder(id: $0)?.name } ?? "Ouvrir dans un onglet")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $importingPDF, allowedContentTypes: [.pdf]) { result in
-            guard case .success(let url) = result else { return }
+        .nativeFileImporter(isPresented: $importingPDF, allowedContentTypes: [.pdf]) { result in
+            let url: URL
+            switch result {
+            case .success(let picked): url = picked
+            case .failure(let error): importError = error.localizedDescription; return
+            }
             importStep = "Préparation…"
             Task {
                 do {
@@ -551,8 +556,11 @@ private struct EditorScreen: View {
                               onPick: { datas, slides in insertPicked(datas, asSlides: slides) },
                               onSystemPicker: { photoAsImage = !g.asSlides; showPhotoPicker = true })
         }
-        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-            if case .success(let url) = result { model.insertPDF(from: url) }
+        .nativeFileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+            switch result {
+            case .success(let url): model.insertPDF(from: url)
+            case .failure(let error): model.toast = "Import impossible : " + error.localizedDescription
+            }
         }
         .onChange(of: photoItem) { _, item in importPhoto(item) }
         .alert("Fermer « \(store.document(closingTab ?? UUID())?.title ?? "ce carnet") » ?",
@@ -975,6 +983,14 @@ private struct EditorScreen: View {
             widthPresets($model.highlighterWidths, selected: $model.highlighterWidthIndex,
                          color: Color(hex: model.highlighterColors[model.highlighterColorIndex]),
                          range: NotebookEditorModel.highlighterWidthRange, dot: 0.6, tag: 10)
+            Button { showToolOptions.toggle() } label: {
+                Label("\(Int((model.highlighterOpacity * 100).rounded())) %", systemImage: "drop.halffull")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 8).frame(height: 34)
+                    .background(Theme.card, in: Capsule())
+            }
+            .accessibilityLabel("Opacité du surligneur")
+            .accessibilityValue("\(Int((model.highlighterOpacity * 100).rounded())) pour cent")
         case .eraser:
             penReturnButton
             highlighterSwitch

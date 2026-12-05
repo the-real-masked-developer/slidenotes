@@ -775,9 +775,13 @@ enum DataFolderPurpose: String, Identifiable {
 @MainActor
 enum DataFolderAction {
     static func choose(_ purpose: DataFolderPurpose, store: LibraryStore, done: @escaping (_ message: String, _ ok: Bool) -> Void) {
-        let start: URL? = purpose == .library ? StorageManager.shared.externalRoot : nil
-        FolderPicker.present(startingAt: start) { url in
-            guard let url else { return }
+        NativeDocumentPicker.present(types: [.folder]) { result in
+            let url: URL
+            switch result {
+            case .success(let picked?): url = picked
+            case .success(nil): return
+            case .failure(let error): done(message(for: error), false); return
+            }
             Task { @MainActor in
                 // Une sauvegarde automatique peut tourner (elle démarre juste après le choix du dossier de sauvegarde).
                 for _ in 0..<120 where BackupManager.shared.isRunning { try? await Task.sleep(for: .milliseconds(500)) }
@@ -810,50 +814,6 @@ enum DataFolderAction {
             }
         }
         return e.localizedDescription
-    }
-}
-
-/// Explorateur de dossiers présenté directement par UIKit, par-dessus ce qui est à l'écran
-/// (réglages, écran d'accueil du premier lancement). Pas de feuille SwiftUI intermédiaire :
-/// sur iPad en paysage, la feuille redimensionnée puis fermée faisait planter l'explorateur.
-@MainActor
-enum FolderPicker {
-    private static var delegate: Delegate?
-
-    static func present(startingAt start: URL? = nil, completion: @escaping (URL?) -> Void) {
-        guard delegate == nil, let top = topViewController() else { completion(nil); return }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
-        picker.allowsMultipleSelection = false
-        picker.shouldShowFileExtensions = true
-        if let start { picker.directoryURL = start }
-        picker.modalPresentationStyle = .formSheet
-        let d = Delegate { url in
-            delegate = nil
-            // On laisse l'explorateur se fermer complètement avant d'agir.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completion(url) }
-        }
-        delegate = d
-        picker.delegate = d
-        picker.presentationController?.delegate = d
-        top.present(picker, animated: true)
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first?.windows.first
-        var top = window?.rootViewController
-        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
-        return top
-    }
-
-    final class Delegate: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
-        let done: (URL?) -> Void
-        private var finished = false
-        init(done: @escaping (URL?) -> Void) { self.done = done }
-        private func finish(_ url: URL?) { guard !finished else { return }; finished = true; done(url) }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(urls.first) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
-        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil) }
     }
 }
 

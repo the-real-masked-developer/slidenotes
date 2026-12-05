@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftUI
 import PencilKit
 @testable import Sidenotes
 
@@ -209,8 +210,19 @@ final class GPenTRasterTests: XCTestCase {
     /// physiques et la pression réelle restent à valider sur iPad.
     @MainActor
     func testFountainAcuteJoinRaster() throws {
-        let points = (0...20).map { i in CGPoint(x: 20 + 2 * CGFloat(i), y: 28 + 0.6 * CGFloat(i)) }
-            + (1...20).map { i in CGPoint(x: 60 - 2 * CGFloat(i), y: 40 + 0.6 * CGFloat(i)) }
+        var points: [CGPoint] = []
+        for i in 0...20 {
+            let t = CGFloat(i)
+            let x: CGFloat = 20 + 2 * t
+            let y: CGFloat = 28 + 0.6 * t
+            points.append(CGPoint(x: x, y: y))
+        }
+        for i in 1...20 {
+            let t = CGFloat(i)
+            let x: CGFloat = 60 - 2 * t
+            let y: CGFloat = 40 + 0.6 * t
+            points.append(CGPoint(x: x, y: y))
+        }
         let rect = CGRect(x: 0, y: 0, width: 90, height: 80)
         for nominal in [CGFloat(2), 9, 12] {
             let original: [(CGPoint, TimeInterval, CGFloat)] = points.enumerated().map { i, p in
@@ -388,5 +400,103 @@ final class KeyboardPageMarginTests: XCTestCase {
         XCTAssertEqual(RichText.pageMargin(.infinity), 0)
         XCTAssertEqual(RichText.pageMargin(160), 120)
         XCTAssertEqual(RichText.pageMargin(-10), 0)
+    }
+}
+
+
+final class PageCompositionTests: XCTestCase {
+    @MainActor
+    func testTransparentImageMarkerPreservesAlphaAndText() throws {
+        // Trois bandes : trou transparent, alpha 50 %, opaque. Le texte
+        // simulé bleu en dessous doit rester intact dans le trou.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 24), format: format).image { c in
+            c.cgContext.setFillColor(UIColor.red.withAlphaComponent(0.5).cgColor)
+            c.cgContext.fill(CGRect(x: 20, y: 0, width: 20, height: 24))
+            c.cgContext.setFillColor(UIColor.red.cgColor)
+            c.cgContext.fill(CGRect(x: 40, y: 0, width: 20, height: 24))
+        }
+        let path = CGPath(rect: CGRect(x: 0, y: 0, width: 60, height: 24), transform: nil)
+        let marker = PageMarkerPresentation.snapshot([.vector(path, UIColor.yellow.withAlphaComponent(0.4).cgColor)])
+        let tinted = MarkedImage(marker: marker, center: CGPoint(x: 30, y: 12)) {
+            Image(uiImage: image).resizable().frame(width: 60, height: 24)
+        }
+        let renderer = ImageRenderer(content: tinted)
+        renderer.scale = 1
+        let isolated = try XCTUnwrap(renderer.uiImage)
+        XCTAssertLessThan(try pixel(isolated, x: 10)[3], 0.02, "un trou reste transparent")
+        XCTAssertEqual(try pixel(isolated, x: 30)[3], 0.5, accuracy: 0.03)
+        XCTAssertEqual(try pixel(isolated, x: 50)[3], 1, accuracy: 0.02)
+        // Color.blue est une couleur système adaptative, pas le bleu RVB pur.
+        // Le fond synthétique de ce test doit avoir les composantes attendues.
+        let pureBlue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+        let full = ImageRenderer(content: ZStack {
+            pureBlue.frame(width: 60, height: 24)
+            tinted
+        })
+        full.scale = 1
+        let composed = try XCTUnwrap(full.uiImage)
+        let empty = try pixel(composed, x: 10)
+        XCTAssertLessThan(empty[0], 0.03)
+        XCTAssertLessThan(empty[1], 0.03)
+        XCTAssertGreaterThan(empty[2], 0.97, "texte bleu non teinté")
+        let opaque = try pixel(composed, x: 50)
+        XCTAssertGreaterThan(opaque[0], 0.90)
+        XCTAssertGreaterThan(opaque[1], 0.25, "l'image est surlignée")
+        XCTAssertLessThan(opaque[2], 0.05)
+        let half = try pixel(composed, x: 30)
+        XCTAssertGreaterThan(half[2], 0.35, "texte visible à travers le PNG")
+        XCTAssertGreaterThan(half[1], 0.10)
+
+        // Vérifier également la vraie couleur système, sans supposer ses
+        // composantes (elles peuvent varier avec iOS et le thème).
+        // On compare un témoin sans image au trou de l'image surlignée.
+        for scheme in [ColorScheme.light, .dark] {
+            let background = Color.blue.frame(width: 60, height: 24)
+            let reference = ImageRenderer(content: background.environment(\.colorScheme, scheme))
+            reference.scale = 1
+            let layered = ImageRenderer(content: ZStack {
+                background
+                tinted
+            }.environment(\.colorScheme, scheme))
+            layered.scale = 1
+            let expected = try pixel(XCTUnwrap(reference.uiImage), x: 10)
+            let observed = try pixel(XCTUnwrap(layered.uiImage), x: 10)
+            for channel in 0..<4 {
+                XCTAssertEqual(observed[channel], expected[channel], accuracy: 0.02,
+                               "Le surligneur ne doit pas teinter le fond visible dans le trou (canal \(channel), thème \(scheme))")
+            }
+        }
+    }
+
+    func testLegacyImagePlaneAndFontDecode() throws {
+        let image = PageImage(center: CGPoint(x: 10, y: 10), width: 20, aspect: 1)
+        XCTAssertEqual(image.plane, 2)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(image)) as? [String: Any])
+        object.removeValue(forKey: "writingPlane")
+        let old = try JSONDecoder().decode(PageImage.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(old.plane, 1, "les anciens carnets gardent leur ordre")
+        let box = TextBox(center: CGPoint(x: 10, y: 10))
+        XCTAssertNil(box.fontFamily)
+        var modern = box
+        modern.fontFamily = "Avenir Next"
+        XCTAssertEqual(try JSONDecoder().decode(TextBox.self, from: JSONEncoder().encode(modern)).fontFamily, "Avenir Next")
+    }
+
+    private func pixel(_ image: UIImage, x: Int) throws -> [CGFloat] {
+        let cg = try XCTUnwrap(image.cgImage)
+        let w = cg.width, h = cg.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        return try bytes.withUnsafeMutableBytes { raw in
+            let ctx = try XCTUnwrap(CGContext(data: raw.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let p = raw.bindMemory(to: UInt8.self)
+            let i = ((h / 2) * w + x) * 4
+            return (0..<4).map { CGFloat(p[i + $0]) / 255 }
+        }
     }
 }

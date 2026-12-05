@@ -490,6 +490,7 @@ struct TextBox: Codable, Identifiable, Equatable {
     var center: CGPoint
     var width: CGFloat = 220
     var fontSize: CGFloat = 14
+    var fontFamily: String?        // nil = police système (anciens carnets)
     var colorHex = "#1C1C1E"
     var rotation: Double?          // radians (pivoter)
     var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
@@ -516,7 +517,7 @@ extension TextBox {
         let t = plainText.isEmpty ? " " : plainText
         let r = (t as NSString).boundingRect(with: CGSize(width: max(width, 10), height: .greatestFiniteMagnitude),
                                               options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                              attributes: [.font: UIFont.systemFont(ofSize: size)], context: nil)
+                                              attributes: [.font: NoteFonts.uiFont(fontFamily, size: size)], context: nil)
         return ceil(r.height * 1.06) + 12
     }
 
@@ -592,6 +593,10 @@ struct PageImage: Codable, Identifiable, Equatable {
     var aspect: CGFloat            // largeur / hauteur
     var rotation: Double?          // radians (pivoter)
     var layerOrder: Int?          // ordre facultatif entre objets, anciens fichiers compatibles
+    /// 0 sous texte et encre ; 1 au-dessus du clavier, sous encre (ancien format) ; 2 devant les deux.
+    /// Une nouvelle image est au premier plan ; un ancien JSON sans clé reste au plan historique.
+    var writingPlane: Int? = 2
+    var plane: Int { min(2, max(0, writingPlane ?? 1)) }
     var height: CGFloat { width / max(aspect, 0.01) }
     var frame: CGRect { CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height) }
 }
@@ -647,6 +652,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var aiInPanel: Bool?           // notes de l'IA dans le volet à côté de la page (et non sur la page)
     var showSlideText: Bool?       // texte lu affiché sous la photo (nil = réglage général)
     var schemaText: Bool?          // garder le texte des schémas (nil = réglage général)
+    var keyboardFingerLasso: Bool? // nil = lasso au stylet uniquement
     var coverLabel: String?        // étiquette du titre de la couverture (CoverLabel) ; nil = celle du style
     var captureRequest: CaptureRequest?   // photo demandée par un appareil (le Mac) à un autre (iPhone, iPad)
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)

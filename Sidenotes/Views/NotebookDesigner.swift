@@ -129,15 +129,29 @@ struct CoverLabelPicker: View {
 
 struct CoverFontPicker: View {
     @Binding var font: String
+    @State private var showAll = false
     var body: some View {
         DesignerSection(title: "Police du titre", icon: "textformat") {
-            ForEach(NoteFonts.all) { f in
+            ForEach(NoteFonts.curated) { f in
                 OptionTile(label: f.label, selected: font == f.id, width: 70) {
                     ZStack {
                         Theme.card
                         Text("Aa").font(NoteFonts.font(f.id, size: 30, bold: true)).foregroundStyle(Theme.ink)
                     }
                 } action: { withAnimation(Motion.snappy) { font = f.id } }
+            }
+            Button { showAll = true } label: {
+                VStack(spacing: 5) {
+                    Image(systemName: "textformat")
+                    Text("Toutes").font(.caption)
+                }
+                .frame(width: 70, height: 64)
+            }
+            .accessibilityLabel("Toutes les polices du titre")
+            .popover(isPresented: $showAll) {
+                FontPanel(selected: font) { id in font = id; showAll = false }
+                    .presentationCompactAdaptation(.popover)
+                    .lavenderPanel()
             }
         }
     }

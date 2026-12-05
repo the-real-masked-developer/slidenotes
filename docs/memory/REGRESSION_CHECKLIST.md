@@ -67,3 +67,19 @@
 
 
 - RG-30 : vérifier la jonction exacte du volet au chrome fixe en portrait, paysage, Split View et après bascule de la barre flottante ; ne pas relâcher les assertions UI existantes.
+
+- RG-32/33 (#46) : aucun ajout via zoom ou inertie, geste volontaire au-delà de la fin légale uniquement ; déplacement groupé ordonné avec IndexSet en une opération et aucun mouvement sur simple appui. Tester gestes réels, filtre et rotation.
+
+- RG-34 : même sélecteur natif public pour fichiers et dossiers ; annulation ne change aucun accès. Emplacements à valider physiquement (service iOS hors contrôle de l'app) ; ne jamais changer le bundle ID ou supprimer les bookmarks pour corriger l'affichage.
+
+- RG-35 à RG-42 : 40 % par défaut sans réécriture des anciens traits ; filtrer lasso selon type de toucher réel et page ; curseur estimé au survol, pression réelle au contact ; pas de double alpha sur PNG, masques/rotations/exports ; commandes indépendantes des objets ; couverture stable et cache borné ; polices/variantes optionnelles décodables ; tests physiques et CI sur tête intégrée obligatoires.
+
+- RG-42 (révision Studio) : seuls 4 nouveaux styles et 2 nouvelles étiquettes approuvés ; conserver les six styles et six choix explicites historiques (Auto en sus). Rayon du Cartouche 5 px sur largeur 190 px, échelle proportionnelle. Vérifier les combinaisons, le rendu des couleurs et le repli des identifiants non reconnus ; aucun changement d'un ancien carnet.
+
+- CI-01 : vérifier partition de tous les XCTest existants, pas de test ignoré ou passé deux fois, résultat global rouge si un groupe échoue/est annulé, artefacts par groupe, relances et compatibilité Xcode/architecture. Comparer durées réelles et consommation à l'ancien pipeline. Conserver les assertions et captures de référence ; aucun changement de données, de distribution ni de design.
+
+- RG-43 : réconciliation mode cours + plans des objets ; vérifier les cadres occupés en mode clavier, échange des diapos et images libres indépendantes, conservation de toutes les métadonnées cours/capture et #46, format 3 et lecture seule par une app de format 2. Aucun test utilisateur physique encore réalisé.
+
+- RG-44 : test raster de transparence : utiliser une couleur de référence sRGB explicite pour les assertions absolues ; pour une couleur système adaptative, comparer le pixel avec un témoin rendu dans le même environnement clair/sombre. Garder les seuils d'alpha et les contrôles de surlignage opaque/semi-transparent. Ne pas traiter la réussite du raster d'export comme une validation du rendu UIKit en direct.
+
+- CI-02 : vérifier que les filtres des workflows couvrent les dépendances effectives de génération XcodeGen (dont palettes), les scripts de validation et leurs tests ; pas de double exécution Python, pas de publication IPA sur changement de seuls XCTest. Attendre la configuration ou un accueil réellement utilisable et vérifier le premier lancement puis les relances. Ne pas supprimer les assertions, tests d'intégration ou contrôles de digest propres à chaque frontière.

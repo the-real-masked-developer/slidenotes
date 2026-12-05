@@ -76,12 +76,80 @@ final class HoldObserverGesture: UIGestureRecognizer {
 /// Observe seulement : signale le premier contact d'un Apple Pencil, puis échoue (n'interrompt rien).
 final class PencilSeenGesture: UIGestureRecognizer {
     private let onPencil: () -> Void
-    init(onPencil: @escaping () -> Void) {
+    private let onLift: () -> Void
+    private var contact = false
+    init(onPencil: @escaping () -> Void, onLift: @escaping () -> Void) {
         self.onPencil = onPencil
+        self.onLift = onLift
         super.init(target: nil, action: nil)
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if touches.contains(where: { $0.type == .pencil }) { onPencil() }
+        if touches.contains(where: { $0.type == .pencil }) {
+            contact = true
+            onPencil()
+        }
+    }
+    private func finish() {
+        if contact { contact = false; onLift() }
         state = .failed
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { finish() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish() }
+    override func reset() {
+        if contact { contact = false; onLift() }
+        super.reset()
+    }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
+
+/// Le lasso attend un vrai déplacement avant de reconnaître le tracé.
+/// Un deuxième doigt invalide le lasso direct et libère le défilement/zoom.
+final class LassoInputGesture: UIGestureRecognizer {
+    var begin: ((UITouch, UIEvent) -> Bool)?
+    var move: ((UITouch, UIEvent) -> Void)?
+    var end: ((UITouch, UIEvent) -> Void)?
+    var cancel: (() -> Void)?
+    private var tracked: UITouch?
+    private var origin = CGPoint.zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let tracked {
+            if tracked.type == .direct { abort() }
+            return
+        }
+        guard touches.count == 1, let touch = touches.first, begin?(touch, event) == true else {
+            state = .failed
+            return
+        }
+        tracked = touch
+        origin = touch.location(in: view)
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = tracked, touches.contains(touch) else { return }
+        let p = touch.location(in: view)
+        if state == .possible {
+            guard hypot(p.x - origin.x, p.y - origin.y) >= 3 else { return }
+            state = .began
+        } else { state = .changed }
+        move?(touch, event)
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = tracked, touches.contains(touch) else { return }
+        end?(touch, event)
+        tracked = nil
+        state = .ended
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { abort() }
+    private func abort() {
+        cancel?()
+        tracked = nil
+        state = state == .possible ? .failed : .cancelled
+    }
+    override func reset() {
+        if tracked != nil { cancel?() }
+        tracked = nil
+        super.reset()
     }
 }

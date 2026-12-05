@@ -39,6 +39,7 @@ struct StoredNotebook: Codable, Equatable {
     var showSlideText: Bool?
     var schemaText: Bool?
     var coverLabel: String?
+    var keyboardFingerLasso: Bool?
     var captureRequest: CaptureRequest?
     var lectureTemplate: LectureTemplate?
     var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
@@ -55,6 +56,7 @@ struct StoredNotebook: Codable, Equatable {
         showSlideText = d.showSlideText
         schemaText = d.schemaText
         coverLabel = d.coverLabel
+        keyboardFingerLasso = d.keyboardFingerLasso
         captureRequest = d.captureRequest
         lectureTemplate = d.lectureTemplate
         format = NotebookFormat.current
@@ -63,7 +65,7 @@ struct StoredNotebook: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso
     }
 
     init(from decoder: Decoder) throws {
@@ -93,6 +95,7 @@ struct StoredNotebook: Codable, Equatable {
         showSlideText = try c.decodeIfPresent(Bool.self, forKey: .showSlideText)
         schemaText = try c.decodeIfPresent(Bool.self, forKey: .schemaText)
         coverLabel = try c.decodeIfPresent(String.self, forKey: .coverLabel)
+        keyboardFingerLasso = try c.decodeIfPresent(Bool.self, forKey: .keyboardFingerLasso)
         captureRequest = try? c.decodeIfPresent(CaptureRequest.self, forKey: .captureRequest)
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
         format = try? c.decodeIfPresent(Int.self, forKey: .format)
@@ -109,6 +112,7 @@ struct StoredNotebook: Codable, Equatable {
         d.showSlideText = showSlideText
         d.schemaText = schemaText
         d.coverLabel = coverLabel
+        d.keyboardFingerLasso = keyboardFingerLasso
         d.captureRequest = captureRequest
         d.lectureTemplate = lectureTemplate
         d.updatedAt = max(d.updatedAt, updatedAt)
@@ -192,6 +196,7 @@ enum Merge {
         pick(\StoredNotebook.aiInPanel, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.showSlideText, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.coverLabel, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.keyboardFingerLasso, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
