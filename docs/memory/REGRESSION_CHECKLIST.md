@@ -92,3 +92,5 @@
 - CI-04 : conserver la partition validée et les 35 méthodes, vérifier chaque nom exactement une fois, ne pas utiliser de coordonnées arbitraires pour les interrupteurs. Garder les assertions de disparition/persistance du compagnon. Rétablir l'apparence avant chaque test ; aucun changement de code applicatif. Mesurer les temps avant nouvelle optimisation.
 
 - RG-46 (#55) : remplacer les seuils RG-29 par 600 s/500, tester lot multiple, saturation, 5 % hors charge, fermeture onglet et scène, interruption brutale documentée ; ne pas toucher à la rotation d'archives, aux flush clavier/tableaux et à la sauvegarde pré-mise à jour. Aucun gain énergétique affirmé sans mesure.
+
+- RG-53 : courbe lisse, monotone, points exacts, identité usine ; reset carnet/global, annulation, persistance et anciens traits préservés, Pencil réel.

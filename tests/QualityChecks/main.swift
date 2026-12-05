@@ -670,3 +670,30 @@ for curve in [PressureCurve.linear, .soft, .firm, adjustedCurve] {
 }
 require(PressureCurve.soft.response(0.25) > 0.25 && PressureCurve.firm.response(0.25) < 0.25, "curve response")
 print("PASS: pressure curves")
+
+// RG-53 — Continuité des tangentes et identité d'usine.
+let smoothCurves = [PressureCurve.linear, .soft, .firm, adjustedCurve,
+                    PressureCurve([0, 0, 0, 1, 1]),
+                    PressureCurve([0, 0.52, 0.98, 0.99, 1]),
+                    PressureCurve([0, 0.01, 0.99, 0.99, 1])]
+for curve in smoothCurves {
+    var previous: CGFloat = 0
+    for i in 0...4096 {
+        let x = CGFloat(i)/4096, y = curve.response(x)
+        require(y >= previous - 1e-12 && y >= 0 && y <= 1, "smooth monotone bounds")
+        if curve == .linear { require(x == y, "factory identity exact") }
+        previous = y
+    }
+    for i in 0...4 {
+        require(abs(curve.response(CGFloat(i)/4) - CGFloat(curve.values[i])) < 1e-12, "exact control")
+    }
+    for i in 1...3 {
+        let a = curve.segment(i-1), b = curve.segment(i)
+        require(abs((a.end-a.control2) - (b.control1-b.start)) < 1e-12, "continuous tangent")
+    }
+}
+var resetPressureCurve = PressureCurve.soft
+resetPressureCurve.move(1, to: 0.1)
+resetPressureCurve = .linear
+require(resetPressureCurve == .linear && resetPressureCurve.response(0.137) == 0.137, "factory reset")
+print("PASS: smooth pressure response and factory reset")

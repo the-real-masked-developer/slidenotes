@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — courbe lissée et réinitialisation (ChatGPT, 05/12/2026)
+- Demande confirmée : lisser les segments et réinitialiser. Hermite monotone C1, tangentes précalculées, mêmes Bézier pour graphe et moteur, identité exacte en mode linéaire. Reset du carnet vers défaut global, reset des réglages vers usine. Anciens traits préservés, RG-53 étendu, CI/appareil requis.
+- Utilisateur demande de livrer le lot actuel avant de coder le reste de #55. Geler cette PR pour validation ; poursuivre ensuite sur branche séparée.
+ 
 ## #55 — angles de plume (ChatGPT, 05/12/2026)
 - A06 : correction locale progressive au-delà de 14 pt, plafonnement aux deux points voisins avec fondu spatial, quatre échantillons provisoires (au lieu de deux pour grande plume uniquement). Le reste du trait, les anciennes encres, pression et calibrage ne sont pas modifiés. RG-51 calcul pur et test raster existant étendu, CI/appareil requis.
  

@@ -1235,20 +1235,36 @@ enum NewPageRule {
     }
 }
 
-/// Réponse monotone de la pression : cinq points, bornes fixes.
+/// Réponse monotone C1 de la pression : cinq points, bornes fixes, interpolation cubique de Hermite.
 struct PressureCurve: Equatable, Sendable {
     static let defaultKey = "ink.defaultCurve"
     static let linear = PressureCurve([0, 0.25, 0.5, 0.75, 1])
     static let soft = PressureCurve([0, 0.48, 0.72, 0.9, 1])
     static let firm = PressureCurve([0, 0.10, 0.28, 0.55, 1])
     private(set) var values: [Double]
+    private var slopes: [Double]
     init(_ values: [Double]?) {
         guard let values, values.count == 5, values.allSatisfy({ $0.isFinite }),
               values.first == 0, values.last == 1,
               zip(values, values.dropFirst()).allSatisfy({ $0.0 <= $0.1 }) else {
-            self.values = [0, 0.25, 0.5, 0.75, 1]; return
+            let v: [Double] = [0, 0.25, 0.5, 0.75, 1]
+            self.values = v; self.slopes = Self.tangents(v); return
         }
         self.values = values
+        self.slopes = Self.tangents(values)
+    }
+    private static func tangents(_ v: [Double]) -> [Double] {
+        let d = (0..<4).map { v[$0+1] - v[$0] }
+        // Moyenne harmonique des sécantes ; nulle aux plateaux.
+        let mid = (1...3).map { i -> Double in
+            let a = d[i-1], b = d[i]
+            return a > 0 && b > 0 ? 2*a*b/(a+b) : 0
+        }
+        return [d[0]] + mid + [d[3]]
+    }
+    /// Contrôles Y exacts du Bézier commun au graphe et au moteur.
+    func segment(_ i: Int) -> (start: Double, control1: Double, control2: Double, end: Double) {
+        (values[i], values[i] + slopes[i]/3, values[i+1] - slopes[i+1]/3, values[i+1])
     }
     init(encoded: String) { self.init(encoded.split(separator: ",").compactMap { Double($0) }) }
     var encoded: String { values.map { String($0) }.joined(separator: ",") }
@@ -1258,11 +1274,16 @@ struct PressureCurve: Equatable, Sendable {
     mutating func move(_ index: Int, to value: Double) {
         guard (1...3).contains(index), value.isFinite else { return }
         values[index] = min(values[index + 1], max(values[index - 1], value))
+        slopes = Self.tangents(values)
     }
     func response(_ force: CGFloat) -> CGFloat {
         guard force.isFinite else { return 0.5 }
-        let x = Double(min(1, max(0, force))) * 4
+        let clamped = min(1, max(0, force))
+        if values[1] == 0.25 && values[2] == 0.5 && values[3] == 0.75 { return clamped }
+        let x = Double(clamped) * 4
         let i = min(Int(x), 3)
-        return CGFloat(values[i] + (values[i + 1] - values[i]) * (x - Double(i)))
+        let t = x - Double(i), u = 1 - t, s = segment(i)
+        let y = u*u*u*s.start + 3*u*u*t*s.control1 + 3*u*t*t*s.control2 + t*t*t*s.end
+        return CGFloat(min(s.end, max(s.start, y)))
     }
 }

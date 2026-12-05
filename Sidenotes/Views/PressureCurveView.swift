@@ -3,12 +3,13 @@ import SwiftUI
 struct PressureCurveButton: View {
     let title: String
     let curve: PressureCurve
+    var resetCurve: PressureCurve = .linear
     let onSave: (PressureCurve) -> Void
     @State private var showing = false
     var body: some View {
         Button { showing = true } label: { Label(title, systemImage: "chart.xyaxis.line") }
             .sheet(isPresented: $showing) {
-                PressureCurveEditor(title: title, curve: curve, onSave: onSave)
+                PressureCurveEditor(title: title, curve: curve, resetCurve: resetCurve, onSave: onSave)
                     .presentationDetents([.large])
             }
     }
@@ -17,17 +18,26 @@ struct PressureCurveButton: View {
 private struct PressureCurveEditor: View {
     let title: String
     let onSave: (PressureCurve) -> Void
+    let resetCurve: PressureCurve
     @State private var draft: PressureCurve
     @Environment(\.dismiss) private var dismiss
-    init(title: String, curve: PressureCurve, onSave: @escaping (PressureCurve) -> Void) {
-        self.title = title; self.onSave = onSave
+    init(title: String, curve: PressureCurve, resetCurve: PressureCurve, onSave: @escaping (PressureCurve) -> Void) {
+        self.title = title; self.onSave = onSave; self.resetCurve = resetCurve
         _draft = State(initialValue: curve)
     }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Réponse du stylet").font(.title2.bold())
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Réponse du stylet").font(.title2.bold())
+                        Spacer(minLength: 8)
+                        Button { draft = resetCurve } label: {
+                            Label("Réinitialiser", systemImage: "arrow.counterclockwise")
+                                .font(.subheadline.weight(.semibold))
+                        }.buttonStyle(.borderless)
+                        .accessibilityHint("Rétablir la courbe par défaut. Appliquer pour enregistrer.")
+                    }
                     Text("Déplace les trois points intermédiaires. Les extrémités restent fixes.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     HStack { preset("Souple", .soft); preset("Linéaire", .linear); preset("Ferme", .firm) }
@@ -49,9 +59,14 @@ private struct PressureCurveEditor: View {
                                 path.addLine(to: CGPoint(x: 18+w, y: 18))
                             }.stroke(Theme.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4,4]))
                             Path { path in
-                                for (i,v) in draft.values.enumerated() {
-                                    let p = CGPoint(x: 18+CGFloat(i)*w/4, y: 18+(1-CGFloat(v))*h)
-                                    if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                                path.move(to: CGPoint(x: 18, y: 18+h))
+                                for i in 0..<4 {
+                                    let s = draft.segment(i), dx = w/4
+                                    let x = 18 + CGFloat(i)*dx
+                                    func y(_ v: Double) -> CGFloat { 18+(1-CGFloat(v))*h }
+                                    path.addCurve(to: CGPoint(x: x+dx, y: y(s.end)),
+                                                  control1: CGPoint(x: x+dx/3, y: y(s.control1)),
+                                                  control2: CGPoint(x: x+2*dx/3, y: y(s.control2)))
                                 }
                             }.stroke(Theme.ink, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                             ForEach(0..<5, id: \.self) { i in
@@ -83,7 +98,7 @@ private struct PressureCurveEditor: View {
                             context.fill(Path(ellipseIn: CGRect(x: x-width/2, y: y-width/2, width: width, height: width)), with: .color(Theme.ink))
                         }
                     }.frame(height: 54)
-                    Text("Les anciens traits restent inchangés. Une courbe personnalisée utilise GPen T pour les plumes et pinceaux sensibles à la pression.")
+                    Text("La courbe est lissée automatiquement entre les points. Réinitialiser restaure le réglage par défaut ; Appliquer enregistre le choix. Les anciens traits restent inchangés. Une courbe personnalisée utilise GPen T pour les plumes et pinceaux sensibles à la pression.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
             }

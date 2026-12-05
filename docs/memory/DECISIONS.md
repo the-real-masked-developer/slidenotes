@@ -209,3 +209,5 @@
 - #55 A04 : remplacement de l'échange de deux cadres par une insertion dans l'ordre global des cadres de cours, mutation bornée à l'intervalle concerné et préparée avant écriture ; pas de changement de format, notes/encre jamais déplacées. Réservation caméra protégée ; ID de photo conservé. Tests RG-50.
 
 - #55 A06 : correction de la plume large par borne optique des branches et voisinage borné, sans propager le plafonnement dans le filtre temporel. Rendu contact/levée même moteur, pas de modification des traits existants. Quatre points provisoires >14 pt ; validation raster et réelle nécessaire.
+
+- #55 : Hermite monotone, moyenne harmonique des sécantes, tangentes précalculées, mêmes contrôles pour graphe et moteur. Identité usine exacte ; aucun changement de format ni de filtre temporel.

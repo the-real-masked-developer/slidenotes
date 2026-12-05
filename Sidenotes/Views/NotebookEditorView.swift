@@ -1656,7 +1656,7 @@ private struct ToolOptionsView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 PenInputToggles()
-                PressureCurveButton(title: "Courbe de pression du carnet", curve: model.pressureCurve) {
+                PressureCurveButton(title: "Courbe de pression du carnet", curve: model.pressureCurve, resetCurve: .storedDefault) {
                     model.setPressureCurve($0)
                 }
                 StabilizationSlider(value: $model.penStabilization)
