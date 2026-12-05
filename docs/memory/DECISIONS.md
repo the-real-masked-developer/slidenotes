@@ -227,3 +227,5 @@
 - #55 : conserver l’icône primaire historique pour ne pas modifier silencieusement les installations existantes ; appliquer Prune par API UIKit à la première configuration vide et au reset explicite. Archive v2 pour protéger les nouvelles propriétés ; importer v1 et v2. Le snapshot bibliothèque refuse une destination à l’intérieur de la source, pour éviter une copie récursive. Les snapshots sont conservés sans purge.
 
 - #55 CI-03 : privilégier le bouton système PasteButton dans ⋯ (type de sélection déclaré dans Info.plist, ordre natif/image/texte), remise explicite des NSItemProvider et chargement asynchrone, plutôt que des lectures synchrones successives du presse-papiers. Le menu contextuel reste disponible. Aucun changement de format de sélection. Reproduction physique et CI indispensables.
+
+- #55 RG-62 : garder l’installation devant la bibliothèque pendant la demande d’icône iOS, sans exposer les boutons derrière. Le test traite seulement la confirmation d’icône, et ne recherche plus une permission de collage après le PasteButton. Vérifier message immédiat et contenu sauvegardé, pas simplement la présence d’un bouton.

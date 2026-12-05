@@ -471,3 +471,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 : revue finale sécurité de rotation et format futur, focus du bloc vide, barre sans recouvrement en largeur réduite. Les résultats CI doivent porter sur la tête courante de PR57, pas sur les commits précédents.
 
 - #55 : 5fcbb08 IPA verte (47537465194), UI rouge (47537465297), seul `testPasteTextFromOtherApp` timeout snapshot après autorisation. Candidat correctif : PasteButton système et chargement NSItemProvider asynchrone depuis ⋯ ; chemin d'insertion partagé, test/assertion/capture conservés. CI exacte à vérifier, pas de fusion anticipée.
+
+- #55 : candidat de correction a24dd2b IPA verte, UI rouge. RG-62 traite la course de la confirmation Prune au setup et l’attente obsolète d’alerte collage qui dépasse la durée du toast ; assertion toast conservée et vérification de persistance ajoutée. Corrige également l’annulation de la tâche du toast. CI exacte encore nécessaire.

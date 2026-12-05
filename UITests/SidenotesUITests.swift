@@ -29,8 +29,12 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 21), .completed, "L'accueil ou la configuration s'affiche")
         if later.exists && later.isHittable {
             later.tap()
-            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: home)
-            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 15), .completed, "L'accueil est accessible après la configuration")
+            // Le changement d'icône natif de la première installation peut afficher une confirmation iOS.
+            // La traiter explicitement avant de toucher un bouton de la bibliothèque.
+            XCTAssertTrue(waitUntil(25) {
+                _ = self.dismissIconConfirmationIfPresent()
+                return !later.exists && home.exists && home.isHittable
+            }, "L'accueil est accessible après la configuration")
         }
     }
 
@@ -49,8 +53,14 @@ final class SidenotesUITests: XCTestCase {
 
     @discardableResult
     private func createNotebook(_ title: String, keyboard: Bool = false, cover: Bool = false) -> Bool {
-        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let create = app.buttons["Nouveau carnet"].firstMatch
+        _ = dismissIconConfirmationIfPresent()
+        create.tap()
         let field = app.textFields.firstMatch
+        if !field.waitForExistence(timeout: 3), dismissIconConfirmationIfPresent() {
+            // Le premier toucher a été intercepté par la confirmation d'icône, pas par le carnet.
+            if !field.exists && create.exists && create.isHittable { create.tap() }
+        }
         XCTAssertTrue(field.waitForExistence(timeout: 8), "La fenêtre Nouveau carnet s'ouvre")
         field.tap()
         field.typeText(title)
@@ -104,13 +114,17 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertEqual(state(), want, message)
     }
 
-    /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
-    private func allowPasteIfAsked() {
+    /// Uniquement la confirmation de changement d'icône ; ne ferme aucune autre alerte.
+    @discardableResult
+    private func dismissIconConfirmationIfPresent() -> Bool {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow Paste", "Autoriser le collage", "Autoriser"] {
-            let b = springboard.buttons[label]
-            if b.waitForExistence(timeout: 2) { b.tap(); return }
+        for host in [app!, springboard] {
+            let alert = host.alerts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "icon", "icône")).firstMatch
+            guard alert.exists else { continue }
+            let ok = alert.buttons["OK"]
+            if ok.exists && ok.isHittable { ok.tap(); return true }
         }
+        return false
     }
 
     // MARK: Accueil
@@ -434,16 +448,34 @@ final class SidenotesUITests: XCTestCase {
 
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
     func testPasteTextFromOtherApp() {
-        XCTAssertTrue(createNotebook(unique("Coller")))
+        let notebookTitle = unique("Coller")
+        XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
         let paste = app.buttons["Coller (photo, texte, image, encre…)"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         // Bouton de collage système : livraison autorisée des NSItemProvider, sans lecture directe du presse-papiers.
         paste.tap()
-        allowPasteIfAsked()
+        // PasteButton donne une autorisation explicite : pas de recherche de l'ancienne alerte
+        // pendant les 2,5 secondes du message. Ne pas confondre disparition du toast et échec du collage.
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
+        // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
+        let title = app.buttons["Accueil"].firstMatch
+        XCTAssertTrue(title.exists)
+        goHome()
+        let created = notebook(notebookTitle)
+        XCTAssertTrue(created.waitForExistence(timeout: 10))
+        created.tap()
+        let search = app.buttons["Rechercher"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        let query = app.searchFields.firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 8))
+        query.tap()
+        query.typeText("Texte collé par le test automatique")
+        let result = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Texte collé par le test automatique")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8), "Le contenu collé est retrouvé après réouverture")
     }
 
     // MARK: Mode cours et volet IA

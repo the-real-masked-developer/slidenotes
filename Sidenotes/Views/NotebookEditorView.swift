@@ -377,7 +377,9 @@ private struct EditorScreen: View {
                     .padding(.top, chromeHeight + 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: t) {
-                        try? await Task.sleep(for: .seconds(2.5))
+                        do { try await Task.sleep(for: .seconds(2.5)) }
+                        catch { return }
+                        guard !Task.isCancelled, model.toast == t else { return }
                         withAnimation { model.toast = nil }
                     }
             }

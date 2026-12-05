@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **#55 (candidat)** : première configuration protégée pendant le changement d’icône, notification de collage protégée contre une ancienne animation ; test de collage avec vérification après réouverture. |
 | 05/12/2026 | **#55 (candidat)** : bouton Coller natif iOS, transfert asynchrone du texte, des images et des objets Sidenotes ; test de collage conservé. |
 | 05/12/2026 | **#55 (candidat)** : écriture clavier en L indépendante par emplacement en portrait, texte conservé pendant les déplacements de diapos et à l'export. Le texte complet reste modifiable dans la fenêtre du bloc si la place devient insuffisante. Les anciennes notes libres restent conservées ; une zone simple unique déjà dans le bloc peut être reprise au premier toucher. Paysage inchangé. |
 | 05/12/2026 | **#55 (candidat)** : afficher/masquer ensemble fond et bordures des notes par carnet ; personnalisation fine par bloc au maintien. Maintenir une image ou diapo puis glisser, ou sélectionner puis déplacer comme avant. Les notes ne suivent pas les diapos. Format 4 : les anciens clients ouvrent les carnets mis à jour en lecture seule. Contrôle sur appareil requis. |
