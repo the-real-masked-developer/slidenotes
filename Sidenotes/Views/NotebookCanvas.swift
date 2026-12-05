@@ -1414,7 +1414,7 @@ struct EditorPageView: View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                      pageMargin: model.pageMargin(pageID))
-        PageContentView(content: pageContent,
+        return PageContentView(content: pageContent,
                         textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
                         includeForegroundImages: false,
                         lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)

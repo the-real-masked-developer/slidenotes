@@ -92,22 +92,12 @@ final class SidenotesUITests: XCTestCase {
         return XCTWaiter.wait(for: [met], timeout: timeout) == .completed
     }
 
-    /// Touche un bouton de l'app par l'écran (via SpringBoard) : XCTest n'attend pas ensuite que l'app soit au repos.
-    /// Utile quand une alerte système bloque l'app (sinon 60 s d'attente « animations complete »).
-    private func tapThroughScreen(_ element: XCUIElement) {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let f = element.frame
-        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
-    }
-
     /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
     private func allowPasteIfAsked() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let labels = ["Allow Paste", "Autoriser le collage", "Autoriser"]
-        guard waitUntil(6, { labels.contains { springboard.buttons[$0].exists } }) else { return }
-        for label in labels where springboard.buttons[label].exists {
-            springboard.buttons[label].tap()
-            return
+        for label in ["Allow Paste", "Autoriser le collage", "Autoriser"] {
+            let b = springboard.buttons[label]
+            if b.waitForExistence(timeout: 2) { b.tap(); return }
         }
     }
 
@@ -432,8 +422,9 @@ final class SidenotesUITests: XCTestCase {
         openMore()
         let paste = app.buttons["Coller (photo, texte, image, encre…)"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        // L'alerte « Autoriser le collage » bloque l'app : un toucher normal attendrait 60 s qu'elle soit au repos.
-        tapThroughScreen(paste)
+        // Toucher normal (≈ 60 s d'attente derrière l'alerte « Autoriser le collage ») : le toucher via l'écran
+        // laissait ensuite l'app sans réponse aux requêtes du test (CI-03, run 47459193461).
+        paste.tap()
         allowPasteIfAsked()
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
