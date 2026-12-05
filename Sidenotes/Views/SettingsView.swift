@@ -824,11 +824,15 @@ enum DataFolderAction {
 private struct PenInputSection: View {
     @AppStorage("ink.pressure") private var pressure = true
     @AppStorage("ink.tilt") private var tilt = true
+    @AppStorage(PressureCurve.defaultKey) private var curve = PressureCurve.linear.encoded
 
     var body: some View {
         Section {
             Toggle(isOn: $pressure) { Label("Sensibilité à la pression", systemImage: "hand.point.up.left") }
             Toggle(isOn: $tilt) { Label("Détection de l'inclinaison (rotation du stylet)", systemImage: "pencil.tip") }
+            PressureCurveButton(title: "Courbe par défaut des nouveaux carnets", curve: PressureCurve(encoded: curve)) {
+                curve = $0.encoded
+            }
         } header: {
             Text("Écriture au stylet")
         } footer: {

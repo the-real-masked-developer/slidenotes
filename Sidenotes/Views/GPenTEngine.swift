@@ -19,6 +19,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let shapes: Bool
         let pressure: Bool
         let tilt: Bool
+        var pressureCurve: PressureCurve = .linear
     }
 
     struct Destination {
@@ -112,8 +113,10 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let isPencil = touch.type == .pencil
         let rawPressure = isPencil && touch.maximumPossibleForce > 0 ? touch.force / touch.maximumPossibleForce : 0.5
         guard p.x.isFinite, p.y.isFinite, rawPressure.isFinite, touch.timestamp.isFinite else { return nil }
+        let force = min(max(rawPressure, 0), 1)
+        let mapped = isPencil && config?.pressure == true ? (config?.pressureCurve.response(force) ?? force) : force
         return Sample(point: p, time: touch.timestamp,
-                      pressure: min(max(rawPressure, 0), 1),
+                      pressure: mapped,
                       azimuth: isPencil ? touch.azimuthAngle(in: target.coordinateView) : nil,
                       altitude: isPencil ? touch.altitudeAngle : nil)
     }

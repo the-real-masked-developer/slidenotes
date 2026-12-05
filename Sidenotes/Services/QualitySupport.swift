@@ -1234,3 +1234,35 @@ enum NewPageRule {
                     keyboardMargin: p.keyboardMargin, lecture: lectureActive ? p.lecture : nil)
     }
 }
+
+/// Réponse monotone de la pression : cinq points, bornes fixes.
+struct PressureCurve: Equatable, Sendable {
+    static let defaultKey = "ink.defaultCurve"
+    static let linear = PressureCurve([0, 0.25, 0.5, 0.75, 1])
+    static let soft = PressureCurve([0, 0.48, 0.72, 0.9, 1])
+    static let firm = PressureCurve([0, 0.10, 0.28, 0.55, 1])
+    private(set) var values: [Double]
+    init(_ values: [Double]?) {
+        guard let values, values.count == 5, values.allSatisfy({ $0.isFinite }),
+              values.first == 0, values.last == 1,
+              zip(values, values.dropFirst()).allSatisfy({ $0.0 <= $0.1 }) else {
+            self.values = [0, 0.25, 0.5, 0.75, 1]; return
+        }
+        self.values = values
+    }
+    init(encoded: String) { self.init(encoded.split(separator: ",").compactMap { Double($0) }) }
+    var encoded: String { values.map { String($0) }.joined(separator: ",") }
+    static var storedDefault: PressureCurve {
+        PressureCurve(encoded: UserDefaults.standard.string(forKey: defaultKey) ?? "")
+    }
+    mutating func move(_ index: Int, to value: Double) {
+        guard (1...3).contains(index), value.isFinite else { return }
+        values[index] = min(values[index + 1], max(values[index - 1], value))
+    }
+    func response(_ force: CGFloat) -> CGFloat {
+        guard force.isFinite else { return 0.5 }
+        let x = Double(min(1, max(0, force))) * 4
+        let i = min(Int(x), 3)
+        return CGFloat(values[i] + (values[i + 1] - values[i]) * (x - Double(i)))
+    }
+}

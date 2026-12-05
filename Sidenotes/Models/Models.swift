@@ -656,6 +656,7 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var coverLabel: String?        // étiquette du titre de la couverture (CoverLabel) ; nil = celle du style
     var captureRequest: CaptureRequest?   // photo demandée par un appareil (le Mac) à un autre (iPhone, iPad)
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
+    var pressureCurve: [Double]? // nil : réponse historique linéaire
 }
 
 /// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des

@@ -939,7 +939,7 @@ struct NotebookCanvas: UIViewRepresentable {
             return .init(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
                          smoothing: CGFloat(model.engineSmoothing), straight: model.engineStraight,
                          shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
-                         tilt: NotebookEditorModel.tiltOn)
+                         tilt: NotebookEditorModel.tiltOn, pressureCurve: model.pressureCurve)
         }
 
         func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {

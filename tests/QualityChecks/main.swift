@@ -652,3 +652,21 @@ for nominal in [CGFloat(14), 20, 40, 100, 300] {
     for i in 0..<21 { require(capped(i, 25) == capped(i, count), "settled wide prefix unchanged") }
 }
 print("PASS: wide fountain joins and stable prefix")
+
+// RG-53 — Courbe de pression monotone et compatible.
+require(PressureCurve(nil) == .linear, "legacy curve")
+require(PressureCurve([0, 0.8, 0.2, 0.9, 1]) == .linear, "reject nonmonotone")
+require(PressureCurve(encoded: PressureCurve.soft.encoded) == .soft, "roundtrip curve")
+var adjustedCurve = PressureCurve.linear
+adjustedCurve.move(2, to: 0.99)
+require(adjustedCurve.values[2] == 0.75, "clamp to neighbour")
+for curve in [PressureCurve.linear, .soft, .firm, adjustedCurve] {
+    var previous: CGFloat = 0
+    for i in 0...100 {
+        let v = curve.response(CGFloat(i)/100)
+        require(v >= previous && v <= 1, "monotone bounded curve")
+        previous = v
+    }
+}
+require(PressureCurve.soft.response(0.25) > 0.25 && PressureCurve.firm.response(0.25) < 0.25, "curve response")
+print("PASS: pressure curves")

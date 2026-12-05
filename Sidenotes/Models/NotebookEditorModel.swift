@@ -208,6 +208,11 @@ final class NotebookEditorModel {
     /// Réglages (Réglages › Pages › Écriture au stylet).
     static var pressureOn: Bool { UserDefaults.standard.object(forKey: "ink.pressure") as? Bool ?? true }
     static var tiltOn: Bool { UserDefaults.standard.object(forKey: "ink.tilt") as? Bool ?? true }
+    var pressureCurve: PressureCurve { PressureCurve(document?.pressureCurve) }
+    func setPressureCurve(_ curve: PressureCurve) {
+        saveNow()
+        store.setPressureCurve(curve, for: docID)
+    }
 
     /// Le moteur maison trace ce trait (sinon : tracé natif PencilKit). Le surligneur l'utilise toujours (pointe ronde) ;
     /// les stylos bille et plume quand la stabilisation est activée, ou quand la pression ou la rotation sont coupées.
@@ -218,6 +223,7 @@ final class NotebookEditorModel {
             let n = nativeWidth(activePenWidths[penWidthIndex], penStyle.inkType)
             let outOfRange = !penStyle.inkType.validWidthRange.contains(n)
             return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || outOfRange
+                || (Self.pressureOn && penStyle != .ballpoint && pressureCurve != .linear)
         case .highlighter: return true  // Un seul moteur de surlignage, quel que soit le stylo choisi.
         default: return false
         }
