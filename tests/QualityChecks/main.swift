@@ -629,3 +629,26 @@ require(LectureSlotInsertion.moving(partialSlots, from: 1, to: 2) == nil, "empty
 require(LectureSlotInsertion.moving(fullSlots, from: 0, to: 4) == nil, "invalid target rejected")
 require(LectureSlotInsertion.moving(fullSlots, from: 2, to: 2) == fullSlots, "same slot unchanged")
 print("PASS: ordered lecture slot insertion")
+
+// MARK: RG-51 — Grande plume : correction de l'angle et des voisins, préfixe stable
+let wideCorner = (0...20).map { CGPoint(x: 20 + 2 * CGFloat($0), y: 28 + 0.6 * CGFloat($0)) }
+    + (1...20).map { CGPoint(x: 60 - 2 * CGFloat($0), y: 40 + 0.6 * CGFloat($0)) }
+var wideArc: [CGFloat] = [0]
+for i in 1..<wideCorner.count { wideArc.append(wideArc[i-1] + GPenTMath.distance(wideCorner[i-1], wideCorner[i])) }
+for nominal in [CGFloat(14), 20, 40, 100, 300] {
+    func capped(_ i: Int, _ count: Int) -> CGFloat {
+        GPenTMath.fountainWideJoinWidth(width: nominal, nominal: nominal, pressure: 0.5,
+            index: i, count: count, point: { wideCorner[$0] }, arc: { wideArc[$0] },
+            azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false)
+    }
+    let count = wideCorner.count
+    require(capped(20, count) < nominal && capped(20, count) >= 0.6, "wide corner reduced")
+    require(capped(10, count) == nominal && capped(30, count) == nominal, "branches unchanged")
+    if nominal > 14 {
+        require(capped(19, count) < nominal && capped(21, count) < nominal, "adjacent discs taper")
+    } else {
+        require(capped(19, count) == nominal && capped(21, count) == nominal, "historical fine join")
+    }
+    for i in 0..<21 { require(capped(i, 25) == capped(i, count), "settled wide prefix unchanged") }
+}
+print("PASS: wide fountain joins and stable prefix")

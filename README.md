@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Grande plume (#55)** : correction locale des surépaisseurs aux angles au-delà de 14 pt, y compris les points voisins. Segments droits et courbes douces inchangés. À vérifier sur appareil. |
 | 05/12/2026 | **Réorganisation des diapos (#55)** : glisser une diapo dans un cadre insère la photo et décale les autres, même entre pages de cours ; les zones de notes restent à leur place. À vérifier sur appareil. |
 | 05/12/2026 | **Sélection photo (#55)** : cadre tracé uniquement au Pencil, zoom et déplacement aux doigts, coordonnées stables de la photo, protection contre les callbacks photo après fermeture. À vérifier sur appareil. |
 | 05/12/2026 | **Cours et caméra (#55)** : arrêt du mode cours sur la page courante seulement, croix d'effacement du titre et fermeture explicite du mode photo. À vérifier sur appareil. |

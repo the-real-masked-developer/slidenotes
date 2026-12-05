@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — angles de plume (ChatGPT, 05/12/2026)
+- A06 : correction locale progressive au-delà de 14 pt, plafonnement aux deux points voisins avec fondu spatial, quatre échantillons provisoires (au lieu de deux pour grande plume uniquement). Le reste du trait, les anciennes encres, pression et calibrage ne sont pas modifiés. RG-51 calcul pur et test raster existant étendu, CI/appareil requis.
+ 
 ## #55 — insertion des diapos (ChatGPT, 05/12/2026)
 - A04 : ordre linéaire des cadres de cours, déplacement par insertion sur l'intervalle source/destination, y compris entre pages. Les objets de notes et IDs des photos sont conservés. Une photo seule s'insère au lâcher ; le cadre source reste réservé pendant sa sélection. Conflit de réservation : remettre la photo au cadre source si libre ; sinon conserver comme photo libre. Une copie ne récupère pas l'ancien numéro de cadre. Sélection mixte transférée : photos libres, sans collision.
 - RG-50 tests purs ajoutés. Vérification CI et physique en attente ; annuler/rétablir, ordre et synchro à contrôler.

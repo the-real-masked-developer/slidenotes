@@ -514,7 +514,8 @@ enum GPenTMath {
         if let right = outerRight {
             neighbor = min(neighbor, cosine(v, CGPoint(x: right.x - c.x, y: right.y - c.y)))
         }
-        let sharpness = min(max((0.25 - central) / 0.9, 0), 1)
+        let wide = min(max((nominal - 14) / 26, 0), 1)
+        let sharpness = min(max((0.25 - central) / 0.9 * (1 + 1.15 * wide), 0), 1)
         let locality = min(max((neighbor - central) / 0.55, 0), 1)
         let scale = min(max((nominal - 1.5) / 2, 0), 1)
         let strength = sharpness * locality * scale
@@ -525,8 +526,38 @@ enum GPenTMath {
         let outgoing = Self.width(.fountain, nominal: nominal, pressure: pressure,
                                   direction: atan2(v.y, v.x), azimuth: azimuth, altitude: altitude,
                                   pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
-        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - 0.25 * strength))
+        let cap = max(minimumPenWidth, min(incoming, outgoing) * (1 - (0.25 + 0.30 * wide) * strength))
         return width - max(0, width - cap) * strength
+    }
+
+    /// Grande plume : le disque au sommet d'un angle s'étend sur les points voisins.
+    /// Plafonner aussi deux échantillons de chaque côté, avec un fondu spatial.
+    /// Fenêtre bornée, pas de révision des points déjà figés ; sous 14 pt, comportement historique.
+    static func fountainWideJoinWidth(width: CGFloat, nominal: CGFloat, pressure: CGFloat,
+                                      index: Int, count: Int, point: (Int) -> CGPoint, arc: (Int) -> CGFloat,
+                                      azimuth: CGFloat?, altitude: CGFloat?,
+                                      pressureEnabled: Bool, tiltEnabled: Bool) -> CGFloat {
+        guard count >= 3, index >= 0, index < count else { return width }
+        let wide = min(max((nominal - 14) / 26, 0), 1)
+        let radius = max(nominal * 0.45, 1)
+        let reach = wide > 0 ? 2 : 0
+        let lo = max(1, index - reach), hi = min(count - 2, index + reach)
+        guard lo <= hi else { return width }
+        var result = width
+        for j in lo...hi {
+            let atCorner = fountainJoinWidth(width: width, nominal: nominal, pressure: pressure,
+                a: point(j-1), b: point(j), c: point(j+1),
+                outerLeft: j >= 2 ? point(j-2) : nil, outerRight: j+2 < count ? point(j+2) : nil,
+                azimuth: azimuth, altitude: altitude, pressureEnabled: pressureEnabled, tiltEnabled: tiltEnabled)
+            if j == index {
+                result = min(result, atCorner)
+            } else {
+                let t = min(max(1 - abs(arc(j) - arc(index)) / radius, 0), 1)
+                let blend = t * t * (3 - 2 * t) * 0.85 * wide
+                result = min(result, width - (width - atCorner) * blend)
+            }
+        }
+        return max(minimumPenWidth, result)
     }
 
     /// Diamètre de la mine en points écran ; aucune limite arbitraire pour
