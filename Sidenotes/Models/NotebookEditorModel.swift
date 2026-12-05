@@ -1706,6 +1706,7 @@ final class NotebookEditorModel {
         var photos: [SlidePhoto] = []
         var tables: [PageTable] = []
         var originalObjectOrder: [UUID]? = nil
+        var lectureSourcePage: UUID? = nil  // emplacement initial, même après passage sur une autre page
         var bounds: CGRect
         var preview: UIImage?
     }
@@ -1931,6 +1932,7 @@ final class NotebookEditorModel {
 
     private func startSelection(_ sel: Selection) {
         var s = sel
+        if s.originalObjectOrder != nil, s.photos.contains(where: { $0.slot != nil }) { s.lectureSourcePage = s.pageID }
         s.bounds = selectionBounds(of: s)
         selection = s
         keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
@@ -2008,6 +2010,18 @@ final class NotebookEditorModel {
         if var s = selection {
             s.bounds = selectionBounds(of: s)
             selection = s
+            // Une diapo seule se réinsère au lâcher, pas au prochain toucher.
+            if s.photos.count == 1, s.boxes.isEmpty, s.images.isEmpty, s.tables.isEmpty, s.strokes.isEmpty,
+               let source = s.lectureSourcePage, let slot = s.photos[0].slot {
+                let photo = s.photos[0]
+                let center = CGPoint(x: photo.origin.x + photo.width / 2, y: photo.origin.y + photo.imageHeight / 2)
+                let destinationSlot = slide(s.pageID)?.lecture.flatMap { LectureGrid.slot(at: center, in: $0.frames) }
+                if s.pageID != source || (destinationSlot != nil && destinationSlot != slot) {
+                    finalizeSelection()
+                    relayout()
+                    return
+                }
+            }
         }
         inkVersion += 1
         renderPreview()
@@ -2168,6 +2182,7 @@ final class NotebookEditorModel {
         drawingRevision += 1
         var copy = sel
         copy.originalObjectOrder = nil
+        copy.lectureSourcePage = nil
         copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
         copy.photos = sel.photos.map { ph in
             var c = ph
@@ -2300,7 +2315,7 @@ final class NotebookEditorModel {
         }
         let photos = clip.photos.compactMap { ph -> SlidePhoto? in
             guard let cropped = clip.files["\(ph.id.uuidString)-photo"] else { return nil }
-            var c = ph; c.id = UUID()
+            var c = ph; c.id = UUID(); c.slot = nil  // une copie n'occupe pas un ancien cadre
             try? cropped.write(to: p.photoCropped(docID, c.id), options: .atomic)
             if let original = clip.files["\(ph.id.uuidString)-photo-original"] {
                 try? original.write(to: p.photoOriginal(docID, c.id), options: .atomic)
@@ -2354,7 +2369,11 @@ final class NotebookEditorModel {
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             var photos = sel.photos
-            snapToSlots(&photos, page: sel.pageID)           // page à cadres : échange ou retour dans le cadre
+            if photos.count == 1, let source = sel.lectureSourcePage, photos[0].slot != nil {
+                if insertFramedPhoto(photos[0], from: source, toward: sel.pageID) { photos = [] }
+            }
+            // Les sélections mixtes, copies et photos libérées ne doivent jamais écraser un cadre.
+            snapToSlots(&photos, page: sel.pageID, source: sel.lectureSourcePage)
             pagePhotos[sel.pageID, default: []] += photos
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
             if let order = sel.originalObjectOrder { restoreObjectOrder(order, on: sel.pageID) }
@@ -2632,7 +2651,9 @@ final class NotebookEditorModel {
 
     private func filledSlots(_ page: UUID) -> Set<Int> {
         var filled = Set((pagePhotos[page] ?? slide(page)?.photos ?? []).compactMap(\.slot))
-        if let sel = selection, sel.pageID == page { filled.formUnion(sel.photos.compactMap(\.slot)) }
+        if let sel = selection, (sel.lectureSourcePage ?? sel.pageID) == page {
+            filled.formUnion(sel.photos.compactMap(\.slot))
+        }
         return filled.union(reservedSlots[page] ?? [])
     }
 
@@ -2702,23 +2723,94 @@ final class NotebookEditorModel {
         saveNow()
     }
 
-    /// Page à cadres : une diapo lâchée sur un autre cadre l'échange avec celle qui s'y trouve ;
-    /// lâchée ailleurs, elle revient dans son cadre. Elle ne sort d'un cadre que par « Sortir du cadre ».
-    private func snapToSlots(_ photos: inout [SlidePhoto], page: UUID) {
-        guard let lt = slide(page)?.lecture else { return }
-        let frames = lt.frames
+    /// Emplacements en ordre de lecture, indépendants des objets de notes.
+    private struct LectureSlotAddress: Equatable {
+        let page: UUID
+        let slot: Int
+    }
+
+    private func lectureSlots() -> [LectureSlotAddress] {
+        pageIDs.flatMap { page in
+            (0..<(slide(page)?.lecture?.count ?? 0)).map { LectureSlotAddress(page: page, slot: $0) }
+        }
+    }
+
+    /// Une diapo unique est insérée dans la suite des cadres, et non échangée.
+    /// Les autres objets des pages (notes, texte, encre) ne sont jamais modifiés.
+    /// L'intervalle est préparé intégralement avant la moindre mutation.
+    @discardableResult
+    private func insertFramedPhoto(_ photo: SlidePhoto, from source: UUID, toward destination: UUID) -> Bool {
+        guard let oldSlot = photo.slot else { return false }
+        let addresses = lectureSlots()
+        let old = LectureSlotAddress(page: source, slot: oldSlot)
+        guard let from = addresses.firstIndex(of: old) else { return false }
+        let center = CGPoint(x: photo.origin.x + photo.width / 2, y: photo.origin.y + photo.imageHeight / 2)
+        let target = slide(destination)?.lecture.flatMap { LectureGrid.slot(at: center, in: $0.frames) }
+            .map { LectureSlotAddress(page: destination, slot: $0) } ?? old
+        guard let to = addresses.firstIndex(of: target) else { return false }
+
+        func restoreSource() -> Bool {
+            guard reservedSlots[source]?.contains(oldSlot) != true,
+                  !(pagePhotos[source] ?? []).contains(where: { $0.slot == oldSlot }) else { return false }
+            var restored = photo
+            fitPhoto(&restored, slot: oldSlot, page: source)
+            pagePhotos[source, default: []].append(restored)
+            return true
+        }
+        let lo = min(from, to), hi = max(from, to)
+        let range = Array(addresses[lo...hi])
+        var photos: [SlidePhoto?] = []
+        for address in range {
+            // Les prises de vue asynchrones gardent leur réservation.
+            if reservedSlots[address.page]?.contains(address.slot) == true {
+                toast = "Une photo est en cours de traitement · diapo remise dans son cadre"
+                return restoreSource()
+            }
+            let matches = (pagePhotos[address.page] ?? []).filter { $0.slot == address.slot }
+            guard matches.count <= 1, address != old || matches.isEmpty else {
+                // Ancien carnet incohérent : ne jamais écraser les photos existantes.
+                toast = "Cadre déjà occupé · diapo conservée"
+                return restoreSource()
+            }
+            photos.append(address == old ? photo : matches.first)
+        }
+        guard let moved = LectureSlotInsertion.moving(photos, from: from - lo, to: to - lo) else { return restoreSource() }
+        // Les photos déplacées entre pages gardent leur ID et leurs fichiers.
+        let originalPages = Dictionary(photos.enumerated().compactMap { i, value in value.map { ($0.id, range[i].page) } },
+                                       uniquingKeysWith: { first, _ in first })
+        let affected = Set(photos.compactMap { $0?.id })
+        for page in Set(range.map(\.page)) {
+            pagePhotos[page]?.removeAll { affected.contains($0.id) }
+        }
+        for (address, value) in zip(range, moved) {
+            guard var item = value else { continue }
+            if originalPages[item.id] != address.page { item.layerOrder = nil }
+            fitPhoto(&item, slot: address.slot, page: address.page)
+            pagePhotos[address.page, default: []].append(item)
+        }
+        return true
+    }
+
+    /// Sélection mixte : garder les photos visibles sans écraser un cadre.
+    private func snapToSlots(_ photos: inout [SlidePhoto], page: UUID, source: UUID?) {
+        guard let lt = slide(page)?.lecture else {
+            for i in photos.indices { photos[i].slot = nil }
+            return
+        }
+        var taken = filledSlots(page)
         for k in photos.indices {
             guard let from = photos[k].slot else { continue }
+            // Une sélection mixte déplacée entre pages reste libre : pas de collision de cadres.
+            guard source == page else { photos[k].slot = nil; continue }
             let center = CGPoint(x: photos[k].origin.x + photos[k].width / 2, y: photos[k].origin.y + photos[k].imageHeight / 2)
-            let to = LectureGrid.slot(at: center, in: frames) ?? from
-            if to != from {
-                if let j = pagePhotos[page]?.firstIndex(where: { $0.slot == to }) {
-                    fitPhoto(&pagePhotos[page]![j], slot: from, page: page)
-                } else if let j = photos.indices.first(where: { $0 != k && photos[$0].slot == to }) {
-                    fitPhoto(&photos[j], slot: from, page: page)
-                }
+            let proposed = LectureGrid.slot(at: center, in: lt.frames) ?? from
+            let slot = !taken.contains(proposed) ? proposed : from
+            if lt.frames.slots.indices.contains(slot), !taken.contains(slot) {
+                fitPhoto(&photos[k], slot: slot, page: page)
+                taken.insert(slot)
+            } else {
+                photos[k].slot = nil
             }
-            fitPhoto(&photos[k], slot: to, page: page)
         }
     }
 

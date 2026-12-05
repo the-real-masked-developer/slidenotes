@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — insertion des diapos (ChatGPT, 05/12/2026)
+- A04 : ordre linéaire des cadres de cours, déplacement par insertion sur l'intervalle source/destination, y compris entre pages. Les objets de notes et IDs des photos sont conservés. Une photo seule s'insère au lâcher ; le cadre source reste réservé pendant sa sélection. Conflit de réservation : remettre la photo au cadre source si libre ; sinon conserver comme photo libre. Une copie ne récupère pas l'ancien numéro de cadre. Sélection mixte transférée : photos libres, sans collision.
+- RG-50 tests purs ajoutés. Vérification CI et physique en attente ; annuler/rétablir, ordre et synchro à contrôler.
+ 
 ## #55 — Pencil caméra (ChatGPT, 05/12/2026)
 - C01 : sélection en coordonnées normalisées dans UIScrollView zoomable ; recognizers UIKit séparés .pencil/.direct, OK actif seulement pour un cadre valide, Toute la photo disponible. C06 : garde de session et identifiant de capture AVFoundation contre résultats tardifs, retour de permission obsolète ignoré, résultat remis avant signal de fin.
 - RG-49 tests purs ajoutés. Le stylet réel, recadrage et cycle caméra restent à vérifier sur appareil. Pas de nouvelle interface majeure.

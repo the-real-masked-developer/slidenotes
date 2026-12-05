@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Réorganisation des diapos (#55)** : glisser une diapo dans un cadre insère la photo et décale les autres, même entre pages de cours ; les zones de notes restent à leur place. À vérifier sur appareil. |
 | 05/12/2026 | **Sélection photo (#55)** : cadre tracé uniquement au Pencil, zoom et déplacement aux doigts, coordonnées stables de la photo, protection contre les callbacks photo après fermeture. À vérifier sur appareil. |
 | 05/12/2026 | **Cours et caméra (#55)** : arrêt du mode cours sur la page courante seulement, croix d'effacement du titre et fermeture explicite du mode photo. À vérifier sur appareil. |
 | 05/12/2026 | **Édition (#55)** : ABC ne déplace plus les tableaux ; texte gardé dans la page, références du glissé de miniatures stabilisées. À vérifier sur appareil. |
@@ -925,3 +926,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 **#55 — Retours d'édition** : utilise Objet/Lasso pour déplacer un tableau, ABC pour le texte. Les zones de texte restent dans la page et leurs commandes utilisent sa taille réelle, y compris en paysage. Les références du glissé des miniatures restent fixes pendant le geste.
 
 **#55 — Cours et caméra** : arrêter le mode cours transforme uniquement la page courante en page normale, libère ses photos sans les déplacer et conserve toutes les autres pages. Les nouvelles pages sont normales tant que le mode est arrêté. En photo simple, la croix quitte la caméra et le déclencheur capture ; la sélection se valide sur la photo figée. Dans Mode photo, « Terminer » attend la photo en cours avant de fermer, et « Rognage auto » nomme le recadrage. La croix du champ Renommer efface le titre sans valider le changement.
+
+**Réorganiser les diapos** : glisse une diapo seule avec Objet vers le cadre souhaité. Les diapos intermédiaires se décalent dans l'ordre des cadres, sans déplacer l'encre ni les zones de texte. Une diapo lâchée hors cadre retourne au sien ; « Sortir du cadre » la rend libre. Les cadres réservés aux captures en cours ne sont pas déplacés.

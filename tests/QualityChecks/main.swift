@@ -618,3 +618,14 @@ require(cropA == cropB && cropA == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 
 require(CameraCropGeometry.normalizedRect(from: CGPoint(x: -10, y: -10), to: CGPoint(x: 2000, y: 2000), imageSize: CGSize(width: 1000, height: 800)) == CGRect(x: 0, y: 0, width: 1, height: 1), "crop clipped to original image")
 require(CameraCropGeometry.isValid(cropA) && !CameraCropGeometry.isValid(.zero), "only nonempty crop confirmed")
 print("PASS: normalized camera crop")
+
+// MARK: RG-50 — Déplacement des diapos par insertion, pas échange
+let fullSlots: [String?] = ["A", "B", "C", "D"]
+require(LectureSlotInsertion.moving(fullSlots, from: 3, to: 1) == ["A", "D", "B", "C"], "insert later slide between existing slots")
+require(LectureSlotInsertion.moving(fullSlots, from: 0, to: 2) == ["B", "C", "A", "D"], "insert forward preserves interval order")
+let partialSlots: [String?] = ["A", nil, "B", "C", nil]
+require(LectureSlotInsertion.moving(partialSlots, from: 3, to: 1) == ["A", "C", nil, "B", nil], "empty slots preserved")
+require(LectureSlotInsertion.moving(partialSlots, from: 1, to: 2) == nil, "empty source rejected")
+require(LectureSlotInsertion.moving(fullSlots, from: 0, to: 4) == nil, "invalid target rejected")
+require(LectureSlotInsertion.moving(fullSlots, from: 2, to: 2) == fullSlots, "same slot unchanged")
+print("PASS: ordered lecture slot insertion")

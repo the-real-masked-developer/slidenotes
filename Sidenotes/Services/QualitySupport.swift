@@ -62,6 +62,18 @@ enum PageContainment {
     }
 }
 
+/// Insérer dans la suite des cadres : les éléments intermédiaires se décalent
+/// et les cadres vides restent des emplacements. Aucun objet ne disparaît.
+enum LectureSlotInsertion {
+    static func moving<T>(_ values: [T?], from: Int, to: Int) -> [T?]? {
+        guard values.indices.contains(from), values.indices.contains(to), let value = values[from] else { return nil }
+        var result = values
+        result.remove(at: from)
+        result.insert(value, at: to)
+        return result
+    }
+}
+
 /// Conversion du rectangle Pencil vers la photo originale, indépendante de l'échelle de la vue.
 enum CameraCropGeometry {
     static func normalizedRect(from a: CGPoint, to b: CGPoint, imageSize: CGSize) -> CGRect {

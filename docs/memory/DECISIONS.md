@@ -205,3 +205,5 @@
 - #55 : dissocier édition cellule/Objet et mode cours actif/cadres historiques. Les photos de la page convertie perdent uniquement leur numéro de cadre. Arrêt caméra par binding et drainage de la capture déclenchée. Aucun changement de format.
 
 - #55 caméra : filtrage réel UITouch.TouchType.pencil/direct via UIKit (https://developer.apple.com/documentation/uikit/leveraging-touch-input-for-drawing-apps), cadre en coordonnées normalisées de l'image, indépendantes du zoom. Cycle de vie par génération et ID de capture, ignore les résultats d'une session arrêtée ; Terminer attend le résultat déjà déclenché. Pas de modification de format.
+
+- #55 A04 : remplacement de l'échange de deux cadres par une insertion dans l'ordre global des cadres de cours, mutation bornée à l'intervalle concerné et préparée avant écriture ; pas de changement de format, notes/encre jamais déplacées. Réservation caméra protégée ; ID de photo conservé. Tests RG-50.
