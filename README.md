@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Édition (#55)** : ABC ne déplace plus les tableaux ; texte gardé dans la page, références du glissé de miniatures stabilisées. À vérifier sur appareil. |
 | 05/12/2026 | **Sauvegardes (#55)** : 10 min ou 500 modifications validées ; enregistrement immédiat aux transitions critiques et à 5 % de batterie hors charge, si le système le permet. Archives espacées à 10 min, deux générations conservées. À vérifier sur appareil. |
 | 05/12/2026 | **Fiabilité des tests** : retour aux quatre groupes précédemment validés, démarrage stable et vérification des interrupteurs ; les 35 tests et les optimisations de compilation et de contrôle utiles sont conservés. Aucun changement de l'app. |
 | 05/12/2026 | **Compagnon** : masquage depuis ses options directement appliqué à l'état d'affichage, sans attendre la fermeture animée du menu. Validation sur appareil à faire. |
@@ -918,3 +919,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 
 
 **Calques et export Goodnotes (bêta)** : une nouvelle image est placée devant le texte et l'encre et peut franchir ces plans avec les commandes d'ordre. Les PNG transparents restent transparents. Nouveau rendu candidat #52 : le surligneur passe au-dessus de toute la page (Multiply clair, Screen sombre) ; aucune réécriture des annotations originales. Goodnotes natif sur les pages claires simples conserve l'éditabilité, avec une différence de rendu possible. Pour les compositions complexes, les éléments concernés et l'encre recouverte peuvent être intégrés au fond PDF de l'export. Le carnet Sidenotes d'origine reste intégralement modifiable. Le rendu pendant un tracé, la gomme et la qualité au zoom doivent être vérifiés physiquement.
+
+**#55 — Retours d'édition** : utilise Objet/Lasso pour déplacer un tableau, ABC pour le texte. Les zones de texte restent dans la page et leurs commandes utilisent sa taille réelle, y compris en paysage. Les références du glissé des miniatures restent fixes pendant le geste.

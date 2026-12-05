@@ -50,6 +50,18 @@ struct SaveBatch {
     }
 }
 
+/// Déplacement minimal pour garder un cadre dans sa page. Un objet plus grand garde son contenu :
+/// il s'aligne sur la marge haute/gauche, l'appelant décide du redimensionnement éventuel.
+enum PageContainment {
+    static func translation(for frame: CGRect, in page: CGSize, inset: CGFloat) -> CGPoint {
+        let mx = min(max(inset, 0), max(page.width / 2, 0))
+        let my = min(max(inset, 0), max(page.height / 2, 0))
+        let x = min(max(frame.minX, mx), max(mx, page.width - mx - frame.width))
+        let y = min(max(frame.minY, my), max(my, page.height - my - frame.height))
+        return CGPoint(x: x - frame.minX, y: y - frame.minY)
+    }
+}
+
 /// Prévenir l'extinction sans sondage périodique ; -1 signifie batterie inconnue.
 enum EmergencySavePolicy {
     static func needsSave(level: Float, charging: Bool) -> Bool {

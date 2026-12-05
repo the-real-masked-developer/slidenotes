@@ -446,9 +446,9 @@ final class NotebookEditorModel {
                 var b = list[i]
                 b.width = min(b.width, W - 2 * m - 12)
                 if let bh = b.boxHeight { b.boxHeight = min(bh, H - 2 * m) }
-                let f = Self.frame(of: b, pageHeight: H).rotatedBounds(b.rotation)
-                var d = shift(f)
-                if f.height > H - 2 * m { d.y = m - f.minY }      // plus haute que la page : en haut (la police s'ajuste)
+                // Mesurer à taille souhaitée avant l'ajustement près du bord inférieur.
+                let f = Self.unfittedBoxFrame(b).rotatedBounds(b.rotation)
+                let d = PageContainment.translation(for: f, in: CGSize(width: W, height: H), inset: m)
                 b.center = CGPoint(x: b.center.x + d.x, y: b.center.y + d.y)
                 if b != list[i] { list[i] = b; changed = true }
             }
@@ -629,7 +629,8 @@ final class NotebookEditorModel {
 
     func addBox(on page: UUID, at point: CGPoint) {
         let color = penColors[penColorIndex]
-        var box = TextBox(center: CGPoint(x: min(max(point.x, 80), PageMetrics.width - 80), y: point.y), colorHex: color)
+        let pageWidth = slide(page)?.pageWidth ?? PageMetrics.width
+        var box = TextBox(center: CGPoint(x: min(max(point.x, 80), pageWidth - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
         // Page à cadres : touchée dans la zone de notes d'une diapo, la zone de texte s'y cale (alignée sur la diapo).
         if let lt = slide(page)?.lecture {
@@ -640,6 +641,7 @@ final class NotebookEditorModel {
             }
         }
         textBoxes[page, default: []].append(box)
+        fitIntoPage(page, only: [box.id])
         selectedBoxID = box.id
         focusBoxID = box.id
         commit()
@@ -649,6 +651,8 @@ final class NotebookEditorModel {
         guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
         if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             textBoxes[page]?.removeAll { $0.id == id }
+        } else {
+            fitIntoPage(page, only: [id])
         }
         if selectedBoxID == id { selectedBoxID = nil }
         commit()
@@ -1847,6 +1851,7 @@ final class NotebookEditorModel {
                 return
             }
             if let table = tables(page).first(where: { $0.id == id && $0.frame.contains(point) }) {
+                guard tool != .text else { return }  // ABC : édition des cellules, pas déplacement.
                 setTables(tables(page).filter { $0.id != id }, on: page)
                 startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table],
                                          originalObjectOrder: order, bounds: .zero))
@@ -1887,7 +1892,7 @@ final class NotebookEditorModel {
             q.rotation = (tb.rotation ?? 0) + angle
             return q
         }
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         inkVersion += 1
         renderPreview()
@@ -1909,7 +1914,7 @@ final class NotebookEditorModel {
         let before = sel.photos[0]
         change(&sel.photos[0])
         guard sel.photos[0] != before else { return }
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         renderPreview()
         scheduleSave()
@@ -1918,7 +1923,7 @@ final class NotebookEditorModel {
     func updateSelectedTable(_ change: (inout PageTable) -> Void) {
         guard var sel = selection, sel.tables.count == 1 else { return }
         change(&sel.tables[0])
-        sel.bounds = Self.bounds(of: sel)
+        sel.bounds = selectionBounds(of: sel)
         selection = sel
         renderPreview()
         scheduleSave()
@@ -1926,7 +1931,7 @@ final class NotebookEditorModel {
 
     private func startSelection(_ sel: Selection) {
         var s = sel
-        s.bounds = Self.bounds(of: s)
+        s.bounds = selectionBounds(of: s)
         selection = s
         keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
         inkVersion += 1
@@ -1943,10 +1948,21 @@ final class NotebookEditorModel {
         return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
     }
 
-    private static func bounds(of s: Selection) -> CGRect {
+    /// Cadre avant ajustement à la page : préserve la taille de police voulue lors du déplacement.
+    static func unfittedBoxFrame(_ b: TextBox) -> CGRect {
+        let natural = b.height(fontSize: b.fontSize)
+        if b.autoFit == true || b.ai == true {
+            return CGRect(x: b.center.x - b.width / 2 - 6, y: b.center.y - natural / 2,
+                          width: b.width + 12, height: max(natural, b.boxHeight ?? 0))
+        }
+        return frame(of: b)
+    }
+
+    private func selectionBounds(of s: Selection) -> CGRect {
         var r = CGRect.null
+        let height = slide(s.pageID)?.pageMinHeight ?? PageMetrics.minHeight
         for st in s.strokes { r = r.union(st.renderBounds) }
-        for b in s.boxes { r = r.union(frame(of: b).rotatedBounds(b.rotation)) }
+        for b in s.boxes { r = r.union(Self.frame(of: b, pageHeight: height).rotatedBounds(b.rotation)) }
         for i in s.images { r = r.union(i.frame.rotatedBounds(i.rotation)) }
         for p in s.photos { r = r.union(p.frame.rotatedBounds(p.rotation)) }
         for t in s.tables { r = r.union(t.frame.rotatedBounds(t.rotation)) }
@@ -1967,7 +1983,8 @@ final class NotebookEditorModel {
         var files: [UUID: UIImage] = [:]
         for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
         for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
-        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files)
+        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files,
+                                           pageHeight: slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         if let base = renderer.uiImage, !marks.isEmpty {
@@ -1983,7 +2000,15 @@ final class NotebookEditorModel {
         guard selection != nil else { return }
         applySelectionTransform(to: rect)
         relocateSelectionIfNeeded()
+        if var s = selection {
+            s.bounds = selectionBounds(of: s)
+            selection = s
+        }
         keepSelectionInPage()
+        if var s = selection {
+            s.bounds = selectionBounds(of: s)
+            selection = s
+        }
         inkVersion += 1
         renderPreview()
         scheduleSave()
@@ -2040,7 +2065,7 @@ final class NotebookEditorModel {
         sel.boxes = sel.boxes.map { b in
             guard !moveOnly else { var c = b; c.center = map(b.center); return c }
             // La police garde sa taille : la zone change de largeur / hauteur et le texte se réorganise.
-            let f = Self.frame(of: b)
+            let f = Self.frame(of: b, pageHeight: slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight)
             let topLeft = map(CGPoint(x: f.minX, y: f.minY))
             var c = b
             c.width = max(40, f.width * sx - 12)
@@ -2070,7 +2095,7 @@ final class NotebookEditorModel {
             if abs(sx - 1) > 0.001 { c.columnWidths = t.columnWidths.map { max(24, $0 * sx) } }   // la police garde sa taille
             return c
         }
-        sel.bounds = moveOnly ? rect : Self.bounds(of: sel)
+        sel.bounds = moveOnly ? rect : selectionBounds(of: sel)
         selection = sel
     }
 
@@ -3002,7 +3027,7 @@ final class NotebookEditorModel {
         if var sel = selection, let i = sel.photos.firstIndex(where: { $0.id == id }) {
             change(&sel.photos[i])
             selection = sel
-            selection?.bounds = Self.bounds(of: sel)
+            selection?.bounds = selectionBounds(of: sel)
             renderPreview()
         } else {
             for (page, list) in pagePhotos {

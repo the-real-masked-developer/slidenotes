@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — lot édition (ChatGPT, 05/12/2026)
+- Implémenté sur chatgpt/ipad-feedback-166 : A01, correctifs candidats A02/A03/A05. ABC garde édition des cellules, déplacement Objet/Lasso ; containment des textes et métriques de sélection liées à la page, références du drag des miniatures figées.
+- RG-47 tests purs ajoutés. À compiler et vérifier physiquement ; A03/A05 non déclarés résolus sans essai réel. Pas de modification majeure de design sans maquette.
+ 
 ## #55 — E01, sauvegardes et autonomie (ChatGPT, 05/12/2026)
 - Utilisateur confirme 10 minutes OU 500 objets, sauvegarde immédiate à la fermeture d'onglet, arrière-plan et extinction si possible. Branche chatgpt/ipad-feedback-166, ChatGPT responsable. Le reste de #55 reste ouvert.
 - Implémenté : lot 600 s/500 modifications validées (objets ajoutés/supprimés/modifiés ; variation du nombre de traits ; geste encre à nombre constant au moins une opération), archives 600 s après persistance dirty, préservation des flush existants. Surveillance événementielle de batterie <=5 % hors charge et notification de terminaison si disponible ; aucun sondage périodique. Maintien du délai de réessai 10 s et des sauvegardes clavier/tableaux rapides ; aucune modification de format. Les archives conservent 2 générations. Aucun gain énergétique mesuré. Risque résiduel de perte du lot lors d'arrêt brutal ; iOS ne garantit pas de callback.

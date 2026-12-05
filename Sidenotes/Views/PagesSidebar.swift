@@ -51,7 +51,11 @@ struct PagesSidebar: View {
                     }
                     .padding(12)
                     .coordinateSpace(name: "pagesGrid")
-                    .onPreferenceChange(ThumbFramesKey.self) { frames = $0 }
+                    .onPreferenceChange(ThumbFramesKey.self) { next in
+                        // Figer les références pendant le geste : les offsets des voisins
+                        // ne doivent pas déplacer les cibles au calcul suivant.
+                        if dragID == nil { frames = next }
+                    }
                     .overlay(alignment: .topLeading) { dropIndicator }
                 }
                 .scrollDisabled(dragID != nil)

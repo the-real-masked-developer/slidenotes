@@ -588,3 +588,17 @@ print("PASS: localized fountain joins and hover diameter")
 require(NotebookFormat.current == 3, "format des métadonnées Studio et plans image")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
 require(!NotebookFormat.canWrite(stored: 4), "format futur : lecture seule")
+
+// MARK: RG-47 — Texte au bord de page
+for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
+    let normal = CGRect(x: 100, y: 120, width: 180, height: 70)
+    require(PageContainment.translation(for: normal, in: size, inset: 12) == .zero, "no move inside page")
+    let beyond = CGRect(x: -100, y: size.height + 200, width: 180, height: 70)
+    let d = PageContainment.translation(for: beyond, in: size, inset: 12)
+    let fitted = beyond.offsetBy(dx: d.x, dy: d.y)
+    require(fitted.minX == 12 && fitted.maxY == size.height - 12 && fitted.size == beyond.size, "bottom text kept without shrinking")
+    let huge = CGRect(x: 30, y: 50, width: 120, height: size.height + 300)
+    let hd = PageContainment.translation(for: huge, in: size, inset: 12)
+    require(huge.minY + hd.y == 12, "oversize object anchored")
+}
+print("PASS: text placement")
