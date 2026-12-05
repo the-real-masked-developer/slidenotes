@@ -38,19 +38,27 @@ enum GoodnotesExporter {
             throw GoodnotesArchive.Failure.invalidPage
         }
 
-        // Le format Goodnotes ne sait pas représenter un marqueur composé
-        // source-atop sur chaque image, ni une image au-dessus de l'encre native.
-        // N'aplatir que les pages concernées, en gardant les traits manuscrits
-        // modifiables s'ils ne sont pas recouverts par une image de premier plan.
+        // Goodnotes est un format propriétaire : son mode de fusion et
+        // l'opacité réelle ne sont pas garantis. Fixer la composition validée
+        // dans le fond PDF ; l'original Sidenotes reste entièrement éditable.
         let marks = page.drawing.strokes.filter(InkOrder.isHighlight)
         let writing = page.drawing.strokes.filter { !InkOrder.isHighlight($0) }
         let front = original.images.filter { $0.plane == 2 }
         let overlapsWriting = front.contains { img in
             writing.contains { $0.renderBounds.intersects(img.frame.rotatedBounds(img.rotation)) }
         }
-        let needsComposition = (!marks.isEmpty && ((original.richText?.length ?? 0) > 0
-            || !page.textBoxes.isEmpty || !original.images.isEmpty || !original.photos.isEmpty
-            || !original.tables.isEmpty || !writing.isEmpty)) || original.images.contains { $0.plane == 0 }
+        let overlapsMarkerWriting = marks.contains { mark in
+            writing.contains { $0.renderBounds.intersects(mark.renderBounds) }
+        }
+        let bakeWriting = overlapsWriting || overlapsMarkerWriting
+        // Sur une page claire simple, conserver l'export natif éditable déjà
+        // disponible. Goodnotes contrôle alors son propre mode de fusion.
+        let complexMarker = !marks.isEmpty && (original.tone.isDark || overlapsMarkerWriting
+            || original.pdfPage != nil || original.cover != nil || original.cropped != nil
+            || !original.text.isEmpty || !original.blocks.isEmpty
+            || (original.richText?.length ?? 0) > 0 || !page.textBoxes.isEmpty
+            || !original.images.isEmpty || !original.photos.isEmpty || !original.tables.isEmpty)
+        let needsComposition = complexMarker || original.images.contains { $0.plane == 0 }
             || overlapsWriting || (!front.isEmpty && (!page.textBoxes.isEmpty || !original.photos.isEmpty || !original.tables.isEmpty))
         if needsComposition {
             var content = original
@@ -61,14 +69,14 @@ enum GoodnotesExporter {
             content.pendingOCR = []
             content.pendingNotes = []
             content.editingTables = false
-            let baked = PKDrawing(strokes: marks + (overlapsWriting ? writing : []))
+            let baked = PKDrawing(strokes: (bakeWriting ? writing : []) + marks)
             let background = PageRenderView(page: ExportPage(content: content, textBoxes: page.textBoxes, drawing: baked))
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .environment(\.colorScheme, .light)
             let pdf = try backgroundPDF(background, size: size)
-            let editable = PKDrawing(strokes: overlapsWriting ? [] : writing)
+            let editable = PKDrawing(strokes: bakeWriting ? [] : writing)
             return .init(size: size, background: pdf, pictures: [],
-                         ink: try strokes(editable, dark: original.tone.isDark), texts: [])
+                         ink: try strokes(editable), texts: [])
         }
 
         // Keep complex or overlapping rotated objects in the background rather than
@@ -163,7 +171,7 @@ enum GoodnotesExporter {
         let view = GoodnotesBackground(content: background, boxes: staticBoxes,
                                       hiddenPhotos: hiddenPhotos, size: size)
         let pdf = try backgroundPDF(view.environment(\.colorScheme, .light), size: size)
-        let ink = try strokes(page.drawing, dark: original.tone.isDark)
+        let ink = try strokes(PKDrawing(strokes: writing + marks))
         return .init(size: size, background: pdf, pictures: pictures, ink: ink, texts: texts)
     }
 
@@ -195,11 +203,9 @@ enum GoodnotesExporter {
         return pdf
     }
 
-    private static func strokes(_ drawing: PKDrawing, dark: Bool) throws -> [GoodnotesArchive.Ink] {
+    private static func strokes(_ drawing: PKDrawing) throws -> [GoodnotesArchive.Ink] {
         var result: [GoodnotesArchive.Ink] = []
-        let ordered = dark ? InkOrder.layered(drawing.strokes)
-            : drawing.strokes.filter { !InkOrder.isHighlight($0) } + drawing.strokes.filter { InkOrder.isHighlight($0) }
-        for stroke in ordered {
+        for stroke in drawing.strokes {
             let path = stroke.path
             guard !path.isEmpty else { continue }
             let color = stroke.ink.color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))

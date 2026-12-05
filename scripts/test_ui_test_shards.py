@@ -10,6 +10,23 @@ class ShardTests(unittest.TestCase):
         self.assertEqual(len(matrix), 4)
         self.assertEqual(len({name for group in matrix for name in group["expected"]}),
                          sum(len(group["expected"]) for group in matrix))
+        # Les tests d'encre tournent une seule fois, dans leur groupe isolé.
+        ink = [group for group in matrix if "SidenotesInkTests" in group["filters"]]
+        self.assertEqual(len(ink), 1)
+        self.assertEqual(ink[0]["group"], "encre-rendu")
+        self.assertEqual(ink[0]["filters"], ["SidenotesInkTests"])
+        self.assertIn("testExtraLargeInk", ink[0]["expected"])
+
+    def test_ink_name_clash_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "UITests").mkdir()
+            (root / "InkTests").mkdir()
+            (root / "UITests" / "Tests.swift").write_text(
+                "\n".join(f"func {name}() {{}}" for names in GROUPS.values() for name in names))
+            (root / "InkTests" / "Tests.swift").write_text("func testTapOpensNotebook() {}")
+            with self.assertRaises(ValueError):
+                plan(root)
 
     def test_new_unassigned_test_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

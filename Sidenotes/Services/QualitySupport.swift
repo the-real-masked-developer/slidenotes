@@ -1133,3 +1133,26 @@ enum NotebookFormat {
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }
+
+/// Nouvelle page : par défaut, elle ressemble à la page d'avant (papier, teinte, orientation, marge clavier,
+/// cadres du mode cours). Après une couverture, une page de PDF ou s'il n'y a rien avant : réglages du carnet.
+/// `L` : le modèle de page à cadres (copié tel quel).
+enum NewPageRule {
+    struct Look<L: Equatable>: Equatable {
+        var paper: String?
+        var tone: String?
+        var landscape: Bool
+        var keyboardMargin: CGFloat? = nil
+        var lecture: L? = nil
+        var isCover = false
+        var isPDF = false
+    }
+
+    static func next<L: Equatable>(after previous: Look<L>?, notebook: Look<L>) -> Look<L> {
+        guard let p = previous, !p.isCover, !p.isPDF else {
+            return Look(paper: notebook.paper, tone: nil, landscape: notebook.landscape)
+        }
+        return Look(paper: p.paper ?? notebook.paper, tone: p.tone, landscape: p.landscape,
+                    keyboardMargin: p.keyboardMargin, lecture: p.lecture)
+    }
+}

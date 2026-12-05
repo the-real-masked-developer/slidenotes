@@ -668,6 +668,9 @@ struct LectureTemplate: Codable, Equatable {
     var keyboardNotes = false       // notes au clavier (zones de texte calées dans les zones de notes)
 
     static let ratios = ["16:9", "4:3", "3:4"]
+    /// Encadré (teinte violette et bord) autour des zones de notes des pages de cours : préférence de l'appareil,
+    /// appliquée à toutes les pages de cours (rien n'est enregistré dans les carnets).
+    static let noteFramesKey = "lecture.noteFrames"
     var aspect: CGFloat { ratio == "4:3" ? 4.0 / 3.0 : ratio == "3:4" ? 3.0 / 4.0 : 16.0 / 9.0 }
     var pageSize: CGSize {
         landscape ? CGSize(width: PageMetrics.minHeight, height: PageMetrics.width)

@@ -218,7 +218,7 @@ final class NotebookEditorModel {
             let n = nativeWidth(activePenWidths[penWidthIndex], penStyle.inkType)
             let outOfRange = !penStyle.inkType.validWidthRange.contains(n)
             return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || outOfRange
-        case .highlighter: return penEngine != .native || highlighterStraight
+        case .highlighter: return true  // Un seul moteur de surlignage, quel que soit le stylo choisi.
         default: return false
         }
     }
@@ -569,7 +569,7 @@ final class NotebookEditorModel {
     func splitDrawing() -> [UUID: PKDrawing] {
         guard let sel = selection, !sel.strokes.isEmpty else { return inks }
         var r = inks
-        r[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(r[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
+        r[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
         return r
     }
 
@@ -592,12 +592,8 @@ final class NotebookEditorModel {
             let type = penStyle.inkType
             let w = min(max(nativeWidth(activePenWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
             return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
-        case .highlighter:
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
-            return PKInkingTool(.marker, color: color, width: highlighterWidths[highlighterWidthIndex])
-        case .eraser:
-            return eraserPartial ? PKEraserTool(.fixedWidthBitmap, width: eraserWidths[eraserWidthIndex]) : PKEraserTool(.vector)
-        case .lasso, .text, .hand:
+        case .highlighter, .eraser, .lasso, .text, .hand:
+            // Les gestes du surligneur et de la gomme sont traités par le coordinateur.
             return PKLassoTool()
         }
     }
@@ -824,18 +820,43 @@ final class NotebookEditorModel {
 
     // MARK: Pages (volet)
 
+    /// Nouvelle page avant `id` : elle ressemble à la page d'avant (sinon à `id` en tête de carnet).
     func addPage(before id: UUID) {
         saveNow()
-        guard let new = store.addBlankPage(to: docID, before: id, paper: defaultPaper) else { return }
-        reload()
-        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        let ref = pageIDs.firstIndex(of: id).flatMap { $0 > 0 ? pageIDs[$0 - 1] : nil } ?? id
+        guard let new = store.addPage(to: docID, like: ref, before: id) else { return }
+        didAddPage(new)
     }
 
+    /// Nouvelle page après `id`, comme elle (papier, teinte, orientation, cadres du mode cours).
     func addPage(after id: UUID) {
         saveNow()
-        guard let new = store.addBlankPage(to: docID, after: id, paper: defaultPaper) else { return }
+        guard let new = store.addPage(to: docID, like: id, after: id) else { return }
+        didAddPage(new)
+    }
+
+    /// « Comme cette page » : une page identique à celle affichée, juste après.
+    func addPageLikeCurrent() {
+        guard let id = currentPageID else { addPageAtEnd(); return }
+        addPage(after: id)
+    }
+
+    /// Mode cours actif : une page à cadres (modèle du carnet) juste après la page affichée.
+    func addLecturePageHere() {
+        guard let template = lectureTemplate ?? pageIDs.reversed().compactMap({ slide($0)?.lecture }).first else { return }
+        saveNow()
+        guard let new = store.addLecturePage(to: docID, after: currentPageID ?? pageIDs.last, template: template,
+                                             paper: lecturePaper) else { return }
+        didAddPage(new)
+    }
+
+    /// Le carnet a des pages à cadres (pour proposer « Page de cours »).
+    var hasLectureMode: Bool { lectureTemplate != nil || pageIDs.contains { slide($0)?.lecture != nil } }
+
+    private func didAddPage(_ id: UUID) {
         reload()
-        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if slide(id)?.isKeyboard == true { startTyping(on: id) }
     }
 
     func setBookmark(_ on: Bool, page id: UUID) {
@@ -1063,7 +1084,7 @@ final class NotebookEditorModel {
             var target = next
             if target == nil {
                 // Ne pas sauvegarder une redistribution incomplète (le surplus est encore en mémoire).
-                target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
+                target = store.addPage(to: docID, like: pageID, after: pageID)   // même page clavier (teinte, marge)
                 if let t = target { richCache[t] = NSAttributedString(); created = true; reload(resetUndo: false) }
             }
             guard let t = target else {
@@ -1390,7 +1411,8 @@ final class NotebookEditorModel {
         }
         let others = store.othersEditing(docID)
         if others != othersEditing { othersEditing = others }
-        guard selection == nil, selectedBoxID == nil, activeRichPage == nil else { return }     // jamais pendant une manipulation ou une saisie
+        guard selection == nil, selectedBoxID == nil, activeRichPage == nil,
+              inkGestureActive?() != true else { return }     // jamais pendant une manipulation, une saisie ou un geste d'encre
         if store.hasRemoteChanges(docID) { integrateRemote() }
     }
 
@@ -1428,6 +1450,7 @@ final class NotebookEditorModel {
             h.combine(s.path.count)
             h.combine(s.ink.color.hashValue)
             h.combine(s.ink.inkType.rawValue)
+            InkMask.hash(s, into: &h)
         }
         return h.finalize()
     }
@@ -1493,14 +1516,12 @@ final class NotebookEditorModel {
     /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
     var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
 
-    /// Nouvelle page à la fin du carnet, du type courant du carnet (tirer au-delà de la dernière page).
+    /// Nouvelle page à la fin du carnet, comme la dernière page (tirer au-delà de la dernière page).
     func addPageAtEnd() {
         saveNow()
-        guard let id = store.addBlankPage(to: docID, after: pageIDs.last, paper: defaultPaper) else { return }
-        reload()
-        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        guard let id = store.addPage(to: docID, like: pageIDs.last, after: pageIDs.last) else { return }
+        didAddPage(id)
         toast = "Nouvelle page ajoutée"
-        if defaultPaper == .keyboard { startTyping(on: id) }
     }
 
     /// Pages d'un PDF ajoutées à la suite de la page affichée.
@@ -1911,18 +1932,25 @@ final class NotebookEditorModel {
     private func renderPreview() {
         guard let sel = selection, sel.bounds.width > 0, sel.bounds.height > 0 else { return }
         var inkImage = UIImage()
-        if !sel.strokes.isEmpty {
+        let writing = PKDrawing(strokes: sel.strokes.filter { !InkOrder.isHighlight($0) })
+        let marks = sel.strokes.filter(InkOrder.isHighlight)
+        if !writing.strokes.isEmpty {
             UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                inkImage = GPenMarkerRenderer.image(sel.strokes, rect: sel.bounds, scale: 2)
+                inkImage = writing.image(from: sel.bounds, scale: 2)
             }
         }
         var files: [UUID: UIImage] = [:]
         for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
         for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
-        let view = SelectionPreviewContent(selection: sel, ink: sel.strokes.isEmpty ? nil : inkImage, files: files)
+        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
-        selection?.preview = renderer.uiImage
+        if let base = renderer.uiImage, !marks.isEmpty {
+            let dark = document.flatMap { doc in slide(sel.pageID).map { PaperSpec.of($0, in: doc).tone.isDark } } ?? false
+            selection?.preview = GPenMarkerRenderer.composite(base, marks: marks, rect: sel.bounds, dark: dark, scale: 2)
+        } else {
+            selection?.preview = renderer.uiImage
+        }
     }
 
     /// Applique le nouveau cadre (déplacement + mise à l'échelle uniforme). L'épaisseur des traits est conservée.
@@ -2082,7 +2110,7 @@ final class NotebookEditorModel {
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
         guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
-        inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
+        inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
@@ -2272,7 +2300,7 @@ final class NotebookEditorModel {
         selection = nil
         setObjectDrag(false)
         if let pi = pageIDs.firstIndex(of: sel.pageID) {
-            inks[sel.pageID, default: PKDrawing()].strokes = InkOrder.layered(inks[sel.pageID, default: PKDrawing()].strokes + sel.strokes)
+            inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
             var photos = sel.photos
@@ -2929,9 +2957,7 @@ final class NotebookEditorModel {
 
     private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
         saveNow()
-        let d = document
-        let paper = d?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle
-        guard let id = store.addBlankPage(to: docID, after: page, paper: paper) else { return page }
+        guard let id = store.addPage(to: docID, like: page, after: page) else { return page }
         reload()
         photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
         return id

@@ -732,6 +732,33 @@ final class LibraryStore {
         return slide.id
     }
 
+    /// Nouvelle page qui ressemble à la page `like` (papier, teinte, orientation, marge clavier, cadres du mode cours),
+    /// voir `NewPageRule`. Insérée après `after`, ou avant `before`.
+    @discardableResult
+    func addPage(to docID: UUID, like ref: UUID?, after: UUID? = nil, before: UUID? = nil) -> UUID? {
+        guard let i = index(docID) else { return nil }
+        let doc = documents[i]
+        func look(_ s: Slide) -> NewPageRule.Look<LectureTemplate> {
+            NewPageRule.Look(paper: s.paper, tone: s.tone, landscape: s.isLandscape, keyboardMargin: s.keyboardMargin,
+                             lecture: s.lecture, isCover: s.isCover, isPDF: s.isPDF)
+        }
+        let notebook = NewPageRule.Look<LectureTemplate>(paper: doc.defaultPaper ?? PaperStyle.defaultStyle.rawValue, tone: nil,
+                                                         landscape: doc.landscape ?? false)
+        let next = NewPageRule.next(after: ref.flatMap { r in doc.slides.first { $0.id == r } }.map(look), notebook: notebook)
+        var slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false, text: "",
+                          ocrText: "", createdAt: .now, version: 0, paper: next.paper, tone: next.tone)
+        slide.landscape = next.landscape ? true : nil
+        slide.keyboardMargin = next.keyboardMargin
+        slide.lecture = next.lecture
+        if let before, let j = documents[i].slides.firstIndex(where: { $0.id == before }) {
+            documents[i].slides.insert(slide, at: j)
+        } else {
+            documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+        }
+        persist(i)
+        return slide.id
+    }
+
     @discardableResult
     func addBlankPage(to docID: UUID, after: UUID?, paper: PaperStyle, tone: PaperTone? = nil) -> UUID? {
         guard let i = index(docID) else { return nil }

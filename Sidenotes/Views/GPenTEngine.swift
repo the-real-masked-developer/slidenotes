@@ -23,10 +23,10 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     struct Destination {
         let ink: PKCanvasView
-        let overlay: UIView
+        let coordinateView: UIView
         let preview: PKCanvasView
         let zoom: CGFloat
-        var markerSource: PageMarkerSource? = nil
+        let markerSource: PageMarkerSource
     }
 
     var beforeBegin: ((UITouch) -> Bool)?
@@ -59,7 +59,6 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var creationDate = Date()
     private var settledIndex = 0
     private var arcLengths: [CGFloat] = []
-    private var activeLayer: CAShapeLayer?
     private var movementTime: CFTimeInterval = 0
     private var movementPoint: CGPoint = .zero
     private var holdTimer: Timer?
@@ -109,13 +108,13 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     private func sample(_ touch: UITouch) -> Sample? {
         guard let target else { return nil }
-        let p = touch.preciseLocation(in: target.overlay)
+        let p = touch.preciseLocation(in: target.coordinateView)
         let isPencil = touch.type == .pencil
         let rawPressure = isPencil && touch.maximumPossibleForce > 0 ? touch.force / touch.maximumPossibleForce : 0.5
         guard p.x.isFinite, p.y.isFinite, rawPressure.isFinite, touch.timestamp.isFinite else { return nil }
-        return Sample(point: CGPoint(x: p.x / target.zoom, y: p.y / target.zoom), time: touch.timestamp,
+        return Sample(point: p, time: touch.timestamp,
                       pressure: min(max(rawPressure, 0), 1),
-                      azimuth: isPencil ? touch.azimuthAngle(in: target.overlay) : nil,
+                      azimuth: isPencil ? touch.azimuthAngle(in: target.coordinateView) : nil,
                       altitude: isPencil ? touch.altitudeAngle : nil)
     }
 
@@ -231,45 +230,20 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         return result
     }
 
-    private func makeLayer() -> CAShapeLayer {
-        let l = CAShapeLayer()
-        l.fillColor = config?.color.cgColor
-        l.fillRule = .nonZero
-        l.contentsScale = target?.overlay.window?.screen.scale ?? 2
-        l.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "opacity": NSNull()]
-        if let overlay = target?.overlay {
-            l.frame = overlay.bounds
-            overlay.layer.addSublayer(l)
-        }
-        return l
-    }
-
     private func show(_ predicted: [Sample]) {
-        guard let c = config, let target else { return }
         guard let current = stroke(penDots()) else { return }
-        if c.nib != .marker {
-            target.preview.drawing = PKDrawing(strokes: [current])
-            return
-        }
-        showMarker(current)
+        present(current)
     }
 
-    private func showMarker(_ stroke: PKStroke) {
-        guard let target else { return }
-        if let source = target.markerSource {
-            source.setActive(stroke)
-            return
+    private func present(_ stroke: PKStroke) {
+        guard let c = config, let target else { return }
+        if c.nib == .marker {
+            target.markerSource.setActive(stroke)
+        } else if target.markerSource.needsComposite {
+            target.markerSource.setPreviewInk(stroke)
+        } else {
+            target.preview.drawing = PKDrawing(strokes: [stroke])
         }
-        guard let activeLayer else { return }
-        // Le même PKStroke canonique alimente le rendu vivant et le rendu posé.
-        // Un chemin rempli une seule fois : les recouvrements du geste ne cumulent pas l'alpha.
-        let path = CGMutablePath()
-        let zoom = CGAffineTransform(scaleX: target.zoom, y: target.zoom)
-        for part in GPenMarkerRenderer.geometry(stroke) { path.addPath(part, transform: zoom) }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        activeLayer.path = path
-        CATransaction.commit()
     }
 
     private func penDots() -> [Dot] {
@@ -314,9 +288,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementTime = CACurrentMediaTime()
         movementPoint = first.point
         pressureEstimate = first.pressure
-        if c.nib == .marker {
-            if dest.markerSource == nil { activeLayer = makeLayer() }
-        } else { dest.preview.drawing = PKDrawing() }
+        dest.preview.drawing = PKDrawing()
         startFrameLink()
         append(first)
         show([])
@@ -417,14 +389,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let dots = penDots()
         let shape = snapped != nil
         let final = stroke(dots)
-        if let final {
-            if c.nib == .marker { showMarker(final) }
-            else { dest.preview.drawing = PKDrawing(strokes: [final]) }
-        }
-        let layers = activeLayer.map { [$0] } ?? []
+        if let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
-        activeLayer = nil
         target = nil
         real.removeAll(keepingCapacity: true)
         arcLengths.removeAll(keepingCapacity: true)
@@ -432,16 +399,13 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let final { onFinish?(final, dest.ink, shape) }
-        dest.markerSource?.setActive(nil)
+        dest.markerSource.setActive(nil)
+        dest.markerSource.setPreviewInk(nil)
         CATransaction.commit()
         let preview = dest.preview
         let wasMarker = c.nib == .marker
         DispatchQueue.main.async { [weak self] in
             if !wasMarker, self?.target?.preview !== preview { preview.drawing = PKDrawing() }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layers.forEach { $0.removeFromSuperlayer() }
-            CATransaction.commit()
         }
     }
 
@@ -450,9 +414,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         holdTimer?.invalidate()
         holdTimer = nil
         target?.preview.drawing = PKDrawing()
-        target?.markerSource?.setActive(nil)
-        activeLayer?.removeFromSuperlayer()
-        activeLayer = nil
+        target?.markerSource.setActive(nil)
+        target?.markerSource.setPreviewInk(nil)
         config = nil
         target = nil
         real.removeAll(keepingCapacity: true)

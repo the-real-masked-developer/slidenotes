@@ -18,8 +18,6 @@ final class PageInkView: PKCanvasView {
     /// Couche de capture (stabilisation > 0 %) : PencilKit y enregistre le trait, presque invisible ;
     /// le trait est ensuite lissé puis posé sur la toile de la page.
     var isCapture = false
-    /// Surligneurs de la page, affichés séparément sous l'encre manuscrite.
-    var marks: [PKStroke] = []
 }
 
 /// Page PDF dessinée par tuiles, à la résolution de l'écran pour le zoom actuel : texte et dessins du PDF
@@ -77,7 +75,7 @@ final class PDFTileView: UIView {
     }
 }
 
-/// Ordre des traits : surligneurs d'abord, puis l'écriture (affichage, gomme et export restent propres).
+/// Classification durable des annotations, indépendante de l'ordre de composition.
 enum InkOrder {
     /// Les stylos Sidenotes sont opaques ; le surligneur GPen T utilise
     /// une encre translucide. PencilKit peut convertir monoline en pen lors
@@ -92,10 +90,6 @@ enum InkOrder {
     static func isHighlight(_ s: PKStroke) -> Bool {
         s.ink.inkType == .marker || isGPenMarker(s)
     }
-    /// Surligneurs d'abord (dessous), puis l'écriture, chacun dans son ordre.
-    static func layered(_ strokes: [PKStroke]) -> [PKStroke] {
-        strokes.filter(isHighlight) + strokes.filter { !isHighlight($0) }
-    }
 }
 
 /// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
@@ -106,8 +100,8 @@ final class PageCell: UIView {
     let markerSource: PageMarkerSource
     let ink = PageInkView()
     let capture = PageInkView()
-    let renderInk = PageInkView()
-    let gpenOverlay = UIView()
+    /// Repère de page unique, identique au contenu SwiftUI (origine logique, transformée par UIKit).
+    let coordinateView = UIView()
 
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
@@ -122,8 +116,8 @@ final class PageCell: UIView {
     init(model: NotebookEditorModel, pageID: UUID) {
         let source = PageMarkerSource()
         markerSource = source
-        host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, marker: .live(source)))
-        frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID, marker: .live(source)))
+        host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source))
+        frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID))
         chromeHost = UIHostingController(rootView: PageSelectionChrome(model: model, pageID: pageID))
         self.model = model
         self.pageID = pageID
@@ -158,7 +152,7 @@ final class PageCell: UIView {
         ink.clipsToBounds = true
         addSubview(ink)
 
-        for v in [capture, renderInk] {
+        for v in [capture] {
             v.pageID = pageID
             v.isCapture = true
             v.backgroundColor = .clear
@@ -180,15 +174,11 @@ final class PageCell: UIView {
         host.view.layer.zPosition = 0
         ink.layer.zPosition = 10
         capture.layer.zPosition = 11
-        renderInk.layer.zPosition = 10
-        renderInk.isUserInteractionEnabled = false
-        renderInk.drawingGestureRecognizer.isEnabled = false
-        gpenOverlay.isUserInteractionEnabled = false
-        gpenOverlay.backgroundColor = .clear
-        gpenOverlay.clipsToBounds = true
-        gpenOverlay.layer.zPosition = 11
-        addSubview(gpenOverlay)
+        coordinateView.isUserInteractionEnabled = false
+        coordinateView.backgroundColor = .clear
+        addSubview(coordinateView)
         addSubview(chromeHost.view)
+        markerSource.onPresentationChanged = { [weak self] in self?.refreshCompositionVisibility() }
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -197,14 +187,24 @@ final class PageCell: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Place la page à l'échelle `zoom` : le contenu SwiftUI est agrandi, l'encre est rendue nativement à cette
-    /// échelle (nette à tous les zooms).
+    /// Sans composition, le rendu PencilKit natif reste le chemin rapide.
+    /// Avec des marques, le même host dessine contenu, encre, images et fusion.
+    func refreshCompositionVisibility() {
+        let composite = markerSource.needsComposite
+        let nativePen = model?.tool == .pen && model?.liveStabilization == false
+        frontHost.view.isHidden = composite
+        ink.isHidden = composite && !nativePen
+        capture.alpha = composite ? 0 : 1
+    }
+
+    /// Place la page à l'échelle `zoom` : le repère logique a la même transformation
+    /// que le contenu, et la toile native conserve sa résolution au zoom.
     func place(frame f: CGRect, pageSize: CGSize, zoom: CGFloat) {
         if frame != f {
             frame = f
             layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: f.size)).cgPath
         }
-        let hosts: [UIView] = [host.view, frontHost.view, chromeHost.view]
+        let hosts: [UIView] = [host.view, frontHost.view, chromeHost.view, coordinateView]
         for view in hosts {
             if view.bounds.size != pageSize || view.transform.a != zoom {
                 view.transform = .identity
@@ -260,12 +260,12 @@ final class PageCell: UIView {
             if pdfView.transform != transform { pdfView.transform = transform }
             pdfView.center = CGPoint(x: bounds.midX, y: bounds.midY)
         }
-        if gpenOverlay.frame != bounds { gpenOverlay.frame = bounds }
+        markerSource.setDisplayScale(zoom * (window?.screen.scale ?? 2))
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
         // pour un aperçu aussi net que le trait final, à tous les zooms.
         if capture.transform != .identity { capture.transform = .identity }
-        for v in [ink, capture, renderInk] {
+        for v in [ink, capture] {
             if v.frame != bounds { v.frame = bounds }
             if abs(v.zoomScale - zoom) > 0.0001 {
                 v.minimumZoomScale = min(zoom, v.zoomScale)
@@ -275,13 +275,14 @@ final class PageCell: UIView {
             if v.minimumZoomScale != zoom { v.minimumZoomScale = zoom }
             if v.maximumZoomScale != zoom { v.maximumZoomScale = zoom }
             if v.contentSize != content { v.contentSize = content }
+            if v.contentInset != .zero { v.contentInset = .zero }
             if v.contentOffset != .zero { v.contentOffset = .zero }
         }
     }
 }
 
 /// Un seul curseur réutilisé pour le carnet, sans capture des touchers,
-/// ni mutation du modèle. Disque plein de la teinte active, sans contour.
+/// ni mutation du modèle. Disque plein pour l'encre, anneau vide pour la gomme.
 @MainActor
 final class PencilHoverCursorView: UIView {
     private let disk = CAShapeLayer()
@@ -296,22 +297,25 @@ final class PencilHoverCursorView: UIView {
         disk.strokeColor = nil
         disk.lineWidth = 0
         disk.fillColor = UIColor.clear.cgColor
-        disk.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "fillColor": NSNull(), "opacity": NSNull()]
+        disk.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(), "opacity": NSNull()]
         layer.addSublayer(disk)
         isHidden = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func display(at point: CGPoint, diameter: CGFloat, tint: UIColor) {
-        // Ne pas gonfler les mines fines ; seul le diamètre subpixel a un plancher de visibilité.
+    func display(at point: CGPoint, diameter: CGFloat, tint: UIColor, outlined: Bool = false) {
         let d = max(0.5, diameter)
+        // Le bord EXTERNE de l'anneau est exactement le diamètre effacé.
+        let line = outlined ? min(0.85, d / 3) : 0
         let rect = CGRect(x: point.x - d / 2, y: point.y - d / 2, width: d, height: d)
-        let path = UIBezierPath(ovalIn: rect).cgPath
+            .insetBy(dx: line / 2, dy: line / 2)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        disk.path = path
-        disk.fillColor = tint.cgColor
+        disk.path = UIBezierPath(ovalIn: rect).cgPath
+        disk.fillColor = outlined ? UIColor.clear.cgColor : tint.cgColor
+        disk.strokeColor = outlined ? tint.cgColor : nil
+        disk.lineWidth = line
         isHidden = false
         CATransaction.commit()
     }
@@ -384,6 +388,18 @@ struct NotebookCanvas: UIViewRepresentable {
         c.gpen.configuration = { [weak c] in c?.gpenConfig() }
         c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
         c.gpen.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
+        // La gomme possède le même repère que le moteur d'écriture. Elle ne
+        // dépend plus d'une toile native cachée pendant le contact.
+        c.eraserGesture.cancelsTouchesInView = false
+        c.eraserGesture.delaysTouchesBegan = false
+        c.eraserGesture.delaysTouchesEnded = false
+        c.eraserGesture.delegate = c
+        c.eraserGesture.begin = { [weak c] touch, _ in c?.beginErase(touch) ?? false }
+        c.eraserGesture.move = { [weak c] touch, event in c?.moveErase(touch, event: event) }
+        c.eraserGesture.end = { [weak c] touch, event in c?.endErase(touch, event: event) }
+        c.eraserGesture.cancel = { [weak c] in c?.cancelErase() }
+        c.eraserGesture.isEnabled = false
+        scroll.addGestureRecognizer(c.eraserGesture)
         // Tracé natif : on mesure si le stylet a été maintenu à la fin (formes « tracer puis maintenir »).
         scroll.addGestureRecognizer(c.hold)
         c.hold.cancelsTouchesInView = false
@@ -436,7 +452,7 @@ struct NotebookCanvas: UIViewRepresentable {
             func active(_ recognizer: UIGestureRecognizer) -> Bool {
                 recognizer.state == .began || recognizer.state == .changed
             }
-            return active(c.gpen.gesture) || c.cells.values.contains {
+            return active(c.gpen.gesture) || active(c.eraserGesture) || c.cells.values.contains {
                 active($0.ink.drawingGestureRecognizer)
             }
         }
@@ -482,7 +498,18 @@ struct NotebookCanvas: UIViewRepresentable {
         weak var container: UIView?
         var cells: [UUID: PageCell] = [:]
         let gpen = GPenTEngine()
+        let eraserGesture = GPenTGesture()
         let lassoGesture = LassoInputGesture()
+        private struct EraseSession {
+            let page: UUID
+            let original: PKDrawing
+            var working: PKDrawing
+            let partial: Bool
+            let width: CGFloat
+            var points: [CGPoint]
+            var changed = false
+        }
+        private var erasing: EraseSession?
         private var lassoOrigin: CGPoint?
         private var pencilInContact = false
         let hold = HoldObserverGesture()
@@ -539,11 +566,6 @@ struct NotebookCanvas: UIViewRepresentable {
             for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
             // N.B. : ne jamais réassigner un réglage identique pendant un trait (cela peut interrompre le geste
             // en cours, et le trait disparaît) : chaque réglage n'est écrit que s'il change.
-            // Gomme choisie (ou quittée) : surligneurs réunis avec l'écriture pour pouvoir les effacer, ou séparés.
-            if marksMerged != shownMerged {
-                shownMerged = marksMerged
-                reloadInk()
-            }
             // Sécurité : sans objet tenu, le défilement est toujours actif.
             if !model.objectDragging && !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
             let gpOn = isLive && (model.selection == nil || model.objectMode) && model.captionEdit == nil
@@ -554,6 +576,10 @@ struct NotebookCanvas: UIViewRepresentable {
             let types = (model.fingerDrawing ? [UITouch.TouchType.direct, .pencil] : [UITouch.TouchType.pencil])
                 .map { NSNumber(value: $0.rawValue) }
             if gpen.gesture.allowedTouchTypes != types { gpen.gesture.allowedTouchTypes = types }
+            if eraserGesture.allowedTouchTypes != types { eraserGesture.allowedTouchTypes = types }
+            let eraseOn = draw && model.tool == .eraser && model.captionEdit == nil
+                && (model.selection == nil || model.objectMode)
+            if eraserGesture.isEnabled != eraseOn { eraserGesture.isEnabled = eraseOn }
             // Le stylet ne fait jamais défiler quand il écrit ou sélectionne.
             // Un panneau bloque l'encre mais ne transforme pas le Pencil en doigt.
             let pencilScrolls = !([.pen, .highlighter, .eraser, .lasso].contains(model.tool))
@@ -577,28 +603,18 @@ struct NotebookCanvas: UIViewRepresentable {
             if cell.chromeHost.view.isUserInteractionEnabled != chrome {
                 cell.chromeHost.view.isUserInteractionEnabled = chrome
             }
-            // La gomme native reçoit les gestes sur sa toile complète ; le rendu séparé
-            // garde le surligneur sous le texte pendant l'effacement.
-            let erasing = model.tool == .eraser
-            let z: CGFloat = erasing ? -2 : 10
-            if ink.layer.zPosition != z { ink.layer.zPosition = z }
-            if cell.renderInk.isHidden == erasing { cell.renderInk.isHidden = !erasing }
+            cell.refreshCompositionVisibility()
             // Texte de diapo en cours de modification, ou objet sélectionné (mode objet) : les touchers vont à la page.
             let free = model.captionEdit == nil && model.selection == nil
             if !Self.sameTool(ink.tool, tool) { ink.tool = tool }
             if ink.drawingPolicy != policy { ink.drawingPolicy = policy }
             // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
-            let native = draw && !live && free
+            let native = draw && !live && free && model.tool == .pen
             if ink.isUserInteractionEnabled != native { ink.isUserInteractionEnabled = native }
             if ink.drawingGestureRecognizer.isEnabled != native { ink.drawingGestureRecognizer.isEnabled = native }
             // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
-            let previewZ: CGFloat = model.tool == .highlighter ? 9.5 : 11
-            if capture.layer.zPosition != previewZ { capture.layer.zPosition = previewZ }
-            if cell.gpenOverlay.layer.zPosition != previewZ { cell.gpenOverlay.layer.zPosition = previewZ }
             let pencilPreview = draw && live && model.tool == .pen
             if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
-            let vectorPreview = draw && live && model.tool == .highlighter
-            if cell.gpenOverlay.isHidden == vectorPreview { cell.gpenOverlay.isHidden = !vectorPreview }
             capture.isUserInteractionEnabled = false
             capture.drawingGestureRecognizer.isEnabled = false
         }
@@ -659,6 +675,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         @objc func pencilHoverChanged(_ recognizer: UIHoverGestureRecognizer) {
+            if erasing != nil { return }
             switch recognizer.state {
             case .began, .changed: refreshHover()
             default: hideHover()
@@ -666,6 +683,8 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func refreshHover() {
+            // Le même anneau reste visible pendant le contact de la gomme.
+            if erasing != nil { return }
             if #available(iOS 17.5, *), !UIPencilInteraction.prefersHoverToolPreview {
                 hideHover()
                 return
@@ -710,8 +729,8 @@ struct NotebookCanvas: UIViewRepresentable {
                 // La gomme objet efface un trait entier, pas une surface.
                 // Son cercle est un repère de position ; la gomme bitmap
                 // indique le diamètre paramétré.
-                width = model.eraserPartial ? ((model.pkTool as? PKEraserTool)?.width ?? model.eraserWidths[model.eraserWidthIndex]) : 6 / max(zoom, 0.01)
-                tint = UIColor.systemGray.withAlphaComponent(0.55)
+                width = model.eraserPartial ? model.eraserWidths[model.eraserWidthIndex] : 6 / max(zoom, 0.01)
+                tint = eraserTint(for: cell.ink.pageID)
             default: hideHover(); return
             }
             guard let diameter = GPenTMath.hoverDiameter(width: width, zoom: zoom) else {
@@ -722,12 +741,116 @@ struct NotebookCanvas: UIViewRepresentable {
                 cell.addSubview(hoverCursor)
             }
             if hoverCursor.frame != cell.bounds { hoverCursor.frame = cell.bounds }
-            hoverCursor.display(at: hover.location(in: cell), diameter: diameter, tint: tint)
+            let point = cell.convert(hover.location(in: cell.coordinateView), from: cell.coordinateView)
+            hoverCursor.display(at: point, diameter: diameter, tint: tint, outlined: model.tool == .eraser)
+        }
+
+        // MARK: Gomme géométrique : aperçu et validation partagent la surface.
+
+        private func eraserTint(for page: UUID) -> UIColor {
+            guard let doc = model.document, let slide = model.slide(page) else { return UIColor(white: 0.25, alpha: 0.9) }
+            return PaperSpec.of(slide, in: doc).tone.isDark
+                ? UIColor(white: 0.95, alpha: 0.95) : UIColor(white: 0.25, alpha: 0.9)
+        }
+
+        private func eraseCursor(_ cell: PageCell, point: CGPoint, width: CGFloat) {
+            if hoverCursor.superview !== cell {
+                hoverCursor.removeFromSuperview()
+                cell.addSubview(hoverCursor)
+            }
+            if hoverCursor.frame != cell.bounds { hoverCursor.frame = cell.bounds }
+            let p = cell.convert(point, from: cell.coordinateView)
+            let edge = cell.convert(CGPoint(x: point.x + width, y: point.y), from: cell.coordinateView)
+            let diameter = GPenTMath.distance(p, edge)
+            hoverCursor.display(at: p, diameter: diameter, tint: eraserTint(for: cell.ink.pageID), outlined: true)
+        }
+
+        func beginErase(_ touch: UITouch) -> Bool {
+            guard model.tool == .eraser, drawMode, !baking, scroll?.isZooming != true,
+                  abs((scroll?.zoomScale ?? 1) - 1) < 0.0001,
+                  prepareInkContact(touch),
+                  let cell = cells.values.first(where: { $0.bounds.contains(touch.preciseLocation(in: $0)) }) else { return false }
+            let p = touch.preciseLocation(in: cell.coordinateView)
+            guard p.x.isFinite, p.y.isFinite else { return false }
+            let page = cell.ink.pageID
+            let original = model.inks[page] ?? PKDrawing()
+            let partial = model.eraserPartial
+            let width = partial ? model.eraserWidths[model.eraserWidthIndex] : 6 / max(zoom, 0.01)
+            erasing = .init(page: page, original: original, working: original, partial: partial, width: width, points: [p])
+            updateErasePreview()
+            return true
+        }
+
+        func moveErase(_ touch: UITouch, event: UIEvent) {
+            guard var session = erasing, let cell = cells[session.page] else { return }
+            let samples = (event.coalescedTouches(for: touch) ?? []) + [touch]
+            for sample in samples {
+                let p = sample.preciseLocation(in: cell.coordinateView)
+                guard p.x.isFinite, p.y.isFinite,
+                      session.points.last.map({ GPenTMath.distance($0, p) > 0.01 }) ?? true else { continue }
+                session.points.append(p)
+            }
+            erasing = session
+            updateErasePreview()
+        }
+
+        private func updateErasePreview() {
+            guard var session = erasing, let cell = cells[session.page], let last = session.points.last else { return }
+            let coverage = InkEraser.coverage(session.points, width: session.width)
+            if session.partial {
+                // Aperçu instantané : masque de GPU sur les seules annotations.
+                // L'encre du carnet n'est modifiée qu'à la levée du Pencil.
+                cell.markerSource.setErasure(coverage)
+            } else {
+                // En mode objet, la suppression entière est visible immédiatement.
+                cell.markerSource.setErasure(CGMutablePath())
+                let result = InkEraser.erase(session.working, coverage: coverage, partial: false)
+                if result.changed {
+                    session.working = result.drawing
+                    session.changed = true
+                    cell.markerSource.setDrawing(result.drawing)
+                    erasing = session
+                }
+                // Les segments déjà traités n'ont pas besoin d'être retestés.
+                erasing?.points = [last]
+            }
+            eraseCursor(cell, point: last, width: session.width)
+        }
+
+        func endErase(_ touch: UITouch, event: UIEvent) {
+            moveErase(touch, event: event)
+            guard let session = erasing else { return }
+            erasing = nil
+            hideHover()
+            guard let cell = cells[session.page] else { return }
+            let result = session.partial
+                ? InkEraser.erase(session.original, coverage: InkEraser.coverage(session.points, width: session.width), partial: true)
+                : (drawing: session.working, changed: session.changed)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let final = result.changed ? result.drawing : session.original
+            cell.markerSource.setDrawing(final)
+            cell.markerSource.setErasure(nil)
+            if result.changed { apply(final, to: cell.ink) }
+            else { show(final, on: cell.ink) }
+            CATransaction.commit()
+        }
+
+        func cancelErase() {
+            guard let session = erasing else { return }
+            erasing = nil
+            hideHover()
+            guard let cell = cells[session.page] else { return }
+            let original = model.inks[session.page] ?? session.original
+            cell.markerSource.setDrawing(original)
+            cell.markerSource.setErasure(nil)
+            show(original, on: cell.ink)
         }
 
         // MARK: Encre
 
         func reloadInk() {
+            cancelErase()
             for cell in cells.values { setInk(cell.ink) }
         }
 
@@ -735,32 +858,21 @@ struct NotebookCanvas: UIViewRepresentable {
             show(model.inks[ink.pageID] ?? PKDrawing(), on: ink)
         }
 
-        /// Gomme : surligneurs et écriture réunis dans la toile modifiable (la gomme efface les deux).
-        private var marksMerged: Bool { model.tool == .eraser }
-        private var shownMerged = false
-
-        /// Rendu de l'encre : le même marqueur est composé sur le fond et les images,
-        /// jamais en un rectangle au-dessus des glyphes.
+        /// Rendu enregistré : la source conserve le dessin complet, tandis que
+        /// PencilKit affiche l'encre seule sur les pages sans composition.
+        /// Sur une page composée la toile native reçoit uniquement un nouveau
+        /// trait Natif ; l'encre posée est déjà dans le host de composition.
         private func show(_ d: PKDrawing, on ink: PageInkView) {
-            let cell = cells[ink.pageID]
-            let merged = marksMerged
-            let highlights = d.strokes.filter(InkOrder.isHighlight)
-            let writing = PKDrawing(strokes: d.strokes.filter { !InkOrder.isHighlight($0) })
-            let shown = merged ? d : writing
+            guard let cell = cells[ink.pageID] else { return }
+            cell.markerSource.setDrawing(d)
+            let shown = cell.markerSource.needsComposite ? PKDrawing() : d
             if !Self.sameInk(ink.drawing, shown) {
                 suppress = true
                 ink.drawing = shown
                 suppress = false
             }
-            ink.marks = merged ? [] : highlights
             ink.strokeCount = ink.drawing.strokes.count
-            guard let cell else { return }
-            cell.markerSource.setCommitted(highlights)
-            if merged {
-                if !Self.sameInk(cell.renderInk.drawing, writing) { cell.renderInk.drawing = writing }
-            } else if !cell.renderInk.drawing.strokes.isEmpty {
-                cell.renderInk.drawing = PKDrawing()
-            }
+            cell.refreshCompositionVisibility()
         }
 
         /// Même outil (type, couleur, épaisseur) : inutile de le réassigner.
@@ -768,8 +880,6 @@ struct NotebookCanvas: UIViewRepresentable {
             switch (a, b) {
             case let (x as PKInkingTool, y as PKInkingTool):
                 return x.inkType == y.inkType && x.width == y.width && x.color == y.color
-            case let (x as PKEraserTool, y as PKEraserTool):
-                return x.eraserType == y.eraserType && x.width == y.width
             case (is PKLassoTool, is PKLassoTool):
                 return true
             default:
@@ -788,17 +898,6 @@ struct NotebookCanvas: UIViewRepresentable {
                 }
             }
             return true
-        }
-
-        /// Papier sombre (Nuit) : pas de mode « produit » (le surligneur y deviendrait invisible).
-        func darkPaper(_ page: UUID) -> Bool {
-            guard let slide = model.slide(page) else { return false }
-            return PaperSpec.of(slide, in: model.document).tone.isDark
-        }
-
-        /// Toile modifiable → encre complète de la page (surligneurs mis de côté remis dessous).
-        private func full(_ d: PKDrawing, _ ink: PageInkView) -> PKDrawing {
-            ink.marks.isEmpty ? d : PKDrawing(strokes: ink.marks + d.strokes)
         }
 
         func inkView(under touch: UITouch) -> PKCanvasView? {
@@ -844,9 +943,9 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
-            guard scroll?.isZooming != true else { return nil }
-            for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) {
-                return .init(ink: cell.ink, overlay: cell.gpenOverlay, preview: cell.capture,
+            guard !baking, scroll?.isZooming != true, abs((scroll?.zoomScale ?? 1) - 1) < 0.0001 else { return nil }
+            for cell in cells.values where cell.bounds.contains(touch.preciseLocation(in: cell)) {
+                return .init(ink: cell.ink, coordinateView: cell.coordinateView, preview: cell.capture,
                              zoom: max(zoom, 0.01), markerSource: cell.markerSource)
             }
             return nil
@@ -867,12 +966,7 @@ struct NotebookCanvas: UIViewRepresentable {
             // la fusion avec l'autre appareil le reconnaît toujours.
             if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
             var d = current                                       // le modèle fait foi
-            if model.tool == .highlighter {
-                // Surligneurs rangés avant l'écriture (affichés à part, en « produit », au-dessus d'elle).
-                d.strokes = InkOrder.layered(d.strokes + strokes)
-            } else {
-                d.strokes.append(contentsOf: strokes)
-            }
+            d.strokes.append(contentsOf: strokes)
             apply(d, to: ink)
         }
 
@@ -883,15 +977,18 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func inkChanged(_ canvasView: PKCanvasView) {
-            guard !suppress, let ink = canvasView as? PageInkView else { return }
-            if ink.isCapture { return }
+            guard !suppress, let ink = canvasView as? PageInkView, !ink.isCapture,
+                  model.tool == .pen, !liveMode, let cell = cells[ink.pageID] else { return }
             hideHover()
             var d = ink.drawing
-            // Tracé natif : gribouillage = effacer, formes (maintien mesuré pendant le geste) et pointillés.
+            let stored = model.inks[ink.pageID] ?? PKDrawing()
+            let capturing = cell.markerSource.needsComposite
+            if capturing && d.strokes.isEmpty { return }
             if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
                 var before = d
                 before.strokes.removeLast()
-                if model.tool == .pen, let erased = Scribble.erase(with: last, in: full(before, ink)) {
+                let prior = capturing ? PKDrawing(strokes: stored.strokes + before.strokes) : before
+                if let erased = Scribble.erase(with: last, in: prior) {
                     apply(erased, to: ink)
                     model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
                     return
@@ -901,25 +998,14 @@ struct NotebookCanvas: UIViewRepresentable {
                     replacement = [shape]
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
-                if model.dashed, model.tool == .pen {
-                    replacement = DashMaker.dashes(from: replacement?.first ?? last)
-                }
+                if model.dashed { replacement = DashMaker.dashes(from: replacement?.first ?? last) }
                 if let replacement {
                     d.strokes.removeLast()
                     d.strokes.append(contentsOf: replacement)
-                    suppress = true
-                    ink.drawing = d
-                    suppress = false
                 }
             }
-            ink.strokeCount = d.strokes.count
-            let complete = full(d, ink)
-            if model.tool == .highlighter && !marksMerged {
-                apply(PKDrawing(strokes: InkOrder.layered(complete.strokes)), to: ink)
-            } else {
-                if marksMerged { show(complete, on: ink) }
-                model.drawingChanged(complete, page: ink.pageID)
-            }
+            let complete = capturing ? PKDrawing(strokes: stored.strokes + d.strokes) : d
+            if !Self.sameInk(complete, stored) { apply(complete, to: ink) }
         }
 
         // MARK: Mise en page
@@ -1008,6 +1094,7 @@ struct NotebookCanvas: UIViewRepresentable {
                 if placeCells { cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom) }
             }
             for (id, cell) in cells where !visible.contains(id) {
+                if erasing?.page == id { cancelErase() }
                 cell.removeFromSuperview()
                 cells[id] = nil
                 model.releaseImages(for: id)
@@ -1042,6 +1129,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { container }
 
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+            cancelErase()
             pagePullArmed = false
             model.pullProgress = 0
         }
@@ -1106,7 +1194,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            hideHover()
+            if erasing == nil { hideHover() }
             // UIScrollView peut appeler son délégué synchroniquement lors
             // du retour à zoomScale = 1. Ne pas replacer les pages au milieu
             // de la transaction de consolidation.
@@ -1164,6 +1252,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             g === fingerTap || g === pagePress && other === gpen.gesture
                 || g === pencilHover || other === pencilHover
+                || g === eraserGesture || other === eraserGesture
                 || g is PencilSeenGesture || g is HoldObserverGesture
                 || ((g as? UITapGestureRecognizer)?.numberOfTouchesRequired ?? 1) > 1
         }
@@ -1252,7 +1341,7 @@ struct NotebookCanvas: UIViewRepresentable {
 
         func pencilDetected() {
             pencilInContact = true
-            hideHover()
+            if erasing == nil { hideHover() }
             if !model.pencilSeen { model.pencilSeen = true }
             // Les outils natifs ne passent pas par prepareInkContact.
             if !liveMode, !blocksInk, [.pen, .highlighter, .eraser].contains(model.tool) {
@@ -1275,7 +1364,7 @@ struct NotebookCanvas: UIViewRepresentable {
 struct EditorPageView: View {
     let model: NotebookEditorModel
     let pageID: UUID
-    var marker: PageMarkerPresentation? = nil
+    let source: PageMarkerSource
 
     private var isKeyboard: Bool { model.slide(pageID)?.isKeyboard ?? false }
     private var typing: Bool { isKeyboard && model.tool == .text }
@@ -1288,18 +1377,46 @@ struct EditorPageView: View {
         }
         if model.tool == .text { c.editingTables = true }   // tableaux modifiables sur toutes les pages
         c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
-        c.pdfDrawnBelow = true                        // à l'écran, la page PDF est dessinée en tuiles nettes sous le contenu
-        c.coverDrawnBelow = model.coverDocument(pageID) != nil   // la couverture aussi (titre net à tous les zooms)
+        // Un PDF/une couverture participe à la fusion dans le même host
+        // uniquement si nécessaire. Hors composition les tuiles nettes restent.
+        c.pdfDrawnBelow = !source.needsComposite
+        c.coverDrawnBelow = !source.needsComposite && model.coverDocument(pageID) != nil
         return c
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if source.needsComposite {
+            pageBody
+                .overlay(alignment: .topLeading) {
+                    ErasableInkLayer(erasure: source.erasure) {
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            if let ink = source.writingRaster { ink.view }
+                            if let preview = source.previewRaster { preview.view }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topLeading) {
+                    PageObjectsLayer(content: model.content(for: pageID), plane: 2)
+                }
+                .overlay {
+                    PageMarkerOverlay(paints: source.paints + source.active,
+                                      dark: pageContent.tone.isDark, erasure: source.erasure)
+                }
+                .compositingGroup()
+        } else {
+            pageBody
+        }
+    }
+
+    private var pageBody: some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                      pageMargin: model.pageMargin(pageID))
-        PageContentView(content: pageContent,
+        return PageContentView(content: pageContent,
                         textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
-                        marker: marker, includeForegroundImages: false,
+                        includeForegroundImages: false,
                         lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
@@ -1335,7 +1452,7 @@ struct EditorPageView: View {
                 if typing {
                     var c = model.content(for: pageID)
                     let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
-                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [], marker: marker, plane: 1)
+                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [], plane: 1)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -1380,10 +1497,9 @@ struct EditorPageView: View {
 struct PageFrontImagesView: View {
     let model: NotebookEditorModel
     let pageID: UUID
-    let marker: PageMarkerPresentation
     var body: some View {
         let c = model.content(for: pageID)
-        PageObjectsLayer(content: c, marker: marker, plane: 2)
+        PageObjectsLayer(content: c, plane: 2)
             .allowsHitTesting(false)
     }
 }

@@ -229,11 +229,17 @@ enum Merge {
 
     /// Encre : traits ajoutés des deux côtés conservés ; un trait effacé d'un côté n'est retiré que s'il était dans la base.
     static func ink(base: PKDrawing, ours: PKDrawing, theirs: PKDrawing) -> PKDrawing {
-        let b = Set(base.strokes.map(fingerprint))
-        let o = Set(ours.strokes.map(fingerprint))
+        let b = Dictionary(grouping: base.strokes, by: fingerprint)
+        let o = Dictionary(grouping: ours.strokes, by: fingerprint)
         let t = Set(theirs.strokes.map(fingerprint))
-        var strokes = theirs.strokes.filter { s in let f = fingerprint(s); return !(b.contains(f) && !o.contains(f)) }
-        strokes += ours.strokes.filter { s in let f = fingerprint(s); return !b.contains(f) && !t.contains(f) }
+        var strokes = theirs.strokes.compactMap { s -> PKStroke? in
+            let f = fingerprint(s)
+            if b[f] != nil && o[f] == nil { return nil }
+            guard let own = o[f]?.first else { return s }
+            if own.mask == nil && s.mask == nil && b[f]?.first?.mask == nil { return s }
+            return InkMask.merge(base: b[f]?.first, ours: own, theirs: s)
+        }
+        strokes += ours.strokes.filter { s in let f = fingerprint(s); return b[f] == nil && !t.contains(f) }
         return PKDrawing(strokes: strokes)
     }
 

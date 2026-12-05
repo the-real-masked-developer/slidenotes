@@ -857,7 +857,11 @@ struct CompanionOverlay: View {
             .onTapGesture { openMenu() }
             // Flèche du côté du trombone : le menu s'ouvre vers le milieu de l'écran (jamais hors de l'écran).
             .popover(isPresented: $showMenu, arrowEdge: onRight ? .trailing : .leading) {
-                CompanionMenu(model: model, onCamera: onCamera, onTrick: { performNext() }) { showMenu = false }
+                CompanionMenu(model: model, onCamera: onCamera, onTrick: { performNext() },
+                              onHide: {
+                                  enabled = false
+                                  model.toast = "Compagnon masqué · Réglages › App pour le revoir"
+                              }) { showMenu = false }
                     .presentationCompactAdaptation(.popover)
                     .lavenderPanel()
             }
@@ -921,8 +925,8 @@ struct CompanionMenu: View {
     let model: NotebookEditorModel
     let onCamera: () -> Void
     let onTrick: () -> Void
+    let onHide: () -> Void
     let close: () -> Void
-    @AppStorage(CompanionSettings.enabledKey) private var enabled = true
     @AppStorage(CompanionSettings.bubblesKey) private var bubbles = true
     @AppStorage(CompanionSettings.tricksKey) private var tricks = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -977,10 +981,8 @@ struct CompanionMenu: View {
             if !reduceMotion {
                 row("Fais une figure !", detail: "Danse, yoga ou chenille, chacun son tour", icon: "sparkles") { onTrick() }
             }
-            row("Masquer le compagnon", icon: "eye.slash") {
-                enabled = false
-                model.toast = "Compagnon masqué · Réglages › App pour le revoir"
-            }
+            // Masquer ne présente aucune autre fenêtre : l'état du parent peut être changé immédiatement.
+            row("Masquer le compagnon", icon: "eye.slash", deferAction: false, action: onHide)
         }
         .foregroundStyle(Theme.ink)
         .padding(14)
@@ -988,11 +990,16 @@ struct CompanionMenu: View {
     }
 
     /// Une ligne d'action : le menu se ferme d'abord (une fenêtre ne peut pas s'ouvrir pendant qu'une autre se ferme).
-    private func row(_ title: String, detail: String? = nil, icon: String, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, detail: String? = nil, icon: String,
+                     deferAction: Bool = true, action: @escaping () -> Void) -> some View {
         Button {
             close()
             model.finalizeSelection()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { action() }
+            if deferAction {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { action() }
+            } else {
+                action()
+            }
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 22)
