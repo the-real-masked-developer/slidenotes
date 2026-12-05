@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 enum NativeDocumentPicker {
     private static var active: Delegate?
+    private static weak var activePicker: UIDocumentPickerViewController?
+    private static var activeToken: UUID?
 
     private enum Failure: LocalizedError {
         case busy, noPresenter
@@ -21,7 +23,16 @@ enum NativeDocumentPicker {
     /// nil signifie une annulation explicite. Les URL restent security-scoped ;
     /// les services d'import et de stockage acquièrent eux-mêmes leurs accès.
     static func present(types: [UTType], completion: @escaping (Result<URL?, Error>) -> Void) {
-        guard active == nil else { completion(.failure(Failure.busy)); return }
+        if let old = active {
+            if activePicker?.presentingViewController != nil || activePicker?.isBeingPresented == true {
+                completion(.failure(Failure.busy)); return
+            }
+            // Si Fichiers a disparu sans callback, libérer l'ancienne session.
+            old.cancelIfNeeded()
+            active = nil
+            activePicker = nil
+            activeToken = nil
+        }
         guard let top = topViewController(), top.viewIfLoaded?.window != nil,
               !top.isBeingDismissed, !top.isBeingPresented else {
             completion(.failure(Failure.noPresenter))
@@ -32,17 +43,26 @@ enum NativeDocumentPicker {
         picker.shouldShowFileExtensions = true
         // Une seule présentation UIKit, sans feuille SwiftUI imbriquée.
         // Le plein écran évite la réduction du navigateur en formSheet sur iPad.
-        // Ne pas imposer une ancienne URL : laisser Fichiers restaurer son emplacement.
+        // Un import PDF ne doit pas rouvrir par défaut le dossier des archives.
+        // L'URL est une indication publique : le système reste maître de Fichiers.
+        if types == [.pdf] { picker.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first }
         picker.modalPresentationStyle = .fullScreen
+        let token = UUID()
         let d = Delegate { result in
             // Le delegate peut être rappelé avant la fin de l'animation système.
             // Garder le verrou jusqu'à la fermeture évite deux explorateurs.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                active = nil
+                if activeToken == token {
+                    active = nil
+                    activePicker = nil
+                    activeToken = nil
+                }
                 completion(result)
             }
         }
         active = d
+        activePicker = picker
+        activeToken = token
         picker.delegate = d
         picker.presentationController?.delegate = d
         top.present(picker, animated: true)
@@ -76,6 +96,8 @@ enum NativeDocumentPicker {
             if let url = urls.first { finish(.success(url)) }
             else { finish(.failure(CocoaError(.fileReadUnknown))) }
         }
+
+        func cancelIfNeeded() { finish(.success(nil)) }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(.success(nil)) }
         func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(.success(nil)) }

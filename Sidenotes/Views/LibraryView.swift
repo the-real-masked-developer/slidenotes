@@ -188,10 +188,6 @@ struct FolderContentView: View {
                             .staggeredAppear(subfolders.count + n)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
-                        if folderID == nil, !store.trashedDocuments.isEmpty {
-                            Button { path.append(.trash) } label: { TrashTile(count: store.trashedDocuments.count) }
-                                .buttonStyle(PressStyle())
-                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -207,11 +203,31 @@ struct FolderContentView: View {
                 .refreshable { store.load() }
             }
 
-            if selecting {
-                selectionBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                HStack(spacing: 12) {
+            VStack(spacing: 8) {
+                if selecting {
+                    ScrollView(.horizontal, showsIndicators: false) { selectionBar }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                HStack(spacing: 10) {
+                    Button { endSelection(); path.append(.trash) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "trash")
+                            if !store.trashedDocuments.isEmpty {
+                                Text("\(store.trashedDocuments.count)").monospacedDigit()
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 42, minHeight: 44)
+                        .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(PressStyle())
+                    .glassCapsule(interactive: true)
+                    .accessibilityLabel("Corbeille, \(store.trashedDocuments.count) carnets")
+                    .tip("Corbeille", "Retrouver les carnets supprimés ou vider la corbeille.", icon: "trash")
+                    Spacer(minLength: 0)
+                    if !selecting {
+                    ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
                     if !Platform.isMac {
                         Button { PhotoMode.shared.showPicker = true } label: {
                             Label("Mode photo", systemImage: "camera.fill")
@@ -230,27 +246,51 @@ struct FolderContentView: View {
                     .buttonStyle(PressStyle())
                     .glassCapsule(tint: .indigo, interactive: true)
                 }
+                    HStack(spacing: 10) {
+                        if !Platform.isMac {
+                            Button { PhotoMode.shared.showPicker = true } label: { Image(systemName: "camera.fill").frame(width: 44, height: 44) }
+                                .glassCapsule(tint: Theme.ink, interactive: true)
+                                .accessibilityLabel("Mode photo")
+                        }
+                        Button { newNotebookRequest = NewNotebookRequest() } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                            .glassCapsule(tint: .indigo, interactive: true)
+                            .accessibilityLabel("Nouveau carnet")
+                    }
+                    .foregroundStyle(.white)
+                    }
+                    }
+                    }
+                }
+                .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             }
-        }
         .navigationTitle(folder?.name ?? "Mes carnets")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // Accès directs, sans passer par un menu.
+                Button { if selecting { endSelection() } else { beginSelection() } } label: {
+                    Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+                .accessibilityLabel(selecting ? "Quitter la sélection" : "Sélection multiple")
+                .tip("Sélection multiple", "Sélectionner plusieurs carnets ou dossiers.", icon: "checkmark.circle")
                 Button { editingFolder = LibraryFolder(name: "", parentID: folderID) } label: {
                     Image(systemName: "folder.badge.plus")
                 }
                 .accessibilityLabel(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier")
+                .tip("Nouveau dossier", "Créer un dossier dans cet emplacement.", icon: "folder.badge.plus")
                 Button { importIsPDF = true; showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
                     .accessibilityLabel("Importer un PDF")
+                    .tip("Importer un PDF", "Choisir un fichier PDF dans Fichiers.", icon: "arrow.down.doc")
                 Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
                     .accessibilityLabel("Flashcards")
+                    .tip("Flashcards", "Réviser les cartes de tes carnets.", icon: "rectangle.on.rectangle.angled")
                 Menu {
                     Button("Nouveau carnet", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest() }
                     Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
                     Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
                 } label: { Image(systemName: "plus.circle") }
                 .accessibilityLabel("Ajouter")
+                .tip("Ajouter", "Créer un carnet, un cours ou importer une sauvegarde.", icon: "plus.circle")
                 if folderID == nil {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")
@@ -262,6 +302,7 @@ struct FolderContentView: View {
                             }
                     }
                     .accessibilityLabel(AppUpdater.shared.availableVersion == nil ? "Réglages" : "Réglages, mise à jour disponible")
+                    .tip("Réglages", "Personnaliser l'application et gérer les sauvegardes.", icon: "gearshape")
                 }
             }
         }
@@ -1064,6 +1105,8 @@ struct MoveSheet: View {
 struct TrashView: View {
     @Environment(LibraryStore.self) private var store
     @State private var confirmID: UUID?
+    @State private var emptyIDs: [UUID] = []
+    @State private var confirmEmpty = false
 
     var body: some View {
         List {
@@ -1090,6 +1133,25 @@ struct TrashView: View {
             }
         }
         .navigationTitle("Corbeille")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Vider la corbeille", role: .destructive) {
+                    emptyIDs = store.trashedDocuments.map(\.id)
+                    confirmEmpty = true
+                }
+                .disabled(store.trashedDocuments.isEmpty)
+            }
+        }
+        .alert("Vider la corbeille ?", isPresented: $confirmEmpty) {
+            Button("Annuler", role: .cancel) { emptyIDs = [] }
+            Button("Supprimer définitivement", role: .destructive) {
+                let stillTrashed = Set(store.trashedDocuments.map(\.id))
+                for id in emptyIDs where stillTrashed.contains(id) { store.deletePermanently(id) }
+                emptyIDs = []
+            }
+        } message: {
+            Text("Supprimer définitivement \(emptyIDs.count) carnet(s) de la corbeille ? Les sauvegardes externes ne seront pas effacées.")
+        }
         .confirmationDialog("Supprimer définitivement ?", isPresented: Binding(get: { confirmID != nil }, set: { if !$0 { confirmID = nil } }),
                             titleVisibility: .visible) {
             Button("Supprimer définitivement", role: .destructive) { if let id = confirmID { store.deletePermanently(id) } }

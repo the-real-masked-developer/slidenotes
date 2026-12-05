@@ -710,6 +710,7 @@ private struct EditorScreen: View {
                     showSearch = true
                 }
             }
+            barButton("rectangle.split.2x1", label: "Mode cours", tip: "Configurer, démarrer ou arrêter le mode cours.") { showLecture = true }
             addPageButton
             exportButton
             moreButton.padding(.trailing, 6)

@@ -441,3 +441,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 
 
 - 04/12/2026 — PR #45 : correctif RG-30 en cours sur branche intégrée. CI précédente IPA verte, UI rouge (-10,5 pt). Ancre SwiftUI du chrome fixe résolue dans le GeometryReader du volet ; aucune compensation constante. Nouvelle CI et validation physique requises.
+
+- #55 / RG-52 : bibliothèque (corbeille fixe/vider avec confirmation, sélection multiple et astuces), bouton cours direct et cycle sélecteur PDF corrigés sur la branche ChatGPT. Validation CI et appareil à confirmer.
