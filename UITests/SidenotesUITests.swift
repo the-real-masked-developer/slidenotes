@@ -8,7 +8,9 @@ final class SidenotesUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .light
+        // Changer l'apparence fait attendre XCTest que l'app précédente soit au repos (jusqu'à 20 s) :
+        // seulement si elle n'est pas déjà claire (après le test du mode sombre).
+        if XCUIDevice.shared.appearance != .light { XCUIDevice.shared.appearance = .light }
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-SidenotesSampleSlides"]
         app.launch()
@@ -77,12 +79,35 @@ final class SidenotesUITests: XCTestCase {
         app.buttons["Plus d'options"].tap()
     }
 
+    /// Attend qu'un élément disparaisse (au lieu d'une pause fixe).
+    private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter.wait(for: [gone], timeout: timeout) == .completed
+    }
+
+    /// Attend qu'une condition soit vraie (au lieu d'une pause fixe) ; renvoie faux après `timeout`.
+    @discardableResult
+    private func waitUntil(_ timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
+        let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
+        return XCTWaiter.wait(for: [met], timeout: timeout) == .completed
+    }
+
+    /// Touche un bouton de l'app par l'écran (via SpringBoard) : XCTest n'attend pas ensuite que l'app soit au repos.
+    /// Utile quand une alerte système bloque l'app (sinon 60 s d'attente « animations complete »).
+    private func tapThroughScreen(_ element: XCUIElement) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let f = element.frame
+        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
     /// Alerte système « Autoriser le collage » (lecture du presse-papiers).
     private func allowPasteIfAsked() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow Paste", "Autoriser le collage", "Autoriser"] {
-            let b = springboard.buttons[label]
-            if b.waitForExistence(timeout: 2) { b.tap(); return }
+        let labels = ["Allow Paste", "Autoriser le collage", "Autoriser"]
+        guard waitUntil(6, { labels.contains { springboard.buttons[$0].exists } }) else { return }
+        for label in labels where springboard.buttons[label].exists {
+            springboard.buttons[label].tap()
+            return
         }
     }
 
@@ -229,13 +254,29 @@ final class SidenotesUITests: XCTestCase {
             app.typeText(words[chunk..<min(chunk + 10, words.count)].joined(separator: " ") + " ")
             Thread.sleep(forTimeInterval: 2)
         }
-        Thread.sleep(forTimeInterval: 4)
+        let expected = words.joined(separator: " ") + " "
+        // Le report sur la page suivante se termine : on attend le texte complet (au plus 10 s) au lieu de 4 s fixes.
+        // Lecture sur un instantané de l'écran : une zone recréée pendant le report ne fait pas échouer l'attente.
+        let app = self.app!
+        waitUntil(10) {
+            guard let root = try? app.snapshot() else { return false }
+            var editors: [XCUIElementSnapshot] = []
+            func walk(_ node: XCUIElementSnapshot) {
+                if node.elementType == .textView && node.identifier == "keyboard.editor" { editors.append(node) }
+                node.children.forEach(walk)
+            }
+            walk(root)
+            let text = editors.sorted { $0.frame.minY < $1.frame.minY }
+                .map { ($0.value as? String) ?? "" }.joined()
+                .replacingOccurrences(of: "\u{200B}", with: "")
+            return text == expected
+        }
         shot("page-clavier-debordement")
         let all = app.textViews.matching(identifier: "keyboard.editor").allElementsBoundByIndex
             .sorted { $0.frame.minY < $1.frame.minY }
             .map { ($0.value as? String) ?? "" }.joined()
             .replacingOccurrences(of: "\u{200B}", with: "")
-        XCTAssertEqual(all, words.joined(separator: " ") + " ", "RG-13 : texte intégral, ordre et espaces conservés")
+        XCTAssertEqual(all, expected, "RG-13 : texte intégral, ordre et espaces conservés")
     }
 
     // MARK: Écriture, annuler, coller
@@ -261,13 +302,13 @@ final class SidenotesUITests: XCTestCase {
         waitForExpectations(timeout: 8)
         shot("carnet-trait")
         undo.tap()
-        Thread.sleep(forTimeInterval: 1)
-        shot("carnet-apres-annuler")
         let redo = app.buttons["editor.redo"]
+        waitUntil(5) { undo.exists && !undo.isEnabled && redo.exists && redo.isEnabled }
+        shot("carnet-apres-annuler")
         XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
         XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
         redo.tap()
-        Thread.sleep(forTimeInterval: 1)
+        waitUntil(5) { undo.exists && undo.isEnabled }
         XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
     }
 
@@ -381,8 +422,7 @@ final class SidenotesUITests: XCTestCase {
         let hide = app.buttons["Masquer le compagnon"].firstMatch
         XCTAssertTrue(hide.exists)
         hide.tap()
-        Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertFalse(app.descendants(matching: .any)["Compagnon"].firstMatch.exists, "COMP-06 : compagnon masqué")
+        XCTAssertTrue(waitUntilGone(app.descendants(matching: .any)["Compagnon"].firstMatch, timeout: 3), "COMP-06 : compagnon masqué")
     }
 
     /// OBJ-11 (texte) : coller un texte copié ailleurs.
@@ -392,7 +432,8 @@ final class SidenotesUITests: XCTestCase {
         openMore()
         let paste = app.buttons["Coller (photo, texte, image, encre…)"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        paste.tap()
+        // L'alerte « Autoriser le collage » bloque l'app : un toucher normal attendrait 60 s qu'elle soit au repos.
+        tapThroughScreen(paste)
         allowPasteIfAsked()
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
@@ -433,7 +474,7 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(panelTitle.waitForExistence(timeout: 5), "IA-08 : volet de la page affichée")
         shot("volet-ia")
         app.buttons["Fermer le volet IA"].tap()
-        XCTAssertFalse(panelTitle.waitForExistence(timeout: 2), "Le volet se ferme")
+        XCTAssertTrue(waitUntilGone(panelTitle, timeout: 3), "Le volet se ferme")
     }
 
     /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.
@@ -484,6 +525,42 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Terminer"].firstMatch.waitForExistence(timeout: 10), "COURS-33 : la caméra du cours s'ouvre")
         shot("mode-photo-camera")
         app.buttons["Terminer"].firstMatch.tap()
+    }
+
+    /// CAR-16 / COURS-34 / COURS-35 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours
+    /// est actif ; encadré des zones de notes optionnel.
+    func testNewPageLikePrevious() {
+        app.buttons["Ajouter"].firstMatch.tap()
+        let direct = app.buttons["Nouveau cours avec diapos"].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        direct.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(unique("Physio"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.4"].firstMatch.tap()
+        // COURS-35 : l'encadré violet des zones de notes est optionnel.
+        let frames = app.switches["lecture.noteFrames"].firstMatch
+        XCTAssertTrue(frames.waitForExistence(timeout: 5), "COURS-35 : interrupteur de l'encadré")
+        if !frames.isHittable { app.swipeUp() }
+        if (frames.value as? String) == "1" { frames.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+        XCTAssertEqual(frames.value as? String, "0", "COURS-35 : encadré désactivé")
+        shot("nouveau-cours-sans-encadre")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
+        let add = app.buttons["Ajouter une page"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let like = app.buttons["addPage.likeCurrent"].firstMatch
+        XCTAssertTrue(like.waitForExistence(timeout: 5), "Comme cette page")
+        XCTAssertTrue(app.buttons["addPage.lecture"].firstMatch.exists, "COURS-34 : « Page de cours » proposée")
+        shot("ajout-page-cours")
+        like.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("nouvelle-page-comme-precedente")
     }
 
     // MARK: Volet des pages, réglages (captures)

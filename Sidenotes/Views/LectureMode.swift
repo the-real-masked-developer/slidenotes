@@ -200,6 +200,7 @@ struct LectureModeSheet: View {
 struct LectureTemplatePicker: View {
     @Binding var template: LectureTemplate
     var keyboardConnected = false
+    @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -259,6 +260,11 @@ struct LectureTemplatePicker: View {
                  ? (keyboardConnected ? "Clavier branché détecté. " : "") + "Outil Texte : touche la zone de notes d'une diapo, le texte s'y cale. Le stylet marche partout."
                  : "Écris dans la zone à côté de chaque diapo. Le clavier (outil Texte) marche aussi.")
                 .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+            Toggle(isOn: $noteFrames.animation(Motion.snappy)) {
+                Text("Encadré violet autour des zones de notes").font(.caption.weight(.semibold))
+            }
+            .tint(Theme.lavenderDeep)
+            .accessibilityIdentifier("lecture.noteFrames")
         }
     }
 
@@ -334,6 +340,7 @@ struct MiniLecturePage: View {
 struct LecturePagePreview: View {
     let template: LectureTemplate
     var mini = false
+    @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
 
     var body: some View {
         Canvas { ctx, size in
@@ -351,7 +358,9 @@ struct LecturePagePreview: View {
             if !mini {
                 for (i, z) in (f.notes + (f.extra.map { [$0] } ?? [])).enumerated() {
                     let zr = r(z)
-                    ctx.fill(Path(roundedRect: zr, cornerRadius: 4), with: .color(Theme.lavender.opacity(0.22)))
+                    if noteFrames {
+                        ctx.fill(Path(roundedRect: zr, cornerRadius: 4), with: .color(Theme.lavender.opacity(0.22)))
+                    }
                     if template.keyboardNotes {
                         for j in 0..<(i < 2 ? 3 : 0) {
                             let w = zr.width * [0.8, 0.62, 0.7][j]

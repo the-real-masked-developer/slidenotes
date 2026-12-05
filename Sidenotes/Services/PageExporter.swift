@@ -69,9 +69,26 @@ struct PageRenderView: View {
 
     var body: some View {
         let marks = page.drawing.strokes.filter(InkOrder.isHighlight)
-        let marker: PageMarkerPresentation? = marks.isEmpty ? nil : .snapshot(PageMarkerSource.prepare(marks))
+        Group {
+            if marks.isEmpty { pageLayers }
+            else {
+                pageLayers
+                    .overlay {
+                        PageMarkerOverlay(paints: PageMarkerSource.prepare(marks), dark: page.content.tone.isDark)
+                    }
+                    .compositingGroup()
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let footer {
+                Text(footer).font(.system(size: 8)).foregroundStyle(.gray).padding(14)
+            }
+        }
+    }
+
+    private var pageLayers: some View {
         PageContentView(content: page.content, textBoxes: page.textBoxes,
-                        marker: marker, includeForegroundImages: false)
+                        includeForegroundImages: false)
             .overlay(alignment: .topLeading) {
                 if let d = drawingImage() {
                     ZStack(alignment: .topLeading) {
@@ -83,12 +100,7 @@ struct PageRenderView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                PageObjectsLayer(content: page.content, marker: marker, plane: 2)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if let footer {
-                    Text(footer).font(.system(size: 8)).foregroundStyle(.gray).padding(14)
-                }
+                PageObjectsLayer(content: page.content, plane: 2)
             }
     }
 

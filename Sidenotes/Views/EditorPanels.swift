@@ -70,6 +70,21 @@ struct AddPagePanel: View {
 
     private let columns = [GridItem(.adaptive(minimum: 74), spacing: 10)]
 
+    /// Modèle de page de cours à proposer : celui du carnet, sinon celui de la dernière page à cadres.
+    private var lectureTemplate: LectureTemplate? {
+        model.lectureTemplate ?? model.pageIDs.reversed().compactMap { model.slide($0)?.lecture }.first
+    }
+
+    /// « Ligné · Blanc · paysage · page de cours (2 diapos) » : ce que reprend « Comme cette page ».
+    private var currentDescription: String {
+        var parts = [current.style.label, current.tone.label]
+        if let id = model.currentPageID, let s = model.slide(id), !s.isCover, !s.isPDF {
+            if s.isLandscape { parts.append("paysage") }
+            if let l = s.lecture { parts.append("page de cours (\(l.count) diapo\(l.count > 1 ? "s" : ""))") }
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// Papier de la page affichée.
     private var current: PaperSpec {
         guard let id = model.currentPageID, let s = model.slide(id) else {
@@ -82,9 +97,9 @@ struct AddPagePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Nouvelle page après celle-ci").font(.headline).foregroundStyle(Theme.ink)
-                // En premier : une page identique à celle affichée (même papier, même couleur).
+                // En premier : une page identique à celle affichée (papier, couleur, orientation, cadres du mode cours).
                 Button {
-                    model.addBlankPage(current.style, tone: current.tone)
+                    model.addPageLikeCurrent()
                     onDone()
                 } label: {
                     HStack(spacing: 12) {
@@ -94,7 +109,7 @@ struct AddPagePanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.ink.opacity(0.3), lineWidth: 1))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Comme cette page").font(.subheadline.weight(.semibold))
-                            Text("\(current.style.label) · \(current.tone.label)").font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+                            Text(currentDescription).font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
                         }
                         Spacer()
                         Image(systemName: "plus.circle.fill").font(.system(size: 22))
@@ -104,6 +119,33 @@ struct AddPagePanel: View {
                     .foregroundStyle(Theme.ink)
                 }
                 .buttonStyle(PressStyle())
+                .accessibilityIdentifier("addPage.likeCurrent")
+
+                // Mode cours actif sur ce carnet : une page à cadres, même si la page affichée n'en est pas une.
+                if model.hasLectureMode, let t = lectureTemplate {
+                    Button {
+                        model.addLecturePageHere()
+                        onDone()
+                    } label: {
+                        HStack(spacing: 12) {
+                            MiniLecturePage(landscape: t.landscape, count: t.count, selected: true)
+                                .frame(width: 40, height: 56)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Page de cours").font(.subheadline.weight(.semibold))
+                                Text("\(t.count) diapo\(t.count > 1 ? "s" : "") · \(t.landscape ? "paysage" : "portrait") · \(t.ratio == "3:4" ? "format portrait" : t.ratio)")
+                                    .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+                            }
+                            Spacer()
+                            Image(systemName: "plus.circle.fill").font(.system(size: 22))
+                        }
+                        .padding(10)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.ink.opacity(0.15)))
+                        .foregroundStyle(Theme.ink)
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityIdentifier("addPage.lecture")
+                }
 
                 PanelSection(title: "Couleur du papier") {
                     HStack(spacing: 10) {

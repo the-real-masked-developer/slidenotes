@@ -1,6 +1,7 @@
 name: Tests de l'interface (iPad simulé)
 
-# Compilation commune, quatre groupes isolés, aucun test supprimé.
+# Compilation commune (sans index), quatre groupes équilibrés par durée mesurée
+# (tests d'encre inclus dans l'un d'eux), aucun test supprimé.
 on:
   push:
     branches: [main, 'claude/**', 'chatgpt/**']
@@ -68,7 +69,8 @@ jobs:
             -project Sidenotes.xcodeproj \
             -scheme Sidenotes \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build-tests 2>&1 | tee build-tests.log
+            -derivedDataPath build-tests \
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee build-tests.log
           test -n "$(find build-tests/Build/Products -maxdepth 1 -name '*.xctestrun' -print -quit)"
           # tar conserve les permissions et liens symboliques des bundles.
           mv build-tests/Build/Products test-package/Products

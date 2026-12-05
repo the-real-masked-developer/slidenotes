@@ -126,7 +126,7 @@ final class GPenTRasterTests: XCTestCase {
         XCTAssertEqual(single, 0.5, accuracy: 0.04, diagnostic)
         XCTAssertLessThan(abs(sameGesture - single), 0.04, "Un geste : alpha uniforme")
         XCTAssertGreaterThan(separate, single + 0.1, "Deux gestes : alpha cumulé")
-        XCTAssertEqual(separate, 0.75, accuracy: 0.05, "Composition source-over")
+        XCTAssertEqual(separate, 0.75, accuracy: 0.05, "Couverture cumulée avant fusion")
         let reloaded = try XCTUnwrap(PKDrawing(data: PKDrawing(strokes: [returning]).dataRepresentation()).strokes.first)
         XCTAssertEqual(GPenMarkerRenderer.geometry(returning).count, 1)
         XCTAssertTrue(InkOrder.isHighlight(reloaded))
@@ -198,9 +198,12 @@ final class GPenTRasterTests: XCTestCase {
                 XCTAssertFalse(InkOrder.isHighlight(opaque))
                 XCTAssertFalse(InkOrder.isHighlight(savedOpaque))
                 XCTAssertFalse(GPenMarkerRenderer.supports(savedOpaque))
-                let layered = InkOrder.layered([savedOpaque, stored])
-                XCTAssertTrue(InkOrder.isHighlight(try XCTUnwrap(layered.first)))
-                XCTAssertFalse(InkOrder.isHighlight(try XCTUnwrap(layered.last)))
+                let source = PageMarkerSource()
+                source.setDrawing(PKDrawing(strokes: [savedOpaque, stored]))
+                XCTAssertEqual(source.committedCount, 1)
+                XCTAssertEqual(source.paints.count, 1)
+                XCTAssertNotNil(source.writingRaster)
+                XCTAssertTrue(source.needsComposite)
             }
         }
     }
@@ -333,6 +336,15 @@ final class PencilHoverCursorTests: XCTestCase {
             XCTAssertEqual(rect.midX, 80, accuracy: 0.01)
             XCTAssertEqual(rect.midY, 90, accuracy: 0.01)
             XCTAssertFalse(cursor.isHidden)
+            cursor.display(at: CGPoint(x: 80, y: 90), diameter: diameter, tint: color, outlined: true)
+            XCTAssertEqual(disk.fillColor?.alpha ?? -1, 0)
+            XCTAssertEqual(disk.strokeColor, color.cgColor)
+            XCTAssertGreaterThan(disk.lineWidth, 0)
+            XCTAssertLessThanOrEqual(disk.lineWidth, 1)
+            let ring = try XCTUnwrap(disk.path).boundingBox
+            XCTAssertEqual(ring.width + disk.lineWidth, diameter, accuracy: 0.01)
+            XCTAssertEqual(ring.midX, 80, accuracy: 0.01)
+            XCTAssertEqual(ring.midY, 90, accuracy: 0.01)
         }
     }
 }
@@ -407,8 +419,8 @@ final class KeyboardPageMarginTests: XCTestCase {
 final class PageCompositionTests: XCTestCase {
     @MainActor
     func testTransparentImageMarkerPreservesAlphaAndText() throws {
-        // Trois bandes : trou transparent, alpha 50 %, opaque. Le texte
-        // simulé bleu en dessous doit rester intact dans le trou.
+        // Le fond est déjà composé avec le PNG. Le facteur de fusion est
+        // appliqué exactement une fois au pixel résultant, même dans un trou.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
@@ -418,57 +430,130 @@ final class PageCompositionTests: XCTestCase {
             c.cgContext.setFillColor(UIColor.red.cgColor)
             c.cgContext.fill(CGRect(x: 40, y: 0, width: 20, height: 24))
         }
-        let path = CGPath(rect: CGRect(x: 0, y: 0, width: 60, height: 24), transform: nil)
-        let marker = PageMarkerPresentation.snapshot([.vector(path, UIColor.yellow.withAlphaComponent(0.4).cgColor)])
-        let tinted = MarkedImage(marker: marker, center: CGPoint(x: 30, y: 12)) {
-            Image(uiImage: image).resizable().frame(width: 60, height: 24)
-        }
-        let renderer = ImageRenderer(content: tinted)
-        renderer.scale = 1
-        let isolated = try XCTUnwrap(renderer.uiImage)
-        XCTAssertLessThan(try pixel(isolated, x: 10)[3], 0.02, "un trou reste transparent")
-        XCTAssertEqual(try pixel(isolated, x: 30)[3], 0.5, accuracy: 0.03)
-        XCTAssertEqual(try pixel(isolated, x: 50)[3], 1, accuracy: 0.02)
-        // Color.blue est une couleur système adaptative, pas le bleu RVB pur.
-        // Le fond synthétique de ce test doit avoir les composantes attendues.
-        let pureBlue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
-        let full = ImageRenderer(content: ZStack {
-            pureBlue.frame(width: 60, height: 24)
-            tinted
-        })
-        full.scale = 1
-        let composed = try XCTUnwrap(full.uiImage)
-        let empty = try pixel(composed, x: 10)
-        XCTAssertLessThan(empty[0], 0.03)
-        XCTAssertLessThan(empty[1], 0.03)
-        XCTAssertGreaterThan(empty[2], 0.97, "texte bleu non teinté")
-        let opaque = try pixel(composed, x: 50)
-        XCTAssertGreaterThan(opaque[0], 0.90)
-        XCTAssertGreaterThan(opaque[1], 0.25, "l'image est surlignée")
-        XCTAssertLessThan(opaque[2], 0.05)
-        let half = try pixel(composed, x: 30)
-        XCTAssertGreaterThan(half[2], 0.35, "texte visible à travers le PNG")
-        XCTAssertGreaterThan(half[1], 0.10)
-
-        // Vérifier également la vraie couleur système, sans supposer ses
-        // composantes (elles peuvent varier avec iOS et le thème).
-        // On compare un témoin sans image au trou de l'image surlignée.
-        for scheme in [ColorScheme.light, .dark] {
-            let background = Color.blue.frame(width: 60, height: 24)
-            let reference = ImageRenderer(content: background.environment(\.colorScheme, scheme))
+        let path = CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 24), transform: nil)
+        let yellow = UIColor(red: 1, green: 1, blue: 0, alpha: 0.4)
+        let paint = PageMarkerSource.Paint.vector(path, yellow.cgColor)
+        for dark in [false, true] {
+            let base = HStack(spacing: 0) {
+                ZStack {
+                    Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+                    Image(uiImage: image).resizable().frame(width: 60, height: 24)
+                }.frame(width: 60, height: 24)
+                (dark ? Color.white : Color.black).frame(width: 20, height: 24)
+                (dark ? Color.black : Color.white).frame(width: 20, height: 24)
+            }.frame(width: 100, height: 24)
+            let reference = ImageRenderer(content: base)
             reference.scale = 1
-            let layered = ImageRenderer(content: ZStack {
-                background
-                tinted
-            }.environment(\.colorScheme, scheme))
-            layered.scale = 1
-            let expected = try pixel(XCTUnwrap(reference.uiImage), x: 10)
-            let observed = try pixel(XCTUnwrap(layered.uiImage), x: 10)
-            for channel in 0..<4 {
-                XCTAssertEqual(observed[channel], expected[channel], accuracy: 0.02,
-                               "Le surligneur ne doit pas teinter le fond visible dans le trou (canal \(channel), thème \(scheme))")
+            let untouched = try XCTUnwrap(reference.uiImage)
+            XCTAssertLessThan(try pixel(image, x: 10)[3], 0.02)
+            XCTAssertEqual(try pixel(image, x: 30)[3], 0.5, accuracy: 0.03)
+            XCTAssertEqual(try pixel(image, x: 50)[3], 1, accuracy: 0.02)
+            for count in [1, 2] {
+                let rendered = ImageRenderer(content: base
+                    .overlay { PageMarkerOverlay(paints: Array(repeating: paint, count: count), dark: dark) }
+                    .compositingGroup())
+                rendered.scale = 1
+                let result = try XCTUnwrap(rendered.uiImage)
+                let factor = CGFloat(pow(0.6, Double(count)))
+                for x in [10, 30, 50, 70, 90] {
+                    let before = try pixel(untouched, x: x)
+                    let after = try pixel(result, x: x)
+                    let expected: [CGFloat] = dark
+                        ? [1 - (1 - before[0]) * factor, 1 - (1 - before[1]) * factor, before[2]]
+                        : [before[0], before[1], before[2] * factor]
+                    for channel in 0..<3 {
+                        XCTAssertEqual(after[channel], expected[channel], accuracy: 0.06,
+                                       "Mode sombre=\(dark), gestes=\(count), pixel=\(x), canal=\(channel)")
+                    }
+                    XCTAssertEqual(after[3], 1, accuracy: 0.02)
+                }
             }
         }
+    }
+
+    @MainActor
+    func testMarkerErasurePreviewRestoresUnderlyingPage() throws {
+        let area = CGRect(x: 0, y: 0, width: 60, height: 24)
+        let mark = PageMarkerSource.Paint.vector(CGPath(rect: area, transform: nil),
+                                                   UIColor(red: 1, green: 1, blue: 0, alpha: 0.4).cgColor)
+        let cut = InkEraser.coverage([CGPoint(x: 30, y: 12)], width: 16)
+        for dark in [false, true] {
+            let base = (dark ? Color.black : Color.white).frame(width: 60, height: 24)
+            let renderer = ImageRenderer(content: base.overlay {
+                PageMarkerOverlay(paints: [mark], dark: dark, erasure: cut)
+            }.compositingGroup())
+            renderer.scale = 1
+            let result = try XCTUnwrap(renderer.uiImage)
+            let erased = try pixel(result, x: 30)
+            let untouched = try pixel(result, x: 10)
+            for channel in 0..<3 { XCTAssertEqual(erased[channel], dark ? 0 : 1, accuracy: 0.03) }
+            XCTAssertGreaterThan(abs(untouched[dark ? 0 : 2] - erased[dark ? 0 : 2]), 0.25)
+        }
+    }
+
+    @MainActor
+    func testEraserDiameterMasksAndConcurrentMerge() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 3)
+        }
+        let raw = GPenTEngine.canonicalMarker(GPenTEngine.makeStroke(type: .monoline,
+                    color: UIColor.yellow.withAlphaComponent(0.5), samples: samples,
+                    created: Date(), calibrate: false))
+        let base = PKDrawing(strokes: [raw])
+        let first = InkEraser.coverage([CGPoint(x: 40, y: 30)], width: 12)
+        let second = InkEraser.coverage([CGPoint(x: 75, y: 30)], width: 12)
+        XCTAssertEqual(first.boundingBoxOfPath.width, 12, accuracy: 0.01)
+        XCTAssertEqual(first.boundingBoxOfPath.height, 12, accuracy: 0.01)
+        let a = InkEraser.erase(base, coverage: first, partial: true)
+        let b = InkEraser.erase(base, coverage: second, partial: true)
+        XCTAssertTrue(a.changed)
+        XCTAssertTrue(b.changed)
+        let aStroke = try XCTUnwrap(a.drawing.strokes.first)
+        XCTAssertEqual(aStroke.path.count, raw.path.count)
+        XCTAssertEqual(aStroke.randomSeed, raw.randomSeed)
+        XCTAssertEqual(aStroke.transform, raw.transform)
+        let merged = Merge.ink(base: base, ours: a.drawing, theirs: b.drawing)
+        let decoded = try PKDrawing(data: merged.dataRepresentation())
+        let restored = try XCTUnwrap(decoded.strokes.first)
+        let path = try XCTUnwrap(GPenMarkerRenderer.geometry(restored).first)
+        XCTAssertFalse(path.contains(CGPoint(x: 40, y: 30)))
+        XCTAssertFalse(path.contains(CGPoint(x: 75, y: 30)))
+        XCTAssertTrue(path.contains(CGPoint(x: 58, y: 30)))
+        XCTAssertTrue(path.contains(CGPoint(x: 47, y: 30)))
+        XCTAssertTrue(path.contains(CGPoint(x: 33, y: 30)))
+        let outside = InkEraser.coverage([CGPoint(x: 60, y: 55)], width: 6)
+        XCTAssertFalse(InkEraser.erase(base, coverage: outside, partial: false).changed)
+        XCTAssertTrue(InkEraser.erase(base, coverage: first, partial: false).drawing.strokes.isEmpty)
+    }
+
+    @MainActor
+    func testNativePenErasureKeepsStrokeGeometry() throws {
+        let points: [(CGPoint, TimeInterval, CGFloat)] = (0...40).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 4)
+        }
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let drawing = PKDrawing(strokes: [stroke])
+        let cut = InkEraser.coverage([CGPoint(x: 60, y: 30)], width: 14)
+        let result = InkEraser.erase(drawing, coverage: cut, partial: true)
+        XCTAssertTrue(result.changed)
+        let masked = try XCTUnwrap(result.drawing.strokes.first)
+        XCTAssertEqual(masked.path.count, stroke.path.count)
+        XCTAssertEqual(masked.randomSeed, stroke.randomSeed)
+        XCTAssertEqual(masked.path.creationDate, stroke.path.creationDate)
+        XCTAssertEqual(masked.transform, stroke.transform)
+        XCTAssertEqual(masked.ink.color, stroke.ink.color)
+        XCTAssertEqual(masked.ink.inkType, stroke.ink.inkType)
+        let restored = try PKDrawing(data: result.drawing.dataRepresentation())
+        let area = CGRect(x: 0, y: 0, width: 120, height: 60)
+        let before = drawing.image(from: area, scale: 1)
+        let after = restored.image(from: area, scale: 1)
+        XCTAssertGreaterThan(try pixel(before, x: 60)[3], 0.5)
+        XCTAssertLessThan(try pixel(after, x: 60)[3], 0.03)
+        XCTAssertEqual(try pixel(before, x: 30)[3], try pixel(after, x: 30)[3], accuracy: 0.08)
+        var a = Hasher(), b = Hasher()
+        InkMask.hash(stroke, into: &a)
+        InkMask.hash(masked, into: &b)
+        XCTAssertNotEqual(a.finalize(), b.finalize())
     }
 
     func testLegacyImagePlaneAndFontDecode() throws {

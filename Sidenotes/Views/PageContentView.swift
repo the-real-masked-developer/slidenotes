@@ -5,14 +5,13 @@ struct PageContentView: View {
     let content: PageContent
     var exportHiddenPhotoImages: Set<UUID> = []
     var textBoxes: [TextBox] = []
-    var marker: PageMarkerPresentation? = nil
     var includeForegroundImages = true
     /// Pendant l'édition clavier, les photos sont dessinées dans un calque séparé ; les cadres restent remplis.
     var lectureFilledSlots: Set<Int>? = nil
 
     private func objects(_ plane: Int) -> some View {
         PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages,
-                         marker: marker, plane: plane)
+                         plane: plane)
     }
 
     var body: some View {
@@ -26,7 +25,6 @@ struct PageContentView: View {
                     CoverPageView(cover: cover, tone: content.tone)
                 }
             }
-                .overlay { if let marker { marker.view() } }
                 .overlay(alignment: .topLeading) { objects(0) }
                 .overlay(alignment: .topLeading) { objects(1) }
                 .overlay(alignment: .topLeading) { if includeForegroundImages { objects(2) } }
@@ -68,8 +66,6 @@ struct PageContentView: View {
         .frame(width: content.width, alignment: .topLeading)
         .frame(minHeight: content.minHeight, alignment: .top)
         .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
-        // Le fond reçoit le marqueur une seule fois ; le texte clavier est dessiné ensuite.
-        .overlay { if let marker { marker.view() } }
         .overlay(alignment: .topLeading) { objects(0) }
         .overlay(alignment: .topLeading) {
             if let rich = content.richText, rich.length > 0 {
@@ -127,7 +123,6 @@ struct PageObjectsLayer: View {
     let content: PageContent
     var boxes: [TextBox] = []
     var hiddenPhotoImages: Set<UUID> = []
-    var marker: PageMarkerPresentation? = nil
     var plane = 1
 
     var body: some View {
@@ -148,9 +143,7 @@ struct PageObjectsLayer: View {
             }
             ForEach(content.images.filter { $0.plane == plane }) { img in
                 if let ui = content.imageFiles[img.id] {
-                    MarkedImage(marker: marker, center: img.center, rotation: img.rotation ?? 0) {
-                        Image(uiImage: ui).resizable().frame(width: img.width, height: img.height)
-                    }
+                    Image(uiImage: ui).resizable().frame(width: img.width, height: img.height)
                     .rotationEffect(.radians(img.rotation ?? 0)).position(img.center)
                     .zIndex(ranks[img.id] ?? 0)
                 }
@@ -161,8 +154,7 @@ struct PageObjectsLayer: View {
                                      recognizing: content.pendingOCR.contains(photo.id),
                                      writingNotes: content.pendingNotes.contains(photo.id),
                                      captionHidden: content.hiddenCaption == photo.id,
-                                     exportImageHidden: hiddenPhotoImages.contains(photo.id),
-                                     marker: marker)
+                                     exportImageHidden: hiddenPhotoImages.contains(photo.id))
                         .rotationEffect(.radians(photo.rotation ?? 0))
                         .position(x: photo.frame.midX, y: photo.frame.midY)
                         .zIndex(ranks[photo.id] ?? 0)
@@ -213,24 +205,14 @@ struct PhotoElementView: View {
     var writingNotes = false
     var captionHidden = false
     var exportImageHidden = false
-    var marker: PageMarkerPresentation? = nil
-
-    private var photoImageCenter: CGPoint {
-        let pivot = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
-        let y = photo.origin.y + photo.imageHeight / 2 - pivot.y
-        let a = CGFloat(photo.rotation ?? 0)
-        return CGPoint(x: pivot.x - y * sin(a), y: pivot.y + y * cos(a))
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: photo.spacing) {
-            MarkedImage(marker: marker, center: photoImageCenter, rotation: photo.rotation ?? 0) {
-                ZStack {
-                    Color(white: 0.94)
-                    if let image { Image(uiImage: image).resizable() }
-                }
-                .frame(width: photo.width, height: photo.imageHeight)
+            ZStack {
+                Color(white: 0.94)
+                if let image { Image(uiImage: image).resizable() }
             }
+            .frame(width: photo.width, height: photo.imageHeight)
             .overlay(Rectangle().stroke(Color(white: 0.8), lineWidth: 0.5))
             .overlay(alignment: .bottomTrailing) {
                 if recognizing {
@@ -1155,13 +1137,14 @@ struct LectureFramesView: View {
     let template: LectureTemplate
     let filled: Set<Int>
     var hints = false
+    @AppStorage(LectureTemplate.noteFramesKey) private var noteFrames = true
 
     var body: some View {
         let f = template.frames
         let next = LectureGrid.nextSlot(filled: filled, count: f.slots.count)
         ZStack(alignment: .topLeading) {
             Color.clear
-            ForEach(Array((f.notes + (f.extra.map { [$0] } ?? [])).enumerated()), id: \.offset) { _, r in
+            ForEach(Array((noteFrames ? f.notes + (f.extra.map { [$0] } ?? []) : []).enumerated()), id: \.offset) { _, r in
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Theme.lavender.opacity(0.16))
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lavender.opacity(0.55), lineWidth: 0.6))
