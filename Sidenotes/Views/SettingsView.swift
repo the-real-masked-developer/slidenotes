@@ -12,6 +12,10 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.chatModel) private var chatModel = SettingsKeys.defaultChatModel
     @AppStorage(SettingsKeys.imageModel) private var imageModel = SettingsKeys.defaultImageModel
     @AppStorage(PaperStyle.key) private var paper = PaperStyle.lined.rawValue
+    @AppStorage(PaperTone.key) private var paperTone = PaperTone.white.rawValue
+    @AppStorage(EnergyProfile.key) private var energy = EnergyProfile.balanced.rawValue
+    @State private var confirmReset = false
+    @State private var resetMessage: String?
     @AppStorage(SettingsKeys.aiProvider) private var provider = AIProvider.gemini.rawValue
     @AppStorage(SettingsKeys.githubModel) private var githubModel = SettingsKeys.defaultGithubModel
     @State private var githubToken = ""
@@ -61,6 +65,25 @@ struct SettingsView: View {
                 CompanionSection()
                 UpdateSection()
                 AppearanceSection()
+                Section {
+                    Picker("Profil énergétique", selection: $energy) {
+                        ForEach(EnergyProfile.allCases) { profile in
+                            Text(profile.title).tag(profile.rawValue)
+                        }
+                    }
+                    Text("Performance : tous les points disponibles, aperçu jusqu’à 120 i/s. Équilibré : cible 120 points/s, aperçu 60 i/s. Autonomie maximale : cible 60 points/s, aperçu 60 i/s. Les angles et changements de pression importants restent prioritaires. Le moteur natif et la fréquence matérielle ne sont pas modifiés.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("Autonomie")
+                } footer: {
+                    Text("Profils manuels expérimentaux. La fréquence réellement disponible dépend de l’appareil. Les gains de batterie restent à mesurer.")
+                }
+                Section {
+                    Button("Réinitialiser les paramètres par défaut", role: .destructive) { confirmReset = true }
+                    if let resetMessage { Text(resetMessage).font(.footnote) }
+                } footer: {
+                    Text("Les carnets, sauvegardes, palettes, clés API, données financières et dossiers restent intacts.")
+                }
                 }
 
                 if tab == .capture {
@@ -166,9 +189,11 @@ struct SettingsView: View {
 
                 if tab == .pages {
                 Section {
-                    Picker("Papier", selection: $paper) {
-                        ForEach(PaperStyle.allCases) { Text($0.label).tag($0.rawValue) }
-                    }
+                    PaperTypePicker(style: Binding(get: { PaperStyle(rawValue: paper) ?? .lined },
+                                                   set: { paper = $0.rawValue }),
+                                    tone: PaperTone(rawValue: paperTone) ?? .white)
+                    PaperTonePicker(tone: Binding(get: { PaperTone(rawValue: paperTone) ?? .white },
+                                                   set: { paperTone = $0.rawValue }))
                 } header: {
                     Text("Pages")
                 } footer: {
@@ -449,6 +474,15 @@ struct SettingsView: View {
                     Text("Les listes de modèles sont récupérées chez chaque fournisseur avec tes clés et actualisées chaque jour : les nouveaux modèles apparaissent tout seuls.")
                 }
                 }
+            }
+            .confirmationDialog("Réinitialiser les paramètres ?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Réinitialiser", role: .destructive) {
+                    SettingsKeys.resetDisplayAndInputPreferences()
+                    resetMessage = "Paramètres réinitialisés. Rouvre un carnet pour réappliquer ses outils."
+                }
+                Button("Annuler", role: .cancel) {}
+            } message: {
+                Text("Aucun carnet, fichier, clé API, signet ou sauvegarde ne sera effacé.")
             }
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)

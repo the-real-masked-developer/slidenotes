@@ -126,7 +126,8 @@ enum SettingsMirror {
     private static let prefixes = ["tool.", "paper", "flash", "autoCapture", "enhance", "openai", "aiProvider",
                                    "shortcutName", "githubModel", "price_", "eur_rate", "monthly_budget",
                                    "spent_", "fingerDrawing", "autoBackup", "notesLanguage", "studyField",
-                                   "slideLayout", "autoSideNotes", "imageProvider", "gemini", "diagramMode", "geminiRouting", "palettes."]
+                                   "slideLayout", "autoSideNotes", "imageProvider", "gemini", "diagramMode", "geminiRouting", "palettes.",
+                                   "energy.profile", "appearance.theme", "keyboard.", "ink.", "photo.showText", "ocr.schemaText"]
     private static let fileName = "settings.json"
 
     @MainActor static func save() {

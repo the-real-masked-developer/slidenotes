@@ -51,6 +51,19 @@ enum SettingsKeys {
     /// Garder le texte des schémas (étiquettes) dans le texte affiché (par défaut : non ; toujours conservé en mémoire).
     static let schemaTextKey = "ocr.schemaText"
     static var schemaTextByDefault: Bool { CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: UserDefaults.standard.object(forKey: schemaTextKey) as? Bool) }
+
+    /// Liste positive de préférences, jamais de suppression de domaine entier.
+    @MainActor static func resetDisplayAndInputPreferences() {
+        let keys = [flashMode, autoCaptureDefault, enhanceDefault, showSlideTextKey, schemaTextKey,
+                    PaperStyle.key, PaperTone.key, SideNotes.enabledKey, SideNotes.diagramModeKey,
+                    NotebookEditorModel.layoutKey, PressureCurve.defaultKey, EnergyProfile.key,
+                    AppTheme.key, "keyboard.font", "keyboard.size", "ink.pressure", "ink.tilt",
+                    "ink.scribbleErase", "fingerDrawing", "gesture.tapUndo", "editor.floatingBar",
+                    SlidePhoto.captionSizeKey, LectureTemplate.noteFramesKey, "lecture.manual", "lecture.autoCrop",
+                    CompanionSettings.enabledKey, CompanionSettings.bubblesKey, CompanionSettings.tricksKey]
+        for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+        SettingsMirror.save()
+    }
 }
 
 enum Keychain {

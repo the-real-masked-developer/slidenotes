@@ -393,6 +393,16 @@ func lectureNoteRegionChecks() {
     }
 }
 lectureNoteRegionChecks()
+// #55 E03 : cadence distincte de l'aperçu ; préserver les points significatifs.
+require(EnergyProfile.performance.sampleInterval == 0 && EnergyProfile.performance.previewFPS == 120, "E03 performance")
+require(EnergyProfile.balanced.sampleInterval == 1.0 / 120 && EnergyProfile.endurance.sampleInterval == 1.0 / 60, "E03 cadences")
+require(EnergyProfile.balanced.previewFPS == 60 && EnergyProfile.endurance.previewFPS == 60, "E03 preview")
+let eco = EnergyProfile.endurance
+require(!eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0), "E03 skip redundant point")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0.1, turn: 0, tiltDelta: 0), "E03 preserve pressure")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: .pi / 2, tiltDelta: 0), "E03 preserve corner")
+require(eco.keepIntermediate(elapsed: 0.002, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0.2), "E03 preserve tilt")
+require(eco.keepIntermediate(elapsed: 0.02, distance: 0.2, pressureDelta: 0, turn: 0, tiltDelta: 0), "E03 deadline")
 // #55 D07 : les choix explicites restent prioritaires, y compris OFF.
 require(!CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: nil), "D07 : schémas masqués par défaut")
 require(CaptureDisplayDefaults.resolvedSchemaText(notebook: nil, device: true), "D07 : choix appareil ON conservé")
