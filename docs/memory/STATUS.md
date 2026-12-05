@@ -451,3 +451,7 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - #55 / RG-53 : courbe de pression monotone à cinq points, par carnet et défaut pour les créations/imports PDF ; métadonnée optionnelle compatible, moteur GPen T pour réponse personnalisée, validation physique à faire.
 
 - #55 / RG-54 : mode Multiple dans capture de cours active, stockage temporaire sur disque, insertion séquentielle, galerie des captures immédiates du mode cours et suppression par UUID. Erreur d’écriture explicite, photos restantes conservées ; appareil à vérifier.
+
+## #55 — intégration des lots restants (ChatGPT, 05/12/2026)
+- Branche `chatgpt/ticket55-integration`, départ `b686d2f668c67e30d78693094e2d67a52d5b3c30` (PR #56 fusionnée). Release v1.0.177 observée avec IPA/update.json/SHA256SUMS/AppIcon.png ; intégrité des fichiers non revérifiée ici. CI main IPA 47524544673 verte ; UI 47524544694 rouge : `testPasteTextFromOtherApp`, timeout de snapshot UI (job 145689368670). Diagnostiquer et réexécuter sans réduire les assertions avant livraison globale.
+- Lot 2 commencé : géométrie pure des régions B03 et tests, non encore raccordée au rendu ou au clavier. B03/B05 non terminés. Restent tous les points non satisfaits de #55, notamment A04 geste commun, D04/D06/D07, E01/E02/E03. Aucun code des branches Claude modifié, aucune fusion/publication intermédiaire. Validation iPad physique et mesures énergie restent indispensables.

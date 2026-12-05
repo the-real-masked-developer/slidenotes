@@ -211,3 +211,5 @@
 - #55 A06 : correction de la plume large par borne optique des branches et voisinage borné, sans propager le plafonnement dans le filtre temporel. Rendu contact/levée même moteur, pas de modification des traits existants. Quatre points provisoires >14 pt ; validation raster et réelle nécessaire.
 
 - #55 : Hermite monotone, moyenne harmonique des sécantes, tangentes précalculées, mêmes contrôles pour graphe et moteur. Identité usine exacte ; aucun changement de format ni de filtre temporel.
+
+- **05/12/2026 — #55 B03 (fondation candidate)** : `LectureGrid.noteRegions` calcule les régions indépendantes en portrait à partir des cadres existants, sans les modifier ; union de deux rectangles adjacents et contour en L, paysage historique inchangé. Pas de modification des modèles de notes/texte dans ce commit. Le prototype global 902ac910 est refusé. Étapes suivantes : rendu et aperçu partagés, édition clavier indépendante et conservation/migration des notes, préférences B05 persistées et testées. Ancienne cadence E01 600 s/500 remplacée par exigence 1200 s sans seuil ; pas encore implémentée. Livraison groupée, aucun merge intermédiaire.

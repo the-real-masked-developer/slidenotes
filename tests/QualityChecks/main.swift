@@ -350,6 +350,49 @@ func lectureChecks() {
             && LectureGrid.nextSlot(filled: [0], count: 3) == 1, "cadre suivant après le dernier rempli")
 }
 lectureChecks()
+
+// #55 B03 : géométrie indépendante des zones de notes, sans modifier les cadres de diapo.
+func lectureNoteRegionChecks() {
+    let portrait = CGSize(width: 595, height: 842)
+    let landscape = CGSize(width: 842, height: 595)
+    for count in 1...4 {
+        for aspect in [16.0 / 9.0, 4.0 / 3.0, 3.0 / 4.0] as [CGFloat] {
+            for large in [true, false] {
+                let f = LectureGrid.frames(page: portrait, landscape: false, count: count, aspect: aspect, large: large)
+                let regions = LectureGrid.noteRegions(page: portrait, landscape: false, count: count, aspect: aspect, large: large)
+                require(regions.count == f.slots.count, "B03 : une région par cadre portrait")
+                let margin = LectureGrid.margin(count: count)
+                let inner = CGRect(x: margin, y: margin, width: portrait.width - 2 * margin, height: portrait.height - 2 * margin)
+                for (i, region) in regions.enumerated() {
+                    let slot = f.slots[i]
+                    let bottom = i + 1 < f.slots.count ? f.slots[i + 1].minY - LectureGrid.gap : inner.maxY
+                    require(region.rectangles.allSatisfy { inner.contains($0) && $0.width > 0 && $0.height > 0 }, "B03 : zone utile dans les marges")
+                    for rect in region.rectangles {
+                        require(f.slots.allSatisfy { $0.intersection(rect).isNull || $0.intersection(rect).isEmpty }, "B03 : aucune intersection avec une diapo")
+                        require(rect.minY >= slot.minY && rect.maxY <= bottom + 0.001, "B03 : zone limitée à sa rangée")
+                        for other in regions.enumerated() where other.offset != i {
+                            require(other.element.rectangles.allSatisfy { $0.intersection(rect).isNull || $0.intersection(rect).isEmpty }, "B03 : zones indépendantes")
+                        }
+                    }
+                    if bottom > slot.maxY + LectureGrid.gap + 0.001 {
+                        require(region.contains(CGPoint(x: inner.midX, y: (slot.maxY + LectureGrid.gap + bottom) / 2)), "B03 : espace libre sous la diapo utilisé")
+                    }
+                    if inner.maxX > slot.maxX + LectureGrid.gap + 0.001 {
+                        require(region.contains(CGPoint(x: (slot.maxX + LectureGrid.gap + inner.maxX) / 2, y: slot.midY)), "B03 : espace à droite utilisé")
+                    }
+                    require(!region.contains(CGPoint(x: slot.midX, y: slot.midY)), "B03 : pas de note sur la diapo")
+                    if region.rectangles.count == 2 {
+                        require(region.outline.count == 6 && region.rectangles[0].maxY == region.rectangles[1].minY, "B03 : contour en L continu")
+                    }
+                }
+                let old = LectureGrid.frames(page: landscape, landscape: true, count: count, aspect: aspect, large: large)
+                let new = LectureGrid.noteRegions(page: landscape, landscape: true, count: count, aspect: aspect, large: large)
+                require(new.flatMap(\.rectangles) == old.notes + (old.extra.map { [$0] } ?? []), "B03 : paysage strictement inchangé")
+            }
+        }
+    }
+}
+lectureNoteRegionChecks()
 // Garde de version : un appareil plus ancien ne réécrit jamais un carnet plus récent.
 require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(stored: 2, app: 2), "carnet ancien ou du même format : modifiable")
 require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")

@@ -1190,6 +1190,58 @@ enum LectureGrid {
         return Frames(slots: slots, notes: notes, extra: nil)
     }
 
+    /// Les blocs de notes du portrait sont des unions de rectangles disjoints.
+    /// Les cadres historiques restent la référence de placement des photos.
+    struct NoteRegion: Equatable {
+        var rectangles: [CGRect]
+        var outline: [CGPoint]
+
+        init(rectangle: CGRect) {
+            rectangles = [rectangle]
+            outline = [CGPoint(x: rectangle.minX, y: rectangle.minY),
+                       CGPoint(x: rectangle.maxX, y: rectangle.minY),
+                       CGPoint(x: rectangle.maxX, y: rectangle.maxY),
+                       CGPoint(x: rectangle.minX, y: rectangle.maxY)]
+        }
+
+        init(upper: CGRect, lower: CGRect) {
+            rectangles = [upper, lower]
+            outline = [CGPoint(x: upper.minX, y: upper.minY),
+                       CGPoint(x: upper.maxX, y: upper.minY),
+                       CGPoint(x: lower.maxX, y: lower.maxY),
+                       CGPoint(x: lower.minX, y: lower.maxY),
+                       CGPoint(x: lower.minX, y: lower.minY),
+                       CGPoint(x: upper.minX, y: lower.minY)]
+        }
+
+        func contains(_ point: CGPoint) -> Bool {
+            rectangles.contains { $0.contains(point) }
+        }
+    }
+
+    /// Une région par emplacement en portrait ; les rectangles historiques
+    /// de paysage restent inchangés (le cas compact conserve ses deux zones).
+    static func noteRegions(page: CGSize, landscape: Bool, count: Int, aspect: CGFloat, large: Bool) -> [NoteRegion] {
+        let f = frames(page: page, landscape: landscape, count: count, aspect: aspect, large: large)
+        let historical = f.notes + (f.extra.map { [$0] } ?? [])
+        guard !landscape else { return historical.map { NoteRegion(rectangle: $0) } }
+
+        let m = margin(count: f.slots.count)
+        let right = page.width - m
+        let bottom = page.height - m
+        return f.slots.enumerated().map { index, slot in
+            let rowBottom = index + 1 < f.slots.count ? f.slots[index + 1].minY - gap : bottom
+            let split = min(rowBottom, slot.maxY + gap)
+            let upper = CGRect(x: slot.maxX + gap, y: slot.minY,
+                               width: max(0, right - slot.maxX - gap), height: max(0, split - slot.minY))
+            let lower = CGRect(x: m, y: split, width: max(0, right - m), height: max(0, rowBottom - split))
+            if upper.width > 0 && upper.height > 0 && lower.width > 0 && lower.height > 0 {
+                return NoteRegion(upper: upper, lower: lower)
+            }
+            return NoteRegion(rectangle: upper.width > 0 && upper.height > 0 ? upper : lower)
+        }
+    }
+
     /// Cadre visé quand on lâche une diapo : celui qui contient le point (centre de la photo), sinon aucun.
     static func slot(at point: CGPoint, in frames: Frames) -> Int? {
         frames.slots.firstIndex { $0.insetBy(dx: -6, dy: -6).contains(point) }

@@ -637,3 +637,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-54 (#55)** — Cours : capture multiple, ordre des images après OK, suppression avant validation, annulation au singulier/pluriel, échec disque et reprise sans réinsérer les photos validées. Galerie des photos déjà envoyées : retrait de la seule photo et conservation des notes ; terminer pendant une capture/traitement. Test iPad physique et caméra nécessaire.
 
 - RG-53 complément : interpolation cubique monotone, 4097 échantillons par courbe, continuité de pente, points exacts, plateaux et extrêmes, identité usine ; vérifier reset carnet/global, Appliquer/Annuler, persistance et Pencil physique. CI à vérifier.
+
+- **RG-55 (#55 B03, fondation)** : calculs purs `lectureNoteRegionChecks` : portrait 1–4 cadres, 3 formats, grande/compacte, nombre de régions, limites de rangées, absence de chevauchement avec diapos et autres zones, espace droit/sous la diapo et jonction continue, paysage identique. Rendu, édition clavier, visibilité, export et persistance à compléter et tester ; CI non encore exécutée.
