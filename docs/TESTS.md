@@ -50,6 +50,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-17 | Sidenotes pour PC (`pc/Sidenotes.Core.Checks`, CI Windows) : mêmes vecteurs côté C#, messages mDNS (accents, point dans le nom, message tronqué, pointeur en boucle), noms de fichiers Windows, 5 versions gardées ; de bout en bout avec un faux iPad : découverte, rien sans jumelage, jumelage refusé, même code des deux côtés, jumelage retrouvé au redémarrage, PDF en plusieurs morceaux identique, carnets inchangés non recopiés, ancienne version gardée, titre changé, carnet supprimé gardé, « jumelage à refaire », oublier garde les copies. Découverte réelle (CI Linux) : un faux iPad annoncé par Avahi, vrai service Bonjour indépendant, est trouvé avec son nom accentué, son type et son port. Test réel (CI macOS) : l'app Mac compilée ↔ client PC (jumelage, liste, PDF, `.sidenotes`, intrus refusés). |
 | AUTO-18 | Mode cours, pages à cadres (`LectureGrid`) : portrait et paysage, 1 à 4 diapos, 16:9 / 4:3 / portrait, grande ou compacte : cadres dans la page, sans chevauchement, notes alignées (à droite en portrait, dessous en paysage), marges réduites dès 2 diapos, colonne ou rangée remplie, une grande diapo dans la moitié haute ; photo d'un autre format ajustée et centrée ; diapo lâchée sur un cadre ou dans les notes ; cadre suivant après le dernier rempli. |
 | AUTO-19 | Garde de version des carnets (`NotebookFormat`) : carnet ancien ou du même format modifiable ; carnet d'une version plus récente en lecture seule (aucune écriture). |
+| AUTO-20 | Nouvelle page comme la précédente (`NewPageRule`) : clavier Nuit → clavier Nuit avec sa marge ; quadrillé paysage → quadrillé paysage ; page de cours → mêmes cadres ; papier hérité → papier du carnet ; après une couverture, une page de PDF ou rien : réglages du carnet. |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -85,6 +86,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testHighlighterInFloatingBar | SUR-08 |
 | testLectureModeAndAIPanel | COURS-20, COURS-21, COURS-23 (rôles, page à cadres, diapos d'exemple dans les cadres), IA-05, IA-08 |
 | testLectureNotebookAtCreation | COURS-32 (＋ › Nouveau cours avec diapos, première page à cadres, modèle repris, diapos d'exemple), COURS-33 (Mode photo depuis l'accueil) |
+| testNewPageLikePrevious | CAR-16 (Comme cette page), COURS-34 (Page de cours proposée, nouvelle page à cadres identique) |
 | testPagesPanelAndSettingsScreens | CAR-05, captures des Réglages |
 
 ## 1. Installation et mise à jour (INS)
@@ -147,6 +149,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | CAR-13 | P3 | Pincer ou glisser depuis le bord. | On ne quitte pas le carnet par erreur (seulement par 🏠). |
 | CAR-14 | P2 | Pincer fort pour dézoomer. | On voit plusieurs pages à la fois (jusqu'à ≈ 1/5 de la largeur) ; zoomer à nouveau revient net. |
 | CAR-15 | P1 | Coller une grande image (ou un très long texte), agrandir une photo jusqu'au bas de la page. | **La page ne s'allonge jamais** : l'objet est réduit ou remonté dans la page ; un long texte réduit sa police ; rien n'est coupé. |
+| CAR-16 | P1 | Créer une page clavier en couleur Nuit ; tirer après la dernière page. Puis une page quadrillée en paysage : 📄＋ › Comme cette page. Puis volet des pages › appui long › Ajouter une page avant / après. | Chaque nouvelle page reprend la page d'avant : clavier Nuit → clavier Nuit (le clavier s'ouvre) ; quadrillé paysage → quadrillé paysage ; après la couverture ou une page de PDF : papier et orientation du carnet. Les autres papiers restent au choix dans 📄＋. |
 
 ## 5. Écriture au stylet (STY)
 
@@ -310,6 +313,7 @@ Nécessite une clé IA (Réglages › IA).
 | COURS-31 | P2 | Exporter en PDF un carnet avec des pages à cadres. | Zones de notes légères visibles, pas de pointillés ni « Diapo suivante ». |
 | COURS-32 | P1 | Bibliothèque › **＋ › Nouveau cours avec diapos** (aussi : appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier* ; bibliothèque vide › *Nouveau cours avec diapos* ; ou Nouveau carnet › Type : **Cours avec diapos**) : paysage, 2 diapos ; Créer. Puis Mode cours… | Aperçu de la page à cadres dans la fenêtre de création. Le carnet s'ouvre sur une page à cadres vide. Le mode cours reprend ce choix (2 diapos, paysage) et ne demande que le rôle. |
 | COURS-33 | P1 | [iPhone] Accueil › **📷 Mode photo** ; puis appui long sur l'icône Sidenotes › Mode photo ; puis appui long sur un carnet de cours › Mode photo sur ce cours. | La fenêtre propose le dernier cours en premier (« Photographier »), les autres cours et « Nouveau cours avec diapos ». Un toucher : le carnet s'ouvre et la caméra du cours démarre. Depuis l'icône : directement la caméra du dernier cours (ou le choix, s'il n'y en a pas). « Terminer » ramène dans le carnet. Pas de Mode photo sur Mac. |
+| COURS-34 | P1 | Carnet en mode cours (paysage, 4 diapos) : sur une page de cours, tirer après la dernière page ; puis, depuis une page ordinaire, 📄＋ › **Page de cours**. | La nouvelle page a les mêmes cadres (4 en paysage). « Page de cours » ajoute une page à cadres après la page affichée, même si celle-ci n'en est pas une ; absent si le carnet n'a jamais eu le mode cours. |
 
 ## 15. PDF (PDF)
 
@@ -505,6 +509,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 05/12/2026 | Nouvelle page comme la précédente : CAR-16, COURS-34, AUTO-20, testNewPageLikePrevious. |
 | 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
 | 04/12/2026 | Garde de version : SYN-06, AUTO-19. |
 | 04/12/2026 | Mode cours à cadres : COURS-20 à 33 (dont Mode photo) (COURS-07/08 remplacés), AUTO-18, testLectureNotebookAtCreation ; testLectureModeAndAIPanel revu (rôles, page à cadres, diapos d'exemple). |

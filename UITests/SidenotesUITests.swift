@@ -486,6 +486,34 @@ final class SidenotesUITests: XCTestCase {
         app.buttons["Terminer"].firstMatch.tap()
     }
 
+    /// CAR-16 / COURS-34 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours est actif.
+    func testNewPageLikePrevious() {
+        app.buttons["Ajouter"].firstMatch.tap()
+        let direct = app.buttons["Nouveau cours avec diapos"].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        direct.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(unique("Physio"))
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3), (sw.value as? String) == "1" { sw.tap() }
+        app.buttons["lecture.landscape"].firstMatch.tap()
+        app.buttons["lecture.count.4"].firstMatch.tap()
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
+        let add = app.buttons["Ajouter une page"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let like = app.buttons["addPage.likeCurrent"].firstMatch
+        XCTAssertTrue(like.waitForExistence(timeout: 5), "Comme cette page")
+        XCTAssertTrue(app.buttons["addPage.lecture"].firstMatch.exists, "COURS-34 : « Page de cours » proposée")
+        shot("ajout-page-cours")
+        like.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("nouvelle-page-comme-precedente")
+    }
+
     // MARK: Volet des pages, réglages (captures)
 
     /// CAR-05 : volet des pages ; captures des réglages.

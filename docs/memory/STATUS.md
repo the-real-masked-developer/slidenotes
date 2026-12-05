@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Nouvelle page comme la précédente — 05/12/2026 (Claude, branche `claude/nouvelle-page-comme-precedente`) ⏳
+- Demande : la page créée par défaut ressemble à la précédente (clavier, noire, quadrillé paysage, page de cours avec les mêmes cadres) ; autres papiers toujours au choix ; « Page de cours » quand le mode cours est actif.
+- `NewPageRule` (AUTO-20) + `store.addPage(to:like:after:before:)` ; `addPage(before/after)`, `addPageAtEnd` (tirer), `addPageLikeCurrent` (« Comme cette page »), débordement clavier et photo sur nouvelle page passent par elle. `addLecturePageHere` + bouton « Page de cours » (AddPagePanel) si `hasLectureMode`. Test UI `testNewPageLikePrevious` (à ajouter aux groupes parallèles de ChatGPT quand la PR #47 sera fusionnée).
+
 ## Audit CI — 05/12/2026 (ChatGPT, #47)
 - Inventaire de quatre workflows, 31 XCTest, 190 lignes d'assertions require dans QualityChecks, 9 tests Python, ShareChecks Swift et PC Checks (vecteurs, mDNS, versions, faux iPad, vrai serveur), 277 identifiants de scénarios documentés sans identifiant répété. Aucune suite complète démontrée redondante.
 - CI-02 : suppression de la double exécution des trois tests de partition Python dans l'IPA ; filtres de chemins explicitement liés aux builds/suites, ajout des entrées de génération des icônes au workflow UI ; attente conditionnelle configuration/accueil au lieu de 6 s systématiques. SHA et contrôle des artefacts distincts, vecteurs Swift/C# et tests de découverte/intégration distincts préservés.

@@ -355,7 +355,27 @@ require(NotebookFormat.canWrite(stored: nil, app: 2) && NotebookFormat.canWrite(
 require(!NotebookFormat.canWrite(stored: 3, app: 2), "carnet d'une version plus récente : lecture seule")
 require(NotebookFormat.canWrite(stored: 1, app: 2), "carnet plus ancien : modifiable (il passe au format de l'app)")
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard")
+// Nouvelle page comme la précédente.
+func newPageChecks() {
+    typealias Look = NewPageRule.Look<String>
+    let notebook = Look(paper: "lined", tone: nil, landscape: false)
+    let keyboard = NewPageRule.next(after: Look(paper: "keyboard", tone: "night", landscape: false, keyboardMargin: 30), notebook: notebook)
+    require(keyboard.paper == "keyboard" && keyboard.tone == "night" && keyboard.keyboardMargin == 30, "page clavier noire → page clavier noire, même marge")
+    let grid = NewPageRule.next(after: Look(paper: "grid", tone: nil, landscape: true), notebook: notebook)
+    require(grid.paper == "grid" && grid.landscape, "quadrillage paysage → quadrillage paysage")
+    let course = NewPageRule.next(after: Look(paper: "lined", tone: "cream", landscape: true, lecture: "paysage-4-16:9"), notebook: notebook)
+    require(course.lecture == "paysage-4-16:9" && course.landscape && course.tone == "cream", "page de cours → page de cours, mêmes cadres")
+    let inherit = NewPageRule.next(after: Look(paper: nil, tone: nil, landscape: false), notebook: Look(paper: "dotted", tone: nil, landscape: false))
+    require(inherit.paper == "dotted", "page sans papier propre → papier du carnet")
+    let afterCover = NewPageRule.next(after: Look(paper: "blank", tone: "night", landscape: false, isCover: true), notebook: Look(paper: "grid", tone: nil, landscape: true))
+    require(afterCover.paper == "grid" && afterCover.landscape && afterCover.tone == nil && afterCover.lecture == nil, "après la couverture : réglages du carnet")
+    let afterPDF = NewPageRule.next(after: Look(paper: "blank", tone: nil, landscape: true, isPDF: true), notebook: notebook)
+    require(afterPDF.paper == "lined" && !afterPDF.landscape, "après une page de PDF : réglages du carnet")
+    require(NewPageRule.next(after: nil, notebook: notebook) == Look(paper: "lined", tone: nil, landscape: false), "carnet vide : réglages du carnet")
+}
+newPageChecks()
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard, new page like previous")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

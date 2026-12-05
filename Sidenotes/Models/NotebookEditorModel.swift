@@ -824,18 +824,43 @@ final class NotebookEditorModel {
 
     // MARK: Pages (volet)
 
+    /// Nouvelle page avant `id` : elle ressemble à la page d'avant (sinon à `id` en tête de carnet).
     func addPage(before id: UUID) {
         saveNow()
-        guard let new = store.addBlankPage(to: docID, before: id, paper: defaultPaper) else { return }
-        reload()
-        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        let ref = pageIDs.firstIndex(of: id).flatMap { $0 > 0 ? pageIDs[$0 - 1] : nil } ?? id
+        guard let new = store.addPage(to: docID, like: ref, before: id) else { return }
+        didAddPage(new)
     }
 
+    /// Nouvelle page après `id`, comme elle (papier, teinte, orientation, cadres du mode cours).
     func addPage(after id: UUID) {
         saveNow()
-        guard let new = store.addBlankPage(to: docID, after: id, paper: defaultPaper) else { return }
+        guard let new = store.addPage(to: docID, like: id, after: id) else { return }
+        didAddPage(new)
+    }
+
+    /// « Comme cette page » : une page identique à celle affichée, juste après.
+    func addPageLikeCurrent() {
+        guard let id = currentPageID else { addPageAtEnd(); return }
+        addPage(after: id)
+    }
+
+    /// Mode cours actif : une page à cadres (modèle du carnet) juste après la page affichée.
+    func addLecturePageHere() {
+        guard let template = lectureTemplate ?? pageIDs.reversed().compactMap({ slide($0)?.lecture }).first else { return }
+        saveNow()
+        guard let new = store.addLecturePage(to: docID, after: currentPageID ?? pageIDs.last, template: template,
+                                             paper: lecturePaper) else { return }
+        didAddPage(new)
+    }
+
+    /// Le carnet a des pages à cadres (pour proposer « Page de cours »).
+    var hasLectureMode: Bool { lectureTemplate != nil || pageIDs.contains { slide($0)?.lecture != nil } }
+
+    private func didAddPage(_ id: UUID) {
         reload()
-        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if slide(id)?.isKeyboard == true { startTyping(on: id) }
     }
 
     func setBookmark(_ on: Bool, page id: UUID) {
@@ -1063,7 +1088,7 @@ final class NotebookEditorModel {
             var target = next
             if target == nil {
                 // Ne pas sauvegarder une redistribution incomplète (le surplus est encore en mémoire).
-                target = store.addBlankPage(to: docID, after: pageID, paper: .keyboard)
+                target = store.addPage(to: docID, like: pageID, after: pageID)   // même page clavier (teinte, marge)
                 if let t = target { richCache[t] = NSAttributedString(); created = true; reload(resetUndo: false) }
             }
             guard let t = target else {
@@ -1493,14 +1518,12 @@ final class NotebookEditorModel {
     /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
     var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
 
-    /// Nouvelle page à la fin du carnet, du type courant du carnet (tirer au-delà de la dernière page).
+    /// Nouvelle page à la fin du carnet, comme la dernière page (tirer au-delà de la dernière page).
     func addPageAtEnd() {
         saveNow()
-        guard let id = store.addBlankPage(to: docID, after: pageIDs.last, paper: defaultPaper) else { return }
-        reload()
-        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        guard let id = store.addPage(to: docID, like: pageIDs.last, after: pageIDs.last) else { return }
+        didAddPage(id)
         toast = "Nouvelle page ajoutée"
-        if defaultPaper == .keyboard { startTyping(on: id) }
     }
 
     /// Pages d'un PDF ajoutées à la suite de la page affichée.
@@ -2929,9 +2952,7 @@ final class NotebookEditorModel {
 
     private func newPageFor(_ photo: inout SlidePhoto, after page: UUID) -> UUID {
         saveNow()
-        let d = document
-        let paper = d?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle
-        guard let id = store.addBlankPage(to: docID, after: page, paper: paper) else { return page }
+        guard let id = store.addPage(to: docID, like: page, after: page) else { return page }
         reload()
         photo.origin = CGPoint(x: PageMetrics.margin, y: PageMetrics.margin)
         return id
