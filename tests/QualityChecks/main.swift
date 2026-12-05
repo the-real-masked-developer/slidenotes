@@ -610,3 +610,11 @@ let normalAfterStop = NewPageRule.next(after: stoppedCourse, notebook: defaultLo
 require(normalAfterStop.lecture == nil && normalAfterStop.landscape && normalAfterStop.paper == "lined", "stop lecture prevents copying slots, preserves paper and orientation")
 require(NewPageRule.next(after: stoppedCourse, notebook: defaultLookAfterStop).lecture == "course", "active course inherits slots")
 print("PASS: inactive lecture new page rule")
+
+// MARK: RG-49 — Sélection photo : coordonnées de l'image, pas de l'écran
+let cropA = CameraCropGeometry.normalizedRect(from: CGPoint(x: 250, y: 200), to: CGPoint(x: 750, y: 600), imageSize: CGSize(width: 1000, height: 800))
+let cropB = CameraCropGeometry.normalizedRect(from: CGPoint(x: 1500, y: 1200), to: CGPoint(x: 500, y: 400), imageSize: CGSize(width: 2000, height: 1600))
+require(cropA == cropB && cropA == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5), "crop stable across scale and drag direction")
+require(CameraCropGeometry.normalizedRect(from: CGPoint(x: -10, y: -10), to: CGPoint(x: 2000, y: 2000), imageSize: CGSize(width: 1000, height: 800)) == CGRect(x: 0, y: 0, width: 1, height: 1), "crop clipped to original image")
+require(CameraCropGeometry.isValid(cropA) && !CameraCropGeometry.isValid(.zero), "only nonempty crop confirmed")
+print("PASS: normalized camera crop")

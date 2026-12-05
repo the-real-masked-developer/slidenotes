@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## #55 — Pencil caméra (ChatGPT, 05/12/2026)
+- C01 : sélection en coordonnées normalisées dans UIScrollView zoomable ; recognizers UIKit séparés .pencil/.direct, OK actif seulement pour un cadre valide, Toute la photo disponible. C06 : garde de session et identifiant de capture AVFoundation contre résultats tardifs, retour de permission obsolète ignoré, résultat remis avant signal de fin.
+- RG-49 tests purs ajoutés. Le stylet réel, recadrage et cycle caméra restent à vérifier sur appareil. Pas de nouvelle interface majeure.
+ 
 ## #55 — cours/caméra (ChatGPT, 05/12/2026)
 - Implémenté B01/B02, C03 (capture simple), C05/C06 (caméra cours, autres parcours à auditer), D01. Arrêt cours ne change que la page affichée et le modèle actif, garde photos/notes/ordre ; refuse pendant réservation photo ou écriture en attente.
 - Terminer utilise le binding de présentation et bloque les nouveaux déclenchements ; attend la capture en cours, renomme Rognage auto. Aucune modification du format. RG-48 tests purs ajoutés. À compiler et vérifier physiquement ; C06 non déclaré résolu sur tous les parcours. Pas de modification majeure de design sans maquette.

@@ -62,6 +62,21 @@ enum PageContainment {
     }
 }
 
+/// Conversion du rectangle Pencil vers la photo originale, indépendante de l'échelle de la vue.
+enum CameraCropGeometry {
+    static func normalizedRect(from a: CGPoint, to b: CGPoint, imageSize: CGSize) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
+        func n(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(1, max(0, p.x / imageSize.width)), y: min(1, max(0, p.y / imageSize.height)))
+        }
+        let x = n(a), y = n(b)
+        return CGRect(x: min(x.x, y.x), y: min(x.y, y.y), width: abs(x.x - y.x), height: abs(x.y - y.y))
+    }
+    static func isValid(_ r: CGRect) -> Bool {
+        r.width > 0.001 && r.height > 0.001 && r.minX >= 0 && r.minY >= 0 && r.maxX <= 1.000001 && r.maxY <= 1.000001
+    }
+}
+
 /// Prévenir l'extinction sans sondage périodique ; -1 signifie batterie inconnue.
 enum EmergencySavePolicy {
     static func needsSave(level: Float, charging: Bool) -> Bool {

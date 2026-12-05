@@ -203,3 +203,5 @@
 - **05/12/2026 — #55 E01, remplace les seuils #42** : 600 s/500 modifications validées, lots multiples comptés par différence d'objets et variation du nombre de traits ; transformations à nombre constant comptent au moins une opération sans rescanner l'encre. Réessai 10 s inchangé, archive 600 s après persistance dirty. Événements UIKit batterie critique (5 %, hors charge) et terminaison en complément du cycle de scène ; pas de garantie d'exécution à l'arrêt forcé. Pas de modification de format. Mesures appareil requises.
 
 - #55 : dissocier édition cellule/Objet et mode cours actif/cadres historiques. Les photos de la page convertie perdent uniquement leur numéro de cadre. Arrêt caméra par binding et drainage de la capture déclenchée. Aucun changement de format.
+
+- #55 caméra : filtrage réel UITouch.TouchType.pencil/direct via UIKit (https://developer.apple.com/documentation/uikit/leveraging-touch-input-for-drawing-apps), cadre en coordonnées normalisées de l'image, indépendantes du zoom. Cycle de vie par génération et ID de capture, ignore les résultats d'une session arrêtée ; Terminer attend le résultat déjà déclenché. Pas de modification de format.

@@ -183,7 +183,7 @@ Sur ton **deuxième appareil**, choisis **le même dossier** de bibliothèque (d
 1. Une diapo importante ? Touche **📷**, vise : le contour violet montre la diapo détectée, puis déclenche.
    - Option **Auto** (activée par défaut) : la photo part toute seule quand la diapo reste immobile **environ 1 seconde**. Le cercle se remplit pendant ce temps.
    - **Touche la diapo à l'écran** : la mise au point se fait dessus, et c'est elle que l'app suit (pratique quand plusieurs écrans ou tableaux sont visibles).
-   - **Sélection** : si une partie de la diapo est cachée (un élève, un objet) ou si tu ne veux qu'un morceau, active *Sélection*. Après la photo, tire un cadre au stylet ou au doigt autour de la partie à garder.
+   - **Sélection** : si une partie de la diapo est cachée (un élève, un objet) ou si tu ne veux qu'un morceau, active *Sélection*. Après la photo, trace le cadre uniquement à l'Apple Pencil. Les doigts servent à zoomer et déplacer la photo ; OK valide la zone. « Toute la photo » reste disponible sans Pencil.
    - La diapo arrive sur ta page **sans changer d'outil** : touche-la du doigt pour la déplacer ou la redimensionner.
      - L'app **suit la même diapo** d'une image à l'autre : elle ne saute plus vers le cadre de l'écran ou un tableau voisin.
      - Les **petits tremblements** et quelques images ratées (reflet, quelqu'un qui passe) ne remettent plus le compte à zéro.
@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 05/12/2026 | **Sélection photo (#55)** : cadre tracé uniquement au Pencil, zoom et déplacement aux doigts, coordonnées stables de la photo, protection contre les callbacks photo après fermeture. À vérifier sur appareil. |
 | 05/12/2026 | **Cours et caméra (#55)** : arrêt du mode cours sur la page courante seulement, croix d'effacement du titre et fermeture explicite du mode photo. À vérifier sur appareil. |
 | 05/12/2026 | **Édition (#55)** : ABC ne déplace plus les tableaux ; texte gardé dans la page, références du glissé de miniatures stabilisées. À vérifier sur appareil. |
 | 05/12/2026 | **Sauvegardes (#55)** : 10 min ou 500 modifications validées ; enregistrement immédiat aux transitions critiques et à 5 % de batterie hors charge, si le système le permet. Archives espacées à 10 min, deux générations conservées. À vérifier sur appareil. |

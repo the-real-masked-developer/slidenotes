@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UIKit
 
 struct CaptureView: View {
     let docID: UUID
@@ -52,7 +53,7 @@ struct CaptureView: View {
             camera.onPhoto = handlePhoto
             // Capture automatique activée par défaut ; flash toujours éteint par défaut (remis à zéro une fois).
             let d = UserDefaults.standard
-            camera.autoCapture = d.object(forKey: SettingsKeys.autoCaptureDefault) as? Bool ?? true
+            camera.autoCapture = !selectionMode && (d.object(forKey: SettingsKeys.autoCaptureDefault) as? Bool ?? true)
             if !d.bool(forKey: "flash.offByDefault") {
                 d.set(0, forKey: SettingsKeys.flashMode)
                 d.set(true, forKey: "flash.offByDefault")
@@ -105,7 +106,7 @@ struct CaptureView: View {
             }
             .buttonStyle(PressStyle())
             .glassCapsule(tint: selectionMode ? .indigo : nil, interactive: true)
-            .accessibilityHint("Après la photo, entoure la partie à garder")
+            .accessibilityHint("Après la photo, trace le cadre au Pencil ; zoome et déplace avec les doigts")
             Button {
                 camera.autoCapture.toggle()
                 if camera.autoCapture { selectionMode = false }
@@ -284,12 +285,12 @@ struct CameraPreview: UIViewRepresentable {
     func updateUIView(_ uiView: PreviewUIView, context: Context) {}
 }
 
-/// Mode Sélection : la photo figée, on tire un cadre (au stylet ou au doigt) autour de la partie à garder.
+/// Sélection d'une photo figée : Pencil pour le cadre, doigts pour naviguer.
+/// Le rectangle est exprimé dans l'image normalisée, indépendant du zoom et de la rotation de l'écran.
 struct SelectionCaptureView: View {
     let image: UIImage
     let onCancel: () -> Void
     let onConfirm: (Quad) -> Void
-    @State private var start: CGPoint?
     @State private var rect: CGRect?
 
     var body: some View {
@@ -297,64 +298,177 @@ struct SelectionCaptureView: View {
             HStack {
                 Button("Annuler", action: onCancel).foregroundStyle(.white)
                 Spacer()
-                Text("Entoure la partie à garder").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Text("Sélection").font(.headline).foregroundStyle(.white)
                 Spacer()
                 Button("Toute la photo") { onConfirm(.full) }.foregroundStyle(.white)
             }
             .padding(.horizontal, 16).padding(.top, 8)
-            GeometryReader { g in
-                let fit = fitted(in: g.size)
-                ZStack(alignment: .topLeading) {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .frame(width: fit.width, height: fit.height)
-                        .position(x: fit.midX, y: fit.midY)
-                    if let r = rect {
-                        Path { p in
-                            p.addRect(CGRect(origin: .zero, size: g.size))
-                            p.addRect(r)
-                        }
-                        .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
-                        Rectangle().stroke(Color.indigo, style: StrokeStyle(lineWidth: 2.5, dash: [8, 5]))
-                            .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .onChanged { v in
-                        let s = clamp(v.startLocation, fit), e = clamp(v.location, fit)
-                        rect = CGRect(x: min(s.x, e.x), y: min(s.y, e.y), width: abs(e.x - s.x), height: abs(e.y - s.y))
-                    })
-                .onChange(of: g.size) { _, _ in rect = nil }
-                .overlay(alignment: .bottom) {
-                    Button {
-                        guard let r = rect, r.width > 12, r.height > 12 else { return }
-                        // Cadre → coordonnées normalisées de la photo (origine en haut à gauche).
-                        func n(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - fit.minX) / fit.width, y: (p.y - fit.minY) / fit.height) }
-                        onConfirm(Quad(topLeft: n(CGPoint(x: r.minX, y: r.minY)), topRight: n(CGPoint(x: r.maxX, y: r.minY)),
-                                       bottomRight: n(CGPoint(x: r.maxX, y: r.maxY)), bottomLeft: n(CGPoint(x: r.minX, y: r.maxY))))
-                    } label: {
-                        Label("Garder cette partie", systemImage: "checkmark")
-                            .font(.headline).foregroundStyle(.white)
-                            .padding(.horizontal, 24).padding(.vertical, 14)
-                    }
-                    .buttonStyle(PressStyle())
-                    .glassCapsule(tint: .indigo, interactive: true)
-                    .opacity((rect?.width ?? 0) > 12 ? 1 : 0.4)
-                    .padding(.bottom, 16)
-                }
+            Text("Apple Pencil : cadre · Doigts : zoom et déplacement")
+                .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+            PencilCropCanvas(image: image, selection: $rect)
+                .accessibilityLabel("Photo à sélectionner au stylet")
+            Button {
+                guard let r = rect, CameraCropGeometry.isValid(r) else { return }
+                onConfirm(Quad(topLeft: CGPoint(x: r.minX, y: r.minY), topRight: CGPoint(x: r.maxX, y: r.minY),
+                               bottomRight: CGPoint(x: r.maxX, y: r.maxY), bottomLeft: CGPoint(x: r.minX, y: r.maxY)))
+            } label: {
+                Label("OK", systemImage: "checkmark")
+                    .font(.headline).foregroundStyle(.white)
+                    .padding(.horizontal, 28).padding(.vertical, 14)
             }
+            .buttonStyle(PressStyle())
+            .glassCapsule(tint: .indigo, interactive: true)
+            .disabled(!(rect.map(CameraCropGeometry.isValid) ?? false))
+            .accessibilityLabel("Garder cette partie")
+            .padding(.bottom, 16)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
+}
 
-    private func fitted(in size: CGSize) -> CGRect {
-        let s = min(size.width / max(image.size.width, 1), size.height / max(image.size.height, 1))
-        let w = image.size.width * s, h = image.size.height * s
-        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+/// Les deux recognizers filtrent le vrai type UIKit, pas le nombre de touches.
+/// Le zoom transforme image et cadre ensemble, sans rééchantillonnage de la sélection.
+private struct PencilCropCanvas: UIViewRepresentable {
+    let image: UIImage
+    @Binding var selection: CGRect?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> CropScrollView {
+        let scroll = CropScrollView()
+        scroll.backgroundColor = .black
+        scroll.delegate = context.coordinator
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.showsVerticalScrollIndicator = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.delaysContentTouches = false
+        scroll.bouncesZoom = true
+        scroll.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        scroll.pinchGestureRecognizer?.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        let imageView = context.coordinator.imageView
+        imageView.image = image
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        imageView.isUserInteractionEnabled = true
+        imageView.contentMode = .scaleToFill
+        scroll.addSubview(imageView)
+        scroll.contentSize = image.size
+        context.coordinator.attach(to: scroll)
+        let pencil = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.draw(_:)))
+        pencil.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        pencil.minimumNumberOfTouches = 1
+        pencil.maximumNumberOfTouches = 1
+        pencil.requiresExclusiveTouchType = true
+        imageView.addGestureRecognizer(pencil)
+        scroll.onLayout = { [weak coordinator = context.coordinator, weak scroll] in
+            if let scroll { coordinator?.fit(scroll) }
+        }
+        return scroll
     }
 
-    private func clamp(_ p: CGPoint, _ r: CGRect) -> CGPoint {
-        CGPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    func updateUIView(_ uiView: CropScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.render()
+    }
+
+    final class CropScrollView: UIScrollView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var parent: PencilCropCanvas
+        let imageView = UIImageView()
+        private let shade = CAShapeLayer()
+        private let border = CAShapeLayer()
+        private weak var scroll: UIScrollView?
+        private var lastBounds: CGSize = .zero
+        private var start: CGPoint?
+        private var initialSelection: CGRect?
+
+        init(_ parent: PencilCropCanvas) { self.parent = parent }
+
+        func attach(to scroll: UIScrollView) {
+            self.scroll = scroll
+            shade.fillRule = .evenOdd
+            shade.fillColor = UIColor.black.withAlphaComponent(0.50).cgColor
+            border.fillColor = UIColor.clear.cgColor
+            border.strokeColor = UIColor.systemIndigo.cgColor
+            imageView.layer.addSublayer(shade)
+            imageView.layer.addSublayer(border)
+        }
+
+        func fit(_ scroll: UIScrollView) {
+            let size = scroll.bounds.size
+            guard size.width > 0, size.height > 0, size != lastBounds else { return }
+            let previous = lastBounds == .zero ? 1 : scroll.zoomScale / max(scroll.minimumZoomScale, 0.0001)
+            lastBounds = size
+            let image = parent.image.size
+            let scale = min(size.width / max(image.width, 1), size.height / max(image.height, 1))
+            scroll.maximumZoomScale = max(scroll.minimumZoomScale, scale * 8)
+            scroll.minimumZoomScale = scale
+            scroll.maximumZoomScale = scale * 8
+            scroll.setZoomScale(min(scale * 8, max(scale, scale * previous)), animated: false)
+            scrollViewDidZoom(scroll)
+            render()
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            let x = max(0, (scrollView.bounds.width - scrollView.contentSize.width) / 2)
+            let y = max(0, (scrollView.bounds.height - scrollView.contentSize.height) / 2)
+            let inset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+            if scrollView.contentInset != inset { scrollView.contentInset = inset }
+            render()
+        }
+
+        @objc func draw(_ recognizer: UIPanGestureRecognizer) {
+            let point = recognizer.location(in: imageView)
+            switch recognizer.state {
+            case .began:
+                initialSelection = parent.selection
+                let t = recognizer.translation(in: imageView)
+                start = CGPoint(x: point.x - t.x, y: point.y - t.y)
+                fallthrough
+            case .changed, .ended:
+                if let start {
+                    parent.selection = CameraCropGeometry.normalizedRect(from: start, to: point, imageSize: imageView.bounds.size)
+                }
+                if recognizer.state == .ended { start = nil; initialSelection = nil }
+            case .cancelled, .failed:
+                parent.selection = initialSelection
+                start = nil
+                initialSelection = nil
+            default: break
+            }
+            render()
+        }
+
+        func render() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            let bounds = imageView.bounds
+            shade.frame = bounds
+            border.frame = bounds
+            guard let r = parent.selection, CameraCropGeometry.isValid(r) else {
+                shade.path = nil; border.path = nil; return
+            }
+            let pixel = CGRect(x: r.minX * bounds.width, y: r.minY * bounds.height,
+                               width: r.width * bounds.width, height: r.height * bounds.height)
+            let path = UIBezierPath(rect: bounds)
+            path.append(UIBezierPath(rect: pixel))
+            shade.path = path.cgPath
+            border.path = UIBezierPath(rect: pixel).cgPath
+            let zoom = max(scroll?.zoomScale ?? 1, 0.0001)
+            border.lineWidth = 2.5 / zoom
+            border.lineDashPattern = [NSNumber(value: Double(8 / zoom)), NSNumber(value: Double(5 / zoom))]
+        }
     }
 }
