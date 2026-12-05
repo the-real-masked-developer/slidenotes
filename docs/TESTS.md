@@ -365,7 +365,7 @@ Nécessite une clé IA (Réglages › IA).
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
-| SYN-01 | P1 | Écrire, attendre 10 min après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
+| SYN-01 | P1 | Écrire, attendre 20 min après le premier changement et finir le geste, puis forcer la fermeture de l'app (balayer), rouvrir. | Les changements enregistrés sont présents ; ne pas supposer qu'un arrêt forcé laisse exécuter un callback. |
 | SYN-02 | P1 | [2 appareils] Écrire sur l'iPad, ouvrir le carnet sur l'iPhone. | Le contenu arrive ; « Aussi ouvert sur… » s'affiche. |
 | SYN-03 | P2 | [2 appareils] Écrire sur la **même page** des deux côtés en même temps. | Les traits des deux appareils sont gardés (« Fusionné… »). |
 | SYN-04 | P2 | Réglages › Données › Sauvegarder maintenant ; regarder le dossier dans Fichiers. | Un fichier `.sidenotes` par carnet (+ version précédente). |
@@ -641,3 +641,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-55 (#55 B03, fondation)** : calculs purs `lectureNoteRegionChecks` : portrait 1–4 cadres, 3 formats, grande/compacte, nombre de régions, limites de rangées, absence de chevauchement avec diapos et autres zones, espace droit/sous la diapo et jonction continue, paysage identique. Rendu, édition clavier, visibilité, export et persistance à compléter et tester ; CI non encore exécutée.
 
 - **RG-56 (#55 D07)** : calcul pur du défaut OFF et priorité des choix explicites appareil/carnet ON et OFF. Sur iPad : nouvelle installation, mise à jour avec choix explicite, réactiver les étiquettes, vérifier recherche/OCR/IA. D04 : vérifier la clarification de l'onglet Pages et compléter les aperçus. B03 : vérifier le contour en L continu dans l'aperçu, les pages, les miniatures et PDF ; paysage et cadres de diapo inchangés, interrupteur historique conserve son comportement. Édition clavier en L et personnalisation B05 non encore implémentées. CI et appareil requis.
+
+- **RG-57 (#55 E01/E02, candidat)** : remplace les seuils RG-46. Horloge simulée 10 000 changements sans déclenchement anticipé, échéance 1200 s, réarmement après succès ; seuils 5 %/1 %, charge et inconnue. Vérifier un seul échéancier par carnet même avec clavier/tableaux, enregistrement sans archive auto, changements pendant archivage, erreurs de stockage, réouverture, fermeture onglet actif/inactif, scènes, bouton à côté de Pages et copie manuelle de tous les carnets même auto OFF. Copies manuelles indépendantes des deux versions automatiques, restaurables après renommage ; vérifier absence d'écrasement. CI et appareil requis. Rétention snapshot et métadonnées bibliothèque à compléter.

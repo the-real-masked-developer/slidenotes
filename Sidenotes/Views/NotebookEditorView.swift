@@ -249,6 +249,7 @@ private struct EditorScreen: View {
     @State private var editing: EditSession?
     @State private var shareItems: ShareItems?
     @State private var exporting = false
+    @State private var emergencySave = EmergencySavePolicy.Tracker()
     @State private var confirmGoodnotesExport = false
     @State private var exportError: String?
     @State private var renaming = false
@@ -658,7 +659,7 @@ private struct EditorScreen: View {
         #if !targetEnvironment(macCatalyst)
         let device = UIDevice.current
         let charging = device.batteryState == .charging || device.batteryState == .full
-        if EmergencySavePolicy.needsSave(level: device.batteryLevel, charging: charging) {
+        if emergencySave.crossed(level: device.batteryLevel, charging: charging) {
             model.flushForSceneChange()
         }
         #endif
@@ -745,7 +746,8 @@ private struct EditorScreen: View {
             }
             // Fermer l'onglet, comme dans GoodNotes : tout est déjà enregistré, on ferme directement.
             Button {
-                model.saveNow()
+                if on { model.flushForSceneChange() }
+                else { BackupManager.shared.requestImmediate(id) }
                 if tabs.ids.count > 1 { tabs.close(id) } else { dismiss() }
             } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20)
@@ -893,6 +895,11 @@ private struct EditorScreen: View {
                           tip: "Volet des pages : aller à une page, sélectionner, exporter, pivoter, réorganiser.") {
                     withAnimation(Motion.snappy) { showPages.toggle() }
                 }
+                barButton("externaldrive.badge.checkmark", label: "Sauvegarder le carnet",
+                          tip: "Enregistre le carnet et crée une copie manuelle indépendante.") {
+                    Task { await model.saveManually() }
+                }
+                .disabled(BackupManager.shared.isRunning)
                 Spacer(minLength: 0)
                 Button { showTablePicker = true } label: {
                     Image(systemName: "tablecells").font(.system(size: 18, weight: .semibold)).frame(width: 42, height: 40)

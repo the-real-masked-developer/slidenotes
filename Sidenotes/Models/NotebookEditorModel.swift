@@ -301,9 +301,7 @@ final class NotebookEditorModel {
     // Caches
     @ObservationIgnored private var images: [String: UIImage] = [:]
     @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
-    @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveBatch = SaveBatch()
-    @ObservationIgnored private var saveRetryNotBefore: TimeInterval = 0
     @ObservationIgnored var inkGestureActive: (() -> Bool)?
     @ObservationIgnored private var scrollToken = 0
 
@@ -1317,33 +1315,9 @@ final class NotebookEditorModel {
         redoStack.removeAll()
         let next = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
                             tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
-        let count = Self.changedObjectCount(from: current, to: next)
         current = next
         historyVersion += 1
-        scheduleSave(committed: true, objectCount: count)
-    }
-
-    /// Un trait ajouté, un objet modifié ou un lot d'objets ajoutés compte pour le seuil.
-    /// Les changements d'encre à nombre constant comptent au moins une opération validée :
-    /// ne pas rescanner chaque point du Pencil uniquement pour la comptabilité.
-    private static func changedObjectCount(from old: Snapshot, to new: Snapshot) -> Int {
-        func changes<T: Identifiable & Equatable>(_ a: [UUID: [T]], _ b: [UUID: [T]]) -> Int {
-            var count = 0
-            for page in Set(a.keys).union(b.keys) {
-                let before = a[page] ?? [], after = b[page] ?? []
-                guard before != after else { continue }
-                let previous = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                let next = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                count += previous.keys.filter { next[$0] == nil }.count
-                count += next.values.filter { previous[$0.id] != $0 }.count
-            }
-            return count
-        }
-        let ink = Set(old.inks.keys).union(new.inks.keys).reduce(0) { count, page in
-            count + abs((new.inks[page]?.strokes.count ?? 0) - (old.inks[page]?.strokes.count ?? 0))
-        }
-        return max(1, ink + changes(old.boxes, new.boxes) + changes(old.images, new.images)
-                     + changes(old.photos, new.photos) + changes(old.tables, new.tables))
+        scheduleSave()
     }
 
     private func isSameAsCurrent() -> Bool {
@@ -1395,41 +1369,41 @@ final class NotebookEditorModel {
         drawingRevision += 1
         inkVersion += 1
         historyVersion += 1
-        scheduleSave(committed: true)
+        scheduleSave()
     }
 
     // MARK: Enregistrement
 
-    func scheduleSave(committed: Bool = false, objectCount: Int = 1) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let crossed = saveBatch.record(at: now, committed: committed, objectCount: objectCount)
-        // Le premier changement arme l'échéance ; les suivants ne repoussent
-        // jamais le délai, même lorsque le Pencil écrit sans interruption.
-        guard saveTask == nil || crossed else { return }
-        armSave(after: max(saveBatch.delay(at: now) ?? 0, saveRetryNotBefore - now))
-    }
-
-    private func armSave(after delay: TimeInterval) {
-        saveTask?.cancel()
-        saveTask = Task { [weak self] in
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled, let self else { return }
-            self.saveTask = nil
-            // Ne pas provoquer de rechargement de fusion pendant un geste.
-            // Le délai de 10 min est une échéance, pas une interruption du Pencil.
-            if self.inkGestureActive?() == true || self.objectDragging {
-                self.armSave(after: 0.25)
-                return
-            }
+    func scheduleSave() {
+        saveBatch.record(at: ProcessInfo.processInfo.systemUptime)
+        BackupManager.shared.scheduleEditor(docID) { [weak self] in
+            guard let self else { return true }
+            guard self.inkGestureActive?() != true, !self.objectDragging else { return false }
+            self.flushPendingRichEdit?()
             self.saveNow()
+            return !self.store.hasPendingWrites(for: self.docID)
         }
     }
 
     func flushForSceneChange() {
         flushPendingRichEdit?()
-        guard saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
-              !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) else { return }
+        if saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
+            !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) {
+            saveNow()
+        }
+        BackupManager.shared.requestImmediate(docID)
+    }
+
+    func saveManually() async {
+        flushPendingRichEdit?()
         saveNow()
+        guard !store.hasPendingWrites(for: docID) else {
+            toast = "Enregistrement en attente : sauvegarde non créée."
+            return
+        }
+        let manager = BackupManager.shared
+        let ok = await manager.backupManually(docID)
+        toast = ok ? "Carnet sauvegardé" : (manager.lastError ?? "Sauvegarde impossible.")
     }
 
     /// Autres appareils ayant ce carnet ouvert en ce moment.
@@ -1466,8 +1440,7 @@ final class NotebookEditorModel {
     }
 
     func leave() {
-        flushPendingRichEdit?()
-        saveNow()
+        flushForSceneChange()
         store.leavePresence(docID)
     }
 
@@ -1497,8 +1470,6 @@ final class NotebookEditorModel {
             for (page, list) in tableDrafts { store.setTables(list, page: page, in: docID) }
             tableDrafts = [:]
         }
-        saveTask?.cancel()
-        saveTask = nil
         let ink = splitDrawing()
         var notes: [UUID: PageNotes] = [:]
         var nextInkPrint: [UUID: Int] = [:]
@@ -1522,12 +1493,11 @@ final class NotebookEditorModel {
         if store.hasPendingWrites(for: docID) {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
-            saveBatch.record(at: ProcessInfo.processInfo.systemUptime, committed: false)
-            saveRetryNotBefore = ProcessInfo.processInfo.systemUptime + SaveBatch.retryDelay
+            scheduleSave()
         } else {
             savedInkPrint = nextInkPrint
             saveBatch.markSaved()
-            saveRetryNotBefore = 0
+            BackupManager.shared.editorSaved(docID)
         }
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
         if reloadOnMerge, !merged.isEmpty, selection == nil {

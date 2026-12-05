@@ -30,32 +30,20 @@ enum TextChunks {
 
 /// Politique déterministe de persistance : aucune échéance tant que le lot est vide.
 struct SaveBatch {
-    static let maxDelay: TimeInterval = 600
-    static let maxCommits = 500
+    static let maxDelay: TimeInterval = 1200
     static let retryDelay: TimeInterval = 10
     private(set) var firstChange: TimeInterval?
-    private(set) var commits = 0
-
     var isDirty: Bool { firstChange != nil }
 
-    /// Renvoie true uniquement lors du franchissement du seuil.
-    @discardableResult
-    mutating func record(at now: TimeInterval, committed: Bool, objectCount: Int = 1) -> Bool {
+    mutating func record(at now: TimeInterval) {
         if firstChange == nil { firstChange = now }
-        let wasDue = commits >= Self.maxCommits
-        if committed { commits += min(max(objectCount, 1), Self.maxCommits - commits) }
-        return !wasDue && commits >= Self.maxCommits
     }
 
     func delay(at now: TimeInterval) -> TimeInterval? {
-        guard let firstChange else { return nil }
-        return commits >= Self.maxCommits ? 0 : max(0, Self.maxDelay - (now - firstChange))
+        firstChange.map { max(0, Self.maxDelay - (now - $0)) }
     }
 
-    mutating func markSaved() {
-        firstChange = nil
-        commits = 0
-    }
+    mutating func markSaved() { firstChange = nil }
 }
 
 /// Déplacement minimal pour garder un cadre dans sa page. Un objet plus grand garde son contenu :
@@ -102,12 +90,24 @@ enum EmergencySavePolicy {
     static func needsSave(level: Float, charging: Bool) -> Bool {
         !charging && level >= 0 && level <= 0.05
     }
+
+    /// Une notification lors de l'entrée en zone critique, puis au seuil de 1 %.
+    /// Une mesure inconnue ne réarme pas les seuils déjà franchis.
+    struct Tracker {
+        private var previousBand = 0
+
+        mutating func crossed(level: Float, charging: Bool) -> Bool {
+            guard level >= 0 else { return false }
+            let band = charging || level > 0.05 ? 0 : (level <= 0.01 ? 2 : 1)
+            defer { previousBand = band }
+            return band > previousBand
+        }
+    }
 }
 
 /// Une archive réussie ne valide que la génération réellement capturée.
 /// Les changements survenus pendant son écriture restent à sauvegarder.
 struct BackupRevisions {
-    static let interval: TimeInterval = 600
     private(set) var dirty: [UUID: UInt64] = [:]
     private var revision: UInt64 = 0
 
