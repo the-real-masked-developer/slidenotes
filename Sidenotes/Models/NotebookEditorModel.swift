@@ -2657,8 +2657,19 @@ final class NotebookEditorModel {
         }
     }
 
+    /// Écrit les fichiers d'une nouvelle photo avant toute référence au modèle.
+    private func writeNewPhoto(_ original: Data, cropped: Data?, id: UUID) throws {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              document != nil else { throw CocoaError(.fileWriteNoPermission) }
+        let paths = store.paths
+        try SyncIO.writePhotoPair(original: original, cropped: cropped,
+                                  originalURL: paths.photoOriginal(docID, id),
+                                  croppedURL: paths.photoCropped(docID, id))
+    }
+
     func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil, onPage target: UUID? = nil, afterPlaced: (() -> Void)? = nil) {
-        guard let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
         finalizeSelection()
         let enhance = SettingsKeys.enhanceByDefault
         // Mode cours à cadres : la photo va dans le cadre suivant (sauf photo demandée sur une page ordinaire).
@@ -2686,11 +2697,13 @@ final class NotebookEditorModel {
             guard let r = result else { toast = "Photo illisible"; return }
             let quad = r.1, cropped = r.2
 
+            guard slide(current) != nil else { toast = "Page indisponible : photo non ajoutée."; return }
             let id = UUID()
-            let paths = store.paths
-            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            catch {
+                toast = "Photo non ajoutée : écriture impossible. Réessaie."
+                return
+            }
 
             let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
             var photo = SlidePhoto(id: id, origin: .zero, width: Self.fittedPhotoWidth(aspect: aspect),
@@ -2741,6 +2754,7 @@ final class NotebookEditorModel {
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
     func addLectureSlide(_ data: Data, autoCrop: Bool = true, onInserted: ((UUID?) -> Void)? = nil) {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID) else { onInserted?(nil); return }
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
@@ -2772,10 +2786,12 @@ final class NotebookEditorModel {
             guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()
-            let paths = store.paths
-            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            catch {
+                toast = "Photo non ajoutée : écriture impossible. Réessaie."
+                onInserted?(nil)
+                return
+            }
             let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
             let m = PageMetrics.margin, pw = slide.pageWidth, ph = slide.pageMinHeight
             let width: CGFloat
@@ -2929,15 +2945,14 @@ final class NotebookEditorModel {
     private func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
                              afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil) async -> Bool {
         let id = UUID()
-        let paths = store.paths
         do {
-            try FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            guard let jpeg = cropped.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileWriteUnknown) }
-            try data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try jpeg.write(to: paths.photoCropped(docID, id), options: .atomic)
+            guard let template = slide(reserved.page)?.lecture,
+                  template.frames.slots.indices.contains(reserved.slot),
+                  reservedSlots[reserved.page]?.contains(reserved.slot) == true,
+                  !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot })
+            else { throw CocoaError(.fileWriteUnknown) }
+            try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.9), id: id)
         } catch {
-            try? FileManager.default.removeItem(at: paths.photoOriginal(docID, id))
-            try? FileManager.default.removeItem(at: paths.photoCropped(docID, id))
             releaseSlot(reserved.slot, on: reserved.page)
             toast = "Photo non enregistrée : " + error.localizedDescription
             onInserted?(nil)
@@ -3291,15 +3306,17 @@ final class NotebookEditorModel {
         let url = store.pageImageURL(docID, img.id)
         guard let ui = UIImage(contentsOfFile: url.path), let data = ui.jpegData(compressionQuality: 0.9) else { return }
         let id = UUID()
-        let paths = store.paths
-        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-        try? data.write(to: paths.photoCropped(docID, id), options: .atomic)
+        do { try writeNewPhoto(data, cropped: data, id: id) }
+        catch {
+            toast = "Conversion impossible : l’image originale est conservée. Réessaie."
+            return
+        }
         var photo = SlidePhoto(id: id, origin: CGPoint(x: img.frame.minX, y: img.frame.minY), width: img.width,
                                aspect: img.aspect, quad: .full, detectedQuad: .full, enhance: false)
         photo.text = ""
         photo.showText = showSlideText
         selection = nil
-        try? FileManager.default.removeItem(at: url)
+        // L'image source reste nécessaire à Annuler et aux anciennes versions synchronisées.
         pagePhotos[sel.pageID, default: []].append(photo)
         pendingOCR.insert(id)
         drawingRevision += 1
@@ -3517,8 +3534,15 @@ final class NotebookEditorModel {
 
     /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
     func applyRecrop(_ id: UUID, from review: ReviewModel) {
-        guard let cropped = review.cropped else { return }
-        try? cropped.jpegData(compressionQuality: 0.88)?.write(to: store.paths.photoCropped(docID, id), options: .atomic)
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              photo(id) != nil, let cropped = review.cropped else { return }
+        do {
+            try SyncIO.writeMedia(cropped.jpegData(compressionQuality: 0.88),
+                                  to: store.paths.photoCropped(docID, id))
+        } catch {
+            toast = "Rognage non enregistré : la photo précédente est conservée."
+            return
+        }
         updatePhoto(id) { p in
             p.quad = review.quad
             p.enhance = review.enhance

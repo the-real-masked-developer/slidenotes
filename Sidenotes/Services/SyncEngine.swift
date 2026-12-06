@@ -360,6 +360,17 @@ enum SyncIO {
         try writeData(data, to: url)
     }
 
+    /// Les deux médias sont validés avant la première écriture. Les destinations
+    /// sont des UUID neufs ; aucune référence n'est publiée avant le retour réussi.
+    /// En cas de panne du second fichier, conserver le premier pour récupération.
+    static func writePhotoPair(original: Data, cropped: Data?,
+                               originalURL: URL, croppedURL: URL) throws {
+        guard !original.isEmpty, let cropped, !cropped.isEmpty,
+              originalURL != croppedURL else { throw CocoaError(.fileWriteUnknown) }
+        try writeMedia(original, to: originalURL)
+        try writeMedia(cropped, to: croppedURL)
+    }
+
     static func writeData(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var coordinationError: NSError?

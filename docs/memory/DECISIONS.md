@@ -241,3 +241,5 @@
 - #61 RG-78 (candidat, 06/12) : distinguer lecture vierge confirmée par absence sans empreinte ni placeholder, lecture PencilKit valide, lecture indisponible/décalée, fichier corrompu. Bloquer l'édition du carnet concerné au lieu de fusionner un dessin de substitution ; réessai explicite sans migration de format. Limite héritée : sans empreinte ni marqueur, une absence réelle ne peut pas prouver l'existence passée d'un dessin. Validation CI et physique requise.
 
 - #61 RG-79 (candidat, 06/12) : les images libres exigent une écriture coordonnée réussie avant la référence dans le modèle ; les médias IA sont préparés avant mutation du lot. Les fichiers neufs non référencés après échec restent disponibles pour analyse/collecte séparée. Aucun changement de format ni de qualité d'encodage.
+
+- #61 RG-80 (candidat, 06/12) : réutiliser l'écriture coordonnée RG-79 pour les captures et conversions (deux médias validés avant écriture) et les recadrages (écriture avant métadonnées). Conserver source et fichiers orphelins éventuels pour récupération ; pas de prétention à l'atomicité multi-fichiers, traitée séparément. Qualité et format inchangés.
