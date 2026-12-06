@@ -1719,9 +1719,13 @@ final class NotebookEditorModel {
     /// Insère une image sur la page courante et la sélectionne (pour la placer / redimensionner).
     func insertImage(_ image: UIImage, offset: CGFloat = 0) {
         guard let page = currentPageID else { return }      // n'importe quelle page, couverture comprise
-        finalizeSelection()
         let id = UUID()
-        store.writePageImage(image, id: id, in: docID)
+        do { try store.writePageImage(image, id: id, in: docID) }
+        catch {
+            toast = "Image non ajoutée : écriture impossible. Réessaie."
+            return
+        }
+        finalizeSelection()
         let aspect = image.size.width / max(image.size.height, 1)
         let width = min(320, PageMetrics.width - 80)
         let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2 + offset, y: 300 + offset), width: width, aspect: aspect)
@@ -2452,12 +2456,17 @@ final class NotebookEditorModel {
         guard let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
         let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
-        finalizeSelection()
         if let clip {
+            finalizeSelection()
             pasteClip(clip, on: page, pageSize: pageSize, at: point)
         } else if let image {
             let id = UUID()
-            store.writePageImage(image, id: id, in: docID)
+            do { try store.writePageImage(image, id: id, in: docID) }
+            catch {
+                toast = "Image non collée : écriture impossible. Réessaie."
+                return
+            }
+            finalizeSelection()
             let aspect = image.size.width / max(image.size.height, 1)
             let w = min(pageSize.width - 2 * PageMetrics.margin, 360)
             let img = PageImage(id: id, center: center, width: w, aspect: aspect)
@@ -2465,6 +2474,7 @@ final class NotebookEditorModel {
             commit()
             toast = "Image collée"
         } else if let text, !text.isEmpty {
+            finalizeSelection()
             let full = pageSize.width - 2 * PageMetrics.margin
             var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
             box.autoFit = true
@@ -3528,12 +3538,26 @@ final class NotebookEditorModel {
     func addAIBlocks(_ review: ReviewModel, below photoID: UUID) {
         guard let photo = self.photo(photoID),
               let page = pagePhotos.first(where: { $0.value.contains { $0.id == photoID } })?.key ?? selection?.pageID else { return }
+        // Préparer tous les fichiers avant de modifier les objets de la page.
+        // En cas d'échec, les fichiers déjà créés (UUID neufs) restent non référencés ;
+        // aucune suppression risquée ni publication d'un lot partiel.
+        var preparedImages: [UUID: UUID] = [:]
+        do {
+            for block in review.blocks where block.kind == .image {
+                guard let img = review.blockImages[block.id] else { continue }
+                let id = UUID()
+                try store.writePageImage(img, id: id, in: docID)
+                preparedImages[block.id] = id
+            }
+        } catch {
+            toast = "Notes IA non ajoutées : enregistrement d’une image impossible. Réessaie."
+            return
+        }
         var y = photo.frame.maxY + 16
         var added: Set<UUID> = []
         for block in review.blocks {
-            if block.kind == .image, let img = review.blockImages[block.id] {
-                let id = UUID()
-                store.writePageImage(img, id: id, in: docID)
+            if block.kind == .image, let img = review.blockImages[block.id],
+               let id = preparedImages[block.id] {
                 let w = min(photo.width, 360)
                 let aspect = img.size.width / max(img.size.height, 1)
                 pageImages[page, default: []].append(PageImage(id: id, center: CGPoint(x: photo.origin.x + w / 2, y: y + w / aspect / 2),

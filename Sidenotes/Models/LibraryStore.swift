@@ -962,8 +962,11 @@ final class LibraryStore {
     }
 
     /// Enregistre une image libre (le placement est géré par le carnet).
-    func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) {
-        try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+    func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) throws {
+        guard !hasInkReadIssue(for: docID), !newerFormat.contains(docID),
+              index(docID) != nil else { throw CocoaError(.fileWriteNoPermission) }
+        guard image.size.width.isFinite, image.size.height.isFinite,
+              image.size.width > 0, image.size.height > 0 else { throw CocoaError(.fileWriteUnknown) }
         let s = min(1, 1800 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * s, height: image.size.height * s)
         let format = UIGraphicsImageRendererFormat()
@@ -975,7 +978,7 @@ final class LibraryStore {
         let alpha = image.cgImage?.alphaInfo
         let opaque = alpha == CGImageAlphaInfo.none || alpha == CGImageAlphaInfo.noneSkipFirst || alpha == CGImageAlphaInfo.noneSkipLast
         let data = opaque ? resized.jpegData(compressionQuality: 0.88) : resized.pngData()
-        try? data?.write(to: pageImageURL(docID, id), options: .atomic)
+        try SyncIO.writeMedia(data, to: pageImageURL(docID, id))
     }
 
     /// Enregistre l'encre, les zones de texte et les images libres de plusieurs pages en une fois.

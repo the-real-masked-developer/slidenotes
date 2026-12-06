@@ -418,6 +418,25 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testMediaWriteRejectsMissingBytesAndPreservesExistingFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("media.jpg")
+        let bytes = Data([1, 2, 3])
+        XCTAssertThrowsError(try SyncIO.writeMedia(nil, to: url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try SyncIO.writeMedia(bytes, to: url)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertThrowsError(try SyncIO.writeMedia(Data(), to: url))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        // Un fichier ne peut pas servir de répertoire parent : échec réel d'écriture.
+        let impossible = url.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writeMedia(bytes, to: impossible))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
     func testInkReadStateDistinguishesMissingBlankAndCorrupt() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

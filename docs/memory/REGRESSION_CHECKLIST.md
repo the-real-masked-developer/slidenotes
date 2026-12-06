@@ -108,3 +108,5 @@
 - RG-76 : ne jamais accepter comme source d'une fusion une encre distante dont les octets ne correspondent pas à l'empreinte annoncée ; une archive doit refuser les dessins indécodables et les fichiers requis absents. Préserver la lecture des dessins anciens sans empreinte. Ne pas considérer le test du décodeur comme une validation de la récupération iCloud réelle.
 
 - RG-78 : un substitut de rendu vide ne doit jamais devenir base de fusion ou être écrit après lecture échouée. Bloquer les gestes et l'enregistrement du carnet, refuser l'archive et demander une nouvelle lecture. Vérifier récupération après synchronisation, sans écrasement du fichier original ; préserver anciens dessins valides sans empreinte.
+
+- RG-79 : une erreur d'encodage ou d'écriture d'image libre ne doit pas créer de référence ni de succès fictif ; préparer les médias d'un lot IA avant mutation de la page. Ne pas supprimer des fichiers potentiellement récupérables pendant un échec. Conserver encodage, alpha et noms historiques.
