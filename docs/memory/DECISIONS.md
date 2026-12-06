@@ -243,3 +243,5 @@
 - #61 RG-79 (candidat, 06/12) : les images libres exigent une écriture coordonnée réussie avant la référence dans le modèle ; les médias IA sont préparés avant mutation du lot. Les fichiers neufs non référencés après échec restent disponibles pour analyse/collecte séparée. Aucun changement de format ni de qualité d'encodage.
 
 - #61 RG-80 (candidat, 06/12) : réutiliser l'écriture coordonnée RG-79 pour les captures et conversions (deux médias validés avant écriture) et les recadrages (écriture avant métadonnées). Conserver source et fichiers orphelins éventuels pour récupération ; pas de prétention à l'atomicité multi-fichiers, traitée séparément. Qualité et format inchangés.
+
+- #61 RG-81 (candidat, 06/12) : préserver format de clip 1, exiger les références complètes et les octets non vides, refuser les clips incomplets. Préparer les nouveaux médias avant mutation ; ne pas effacer de fichier potentiellement récupérable. Pas de nouvelle garantie transactionnelle disque/métadonnées.

@@ -2299,35 +2299,43 @@ final class NotebookEditorModel {
 
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
-        guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let sel = selection, pageIDs.contains(sel.pageID) else { return }
+        var copy = sel
+        copy.originalObjectOrder = nil
+        copy.lectureSourcePage = nil
+        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
+        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
+        do {
+            // Les nouveaux fichiers sont préparés avant de toucher à la sélection ou à l'original.
+            copy.photos = try sel.photos.map { ph in
+                var c = ph
+                c.id = UUID()
+                c.layerOrder = nil
+                c.slot = nil
+                let paths = store.paths
+                let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, ph.id))
+                let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, ph.id))
+                try writeNewPhoto(original, cropped: cropped, id: c.id)
+                return c
+            }
+            copy.images = try sel.images.map { img in
+                var c = img
+                c.id = UUID()
+                let bytes = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
+                try SyncIO.writeMedia(bytes, to: store.pageImageURL(docID, c.id))
+                return c
+            }
+        } catch {
+            toast = "Duplication impossible : la sélection originale est conservée."
+            return
+        }
         inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
         if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
         drawingRevision += 1
-        var copy = sel
-        copy.originalObjectOrder = nil
-        copy.lectureSourcePage = nil
-        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
-        copy.photos = sel.photos.map { ph in
-            var c = ph
-            c.id = UUID()
-            c.layerOrder = nil
-            c.slot = nil                                     // la copie d'une diapo encadrée est libre
-            for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
-                           (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
-                try? FileManager.default.copyItem(at: a, to: b)
-            }
-            return c
-        }
-        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
-        copy.images = sel.images.map { img in
-            var c = img
-            c.id = UUID()
-            try? FileManager.default.copyItem(at: store.pageImageURL(docID, img.id), to: store.pageImageURL(docID, c.id))
-            return c
-        }
         selection = copy
         commit()
         transformSelection(to: sel.bounds.offsetBy(dx: 24, dy: 24))
@@ -2345,13 +2353,22 @@ final class NotebookEditorModel {
         var photos: [SlidePhoto] = []
         var tables: [PageTable] = []
         var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
+
+        func validateMedia() throws {
+            let required = images.map { "\($0.id.uuidString)-img" }
+                + photos.flatMap { ["\($0.id.uuidString)-photo", "\($0.id.uuidString)-photo-original"] }
+            try SyncIO.validateClipMedia(files, required: required)
+        }
     }
     static let clipType = "com.monnom.sidenotes.clip"
     static var pasteTypes: [UTType] { [UTType(exportedAs: clipType), .image, .plainText] }
 
     /// Copie la sélection : pour Sidenotes (tout le contenu), et pour les autres apps (image + texte).
-    func copySelection() {
-        guard let sel = selection else { return }
+    func copySelection() { _ = copySelectionToPasteboard() }
+
+    /// Le couper-coller ne supprime la sélection qu'après une copie complète.
+    private func copySelectionToPasteboard() -> Bool {
+        guard let sel = selection else { return false }
         var clip = ClipPayload(bounds: sel.bounds)
         if !sel.strokes.isEmpty { clip.drawing = PKDrawing(strokes: sel.strokes).dataRepresentation() }
         clip.boxes = sel.boxes
@@ -2359,13 +2376,22 @@ final class NotebookEditorModel {
         clip.photos = sel.photos
         clip.tables = sel.tables
         let p = store.paths
-        for img in sel.images { clip.files["\(img.id.uuidString)-img"] = try? Data(contentsOf: store.pageImageURL(docID, img.id)) }
-        for ph in sel.photos {
-            clip.files["\(ph.id.uuidString)-photo"] = try? Data(contentsOf: p.photoCropped(docID, ph.id))
-            clip.files["\(ph.id.uuidString)-photo-original"] = try? Data(contentsOf: p.photoOriginal(docID, ph.id))
+        let encoded: Data
+        do {
+            for img in sel.images {
+                clip.files["\(img.id.uuidString)-img"] = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
+            }
+            for ph in sel.photos {
+                clip.files["\(ph.id.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, ph.id))
+                clip.files["\(ph.id.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, ph.id))
+            }
+            try clip.validateMedia()
+            encoded = try JSONEncoder().encode(clip)
+        } catch {
+            toast = "Copie impossible : un média est indisponible. Réessaie après synchronisation."
+            return false
         }
-        var item: [String: Any] = [:]
-        if let data = try? JSONEncoder().encode(clip) { item[Self.clipType] = data }
+        var item: [String: Any] = [Self.clipType: encoded]
         if let png = sel.preview?.pngData() { item[UTType.png.identifier] = png }
         let texts = sel.boxes.map(\.plainText) + sel.photos.map(\.displayedText)
             + sel.tables.map { $0.cells.map { $0.joined(separator: "\t") }.joined(separator: "\n") }
@@ -2373,11 +2399,12 @@ final class NotebookEditorModel {
         if !text.isEmpty { item[UTType.utf8PlainText.identifier] = text }
         UIPasteboard.general.setItems([item], options: [:])
         toast = "Copié"
+        return true
     }
 
     func cutSelection() {
-        guard selection != nil else { return }
-        copySelection()
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              selection != nil, copySelectionToPasteboard() else { return }
         deleteSelection()
         toast = "Coupé"
     }
@@ -2453,11 +2480,11 @@ final class NotebookEditorModel {
 
     private func insertPasted(clip: ClipPayload? = nil, image: UIImage? = nil, text: String? = nil,
                               on page: UUID, at point: CGPoint?) {
-        guard let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
         let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
         if let clip {
-            finalizeSelection()
             pasteClip(clip, on: page, pageSize: pageSize, at: point)
         } else if let image {
             let id = UUID()
@@ -2495,30 +2522,41 @@ final class NotebookEditorModel {
                                width: clip.bounds.width, height: clip.bounds.height) }
         let dx = target.minX - clip.bounds.minX, dy = target.minY - clip.bounds.minY
         let shift = CGAffineTransform(translationX: dx, y: dy)
-        let p = store.paths
-        try? FileManager.default.createDirectory(at: p.folder(docID), withIntermediateDirectories: true)
         var strokes: [PKStroke] = []
-        if let data = clip.drawing, let d = try? PKDrawing(data: data) {
-            strokes = d.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+        do {
+            guard clip.version == 1 else { throw CocoaError(.fileReadUnsupportedScheme) }
+            try clip.validateMedia()
+            if let data = clip.drawing {
+                let d = try SyncIO.verifiedDrawing(data, expectedHash: "")
+                strokes = d.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+            }
+        } catch {
+            toast = "Collage impossible : contenu incomplet ou illisible."
+            return
         }
         let boxes = clip.boxes.map { b -> TextBox in
             var c = b; c.id = UUID(); c.sourcePhoto = nil
             c.center = CGPoint(x: b.center.x + dx, y: b.center.y + dy); return c
         }
-        let images = clip.images.compactMap { img -> PageImage? in
-            guard let data = clip.files["\(img.id.uuidString)-img"] else { return nil }
-            var c = img; c.id = UUID()
-            try? data.write(to: store.pageImageURL(docID, c.id), options: .atomic)
-            c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
-        }
-        let photos = clip.photos.compactMap { ph -> SlidePhoto? in
-            guard let cropped = clip.files["\(ph.id.uuidString)-photo"] else { return nil }
-            var c = ph; c.id = UUID(); c.slot = nil  // une copie n'occupe pas un ancien cadre
-            try? cropped.write(to: p.photoCropped(docID, c.id), options: .atomic)
-            if let original = clip.files["\(ph.id.uuidString)-photo-original"] {
-                try? original.write(to: p.photoOriginal(docID, c.id), options: .atomic)
+        let images: [PageImage]
+        let photos: [SlidePhoto]
+        do {
+            images = try clip.images.map { img in
+                let data = try SyncIO.requireMedia(clip.files["\(img.id.uuidString)-img"])
+                var c = img; c.id = UUID()
+                try SyncIO.writeMedia(data, to: store.pageImageURL(docID, c.id))
+                c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
             }
-            c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
+            photos = try clip.photos.map { ph in
+                let original = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo-original"])
+                let cropped = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo"])
+                var c = ph; c.id = UUID(); c.slot = nil
+                try writeNewPhoto(original, cropped: cropped, id: c.id)
+                c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
+            }
+        } catch {
+            toast = "Collage impossible : aucun objet ajouté. Réessaie."
+            return
         }
         let tables = clip.tables.map { t -> PageTable in
             var c = t; c.id = UUID(); c.origin = CGPoint(x: t.origin.x + dx, y: t.origin.y + dy); return c
@@ -2526,6 +2564,7 @@ final class NotebookEditorModel {
         guard !strokes.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tables.isEmpty else {
             toast = "Rien à coller"; return
         }
+        finalizeSelection()
         startSelection(Selection(pageID: page, strokes: strokes, boxes: boxes, images: images, photos: photos, tables: tables, bounds: .zero))
         commit()
         toast = "Collé · glisse pour placer"

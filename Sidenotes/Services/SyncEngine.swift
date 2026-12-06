@@ -363,6 +363,20 @@ enum SyncIO {
     /// Les deux médias sont validés avant la première écriture. Les destinations
     /// sont des UUID neufs ; aucune référence n'est publiée avant le retour réussi.
     /// En cas de panne du second fichier, conserver le premier pour récupération.
+    static func requireMedia(_ data: Data?) throws -> Data {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return data
+    }
+
+    /// Lire tous les médias obligatoires avant de préparer une copie.
+    static func readRequiredMedia(at url: URL) throws -> Data {
+        try requireMedia(Data(contentsOf: url))
+    }
+
+    static func validateClipMedia(_ files: [String: Data], required: [String]) throws {
+        for name in required { _ = try requireMedia(files[name]) }
+    }
+
     static func writePhotoPair(original: Data, cropped: Data?,
                                originalURL: URL, croppedURL: URL) throws {
         guard !original.isEmpty, let cropped, !cropped.isEmpty,

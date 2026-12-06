@@ -418,6 +418,26 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testClipMediaRequiresEveryReferencedFile() throws {
+        let photo = UUID().uuidString
+        let image = UUID().uuidString
+        let required = [image + "-img", photo + "-photo", photo + "-photo-original"]
+        let bytes = Data([1, 2, 3])
+        var files = Dictionary(uniqueKeysWithValues: required.map { ($0, bytes) })
+        XCTAssertNoThrow(try SyncIO.validateClipMedia(files, required: required))
+        for name in required {
+            files[name] = nil
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = Data()
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = bytes
+        }
+        XCTAssertNoThrow(try SyncIO.validateClipMedia([:], required: []), "Texte et encre sans médias")
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try SyncIO.readRequiredMedia(at: missing))
+    }
+
+    @MainActor
     func testPhotoPairPreflightAndSecondWriteFailure() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
