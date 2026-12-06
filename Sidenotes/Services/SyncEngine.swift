@@ -354,6 +354,12 @@ enum SyncIO {
         return result
     }
 
+    /// Un média sans octets encodés ne doit jamais devenir une référence persistante.
+    static func writeMedia(_ data: Data?, to url: URL) throws {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        try writeData(data, to: url)
+    }
+
     static func writeData(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var coordinationError: NSError?

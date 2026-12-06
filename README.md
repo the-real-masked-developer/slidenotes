@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 06/12/2026 | **#61 (candidat RG-79)** : insertion, collage et notes IA avec images libres exigent une écriture réussie avant ajout à la page ; message explicite en cas d'échec. Formats et qualité d'encodage inchangés. |
 | 06/12/2026 | **#61 (candidat RG-78)** : si une page d’encre est illisible ou attend iCloud, le carnet bloque temporairement l’édition et propose de réessayer la lecture. Aucun remplacement par une page vierge ; sauvegarde native refusée tant que l’encre n’est pas lisible. Validation iPad requise. |
 | 06/12/2026 | **#61 (candidat, protection de l’encre)** : une sauvegarde native ou une fusion distante refuse un fichier d’encre illisible ou incompatible avec son empreinte connue. Les formats existants restent lisibles ; validation CI et iCloud requise. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
