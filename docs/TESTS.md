@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 06/12/2026 | RG-75 : test de réouverture du cours renforcé (deux boutons distincts, touchables et sans chevauchement, ouverture des réglages puis persistance OFF). |
 | 05/12/2026 | CI-03 : quatre groupes UI équilibrés (encre incluse), attentes sur l'état réel au lieu de pauses fixes hors scénario ; aucun test ni assertion retiré. Essai « Coller » via l'écran abandonné (l'app ne répondait plus au test), toucher d'origine rétabli. |
 | 05/12/2026 | Nouvelle page comme la précédente : CAR-16, COURS-34, AUTO-20, testNewPageLikePrevious ; encadré des notes optionnel : COURS-35. |
 | 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
@@ -682,3 +683,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-71/73 : étendre le test de frappe à un changement de taille explicite et le test de décodage aux métadonnées de carnet (merge indépendant police/taille) et tombstone de dossier. Poignée de déplacement en mode Texte, annulation et maintien hors texte, sauvegarde pendant le geste ; tester restauration et absence de suppression en cas d'erreur.
 
 - RG-74 (#59) : après l'échec de compilation SwiftUI de LibraryView:416 sur 645b1e3, compiler l'IPA optimisée et la suite iPad. Rejouer les tests existants d'ouverture, maintien, favoris, création, import et persistance ; sur appareil vérifier aussi les deux nouveaux gestes, l'ancre de la corbeille et les confirmations. Les frontières structurelles ne doivent changer ni l'ordre des modificateurs, ni la navigation, ni les préférences de géométrie.
+
+- RG-75 (#59) : sur da026e7, la CI 47581344260 échoue à la ligne 548 de testCreateCourseFromNewNotebook après le toucher Mode cours ; une permission caméra apparaît. Le carnet existe après relance. Vérifier les zones tactiles Cours/Photo et les libellés, l'ouverture des réglages depuis la barre (pas via le menu), puis lecture du choix OFF d'origine. Sur iPad en portrait et paysage et sur iPhone, défiler les outils centraux puis toucher séparément les extrémités ; Photo doit toujours ouvrir la capture et Cours les réglages. Aucune assertion de persistance retirée. Nouvelle CI obligatoire.

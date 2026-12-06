@@ -112,3 +112,5 @@
 - RG-72/73 : balayage strictement deux doigts, ne pas intercepter un tap/appui long/défilement à un doigt ; tester déplacement multiple après balayage, volet joint ; corbeille zone fixe avec cadre stable, aucune mutation hors cible, dossiers restaurables avec descendants et éléments individuellement supprimés inchangés, sauvegardes intactes et réduction de mouvement. Vérifier iCloud et appareils synchronisés.
 
 - RG-74 : vérifier compilation optimisée de la bibliothèque après refactorisation SwiftUI ; conserver la chaîne des présentations et alertes, le repère commun home, les préférences de cadres, sélection simple/multiple, glisser-déposer et importer. Ne pas déduire une validation physique d'une compilation verte.
+
+- RG-75 : les zones de Cours et Photo doivent rester séparées, accessibles et touchables quel que soit le défilement central. Tester l'accès direct aux réglages après réouverture d'un carnet et la persistance du choix OFF ; le menu alternatif ne remplace pas ce test. Vérifier portrait/paysage et petit écran sur appareil.

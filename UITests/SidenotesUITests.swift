@@ -542,7 +542,18 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(created.waitForExistence(timeout: 10), "Le carnet créé est bien enregistré")
         created.tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
-        app.buttons["Mode cours"].firstMatch.tap()
+        // RG-75 : les deux commandes fixes restent distinctes et touchables après réouverture.
+        let lectureButton = app.buttons["editor.toolbar.lecture"].firstMatch
+        let photoButton = app.buttons["editor.toolbar.photo"].firstMatch
+        XCTAssertTrue(lectureButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(photoButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(lectureButton.isHittable && photoButton.isHittable)
+        XCTAssertEqual(lectureButton.label, "Mode cours")
+        XCTAssertEqual(photoButton.label, "Photographier une diapo sur cette page")
+        XCTAssertLessThanOrEqual(lectureButton.frame.maxX, photoButton.frame.minX)
+        lectureButton.tap()
+        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8),
+                      "Le bouton Cours ouvre ses réglages et non la caméra")
         let persisted = app.switches["lecture.noteFrames"].firstMatch
         for _ in 0..<4 where !persisted.isHittable { app.swipeUp() }
         XCTAssertTrue(persisted.waitForExistence(timeout: 8))

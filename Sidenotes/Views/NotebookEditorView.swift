@@ -903,6 +903,7 @@ private struct EditorScreen: View {
         AnyView(
             HStack(spacing: compact ? 0 : 4) {
                 pageTools.fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                 ViewThatFits(in: .horizontal) {
                     centralTools.fixedSize(horizontal: true, vertical: false)
                         .frame(maxWidth: .infinity)
@@ -911,7 +912,11 @@ private struct EditorScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+                // Le centre ne doit jamais peindre ni intercepter un toucher sur les commandes fixes.
+                .clipped()
+                .contentShape(Rectangle())
                 captureTools.fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
         )
     }
@@ -976,7 +981,16 @@ private struct EditorScreen: View {
     private var captureTools: AnyView {
         AnyView(
             HStack(spacing: compact ? 0 : 4) {
-                barButton("rectangle.split.2x1", label: "Mode cours", tip: "Configurer, démarrer ou arrêter le mode cours.") { showLecture = true }
+                Button { showLecture = true } label: {
+                    Image(systemName: "rectangle.split.2x1")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: compact ? 36 : 42, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .tip("Mode cours", "Configurer, démarrer ou arrêter le mode cours.", icon: "rectangle.split.2x1")
+                .accessibilityLabel("Mode cours")
+                .accessibilityIdentifier("editor.toolbar.lecture")
                 Button {
                     model.saveNow()
                     if Platform.isMac { showRemoteCapture = true } else { showPhotoCamera = true }   // Mac : photo par l'iPhone / l'iPad
@@ -984,10 +998,12 @@ private struct EditorScreen: View {
                     Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.panel).frame(width: 44, height: 38)
                         .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Photographier une diapo sur cette page")
                 .buttonStyle(PressStyle())
                 .tip("Photographier une diapo", "La diapo est rognée, son texte est lu et elle arrive sur la page.", icon: "camera.fill")
+                .accessibilityLabel("Photographier une diapo sur cette page")
+                .accessibilityIdentifier("editor.toolbar.photo")
             }
         )
     }
