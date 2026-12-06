@@ -111,6 +111,8 @@ final class LibraryStore {
     /// Carnets écrits par une version plus récente de Sidenotes : lecture seule ici (rien n'est réécrit, rien n'est perdu).
     private(set) var newerFormat: Set<UUID> = []
     @ObservationIgnored private var pendingInk: [UUID: [UUID: PKDrawing]] = [:]
+    private(set) var inkReadIssues: [UUID: [UUID: InkReadIssue]] = [:]
+    func hasInkReadIssue(for docID: UUID) -> Bool { inkReadIssues[docID]?.isEmpty == false }
     @ObservationIgnored private var foldersDirty = false
     var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
     func hasPendingWrites(for docID: UUID) -> Bool {
@@ -385,7 +387,21 @@ final class LibraryStore {
     /// Lit l'encre d'une page et la retient comme base de fusion.
     func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
         if let drawing = pendingInk[docID]?[slideID] { return drawing }
-        let d = (try? Data(contentsOf: drawingURL(docID, slideID))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        let expected = bases[docID]?.pages[slideID]?.inkHash ?? inkHashes[slideID] ?? ""
+        let result = SyncIO.readInk(at: drawingURL(docID, slideID), expectedHash: expected)
+        if let issue = result.issue {
+            inkReadIssues[docID, default: [:]][slideID] = issue
+            // Ne jamais mémoriser le substitut d'affichage comme une base de fusion.
+            return bases[docID]?.baseInk[slideID] ?? PKDrawing()
+        }
+        inkReadIssues[docID]?[slideID] = nil
+        if inkReadIssues[docID]?.isEmpty == true { inkReadIssues[docID] = nil }
+        let d: PKDrawing
+        switch result {
+        case .loaded(let drawing): d = drawing
+        case .blank: d = PKDrawing()
+        case .unavailable, .corrupt: return PKDrawing() // déjà traités ci-dessus
+        }
         bases[docID]?.baseInk[slideID] = d
         return d
     }
@@ -507,6 +523,7 @@ final class LibraryStore {
 
     private func archiveData(of doc: ScanDocument) async throws -> Data {
         guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
+        guard !hasInkReadIssue(for: doc.id) else { throw CocoaError(.fileReadUnknown) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
         // Capture cohérente des empreintes connues avant le travail hors du fil principal.
@@ -525,7 +542,7 @@ final class LibraryStore {
         return try await Task.detached(priority: .utility) {
             var files: [String: Data] = [:]
             for (name, url) in urls {
-                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
+                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) || SyncIO.hasDownloadPlaceholder(at: url) {
                     let data = try Data(contentsOf: url)
                     if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
                     if let expectedHash = expectedInk[name] {
@@ -966,6 +983,10 @@ final class LibraryStore {
     @discardableResult
     func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
         guard let i = index(docID), !newerFormat.contains(docID) else { return [] }
+        guard !hasInkReadIssue(for: docID) else {
+            reportError("Encre indisponible : aucune modification d'encre n'a été enregistrée. Réessaie la lecture.")
+            return []
+        }
         let fm = FileManager.default
         let dir = folder(docID)
         var changed = false

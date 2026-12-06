@@ -271,6 +271,24 @@ enum Merge {
 
 // MARK: - Lecture / écriture coordonnées, conflits iCloud, présence
 
+/// Une absence de fichier n'est un dessin vierge que si aucune encre n'est annoncée
+/// et qu'aucun fichier différé n'est connu. Les deux états d'échec interdisent l'écriture.
+enum InkReadIssue: Equatable {
+    case unavailable, corrupt
+}
+
+enum InkReadResult {
+    case blank, loaded(PKDrawing), unavailable, corrupt
+
+    var issue: InkReadIssue? {
+        switch self {
+        case .blank, .loaded: return nil
+        case .unavailable: return .unavailable
+        case .corrupt: return .corrupt
+        }
+    }
+}
+
 enum SyncIO {
     static let deviceID: String = {
         let d = UserDefaults.standard
@@ -296,6 +314,30 @@ enum SyncIO {
             throw CocoaError(.fileReadCorruptFile)
         }
         return try PKDrawing(data: data)
+    }
+
+    static func hasDownloadPlaceholder(at url: URL) -> Bool {
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+        return FileManager.default.fileExists(atPath: placeholder.path)
+    }
+
+    static func readInk(at url: URL, expectedHash: String) -> InkReadResult {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            let code = (error as? CocoaError)?.code
+            if expectedHash.isEmpty, (code == .fileReadNoSuchFile || code == .fileNoSuchFile),
+               !hasDownloadPlaceholder(at: url) {
+                return .blank
+            }
+            return .unavailable
+        }
+        guard !data.isEmpty else { return .corrupt }
+        // Un fichier différent peut simplement précéder ou suivre ses métadonnées iCloud.
+        guard expectedHash.isEmpty || hash(data) == expectedHash else { return .unavailable }
+        do { return .loaded(try PKDrawing(data: data)) }
+        catch { return .corrupt }
     }
 
     static func metaURL(_ dir: URL) -> URL { dir.appendingPathComponent("document.json") }

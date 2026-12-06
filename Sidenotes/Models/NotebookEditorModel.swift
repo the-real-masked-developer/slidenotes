@@ -319,6 +319,16 @@ final class NotebookEditorModel {
     }
 
     var document: ScanDocument? { store.document(docID) }
+    var inkReadBlocked: Bool { store.hasInkReadIssue(for: docID) }
+
+    /// Pas de fusion avec un substitut vide. Une nouvelle lecture complète est
+    /// nécessaire avant de réactiver les gestes et l'enregistrement.
+    func retryInkRead() {
+        guard inkReadBlocked, !store.hasPendingWrites(for: docID) else { return }
+        store.prepare(docID)
+        store.refresh(docID)
+        reload(keepInk: false)
+    }
     func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
     /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
     /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
@@ -1416,10 +1426,11 @@ final class NotebookEditorModel {
     // MARK: Enregistrement
 
     func scheduleSave() {
+        guard !inkReadBlocked else { return }
         saveBatch.record(at: ProcessInfo.processInfo.systemUptime)
         BackupManager.shared.scheduleEditor(docID) { [weak self] in
             guard let self else { return true }
-            guard self.inkGestureActive?() != true, !self.objectDragging else { return false }
+            guard !self.inkReadBlocked, self.inkGestureActive?() != true, !self.objectDragging else { return false }
             self.flushPendingRichEdit?()
             self.saveNow()
             return !self.store.hasPendingWrites(for: self.docID)
@@ -1427,6 +1438,7 @@ final class NotebookEditorModel {
     }
 
     func flushForSceneChange() {
+        guard !inkReadBlocked else { return }
         flushPendingRichEdit?()
         if saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
             !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) {
@@ -1436,6 +1448,10 @@ final class NotebookEditorModel {
     }
 
     func saveManually() async {
+        guard !inkReadBlocked else {
+            toast = "Encre indisponible : sauvegarde non créée."
+            return
+        }
         flushPendingRichEdit?()
         saveNow()
         guard !store.hasPendingWrites(for: docID) else {
@@ -1454,6 +1470,7 @@ final class NotebookEditorModel {
     @ObservationIgnored private var lastPresence: Date = .distantPast
 
     func pollRemote() {
+        guard !inkReadBlocked else { return }
         // La présence (« aussi ouvert sur l'iPad ») est un fichier iCloud : on ne la réécrit que toutes les 45 s.
         if Date().timeIntervalSince(lastPresence) > 45 {
             store.announcePresence(docID)
@@ -1468,6 +1485,7 @@ final class NotebookEditorModel {
 
     private func integrateRemote() {
         saveNow(reloadOnMerge: false)                     // nos changements d'abord (fusionnés si besoin)
+        guard !store.hasPendingWrites(for: docID), !inkReadBlocked else { return }
         let before = Set(pageIDs)
         store.refresh(docID)
         reload(keepInk: false)
@@ -1505,6 +1523,7 @@ final class NotebookEditorModel {
     }
 
     func saveNow(reloadOnMerge: Bool) {
+        guard !inkReadBlocked else { return }
         flushRichText()
         if !tableDrafts.isEmpty {
             tableSaveTask?.cancel()

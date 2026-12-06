@@ -106,3 +106,5 @@
 - RG-66 : vérifier création et réouverture sur iPad physique avec l'IPA optimisée ; garder les frontières de types stables autour de l'éditeur, tester propagation de l'ancre du chrome fixe au volet Pages, ouverture/fermeture des présentations, barre flottante, sélection d'outil et état des onglets. Pas de migration ni réinitialisation de données.
 
 - RG-76 : ne jamais accepter comme source d'une fusion une encre distante dont les octets ne correspondent pas à l'empreinte annoncée ; une archive doit refuser les dessins indécodables et les fichiers requis absents. Préserver la lecture des dessins anciens sans empreinte. Ne pas considérer le test du décodeur comme une validation de la récupération iCloud réelle.
+
+- RG-78 : un substitut de rendu vide ne doit jamais devenir base de fusion ou être écrit après lecture échouée. Bloquer les gestes et l'enregistrement du carnet, refuser l'archive et demander une nouvelle lecture. Vérifier récupération après synchronisation, sans écrasement du fichier original ; préserver anciens dessins valides sans empreinte.
