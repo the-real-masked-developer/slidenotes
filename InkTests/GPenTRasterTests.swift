@@ -418,6 +418,34 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testInkReadStateDistinguishesMissingBlankAndCorrupt() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("page-drawing.pk")
+        let bytes = PKDrawing().dataRepresentation()
+        let expected = SyncIO.hash(bytes)
+        let placeholder = directory.appendingPathComponent(".page-drawing.pk.icloud")
+        if case .blank = SyncIO.readInk(at: url, expectedHash: "") {} else { XCTFail("Page réellement vierge") }
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        try Data([1]).write(to: placeholder)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: "").issue, .unavailable)
+        try FileManager.default.removeItem(at: placeholder)
+        let invalid = Data([0xff, 0x00, 0x7f])
+        try invalid.write(to: url)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: SyncIO.hash(invalid)).issue, .corrupt)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        XCTAssertEqual(try Data(contentsOf: url), invalid, "La lecture n'écrase jamais le fichier")
+        try bytes.write(to: url)
+        let restored = SyncIO.readInk(at: url, expectedHash: expected)
+        XCTAssertNil(restored.issue)
+        if case .loaded(let drawing) = restored {
+            XCTAssertTrue(drawing.strokes.isEmpty)
+        } else { XCTFail("Le fichier restauré doit être lisible") }
+        XCTAssertNil(SyncIO.readInk(at: url, expectedHash: "").issue)
+    }
+
+    @MainActor
     func testVerifiedInkRejectsCorruptAndMismatchedPayloads() throws {
         let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...12).map {
             (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 2)

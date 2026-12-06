@@ -610,8 +610,36 @@ private struct EditorScreen: View {
         )
     }
 
+    private var inkReadProtection: AnyView {
+        AnyView(
+            VStack(spacing: 16) {
+                Image(systemName: "lock.shield").font(.system(size: 34, weight: .semibold))
+                Text("Encre indisponible").font(.title2.bold())
+                Text("Une ou plusieurs pages ne sont pas lisibles ou attendent iCloud. L’édition est bloquée pour ne pas écraser tes notes. Réessaie après la synchronisation, sans supprimer le carnet.")
+                    .multilineTextAlignment(.center)
+                    .font(.subheadline)
+                Button("Réessayer") { model.retryInkRead() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("notebook.retryInkRead")
+                Button("Retour à la bibliothèque") { dismiss() }
+                    .buttonStyle(.bordered)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(24)
+            .frame(maxWidth: 420)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.panel.ignoresSafeArea())
+            .accessibilityIdentifier("notebook.inkReadBlocked")
+        )
+    }
+
     var body: some View {
         editorWithPresentations
+        .allowsHitTesting(!model.inkReadBlocked)
+        .accessibilityHidden(model.inkReadBlocked)
+        .overlay {
+            if model.inkReadBlocked { inkReadProtection }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
             model.flushForSceneChange()
         }
@@ -650,7 +678,9 @@ private struct EditorScreen: View {
             if let doc = model.document { PhotoMode.shared.remember(doc) }
             if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
                 PhotoMode.shared.pendingCamera = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showLectureCamera = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if !model.inkReadBlocked { showLectureCamera = true }
+                }
             }
         }
         .onDisappear {
