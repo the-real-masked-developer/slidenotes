@@ -110,3 +110,5 @@
 - RG-78 : un substitut de rendu vide ne doit jamais devenir base de fusion ou être écrit après lecture échouée. Bloquer les gestes et l'enregistrement du carnet, refuser l'archive et demander une nouvelle lecture. Vérifier récupération après synchronisation, sans écrasement du fichier original ; préserver anciens dessins valides sans empreinte.
 
 - RG-79 : une erreur d'encodage ou d'écriture d'image libre ne doit pas créer de référence ni de succès fictif ; préparer les médias d'un lot IA avant mutation de la page. Ne pas supprimer des fichiers potentiellement récupérables pendant un échec. Conserver encodage, alpha et noms historiques.
+
+- RG-80 : avant de publier une photo neuve, valider et écrire l'original et le rognage ; garder le fichier source d'une conversion pour Annuler. Libérer une réservation échouée, ne pas modifier la géométrie/OCR après échec de rognage. Ne pas supprimer un original récupérable lors d'une panne du second fichier. Vérifier les callbacks et la persistance distante dans le lot transactions.

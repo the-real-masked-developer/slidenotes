@@ -418,6 +418,30 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testPhotoPairPreflightAndSecondWriteFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = directory.appendingPathComponent("original")
+        let cropped = directory.appendingPathComponent("crop.jpg")
+        let source = Data([1, 2, 3]), preview = Data([4, 5, 6])
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: nil,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: Data(), cropped: preview,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cropped.path))
+        let invalidCrop = original.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: preview,
+                                                       originalURL: original, croppedURL: invalidCrop))
+        XCTAssertEqual(try Data(contentsOf: original), source, "La capture reste récupérable")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalidCrop.path))
+        try SyncIO.writePhotoPair(original: source, cropped: preview, originalURL: original, croppedURL: cropped)
+        XCTAssertEqual(try Data(contentsOf: original), source)
+        XCTAssertEqual(try Data(contentsOf: cropped), preview)
+    }
+
+    @MainActor
     func testMediaWriteRejectsMissingBytesAndPreservesExistingFile() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
