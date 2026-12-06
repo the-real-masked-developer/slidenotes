@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 06/12/2026 | **#61 (candidat RG-81)** : copier, couper, coller et dupliquer une sélection avec images ou diapos exigent tous les fichiers nécessaires ; si un fichier manque ou ne peut être écrit, le contenu d'origine reste intact. |
 | 06/12/2026 | **#61 (candidat RG-80)** : captures et conversions en diapos vérifient les deux fichiers avant d'ajouter la photo ; un rognage échoué ne modifie pas les réglages de la photo. L'image source d'une conversion est conservée pour l'annulation. |
 | 06/12/2026 | **#61 (candidat RG-79)** : insertion, collage et notes IA avec images libres exigent une écriture réussie avant ajout à la page ; message explicite en cas d'échec. Formats et qualité d'encodage inchangés. |
 | 06/12/2026 | **#61 (candidat RG-78)** : si une page d’encre est illisible ou attend iCloud, le carnet bloque temporairement l’édition et propose de réessayer la lecture. Aucun remplacement par une page vierge ; sauvegarde native refusée tant que l’encre n’est pas lisible. Validation iPad requise. |
