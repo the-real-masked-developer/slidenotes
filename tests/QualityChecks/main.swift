@@ -129,6 +129,8 @@ func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
 require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 10).map { CGPoint(x: $0.y, y: $0.x) }), "vrai gribouillage vertical reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 8)), "4 allers-retours suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6)), "3 allers-retours francs suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6).map { CGPoint(x: $0.y, y: $0.x) }), "3 allers-retours verticaux francs suffisent")
 require(!ScribbleShape.isZigzag(zigzag(passes: 4)), "2 allers-retours ne suffisent pas")
 require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour un gribouillage")
 require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
@@ -162,6 +164,11 @@ require(PagePullMath.progress(armed: true, overscroll: 140, forward: 120, cross:
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 5) == [0, 2, 4, 1, 3], "groupe vers la fin")
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 0) == [1, 3, 0, 2, 4], "groupe vers le début")
 require(ReorderMath.moving([0, 1, 2, 3], sources: IndexSet([1, 2]), gap: 2) == [0, 1, 2, 3], "groupe déjà à destination")
+require(ReorderMath.movingIDs([0, 1, 2, 3, 4], selected: [1, 3], target: 4, after: true) == [0, 2, 4, 1, 3], "déplacement groupé par ID")
+require(ReorderMath.movingIDs([4, 0, 1, 2, 3], selected: [1, 3], target: 4, after: false) == [1, 3, 4, 0, 2], "ordre modifié avant le dépôt")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1, 3], target: 2, after: true) == [0, 1, 2], "source disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1], target: 3, after: false) == [0, 1, 2], "cible disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 1], selected: [1], target: 0, after: false) == [0, 1, 1], "ID dupliqué : annulation")
 
 // MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
 var slideA = [UInt8](repeating: 230, count: 24 * 16)
@@ -672,9 +679,11 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 4, "format des préférences de notes")
+require(NotebookFormat.current == 5, "format des préférences typographiques du carnet")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
-require(!NotebookFormat.canWrite(stored: 5), "format futur : lecture seule")
+require(NotebookFormat.canWrite(stored: 4), "format des notes précédent modifiable")
+require(!NotebookFormat.canWrite(stored: 6), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 5, app: 4), "les anciens clients ne peuvent pas effacer les préférences typographiques")
 
 // MARK: RG-47 — Texte au bord de page
 for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
@@ -784,3 +793,15 @@ resetPressureCurve.move(1, to: 0.1)
 resetPressureCurve = .linear
 require(resetPressureCurve == .linear && resetPressureCurve.response(0.137) == 0.137, "factory reset")
 print("PASS: smooth pressure response and factory reset")
+
+// RG-72 : sélection à deux doigts, balayage continu et hiérarchie restaurable.
+let sweepRect = CGRect(x: 10, y: 10, width: 20, height: 20)
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 20), to: CGPoint(x: 40, y: 20)), "sélection entre deux événements")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 5), to: CGPoint(x: 40, y: 5)), "ne pas sélectionner la ligne voisine")
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 20, y: 20), to: CGPoint(x: 20, y: 20)), "départ dans une case")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 0), to: CGPoint(x: 9, y: 9)), "pas de sélection par boîte englobante seule")
+let trashParent = UUID(), trashChild = UUID(), unrelatedFolder = UUID()
+let folderParents = [trashChild: trashParent]
+require(FolderHierarchy.hasAncestor(trashChild, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "enfant masqué par le dossier dans la corbeille")
+require(!FolderHierarchy.hasAncestor(unrelatedFolder, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "dossier voisin intact")
+require(!FolderHierarchy.hasAncestor(trashChild, parent: { $0 }, matches: { $0 == unrelatedFolder }), "cycle de dossiers sans boucle infinie")

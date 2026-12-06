@@ -72,7 +72,7 @@ struct LibraryView: View {
     private func openRequested(_ id: UUID?) {
         guard let id, !store.documents.isEmpty else { return }      // bibliothèque pas encore chargée : on attend
         photoMode.openRequest = nil
-        guard store.documents.contains(where: { $0.id == id && $0.deletedAt == nil }) else {
+        guard store.activeDocuments.contains(where: { $0.id == id }) else {
             photoMode.pendingCamera = nil
             photoMode.showPicker = true                               // le dernier cours n'existe plus : choisir
             return
@@ -121,6 +121,11 @@ struct FolderContentView: View {
     @State private var liftedID: UUID?           // élément soulevé par l'appui long en cours
     @State private var dragPoint: CGPoint = .zero
     @State private var dropFrames: [UUID: CGRect] = [:]
+    @State private var sweepFrames: [UUID: CGRect] = [:]
+    @State private var sweepActive = false
+    @GestureState private var liftActive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let trashDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AB")!
     private static let parentDrop = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
 
     struct MoveItem: Identifiable {
@@ -158,270 +163,332 @@ struct FolderContentView: View {
         return parts.joined(separator: ", ")
     }
 
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            AppBackground()
-            if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                    if folderID == nil { favoritesRow }
-                    if folderID != nil && dragItem != nil { parentDropZone }
-                    LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
-                            Button {
-                                if Date() < suppressTapUntil { return }
-                                if selecting { toggle(folder: f.id) } else { path.append(.folder(f.id)) }
-                            } label: {
-                                FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
-                                    .overlay(alignment: .topLeading) { if selecting { checkmark(selectedFolders.contains(f.id)) } }
-                            }
-                            .buttonStyle(PressStyle())
-                            // Appui long : sélection multiple ; puis glisser sur un dossier pour l'y ranger.
-                            // Posé avant le bouton ⋯ : maintenir ⋯ ouvre son menu sans lancer la sélection.
-                            .simultaneousGesture(liftGesture(MoveItem(id: f.id, kind: .folder)))
-                            .overlay(alignment: .topTrailing) {
-                                if !selecting { Menu { folderMenu(f) } label: { itemMenuLabel } }
-                            }
-                            .overlay {
-                                if isDropTarget(f.id) {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(Theme.ink, lineWidth: 3).padding(-4)
-                                        .background(Theme.lavender.opacity(0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous).inset(by: -4))
-                                        .allowsHitTesting(false)
+    // Frontières de types stables : préserver les ancres et les gestes de la grille.
+    private var librarySurface: AnyView {
+        AnyView(
+            ZStack(alignment: .bottom) {
+                AppBackground()
+                if subfolders.isEmpty && docs.isEmpty && folderID == nil && store.trashedDocuments.isEmpty && store.trashedFolders.isEmpty {
+                    emptyState
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                        if folderID == nil { favoritesRow }
+                        if folderID != nil && dragItem != nil { parentDropZone }
+                        LazyVGrid(columns: columns, spacing: 24) {
+                            ForEach(Array(subfolders.enumerated()), id: \.element.id) { n, f in
+                                Button {
+                                    if Date() < suppressTapUntil { return }
+                                    if selecting { toggle(folder: f.id) } else { path.append(.folder(f.id)) }
+                                } label: {
+                                    FolderTile(folder: f, count: store.subfolders(of: f.id).count + store.documents(in: f.id).count)
+                                        .overlay(alignment: .topLeading) { if selecting { checkmark(selectedFolders.contains(f.id)) } }
                                 }
+                                .buttonStyle(PressStyle())
+                                // Appui long : sélection multiple ; puis glisser sur un dossier pour l'y ranger.
+                                // Posé avant le bouton ⋯ : maintenir ⋯ ouvre son menu sans lancer la sélection.
+                                .simultaneousGesture(liftGesture(MoveItem(id: f.id, kind: .folder)))
+                                .overlay(alignment: .topTrailing) {
+                                    if !selecting { Menu { folderMenu(f) } label: { itemMenuLabel } }
+                                }
+                                .overlay {
+                                    if isDropTarget(f.id) {
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(Theme.ink, lineWidth: 3).padding(-4)
+                                            .background(Theme.lavender.opacity(0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous).inset(by: -4))
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                                .scaleEffect(isDropTarget(f.id) ? 1.06 : 1)
+                                .opacity(dragItem?.id == f.id ? 0.35 : 1)
+                                .background(GeometryReader { g in
+                                    Color.clear.preference(key: DropFramesKey.self, value: [f.id: g.frame(in: .named("home"))])
+                                        .preference(key: SweepFramesKey.self, value: [f.id: g.frame(in: .global)])
+                                })
+                                .staggeredAppear(n)
+                                .transition(.scale(scale: 0.9).combined(with: .opacity))
                             }
-                            .scaleEffect(isDropTarget(f.id) ? 1.06 : 1)
-                            .opacity(dragItem?.id == f.id ? 0.35 : 1)
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: DropFramesKey.self, value: [f.id: g.frame(in: .named("home"))])
-                            })
-                            .staggeredAppear(n)
-                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                            ForEach(Array(docs.enumerated()), id: \.element.id) { n, doc in
+                                Button {
+                                    if Date() < suppressTapUntil { return }
+                                    if selecting { toggle(doc: doc.id) } else { path.append(.notebook(doc.id)) }
+                                } label: {
+                                    NotebookCover(doc: doc).zoomSource(doc.id, in: zoom)
+                                        .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
+                                }
+                                .buttonStyle(PressStyle())
+                                .accessibilityIdentifier("library.notebook.\(doc.id.uuidString)")
+                                .accessibilityValue(notebookDescription(doc))
+                                .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
+                                .overlay(alignment: .topTrailing) {
+                                    if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
+                                }
+                                .opacity(dragItem?.id == doc.id ? 0.35 : 1)
+                                .background(GeometryReader { g in
+                                    Color.clear.preference(key: SweepFramesKey.self, value: [doc.id: g.frame(in: .global)])
+                                })
+                                .staggeredAppear(subfolders.count + n)
+                                .transition(.scale(scale: 0.9).combined(with: .opacity))
+                            }
                         }
-                        ForEach(Array(docs.enumerated()), id: \.element.id) { n, doc in
-                            Button {
-                                if Date() < suppressTapUntil { return }
-                                if selecting { toggle(doc: doc.id) } else { path.append(.notebook(doc.id)) }
-                            } label: {
-                                NotebookCover(doc: doc).zoomSource(doc.id, in: zoom)
-                                    .overlay(alignment: .topLeading) { if selecting { checkmark(selectedDocs.contains(doc.id)) } }
-                            }
-                            .buttonStyle(PressStyle())
-                            .accessibilityIdentifier("library.notebook.\(doc.id.uuidString)")
-                            .accessibilityValue(notebookDescription(doc))
-                            .simultaneousGesture(liftGesture(MoveItem(id: doc.id, kind: .document)))
-                            .overlay(alignment: .topTrailing) {
-                                if !selecting { Menu { menu(for: doc) } label: { itemMenuLabel } }
-                            }
-                            .opacity(dragItem?.id == doc.id ? 0.35 : 1)
-                            .staggeredAppear(subfolders.count + n)
-                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 110)
+                        .animation(Motion.snappy, value: docs.map(\.id))
+                        .animation(Motion.snappy, value: subfolders.map(\.id))
                         }
+                        .background(TwoFingerSelectionBridge(onSweep: selectSweep, onActive: { active in
+                            sweepActive = active
+                            if active { suppressTapUntil = Date().addingTimeInterval(2) }
+                            else { suppressTapUntil = Date().addingTimeInterval(0.35) }
+                        }))
+                        .onPreferenceChange(SweepFramesKey.self) { sweepFrames = $0 }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 110)
-                    .animation(Motion.snappy, value: docs.map(\.id))
-                    .animation(Motion.snappy, value: subfolders.map(\.id))
-                    }
-                    .coordinateSpace(name: "home")
-                    .onPreferenceChange(DropFramesKey.self) { dropFrames = $0 }
-                    .overlay(alignment: .topLeading) { dragPreview }
+                    .scrollDisabled(dragItem != nil)
+                    .refreshable { store.load() }
                 }
-                .scrollDisabled(dragItem != nil)
-                .refreshable { store.load() }
-            }
-
-            VStack(spacing: 8) {
-                if selecting {
-                    ScrollView(.horizontal, showsIndicators: false) { selectionBar }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                HStack(spacing: 10) {
-                    Button { endSelection(); path.append(.trash) } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "trash")
-                            if !store.trashedDocuments.isEmpty {
-                                Text("\(store.trashedDocuments.count)").monospacedDigit()
-                            }
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 42, minHeight: 44)
-                        .padding(.horizontal, 8)
+    
+                VStack(spacing: 8) {
+                    if selecting {
+                        ScrollView(.horizontal, showsIndicators: false) { selectionBar }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .buttonStyle(PressStyle())
-                    .glassCapsule(interactive: true)
-                    .accessibilityLabel("Corbeille, \(store.trashedDocuments.count) carnets")
-                    .tip("Corbeille", "Retrouver les carnets supprimés ou vider la corbeille.", icon: "trash")
-                    Spacer(minLength: 0)
-                    if !selecting {
-                    ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                    if !Platform.isMac {
-                        Button { PhotoMode.shared.showPicker = true } label: {
-                            Label("Mode photo", systemImage: "camera.fill")
-                                .font(.headline).foregroundStyle(.white)
-                                .padding(.horizontal, 22).padding(.vertical, 16)
+                    HStack(spacing: 10) {
+                        Button { endSelection(); path.append(.trash) } label: {
+                            HStack(spacing: 5) {
+                                TrashDropIcon(open: isDropTarget(Self.trashDrop))
+                                    .frame(width: 23, height: 25)
+                                let count = store.trashedDocuments.count + store.trashedFolders.count
+                                if count > 0 { Text("\(count)").monospacedDigit() }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 42, minHeight: 44)
+                            .padding(.horizontal, 8)
                         }
                         .buttonStyle(PressStyle())
-                        .glassCapsule(tint: Theme.ink, interactive: true)
-                        .accessibilityIdentifier("library.photoMode")
-                    }
-                    Button { newNotebookRequest = NewNotebookRequest() } label: {
-                        Label("Nouveau carnet", systemImage: "plus")
-                            .font(.headline).foregroundStyle(.white)
-                            .padding(.horizontal, 28).padding(.vertical, 16)
-                    }
-                    .buttonStyle(PressStyle())
-                    .glassCapsule(tint: .indigo, interactive: true)
-                }
-                    HStack(spacing: 10) {
+                        .glassCapsule(interactive: true)
+                        .accessibilityLabel("Corbeille, \(store.trashedDocuments.count + store.trashedFolders.count) éléments")
+                        .tip("Corbeille", "Glisse les carnets et dossiers ici, ou touche pour les retrouver.", icon: "trash")
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: DropFramesKey.self, value: [Self.trashDrop: g.frame(in: .named("home"))])
+                        })
+                        .scaleEffect(isDropTarget(Self.trashDrop) ? 1.22 : 1)
+                        .animation(reduceMotion ? nil : Motion.snappy, value: isDropTarget(Self.trashDrop))
+                        Spacer(minLength: 0)
+                        if !selecting {
+                        ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
                         if !Platform.isMac {
-                            Button { PhotoMode.shared.showPicker = true } label: { Image(systemName: "camera.fill").frame(width: 44, height: 44) }
-                                .glassCapsule(tint: Theme.ink, interactive: true)
-                                .accessibilityLabel("Mode photo")
-                        }
-                        Button { newNotebookRequest = NewNotebookRequest() } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
-                            .glassCapsule(tint: .indigo, interactive: true)
-                            .accessibilityLabel("Nouveau carnet")
-                    }
-                    .foregroundStyle(.white)
-                    }
-                    }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-            }
-        .navigationTitle(folder?.name ?? "Mes carnets")
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                // Accès directs, sans passer par un menu.
-                Button { if selecting { endSelection() } else { beginSelection() } } label: {
-                    Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
-                }
-                .accessibilityLabel(selecting ? "Quitter la sélection" : "Sélection multiple")
-                .tip("Sélection multiple", "Sélectionner plusieurs carnets ou dossiers.", icon: "checkmark.circle")
-                Button { editingFolder = LibraryFolder(name: "", parentID: folderID) } label: {
-                    Image(systemName: "folder.badge.plus")
-                }
-                .accessibilityLabel(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier")
-                .tip("Nouveau dossier", "Créer un dossier dans cet emplacement.", icon: "folder.badge.plus")
-                Button { importIsPDF = true; showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
-                    .accessibilityLabel("Importer un PDF")
-                    .tip("Importer un PDF", "Choisir un fichier PDF dans Fichiers.", icon: "arrow.down.doc")
-                Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
-                    .accessibilityLabel("Flashcards")
-                    .tip("Flashcards", "Réviser les cartes de tes carnets.", icon: "rectangle.on.rectangle.angled")
-                Menu {
-                    Button("Nouveau carnet", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest() }
-                    Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
-                    Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
-                } label: { Image(systemName: "plus.circle") }
-                .accessibilityLabel("Ajouter")
-                .tip("Ajouter", "Créer un carnet, un cours ou importer une sauvegarde.", icon: "plus.circle")
-                if folderID == nil {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape")
-                            .overlay(alignment: .topTrailing) {
-                                if AppUpdater.shared.availableVersion != nil {
-                                    Circle().fill(.indigo).frame(width: 8, height: 8)
-                                        .offset(x: 4, y: -3)
-                                }
+                            Button { PhotoMode.shared.showPicker = true } label: {
+                                Label("Mode photo", systemImage: "camera.fill")
+                                    .font(.headline).foregroundStyle(.white)
+                                    .padding(.horizontal, 22).padding(.vertical, 16)
                             }
+                            .buttonStyle(PressStyle())
+                            .glassCapsule(tint: Theme.ink, interactive: true)
+                            .accessibilityIdentifier("library.photoMode")
+                        }
+                        Button { newNotebookRequest = NewNotebookRequest() } label: {
+                            Label("Nouveau carnet", systemImage: "plus")
+                                .font(.headline).foregroundStyle(.white)
+                                .padding(.horizontal, 28).padding(.vertical, 16)
+                        }
+                        .buttonStyle(PressStyle())
+                        .glassCapsule(tint: .indigo, interactive: true)
                     }
-                    .accessibilityLabel(AppUpdater.shared.availableVersion == nil ? "Réglages" : "Réglages, mise à jour disponible")
-                    .tip("Réglages", "Personnaliser l'application et gérer les sauvegardes.", icon: "gearshape")
+                        HStack(spacing: 10) {
+                            if !Platform.isMac {
+                                Button { PhotoMode.shared.showPicker = true } label: { Image(systemName: "camera.fill").frame(width: 44, height: 44) }
+                                    .glassCapsule(tint: Theme.ink, interactive: true)
+                                    .accessibilityLabel("Mode photo")
+                            }
+                            Button { newNotebookRequest = NewNotebookRequest() } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                                .glassCapsule(tint: .indigo, interactive: true)
+                                .accessibilityLabel("Nouveau carnet")
+                        }
+                        .foregroundStyle(.white)
+                        }
+                        }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                }
+            .coordinateSpace(name: "home")
+            .onPreferenceChange(DropFramesKey.self) { dropFrames = $0 }
+            .overlay(alignment: .topLeading) { dragPreview }
+            .onChange(of: liftActive) { _, active in
+                guard !active else { return }
+                // Un geste annulé ne doit pas laisser une grille bloquée.
+                DispatchQueue.main.async {
+                    guard !liftActive else { return }
+                    liftedID = nil
+                    dragItem = nil
                 }
             }
-        }
-        .sheet(item: $newNotebookRequest, onDismiss: {
-            guard let route = createdNotebookRoute else { return }
-            createdNotebookRoute = nil
-            path.append(contentsOf: route)
-        }) { req in
-            NewNotebookSheet(folderID: req.folder?.id ?? folderID, startAsLecture: req.asCourse) { id in
-                createdNotebookRoute = (req.folder.map { [.folder($0.id)] } ?? []) + [.notebook(id)]
-                newNotebookRequest = nil
+        )
+    }
+
+    // Le chrome de navigation conserve les mêmes commandes.
+    private var libraryNavigation: AnyView {
+        AnyView(
+            librarySurface
+            .navigationTitle(folder?.name ?? "Mes carnets")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    // Accès directs, sans passer par un menu.
+                    Button { if selecting { endSelection() } else { beginSelection() } } label: {
+                        Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .accessibilityLabel(selecting ? "Quitter la sélection" : "Sélection multiple")
+                    .tip("Sélection multiple", "Sélectionner plusieurs carnets ou dossiers.", icon: "checkmark.circle")
+                    Button { editingFolder = LibraryFolder(name: "", parentID: folderID) } label: {
+                        Image(systemName: "folder.badge.plus")
+                    }
+                    .accessibilityLabel(folderID == nil ? "Nouveau dossier" : "Nouveau sous-dossier")
+                    .tip("Nouveau dossier", "Créer un dossier dans cet emplacement.", icon: "folder.badge.plus")
+                    Button { importIsPDF = true; showPDFImporter = true } label: { Image(systemName: "arrow.down.doc") }
+                        .accessibilityLabel("Importer un PDF")
+                        .tip("Importer un PDF", "Choisir un fichier PDF dans Fichiers.", icon: "arrow.down.doc")
+                    Button { showFlashcardsHub = true } label: { Image(systemName: "rectangle.on.rectangle.angled") }
+                        .accessibilityLabel("Flashcards")
+                        .tip("Flashcards", "Réviser les cartes de tes carnets.", icon: "rectangle.on.rectangle.angled")
+                    Menu {
+                        Button("Nouveau carnet", systemImage: "book.closed") { newNotebookRequest = NewNotebookRequest() }
+                        Button("Nouveau cours avec diapos", systemImage: "rectangle.split.2x1") { newNotebookRequest = NewNotebookRequest(asCourse: true) }
+                        Button("Importer un carnet (.sidenotes)", systemImage: "square.and.arrow.down") { importIsPDF = false; showImporter = true }
+                    } label: { Image(systemName: "plus.circle") }
+                    .accessibilityLabel("Ajouter")
+                    .tip("Ajouter", "Créer un carnet, un cours ou importer une sauvegarde.", icon: "plus.circle")
+                    if folderID == nil {
+                        Button { showSettings = true } label: {
+                            Image(systemName: "gearshape")
+                                .overlay(alignment: .topTrailing) {
+                                    if AppUpdater.shared.availableVersion != nil {
+                                        Circle().fill(.indigo).frame(width: 8, height: 8)
+                                            .offset(x: 4, y: -3)
+                                    }
+                                }
+                        }
+                        .accessibilityLabel(AppUpdater.shared.availableVersion == nil ? "Réglages" : "Réglages, mise à jour disponible")
+                        .tip("Réglages", "Personnaliser l'application et gérer les sauvegardes.", icon: "gearshape")
+                    }
+                }
             }
-            .environment(store)
-        }
-        .sheet(item: $editingFolder) { f in FolderEditor(folder: f).environment(store) }
-        .sheet(item: $pdfToImport) { item in
-            PDFImportSheet(item: item, folderID: folderID) { id in
-                pdfToImport = nil
-                path.append(.notebook(id))
-            }
-            .environment(store)
-        }
-        .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
-        .sheet(item: $coverEditing) { t in CoverCustomizer(docID: t.id).environment(store) }
-        .sheet(isPresented: $movingSelection, onDismiss: { endSelection() }) {
-            MoveSheet(items: selectedFolders.map { MoveItem(id: $0, kind: .folder) } + selectedDocs.map { MoveItem(id: $0, kind: .document) })
+        )
+    }
+
+    // Présentations de carnets, dossiers et sélection.
+    private var libraryNotebookSheets: AnyView {
+        AnyView(
+            libraryNavigation
+            .sheet(item: $newNotebookRequest, onDismiss: {
+                guard let route = createdNotebookRoute else { return }
+                createdNotebookRoute = nil
+                path.append(contentsOf: route)
+            }) { req in
+                NewNotebookSheet(folderID: req.folder?.id ?? folderID, startAsLecture: req.asCourse) { id in
+                    createdNotebookRoute = (req.folder.map { [.folder($0.id)] } ?? []) + [.notebook(id)]
+                    newNotebookRequest = nil
+                }
                 .environment(store)
-        }
-        .alert("Supprimer \(selectedDocs.count + selectedFolders.count) élément\(selectedDocs.count + selectedFolders.count > 1 ? "s" : "") ?",
-               isPresented: $confirmDeleteSelection) {
-            Button("Annuler", role: .cancel) {}
-            Button("Supprimer", role: .destructive) {
-                for id in selectedDocs { store.deleteDocument(id) }
-                for id in selectedFolders { store.deleteFolder(id) }
-                endSelection()
             }
-        } message: {
-            Text("Les carnets vont à la corbeille (\(LibraryStore.trashDays) jours pour les restaurer). Le contenu des dossiers supprimés remonte d'un niveau.")
-        }
-        .animation(Motion.snappy, value: selecting)
-        .sheet(isPresented: $showFlashcardsHub) { FlashcardsHub().environment(store) }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(chooseDataFolder: { purpose in
-                dataFolderError = nil
-                DataFolderAction.choose(purpose, store: store) { message, _ in dataFolderError = message }
-            }, storageError: $dataFolderError).environment(store)
-        }
-        // Un seul sélecteur de fichiers pour cet écran (deux sélecteurs sur la même vue se gênent) :
-        // PDF ou carnet .sidenotes selon le bouton touché.
-        .nativeFileImporter(isPresented: Binding(get: { showImporter || showPDFImporter },
-                                           set: { if !$0 { showImporter = false; showPDFImporter = false } }),
-                      allowedContentTypes: importIsPDF ? [.pdf] : [.sidenotes]) { result in
-            let pdf = importIsPDF
-            showImporter = false; showPDFImporter = false
-            do {
-                let url = try result.get()
-                if pdf {
-                    // Copie locale (rapatrie aussi un PDF d'iCloud Drive pas encore téléchargé).
-                    let tmp = try PDFImporter.temporaryCopy(of: url)
-                    pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
-                } else {
-                    let id = try store.importNotebook(from: url)
-                    store.moveDocument(id, to: folderID)
+            .sheet(item: $editingFolder) { f in FolderEditor(folder: f).environment(store) }
+            .sheet(item: $pdfToImport) { item in
+                PDFImportSheet(item: item, folderID: folderID) { id in
+                    pdfToImport = nil
                     path.append(.notebook(id))
                 }
-            } catch {
-                store.reportError((pdf ? "Import du PDF impossible : " : "Import du carnet impossible : ") + error.localizedDescription)
+                .environment(store)
             }
-        }
-        .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
-            TextField("Titre", text: $renameText)
-            Button("Annuler", role: .cancel) {}
-            Button("OK") { if let id = renameID { store.rename(id, to: renameText) } }
-        }
-        .alert("Mettre ce carnet à la corbeille ?",
-               isPresented: Binding(get: { deleteDocID != nil }, set: { if !$0 { deleteDocID = nil } })) {
-            Button("Annuler", role: .cancel) {}
-            Button("Mettre à la corbeille", role: .destructive) { if let id = deleteDocID { store.deleteDocument(id) } }
-        } message: {
-            Text("Tu pourras le restaurer pendant \(LibraryStore.trashDays) jours.")
-        }
-        .alert("Supprimer ce dossier ?",
-               isPresented: Binding(get: { deleteFolderID != nil }, set: { if !$0 { deleteFolderID = nil } })) {
-            Button("Annuler", role: .cancel) {}
-            Button("Supprimer le dossier", role: .destructive) { if let id = deleteFolderID { store.deleteFolder(id) } }
-        } message: {
-            Text("Son contenu n'est pas supprimé : il remonte d'un niveau.")
-        }
+            .sheet(item: $moving) { item in MoveSheet(item: item).environment(store) }
+            .sheet(item: $coverEditing) { t in CoverCustomizer(docID: t.id).environment(store) }
+            .sheet(isPresented: $movingSelection, onDismiss: { endSelection() }) {
+                MoveSheet(items: selectedFolders.map { MoveItem(id: $0, kind: .folder) } + selectedDocs.map { MoveItem(id: $0, kind: .document) })
+                    .environment(store)
+            }
+            .alert("Supprimer \(selectedDocs.count + selectedFolders.count) élément\(selectedDocs.count + selectedFolders.count > 1 ? "s" : "") ?",
+                   isPresented: $confirmDeleteSelection) {
+                Button("Annuler", role: .cancel) {}
+                Button("Supprimer", role: .destructive) {
+                    for id in selectedDocs { store.deleteDocument(id) }
+                    for id in selectedFolders { store.deleteFolder(id) }
+                    endSelection()
+                }
+            } message: {
+                Text("Les carnets vont à la corbeille (\(LibraryStore.trashDays) jours pour les restaurer). Le contenu des dossiers supprimés remonte d'un niveau.")
+            }
+            .animation(Motion.snappy, value: selecting)
+        )
+    }
+
+    // Présentations de réglages, distinctes des importations.
+    private var librarySettingsSheets: AnyView {
+        AnyView(
+            libraryNotebookSheets
+            .sheet(isPresented: $showFlashcardsHub) { FlashcardsHub().environment(store) }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(chooseDataFolder: { purpose in
+                    dataFolderError = nil
+                    DataFolderAction.choose(purpose, store: store) { message, _ in dataFolderError = message }
+                }, storageError: $dataFolderError).environment(store)
+            }
+        )
+    }
+
+    // Importeur unique : mêmes Binding et traitement qu'avant.
+    private var libraryImporter: AnyView {
+        AnyView(
+            librarySettingsSheets
+            // Un seul sélecteur de fichiers pour cet écran (deux sélecteurs sur la même vue se gênent) :
+            // PDF ou carnet .sidenotes selon le bouton touché.
+            .nativeFileImporter(isPresented: Binding(get: { showImporter || showPDFImporter },
+                                               set: { if !$0 { showImporter = false; showPDFImporter = false } }),
+                          allowedContentTypes: importIsPDF ? [.pdf] : [.sidenotes]) { result in
+                let pdf = importIsPDF
+                showImporter = false; showPDFImporter = false
+                do {
+                    let url = try result.get()
+                    if pdf {
+                        // Copie locale (rapatrie aussi un PDF d'iCloud Drive pas encore téléchargé).
+                        let tmp = try PDFImporter.temporaryCopy(of: url)
+                        pdfToImport = PDFImportItem(url: tmp, name: url.deletingPathExtension().lastPathComponent)
+                    } else {
+                        let id = try store.importNotebook(from: url)
+                        store.moveDocument(id, to: folderID)
+                        path.append(.notebook(id))
+                    }
+                } catch {
+                    store.reportError((pdf ? "Import du PDF impossible : " : "Import du carnet impossible : ") + error.localizedDescription)
+                }
+            }
+        )
+    }
+
+    // Dialogues de confirmation, dans leur ordre d'origine.
+    var body: some View {
+        AnyView(
+            libraryImporter
+            .alert("Renommer", isPresented: Binding(get: { renameID != nil }, set: { if !$0 { renameID = nil } })) {
+                TextField("Titre", text: $renameText)
+                Button("Annuler", role: .cancel) {}
+                Button("OK") { if let id = renameID { store.rename(id, to: renameText) } }
+            }
+            .alert("Mettre ce carnet à la corbeille ?",
+                   isPresented: Binding(get: { deleteDocID != nil }, set: { if !$0 { deleteDocID = nil } })) {
+                Button("Annuler", role: .cancel) {}
+                Button("Mettre à la corbeille", role: .destructive) { if let id = deleteDocID { store.deleteDocument(id) } }
+            } message: {
+                Text("Tu pourras le restaurer pendant \(LibraryStore.trashDays) jours.")
+            }
+            .alert("Supprimer ce dossier ?",
+                   isPresented: Binding(get: { deleteFolderID != nil }, set: { if !$0 { deleteFolderID = nil } })) {
+                Button("Annuler", role: .cancel) {}
+                Button("Supprimer le dossier", role: .destructive) { if let id = deleteFolderID { store.deleteFolder(id) } }
+            } message: {
+                Text("Son contenu n'est pas supprimé : il remonte d'un niveau.")
+            }
+        )
     }
 
     // MARK: Glisser-déposer
@@ -431,10 +498,13 @@ struct FolderContentView: View {
     private func liftGesture(_ item: MoveItem) -> some Gesture {
         LongPressGesture(minimumDuration: 0.4)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("home")))
+            .updating($liftActive) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
             .onChanged { value in
                 // `.first(true)` = le doigt vient de se poser (simple toucher possible) : on ne fait RIEN.
                 // `.second` = l'appui long a réussi : sélection, puis glisser.
-                guard case .second(true, let d) = value else { return }
+                guard !sweepActive, case .second(true, let d) = value else { return }
                 if liftedID != item.id {
                     liftedID = item.id
                     // Le toucher qui termine l'appui long n'ouvre pas le carnet (sécurité : 2 s au plus).
@@ -449,20 +519,35 @@ struct FolderContentView: View {
                     dragPoint = d.location
                 }
             }
-            .onEnded { _ in
+            .onEnded { value in
                 liftedID = nil
+                guard !sweepActive, case .second(true, let final?) = value else {
+                    dragItem = nil
+                    return
+                }
+                dragPoint = final.location
                 suppressTapUntil = Date().addingTimeInterval(0.4)
                 guard let item = dragItem else { return }
                 let target = currentDropTarget
                 withAnimation(Motion.snappy) { dragItem = nil }
                 guard let target else { return }
-                let dest: UUID? = target == Self.parentDrop ? folder?.parentID : target
                 var docsToMove = selectedDocs, foldersToMove = selectedFolders
                 if item.kind == .document { docsToMove.insert(item.id) } else { foldersToMove.insert(item.id) }
-                foldersToMove.remove(target)
-                withAnimation(Motion.snappy) {
-                    for id in docsToMove { store.moveDocument(id, to: dest) }
-                    for id in foldersToMove { store.moveFolder(id, to: dest) }
+                if target == Self.trashDrop {
+                    let saved = withAnimation(reduceMotion ? nil : Motion.snappy) {
+                        store.trashItems(documents: docsToMove, folders: foldersToMove)
+                    }
+                    guard saved else {
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                        return
+                    }
+                } else {
+                    let dest: UUID? = target == Self.parentDrop ? folder?.parentID : target
+                    foldersToMove.remove(target)
+                    withAnimation(Motion.snappy) {
+                        for id in docsToMove { store.moveDocument(id, to: dest) }
+                        for id in foldersToMove { store.moveFolder(id, to: dest) }
+                    }
                 }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 endSelection()
@@ -472,8 +557,10 @@ struct FolderContentView: View {
     /// Dossier (ou zone « dossier parent ») sous le doigt.
     private var currentDropTarget: UUID? {
         guard let item = dragItem else { return nil }
+        // Priorité à la corbeille fixe par-dessus la grille défilante.
+        if dropFrames[Self.trashDrop]?.insetBy(dx: -12, dy: -12).contains(dragPoint) == true { return Self.trashDrop }
         return dropFrames.first { id, r in
-            r.contains(dragPoint) && id != item.id && !(selectedFolders.contains(id) && id != Self.parentDrop)
+            id != Self.trashDrop && r.contains(dragPoint) && id != item.id && !(selectedFolders.contains(id) && id != Self.parentDrop)
         }?.key
     }
 
@@ -544,6 +631,20 @@ struct FolderContentView: View {
             .foregroundStyle(on ? Color.white : Color.white, on ? Color.indigo : Color.black.opacity(0.25))
             .padding(6)
             .transition(.scale.combined(with: .opacity))
+    }
+
+    private func selectSweep(from: CGPoint, to: CGPoint) {
+        guard dragItem == nil else { return }
+        let hits = Set(sweepFrames.compactMap { id, rect in
+            SweepMath.crosses(rect.insetBy(dx: -4, dy: -4), from: from, to: to) ? id : nil
+        })
+        let d = hits.intersection(Set(docs.map(\.id))).subtracting(selectedDocs)
+        let f = hits.intersection(Set(subfolders.map(\.id))).subtracting(selectedFolders)
+        guard !d.isEmpty || !f.isEmpty else { return }
+        if !selecting { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        selecting = true
+        selectedDocs.formUnion(d)
+        selectedFolders.formUnion(f)
     }
 
     private func beginSelection(doc: UUID? = nil, folder: UUID? = nil) {
@@ -1188,11 +1289,27 @@ struct MoveSheet: View {
 struct TrashView: View {
     @Environment(LibraryStore.self) private var store
     @State private var confirmID: UUID?
+    @State private var confirmFolderID: UUID?
     @State private var emptyIDs: [UUID] = []
+    @State private var emptyFolderIDs: [UUID] = []
     @State private var confirmEmpty = false
 
     var body: some View {
         List {
+            if !store.trashedFolders.isEmpty {
+                Section("Dossiers") {
+                    ForEach(store.trashedFolders) { folder in
+                        Label(folder.name, systemImage: "folder.fill")
+                            .swipeActions(edge: .leading) {
+                                Button("Restaurer") { store.restoreFolder(folder.id) }.tint(.green)
+                            }
+                            .contextMenu {
+                                Button("Restaurer", systemImage: "arrow.uturn.backward") { store.restoreFolder(folder.id) }
+                                Button("Supprimer définitivement", systemImage: "trash", role: .destructive) { confirmFolderID = folder.id }
+                            }
+                    }
+                }
+            }
             Section {
                 ForEach(store.trashedDocuments) { doc in
                     let days = max(0, LibraryStore.trashDays - Calendar.current.dateComponents([.day], from: doc.deletedAt ?? .now, to: .now).day!)
@@ -1212,7 +1329,7 @@ struct TrashView: View {
                     }
                 }
             } footer: {
-                Text("Les carnets restent ici \(LibraryStore.trashDays) jours. Glisse vers la droite pour restaurer.")
+                Text("Les carnets supprimés seuls restent ici \(LibraryStore.trashDays) jours. Les dossiers et leur contenu restent restaurables jusqu'à suppression définitive confirmée. Glisse vers la droite pour restaurer.")
             }
         }
         .navigationTitle("Corbeille")
@@ -1220,21 +1337,29 @@ struct TrashView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Vider la corbeille", role: .destructive) {
                     emptyIDs = store.trashedDocuments.map(\.id)
+                    emptyFolderIDs = store.trashedFolders.map(\.id)
                     confirmEmpty = true
                 }
-                .disabled(store.trashedDocuments.isEmpty)
+                .disabled(store.trashedDocuments.isEmpty && store.trashedFolders.isEmpty)
             }
         }
         .alert("Vider la corbeille ?", isPresented: $confirmEmpty) {
-            Button("Annuler", role: .cancel) { emptyIDs = [] }
+            Button("Annuler", role: .cancel) { emptyIDs = []; emptyFolderIDs = [] }
             Button("Supprimer définitivement", role: .destructive) {
                 let stillTrashed = Set(store.trashedDocuments.map(\.id))
                 for id in emptyIDs where stillTrashed.contains(id) { store.deletePermanently(id) }
-                emptyIDs = []
+                for id in emptyFolderIDs { store.deleteTrashedFolderPermanently(id) }
+                emptyIDs = []; emptyFolderIDs = []
             }
         } message: {
-            Text("Supprimer définitivement \(emptyIDs.count) carnet(s) de la corbeille ? Les sauvegardes externes ne seront pas effacées.")
+            Text("Supprimer définitivement \(emptyIDs.count) carnet(s) et \(emptyFolderIDs.count) dossier(s), contenu compris ? Les sauvegardes externes ne seront pas effacées.")
         }
+        .alert("Supprimer définitivement ce dossier et tout son contenu ?", isPresented: Binding(get: { confirmFolderID != nil }, set: { if !$0 { confirmFolderID = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer définitivement", role: .destructive) {
+                if let id = confirmFolderID { store.deleteTrashedFolderPermanently(id) }
+            }
+        } message: { Text("Cette action ne peut pas être annulée. Les sauvegardes externes ne sont pas effacées.") }
         .confirmationDialog("Supprimer définitivement ?", isPresented: Binding(get: { confirmID != nil }, set: { if !$0 { confirmID = nil } }),
                             titleVisibility: .visible) {
             Button("Supprimer définitivement", role: .destructive) { if let id = confirmID { store.deletePermanently(id) } }
@@ -1504,5 +1629,29 @@ struct FavoriteBadge: View {
             .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
             .accessibilityLabel("Favori")
+    }
+}
+
+/// Corbeille en deux parties : le couvercle s'ouvre au passage du groupe déplacé.
+private struct TrashDropIcon: View {
+    let open: Bool
+    var body: some View {
+        ZStack(alignment: .top) {
+            Path { p in
+                p.move(to: CGPoint(x: 4, y: 8)); p.addLine(to: CGPoint(x: 6, y: 23))
+                p.addQuadCurve(to: CGPoint(x: 8, y: 24), control: CGPoint(x: 6, y: 24))
+                p.addLine(to: CGPoint(x: 15, y: 24)); p.addQuadCurve(to: CGPoint(x: 17, y: 23), control: CGPoint(x: 17, y: 24))
+                p.addLine(to: CGPoint(x: 19, y: 8)); p.closeSubpath()
+                p.move(to: CGPoint(x: 9, y: 12)); p.addLine(to: CGPoint(x: 9, y: 20))
+                p.move(to: CGPoint(x: 14, y: 12)); p.addLine(to: CGPoint(x: 14, y: 20))
+            }.stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+            Path { p in
+                p.move(to: CGPoint(x: 2, y: 7)); p.addLine(to: CGPoint(x: 21, y: 7))
+                p.move(to: CGPoint(x: 8, y: 7)); p.addLine(to: CGPoint(x: 8, y: 3))
+                p.addLine(to: CGPoint(x: 15, y: 3)); p.addLine(to: CGPoint(x: 15, y: 7))
+            }.stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                .rotationEffect(.degrees(open ? -43 : 0), anchor: .topLeading)
+                .offset(y: open ? -4 : 0)
+        }.accessibilityHidden(true)
     }
 }

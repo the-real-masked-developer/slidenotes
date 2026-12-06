@@ -311,7 +311,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
 - **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
   - **Raccourcis tactiles** : **2 tapes rapides à deux doigts** = annuler, **à trois doigts** = rétablir. Désactivable dans *⋯ › Carnet*.
-- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. Dans ⋯, le bouton de collage natif iOS charge le contenu autorisé sans bloquer l'interface pendant le transfert.
+- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : maintiens une zone vide de la page, puis touche **Coller**. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. iOS peut demander une autorisation lors du collage depuis une autre application.
 - **Icônes des objets toujours à la même taille** : la mini-barre et les poignées d'une photo, d'une image, d'un texte ou d'un tableau gardent la taille des icônes de la barre d'outils, quel que soit le zoom.
 - **Barres flottantes** : gris chaud uni, pour qu'elles se distinguent de la page.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
@@ -336,8 +336,7 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 | Réglage | Effet |
 |---|---|
 | **Moteur : GPen T** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
-| **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
-| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
+| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
 Le moteur maison (GPen T) :
@@ -352,7 +351,7 @@ Le moteur maison (GPen T) :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / GPen T** (GPen T par défaut). Couper la pression ou l'inclinaison fait passer par GPen T.
+**Moteur** : GPen T est le seul mode de tracé proposé. Les anciennes écritures restent lisibles et modifiables ; pression et inclinaison restent réglables.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
@@ -813,6 +812,14 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 06/12/2026 | **#59 (validation RG-77)** : test de choix du papier et de la couverture plus précis pendant le défilement du formulaire ; aucune modification de l’application ni des choix proposés. |
+| 06/12/2026 | **#59 (correctif candidat RG-75)** : zones tactiles distinctes pour Cours et Photo ; priorité aux extrémités fixes de la barre. Aucun changement de données ou de maquette. Validation CI et iPad requise. |
+| 06/12/2026 | **#59 (correctif compilation)** : découpage technique de la bibliothèque, sans modification de l'interface ni des gestes ; nouvelle compilation requise. |
+| 05/12/2026 | **#59 (candidat, consolidation)** : déplacer aussi un tableau en mode Texte via sa poignée ; la police du carnet est respectée par les styles intégrés. Annulation de geste et sécurité des données renforcées. |
+| 05/12/2026 | **#59 (candidat, étape 4)** : sélection multiple par balayage à deux doigts dans la bibliothèque et le volet Pages ; corbeille animée par glisser-déposer, dossiers restaurables avec leur contenu. Les dossiers restent dans la corbeille jusqu'à suppression définitive confirmée ; les carnets supprimés seuls gardent la durée de 30 jours. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 3)** : maintien-déplacement tableau hors texte, police/taille propres au carnet, gomme partielle plus robuste. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 2)** : barre fixe validée V2, disquette, collage par appui long. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 1)** : moteur GPen T seul, déplacement des pages par identifiants stables, gribouillage plus accessible, insertion de tableau sans changer d'outil, retrait de la palette générique sur image/tableau. En attente de compilation et validation sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
 | 05/12/2026 | **Correctif création (candidat)** : un seul interrupteur « Afficher bordures et fonds des notes » ; création du carnet complet en un enregistrement initial, ouverture après fermeture du formulaire, possibilité de réessayer l'enregistrement sans dupliquer le carnet. |
 | 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
@@ -915,7 +922,7 @@ Sidenotes/
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
 
 ### GPen T — moteur expérimental
-Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'ancien moteur a été retiré ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
+GPen T est le seul moteur de tracé proposé ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
 
 - **Marges clavier par page :** règle la largeur de la zone de texte dans la barre clavier, indépendamment des styles de paragraphe. Le réglage est enregistré avec la page, avec redistribution du texte et annulation/rétablissement.
 

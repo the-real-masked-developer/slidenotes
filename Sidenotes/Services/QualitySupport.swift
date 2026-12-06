@@ -231,7 +231,7 @@ enum InkMath {
     }
 }
 
-/// « Gribouiller pour effacer » : un vrai va-et-vient serré (≥ 4 allers-retours qui balaient presque toute la zone).
+/// « Gribouiller pour effacer » : un vrai va-et-vient serré (≥ 3 allers-retours qui balaient presque toute la zone).
 /// L'écriture, même liée ou rapide, avance : elle n'en fait jamais autant sur toute sa largeur.
 enum ScribbleShape {
     static func isZigzag(_ pts: [CGPoint]) -> Bool {
@@ -261,7 +261,8 @@ enum ScribbleShape {
         let full = sweeps.filter { $0 >= span * 0.55 }.count
         var length: CGFloat = 0
         for (a, c) in zip(pts, pts.dropFirst()) { length += hypot(c.x - a.x, c.y - a.y) }
-        return full >= 8 && length > span * 6 && cross <= span * 0.9
+        // Trois allers-retours francs suffisent ; garder les garde-fous contre l’écriture normale.
+        return full >= 6 && length > span * 5 && cross <= span * 0.9
     }
 }
 
@@ -277,6 +278,15 @@ enum ReorderMath {
     static func destination(from: Int, gap: Int) -> Int? {
         guard gap != from, gap != from + 1 else { return nil }
         return gap > from ? gap - 1 : gap
+    }
+
+    /// Déplacement relatif par identifiants : si un élément a disparu, annuler sans modifier la liste.
+    static func movingIDs<T: Hashable>(_ values: [T], selected: Set<T>, target: T, after: Bool) -> [T] {
+        let known = Set(values)
+        guard known.count == values.count, !selected.isEmpty, selected.isSubset(of: known),
+              let index = values.firstIndex(of: target) else { return values }
+        let sources = IndexSet(values.indices.filter { selected.contains(values[$0]) })
+        return moving(values, sources: sources, gap: index + (after ? 1 : 0))
     }
 
     /// Même sémantique que Array.move : le gap est exprimé avant retrait.
@@ -1381,7 +1391,8 @@ struct LectureNoteOverride: Codable, Equatable {
 enum NotebookFormat {
     /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
     // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
-    static let current = 4
+    // 5 : choix typographiques propres au carnet, protégés des clients antérieurs.
+    static let current = 5
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }
@@ -1459,5 +1470,40 @@ struct PressureCurve: Equatable, Sendable {
         let t = x - Double(i), u = 1 - t, s = segment(i)
         let y = u*u*u*s.start + 3*u*u*t*s.control1 + 3*u*t*t*s.control2 + t*t*t*s.end
         return CGFloat(min(s.end, max(s.start, y)))
+    }
+}
+
+/// Traversée d'une case par un segment de balayage, même entre deux événements espacés.
+enum SweepMath {
+    static func crosses(_ rect: CGRect, from a: CGPoint, to b: CGPoint) -> Bool {
+        guard !rect.isNull, !rect.isEmpty, [a.x, a.y, b.x, b.y].allSatisfy({ $0.isFinite }) else { return false }
+        var lo: CGFloat = 0, hi: CGFloat = 1
+        let axes: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (a.x, b.x - a.x, rect.minX, rect.maxX),
+            (a.y, b.y - a.y, rect.minY, rect.maxY)
+        ]
+        for (start, delta, minimum, maximum) in axes {
+            if abs(delta) < 0.000001 {
+                if start < minimum || start > maximum { return false }
+            } else {
+                let t1 = (minimum - start) / delta, t2 = (maximum - start) / delta
+                lo = max(lo, min(t1, t2)); hi = min(hi, max(t1, t2))
+                if lo > hi { return false }
+            }
+        }
+        return true
+    }
+}
+
+/// Remonter les parents par UUID en tolérant les cycles ou un parent absent.
+enum FolderHierarchy {
+    static func hasAncestor(_ start: UUID?, parent: (UUID) -> UUID?, matches: (UUID) -> Bool) -> Bool {
+        var current = start
+        var visited = Set<UUID>()
+        while let id = current, visited.insert(id).inserted {
+            if matches(id) { return true }
+            current = parent(id)
+        }
+        return false
     }
 }

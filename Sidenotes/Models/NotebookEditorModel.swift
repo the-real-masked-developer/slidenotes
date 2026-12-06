@@ -177,7 +177,8 @@ final class NotebookEditorModel {
 
     /// Tracé stabilisé en direct (sinon : tracé natif PencilKit, sans filtre).
     /// Moteur d'écriture maison (stabilisation activée) : stylo bille et stylo plume.
-    var penEngine: PenEngineChoice = .gpenT { didSet { savePrefs() } }
+    // #59 : les nouveaux gestes utilisent exclusivement GPen T ; les anciennes encres restent lisibles.
+    let penEngine: PenEngineChoice = .gpenT
     var penEngineOn: Bool { penEngine != .native }
     var usesGPenT: Bool { liveStabilization && (tool == .pen || tool == .highlighter) }
     // Les quatre mines GPen T sont indépendantes pour chaque type de plume.
@@ -315,6 +316,7 @@ final class NotebookEditorModel {
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
         if tool == .hand && !showHandTool { tool = .pen }
         store.repairKeyboardPages(docID)
+        typingStyle = notebookTypingStyle
         reload(keepInk: false)
     }
 
@@ -629,7 +631,17 @@ final class NotebookEditorModel {
 
     func boxesBinding(_ page: UUID) -> Binding<[TextBox]> {
         Binding(get: { self.textBoxes[page] ?? [] },
-                set: { self.textBoxes[page] = $0; self.scheduleSave() })
+                set: { boxes in
+                    let previous = self.textBoxes[page] ?? []
+                    self.textBoxes[page] = boxes
+                    if let id = self.selectedBoxID, let before = previous.first(where: { $0.id == id }),
+                       let after = boxes.first(where: { $0.id == id }) {
+                        let font = before.fontFamily != after.fontFamily ? after.fontFamily : nil
+                        let size = before.fontSize != after.fontSize ? after.fontSize : nil
+                        if font != nil || size != nil { self.setNotebookTypography(font: font, size: size) }
+                    }
+                    self.scheduleSave()
+                })
     }
 
     func addBox(on page: UUID, at point: CGPoint) {
@@ -637,6 +649,8 @@ final class NotebookEditorModel {
         let pageWidth = slide(page)?.pageWidth ?? PageMetrics.width
         var box = TextBox(center: CGPoint(x: min(max(point.x, 80), pageWidth - 80), y: point.y), colorHex: color)
         box.autoFit = true                       // page de taille fixe : la police s'ajuste si le texte arrive en bas
+        box.fontFamily = notebookTypingStyle.font
+        box.fontSize = notebookTypingStyle.size
         // En portrait, une zone clavier par emplacement, indépendante de la photo qui le remplit.
         if let lt = slide(page)?.lecture, !lt.landscape,
            let index = lt.noteRegions.firstIndex(where: { $0.contains(point) }) {
@@ -650,9 +664,6 @@ final class NotebookEditorModel {
             box.autoFit = nil
             box.width = layout.innerSize.width
             box.center = CGPoint(x: layout.bounds.midX, y: layout.bounds.midY)
-            box.fontFamily = UserDefaults.standard.string(forKey: "keyboard.font") ?? NoteFonts.defaultID
-            let size = UserDefaults.standard.object(forKey: "keyboard.size") as? Double ?? 14
-            box.fontSize = CGFloat(min(36, max(8, size)))
             // Réutiliser une unique zone libre ancienne entièrement contenue dans le bloc,
             // sans fusionner les textes ou supprimer les anciens objets.
             let candidates = (textBoxes[page] ?? []).filter { old in
@@ -829,6 +840,8 @@ final class NotebookEditorModel {
 
     func flushTables() {
         tableSaveTask?.cancel()
+        // Un tableau soulevé appartient encore à sa page avant le dépôt.
+        guard directDragPreview == nil || selection?.tables.isEmpty != false else { return }
         let drafts = tableDrafts
         for (page, list) in drafts { store.setTables(list, page: page, in: docID) }
         tableDrafts = [:]
@@ -850,9 +863,23 @@ final class NotebookEditorModel {
         setTables(tables(page) + [table], on: page)
         fitIntoPage(page, only: [table.id])      // page pleine : remonté dans la page
         flushTables()
-        tool = .text
-        focusTableCell = CellRef(table: table.id, row: 0, column: 0)
-        toast = "Tableau ajouté · touche une case pour écrire"
+        commit()
+        // Ne pas changer l’outil ni ouvrir le clavier à la création.
+        toast = "Tableau ajouté · outil Texte pour écrire dans une case"
+    }
+
+    /// Poignée de maintien-déplacement en mode Texte : pas de mutation avant le dépôt.
+    func moveTable(_ id: UUID, on page: UUID, by delta: CGSize) {
+        guard delta.width.isFinite, delta.height.isFinite,
+              hypot(delta.width, delta.height) > 3,
+              tables(page).contains(where: { $0.id == id }) else { return }
+        updateTable(id, on: page) {
+            $0.origin.x += delta.width
+            $0.origin.y += delta.height
+        }
+        fitIntoPage(page, only: [id])
+        flushTables()
+        commit()
     }
 
     func updateTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) {
@@ -1026,6 +1053,19 @@ final class NotebookEditorModel {
     @ObservationIgnored private var richCommitTask: Task<Void, Never>?
     var activeRichPage: UUID?                  // page clavier en cours d'écriture
     var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
+    @ObservationIgnored var insertionStyle: RichStyle?
+    @ObservationIgnored var applyingTypingStyle = false
+
+    var notebookTypingStyle: RichStyle {
+        var style = RichText.defaultStyle
+        if let font = document?.typingFont { style.font = font }
+        if let size = document?.typingSize, size.isFinite { style.size = min(96, max(6, size)) }
+        return style
+    }
+
+    private func setNotebookTypography(font: String?, size: CGFloat?) {
+        store.setNotebookTypography(font: font, size: size, for: docID)
+    }
     var richFocus: RichFocus?                  // demande consommée une fois le curseur placé
     @ObservationIgnored private var richFocusSequence = 0
     @ObservationIgnored var flushPendingRichEdit: (() -> Void)?
@@ -1198,11 +1238,20 @@ final class NotebookEditorModel {
     }
 
     /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.
-    func applyRichStyle(paragraph: Bool = false, _ change: (inout RichStyle) -> Void) {
+    func applyRichStyle(paragraph: Bool = false, persistTypography: Bool = false, _ change: (inout RichStyle) -> Void) {
         flushPendingRichEdit?()
-        // N.B. : ne pas enregistrer ici la taille comme « taille de départ » (Réglages) : les styles (Titre…)
-        // se calculent à partir d'elle, et chaque application la doublait.
-        change(&typingStyle)
+        let previous = typingStyle
+        var next = previous
+        change(&next)
+        // Ne pas laisser un callback UIKit de sélection écraser le style en cours d'application.
+        applyingTypingStyle = true
+        defer { applyingTypingStyle = false }
+        typingStyle = next
+        insertionStyle = next
+        if persistTypography {
+            setNotebookTypography(font: previous.font != next.font ? next.font : nil,
+                                  size: previous.size != next.size ? next.size : nil)
+        }
         guard let tv = activeTextView, let page = activeRichPage else { return }
         let ns = tv.attributedText.string as NSString
         var range = tv.selectedRange
@@ -1220,7 +1269,8 @@ final class NotebookEditorModel {
             let kept = richTextChanged(page, m, cursor: sel.location)
             if kept.length != m.length { tv.attributedText = kept; tv.selectedRange = NSRange(location: min(sel.location, kept.length), length: 0) }
         }
-        tv.typingAttributes = typingStyle.attributes
+        typingStyle = next
+        tv.typingAttributes = next.attributes
     }
 
     /// Saut de page (ou de section : la nouvelle page commence par un titre). Le curseur passe sur la page suivante.
@@ -1230,11 +1280,11 @@ final class NotebookEditorModel {
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
         let at = min(tv.selectedRange.location, m.length)
         var next = typingStyle
-        if section { ParagraphKind.heading1.apply(&next) }
+        if section { ParagraphKind.heading1.apply(&next, notebook: notebookTypingStyle, overrideFont: document?.typingFont != nil, overrideSize: document?.typingSize != nil) }
         let insert = NSMutableAttributedString(string: RichText.pageBreak, attributes: typingStyle.attributes)
         insert.append(NSAttributedString(string: RichText.pageStart, attributes: next.attributes))
         m.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: insert)
-        if section { typingStyle = next }
+        if section { typingStyle = next; insertionStyle = next }
         tv.attributedText = m
         let cursor = at + insert.length
         let kept = richTextChanged(page, m, cursor: cursor)
@@ -1505,6 +1555,8 @@ final class NotebookEditorModel {
     }
 
     func saveNow(reloadOnMerge: Bool) {
+        // Un tableau soulevé ne doit jamais être enregistré comme supprimé.
+        if directDragPreview != nil, selection?.tables.isEmpty == false { finishDirectMediaDrag(cancelled: true) }
         flushRichText()
         if !tableDrafts.isEmpty {
             tableSaveTask?.cancel()
@@ -1640,9 +1692,20 @@ final class NotebookEditorModel {
     }
 
     func movePages(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let before = pageIDs
+        guard !source.isEmpty, source.allSatisfy({ before.indices.contains($0) }),
+              (0...before.count).contains(destination), !before.isEmpty else { return }
+        let target = before[min(destination, before.count - 1)]
+        movePages(Set(source.map { before[$0] }), relativeTo: target, after: destination == before.count)
+    }
+
+    /// Résoudre les identifiants après saveNow : une fusion iCloud peut avoir déplacé des indices.
+    func movePages(_ ids: Set<UUID>, relativeTo target: UUID, after: Bool) {
+        let active = currentPageID
         saveNow()
-        store.moveSlides(fromOffsets: source, toOffset: destination, in: docID)
+        guard store.moveSlides(ids, relativeTo: target, after: after, in: docID) else { return }
         reload()
+        if let active, let index = pageIDs.firstIndex(of: active) { scrollTo(index) }
     }
 
     func duplicatePage(_ id: UUID) {
@@ -1857,7 +1920,10 @@ final class NotebookEditorModel {
         for id in objectOrder(page).reversed() {
             if let p = pagePhotos[page]?.first(where: { $0.id == id }), p.frame.contains(point) { return id }
             if let image = pageImages[page]?.first(where: { $0.id == id }), image.frame.contains(point) { return id }
-            if tables(page).contains(where: { $0.id == id && $0.frame.contains(point) }) { return nil }
+            if tables(page).contains(where: { $0.id == id && $0.frame.contains(point) }) {
+                // Dans le mode Texte, les cellules conservent leur édition native.
+                return tool == .text ? nil : id
+            }
             if (textBoxes[page] ?? []).contains(where: { $0.id == id && ($0.lectureNoteLayout?.contains(point) ?? Self.frame(of: $0, pageHeight: height).contains(point)) }) { return nil }
         }
         return nil
@@ -1879,6 +1945,11 @@ final class NotebookEditorModel {
         } else if let image = pageImages[page]?.first(where: { $0.id == id }) {
             pageImages[page]?.removeAll { $0.id == id }
             s = Selection(pageID: page, strokes: [], boxes: [], images: [image],
+                          originalObjectOrder: order, bounds: .zero)
+        } else if let table = tables(page).first(where: { $0.id == id }) {
+            setTables(tables(page).filter { $0.id != id }, on: page)
+            tableSaveTask?.cancel()
+            s = Selection(pageID: page, strokes: [], boxes: [], images: [], tables: [table],
                           originalObjectOrder: order, bounds: .zero)
         } else { return false }
         s.bounds = selectionBounds(of: s)
@@ -1916,6 +1987,7 @@ final class NotebookEditorModel {
             selection = nil
             pagePhotos[s.pageID, default: []] += s.photos
             pageImages[s.pageID, default: []] += s.images
+            if !s.tables.isEmpty { setTables(tables(s.pageID) + s.tables, on: s.pageID) }
             if let order = s.originalObjectOrder { restoreObjectOrder(order, on: s.pageID) }
             inkVersion += 1
         } else {
@@ -3574,7 +3646,6 @@ final class NotebookEditorModel {
         loadingToolPrefs = true
         defer { loadingToolPrefs = false; savePrefs() }
         let d = UserDefaults.standard
-        let storedEngine = d.string(forKey: "tool.penEngineChoice").flatMap(PenEngineChoice.init(rawValue:))
         let rawGPen = d.dictionary(forKey: "tool.gpenWidths") as? [String: [Double]] ?? [:]
         let wasFive = !d.bool(forKey: "tool.widths4")
         let oldPenIndex = max(0, min(4, d.integer(forKey: "tool.penWidthIndex") + (d.bool(forKey: "tool.widths5") ? 0 : 1)))
@@ -3600,9 +3671,7 @@ final class NotebookEditorModel {
         if v2, let s = d.string(forKey: "tool.penStyle").flatMap(PenStyle.init(rawValue:)) { penStyle = s }
         if let l = d.string(forKey: "tool.lassoShape").flatMap(LassoShape.init(rawValue:)) { lassoShape = l }
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
-        // Les anciennes préférences de moteur non reconnues deviennent GPen T ; Natif reste au choix.
-        // Lire avant tout didSet (savePrefs écrit les valeurs courantes).
-        penEngine = storedEngine ?? .gpenT
+        // Les anciennes préférences de moteur, y compris Natif, migrent vers GPen T.
         gpenWidths = storedGPenWidths
         d.set(true, forKey: "tool.engineReset59")
         penStraight = d.bool(forKey: "tool.penStraight")

@@ -104,3 +104,15 @@
 - RG-65 : ne pas tester uniquement le chemin direct cours ou le carnet sans couverture. Tester les deux configurations exactes utilisateur depuis Nouveau carnet, titre vide, sélectionner réellement chaque option, confirmer ouverture et propriétés persistées après relance. Ne pas déduire une validation globale d'une campagne ciblée.
 
 - RG-66 : vérifier création et réouverture sur iPad physique avec l'IPA optimisée ; garder les frontières de types stables autour de l'éditeur, tester propagation de l'ancre du chrome fixe au volet Pages, ouverture/fermeture des présentations, barre flottante, sélection d'outil et état des onglets. Pas de migration ni réinitialisation de données.
+
+- RG-67/68/69 (#59) : jamais d'indices périmés après sauvegarde/merge ; réordonner par UUID et annuler si source/cible absente ; page active stable. Gomme multi-traits après sérialisation, pas uniquement dernier trait. GPen T seul pour nouveaux gestes, anciennes encres compatibles. Trois allers-retours, conserver tests négatifs manuscrits. Tableau sans autofocus ni changement d'outil, couleurs spécifiques et options des autres objets intactes. Validation physique obligatoire.
+
+- RG-70/71 (#59) : garder les frontières RG-66 ; trois groupes de chrome responsive avec Tableau/Galerie au centre, volet joint ; collage contextuel et permission système ; style d'insertion explicite et champs optionnels par carnet, pas d'écrasement global, texte existant intact ; déplacement et annulation de tableau en préservant les données. Gomme partielle multi-traits, modes, masques cumulés, export et sauvegarde ; tester sur iPad réel.
+
+- RG-72/73 : balayage strictement deux doigts, ne pas intercepter un tap/appui long/défilement à un doigt ; tester déplacement multiple après balayage, volet joint ; corbeille zone fixe avec cadre stable, aucune mutation hors cible, dossiers restaurables avec descendants et éléments individuellement supprimés inchangés, sauvegardes intactes et réduction de mouvement. Vérifier iCloud et appareils synchronisés.
+
+- RG-74 : vérifier compilation optimisée de la bibliothèque après refactorisation SwiftUI ; conserver la chaîne des présentations et alertes, le repère commun home, les préférences de cadres, sélection simple/multiple, glisser-déposer et importer. Ne pas déduire une validation physique d'une compilation verte.
+
+- RG-75 : les zones de Cours et Photo doivent rester séparées, accessibles et touchables quel que soit le défilement central. Tester l'accès direct aux réglages après réouverture d'un carnet et la persistance du choix OFF ; le menu alternatif ne remplace pas ce test. Vérifier portrait/paysage et petit écran sur appareil.
+
+- RG-77 : pour un formulaire avec carrousels et défilement imbriqués, isHittable seul ne garantit pas la visibilité du centre. Attendre la stabilité du cadre avant un toucher unique, conserver toutes les assertions de sélection et de persistance ; ne pas remplacer un parcours réel par une injection de préférence.

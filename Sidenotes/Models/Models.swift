@@ -661,6 +661,8 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
     var pressureCurve: [Double]? // nil : réponse historique linéaire
     var lectureNoteAppearance: LectureNoteAppearance?
+    var typingFont: String? = nil
+    var typingSize: CGFloat? = nil
 }
 
 /// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des
@@ -735,6 +737,7 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var parentID: UUID?
     var createdAt = Date()
     var favorite: Bool?
+    var deletedAt: Date? = nil       // racine d'un dossier mis à la corbeille, sans déplacer ses enfants
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }

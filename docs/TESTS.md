@@ -153,7 +153,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 
 ## 5. Écriture au stylet (STY)
 
-Faire ces tests avec **GPen T** et **Natif** (options du stylo › Moteur). Vérifier aussi la migration de l'ancien choix vers GPen T.
+Faire ces tests avec **GPen T**. Vérifier la migration de l'ancien choix Natif vers GPen T et la lecture/édition/export des anciennes encres.
 
 | ID | P | Étapes | Résultat attendu |
 |---|---|---|---|
@@ -510,6 +510,8 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 06/12/2026 | RG-77 : attendre la visibilité centrale et la stabilité du cadre de chaque option de création avant le toucher ; conserver les assertions de sélection et de persistance. |
+| 06/12/2026 | RG-75 : test de réouverture du cours renforcé (deux boutons distincts, touchables et sans chevauchement, ouverture des réglages puis persistance OFF). |
 | 05/12/2026 | CI-03 : quatre groupes UI équilibrés (encre incluse), attentes sur l'état réel au lieu de pauses fixes hors scénario ; aucun test ni assertion retiré. Essai « Coller » via l'écran abandonné (l'app ne répondait plus au test), toucher d'origine rétabli. |
 | 05/12/2026 | Nouvelle page comme la précédente : CAR-16, COURS-34, AUTO-20, testNewPageLikePrevious ; encadré des notes optionnel : COURS-35. |
 | 04/12/2026 | COURS-32 : défaut trouvé par le test automatique avant livraison (« Nouveau cours avec diapos » pouvait ouvrir la fenêtre réglée en « Carnet libre ») ; la fenêtre s'ouvre maintenant avec son réglage. |
@@ -667,3 +669,22 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - **RG-65 (parcours exacts demandés)** : testCreateExactPortraitLectureNotebook : lancement, Nouveau carnet, Cours avec diapos, Portrait, 2 diapos/page, titre laissé vide, couverture conservée, Minimal, Carte, New York, Ligné, Blanc, Portrait. testCreateExactLandscapeFreeNotebook : Nouveau carnet, Carnet libre, Sauge, Classique, Pastille, SF Pro, Quadrillé, Blanc, Paysage (titre non saisi, autres choix par défaut). Chaque option touchée et sélection vérifiée ; ouverture effective, une seule nouvelle tuile, même UUID après relance, propriétés réellement persistées exposées au résumé accessible, réouverture et captures. Après RG-64 isolé, campagne uniquement RG-64 et ces deux scénarios ; aucun autre test UI lancé sur cette branche. Appareil réel toujours nécessaire.
 
 - **RG-66 (v1.0.189, crash physique)** : rapport du 05/12 20:08 : EXC_BAD_ACCESS sur Stack Guard, thread principal, récursion du décodeur de types Swift depuis EditorScreen.editorSurface. Réutiliser les trois XCTest ciblés RG-64/65 (ouverture après Créer, fermeture, relance, réouverture, unicité et persistance) et compiler l'IPA Release. Sur iPad réel : ouvrir un carnet existant, créer libre/cours, importer PDF et .sidenotes, vérifier barre fixe/flottante, volet Pages joint au chrome, options, caméra, alertes et retour accueil. Pas de preuve de résolution physique à partir du simulateur.
+
+- **RG-67 (#59)** : sélection de pages non contiguës, déplacement avant/après, toutes les pages, marque-pages filtrés, suppression d'une source/cible et modification de l'ordre pendant sauvegarde ; annulation sans mutation, ordre et page active après réouverture. Tests purs d'identité ajoutés ; crash physique non reproduit.
+- **RG-68 (#59)** : étendre `testNativePenErasureKeepsStrokeGeometry` à trois traits déjà sérialisés ; un geste transversal doit supprimer les pixels des trois après sérialisation et conserver les zones intactes. Sur iPad : aperçu, levée, deuxième geste, annuler/rétablir, réouverture et export ; cause non établie, pas de correction de gomme dans cette étape.
+- **RG-69 (#59)** : trois allers-retours francs reconnus dans les deux orientations ; quatre balayages, écriture liée, mmm, lll, cercle et trait droit restent négatifs. Vérifier fausses détections et couverture du trait réel au Pencil. Anciennes préférences Natif → GPen T, réglages par type de stylo et lecture anciennes encres ; insertion tableau depuis chaque outil sans changement ni autofocus ; palette générique absente sur image/tableau uniquement, commandes de couleur du tableau conservées. Déplacement direct du tableau reste à réaliser.
+
+- RG-70 (#59) : géométrie barre V2 en portrait/paysage/compact : gauche Pages/disquette/loupe ; centre outils/tableau/galerie/IA éventuelle ; droite Cours/Photo ; seuls les outils centraux défilent. Volet joint au chrome. Collage : test existant migre du menu ⋯ au maintien sur page, même assertion de texte retrouvé après réouverture ; permission iOS conservée.
+
+- RG-71 (#59) : changer police et taille sans sélection, écrire, changer de taille immédiatement, saisir accents/IME, changer de page, fermer/réouvrir ; le choix explicite prime sur les réglages globaux sans reformater le contenu. Changer les valeurs dans un autre carnet ne modifie pas le premier. Vérifier format 5/lecture des anciens carnets, sauvegarde et sync. Maintenir un tableau hors mode Texte, déplacer, annuler, sauvegarder en cours de geste ; aucun tableau perdu, mode initial inchangé. Vérification physique obligatoire.
+
+- RG-72 (#59) : balayage à deux doigts sur carnets/dossiers et pages, non contigus, dans les deux orientations ; gestes à un doigt, appui long, menus, défilement, annulation et reprise préservés. Tests purs d'intersection de segment et ancêtres. Sur iPad : geste à deux doigts rapide/lent et boutons proches ; vérifier navigation et sélection.
+- RG-73 (#59) : dépôt individuel/groupe dans corbeille, retour hors cible sans suppression, couvercle/agrandissement et réduction des animations, dossier imbriqué avec carnet déjà en corbeille, restauration intégrale sans modifier les liens parents et sans réactiver les carnets supprimés individuellement. Relance, iCloud, sauvegarde, favoris, déplacements. Les carnets seuls gardent 30 jours ; dossiers conservés jusqu'à confirmation explicite de suppression définitive (aucune purge récursive automatique sur contenu iCloud non téléchargé). Tester échec de stockage et restauration. Tests physiques indispensables.
+
+- RG-71/73 : étendre le test de frappe à un changement de taille explicite et le test de décodage aux métadonnées de carnet (merge indépendant police/taille) et tombstone de dossier. Poignée de déplacement en mode Texte, annulation et maintien hors texte, sauvegarde pendant le geste ; tester restauration et absence de suppression en cas d'erreur.
+
+- RG-74 (#59) : après l'échec de compilation SwiftUI de LibraryView:416 sur 645b1e3, compiler l'IPA optimisée et la suite iPad. Rejouer les tests existants d'ouverture, maintien, favoris, création, import et persistance ; sur appareil vérifier aussi les deux nouveaux gestes, l'ancre de la corbeille et les confirmations. Les frontières structurelles ne doivent changer ni l'ordre des modificateurs, ni la navigation, ni les préférences de géométrie.
+
+- RG-75 (#59) : sur da026e7, la CI 47581344260 échoue à la ligne 548 de testCreateCourseFromNewNotebook après le toucher Mode cours ; une permission caméra apparaît. Le carnet existe après relance. Vérifier les zones tactiles Cours/Photo et les libellés, l'ouverture des réglages depuis la barre (pas via le menu), puis lecture du choix OFF d'origine. Sur iPad en portrait et paysage et sur iPhone, défiler les outils centraux puis toucher séparément les extrémités ; Photo doit toujours ouvrir la capture et Cours les réglages. Aucune assertion de persistance retirée. Nouvelle CI obligatoire.
+
+- RG-77 (#59) : sur 7fc8442, RG-75 passe mais testCreateExactLandscapeFreeNotebook échoue sur paperStyle.grid (ligne 578, job 145890403659), parcours précédemment réussi. Hypothèse de toucher pendant animation/défilement : exiger centre visible, cadre stable et toucher central sans retenter le choix ; vérifier isSelected et toutes les propriétés persistées après relance. Les deux parcours exacts restent obligatoires ; la cause applicative n'est pas établie. Si échec répété, inspecter capture et hiérarchie. Aucun test retiré.

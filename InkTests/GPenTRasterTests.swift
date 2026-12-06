@@ -554,8 +554,36 @@ final class PageCompositionTests: XCTestCase {
         InkMask.hash(stroke, into: &a)
         InkMask.hash(masked, into: &b)
         XCTAssertNotEqual(a.finalize(), b.finalize())
+
+        // RG-68 : traverser plusieurs traits déjà enregistrés, pas uniquement le dernier.
+        let rows: [CGFloat] = [25, 55, 85]
+        var strokes: [PKStroke] = []
+        for (index, y) in rows.enumerated() {
+            var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+            for point in 0...40 {
+                let x = CGFloat(20 + point * 2)
+                let time = Double(point) * 0.01
+                samples.append((CGPoint(x: x, y: y), time, CGFloat(4)))
+            }
+            let created = Date(timeIntervalSince1970: Double(index + 1))
+            let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: created)
+            strokes.append(stroke)
+        }
+        let stored = try PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation())
+        let multiCut = InkEraser.coverage([CGPoint(x: 60, y: 12), CGPoint(x: 60, y: 98)], width: 14)
+        let multi = InkEraser.erase(stored, coverage: multiCut, partial: true)
+        XCTAssertTrue(multi.changed)
+        let saved = try PKDrawing(data: multi.drawing.dataRepresentation())
+        XCTAssertEqual(saved.strokes.count, 3)
+        for y in rows {
+            let rect = CGRect(x: 0, y: y - 10, width: 120, height: 20)
+            let image = saved.image(from: rect, scale: 1)
+            XCTAssertLessThan(try pixel(image, x: 60)[3], 0.03, "Ancien trait gommé durablement")
+            XCTAssertGreaterThan(try pixel(image, x: 30)[3], 0.5, "Partie non gommée conservée")
+        }
     }
 
+    @MainActor
     func testLegacyImagePlaneAndFontDecode() throws {
         let image = PageImage(center: CGPoint(x: 10, y: 10), width: 20, aspect: 1)
         XCTAssertEqual(image.plane, 2)
@@ -568,6 +596,37 @@ final class PageCompositionTests: XCTestCase {
         var modern = box
         modern.fontFamily = "Avenir Next"
         XCTAssertEqual(try JSONDecoder().decode(TextBox.self, from: JSONEncoder().encode(modern)).fontFamily, "Avenir Next")
+
+        // RG-71 : anciennes métadonnées lisibles, deux modifications indépendantes
+        // (police et taille) fusionnées, puis réouverture.
+        let doc = ScanDocument(id: UUID(), title: "Test", createdAt: .now, updatedAt: .now, slides: [])
+        let base = StoredNotebook(doc, rev: "base")
+        var ours = base
+        ours.typingFont = "Avenir Next"
+        var theirs = base
+        theirs.typingSize = 23
+        let merged = Merge.meta(base: base, ours: ours, theirs: theirs, deleted: [])
+        let roundTrip = try JSONDecoder().decode(StoredNotebook.self, from: JSONEncoder().encode(merged))
+        var reopened = doc
+        roundTrip.apply(to: &reopened)
+        XCTAssertEqual(reopened.typingFont, "Avenir Next")
+        XCTAssertEqual(reopened.typingSize, 23)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(roundTrip)) as? [String: Any])
+        legacy.removeValue(forKey: "typingFont")
+        legacy.removeValue(forKey: "typingSize")
+        let oldMeta = try JSONDecoder().decode(StoredNotebook.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(oldMeta.typingFont)
+        XCTAssertNil(oldMeta.typingSize)
+        // RG-73 : un dossier ancien sans tombstone est toujours actif.
+        let folder = LibraryFolder(name: "Cours")
+        let savedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(folder))
+        XCTAssertNil(savedFolder.deletedAt)
+        var trashed = folder
+        trashed.deletedAt = .now
+        let decodedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(trashed))
+        XCTAssertEqual(decodedFolder.id, folder.id)
+        XCTAssertEqual(decodedFolder.parentID, folder.parentID)
+        XCTAssertNotNil(decodedFolder.deletedAt)
     }
 
     private func pixel(_ image: UIImage, x: Int) throws -> [CGFloat] {

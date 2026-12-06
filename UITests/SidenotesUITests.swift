@@ -219,6 +219,15 @@ final class SidenotesUITests: XCTestCase {
             typed += b
             Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
         }
+        // Un changement de taille suivi d'une frappe ne doit pas revenir à la valeur précédente.
+        let size = app.buttons["keyboard.size"].firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.tap()
+        let preset = app.buttons["24"].firstMatch
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.45)).tap()
+        XCTAssertTrue(waitUntil(5) { (size.value as? String) == "24" }, "Taille explicitement choisie")
         let value = (editor.value as? String) ?? ""
         shot("page-clavier-frappe")
         XCTAssertEqual(value.replacingOccurrences(of: "\u{200B}", with: ""), typed, "RG-13 : texte intact après les enregistrements")
@@ -431,11 +440,16 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
-        let paste = app.buttons["notebook.paste"].firstMatch
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil(8) { paste.isEnabled && paste.isHittable }, "Le contrôle natif accepte le texte copié")
+        XCTAssertFalse(app.buttons["notebook.paste"].exists, "Coller n'est plus dans les options")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.9)
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Coller")).firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 8), "Coller reste dans le menu contextuel de la page")
         paste.tap()
-        XCTAssertTrue(waitUntilGone(paste, timeout: 8), "Le contrôle natif remet les fournisseurs et ferme le volet")
+        // iOS peut demander l'autorisation de lire le presse-papiers externe.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
@@ -528,7 +542,18 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(created.waitForExistence(timeout: 10), "Le carnet créé est bien enregistré")
         created.tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
-        app.buttons["Mode cours"].firstMatch.tap()
+        // RG-75 : les deux commandes fixes restent distinctes et touchables après réouverture.
+        let lectureButton = app.buttons["editor.toolbar.lecture"].firstMatch
+        let photoButton = app.buttons["editor.toolbar.photo"].firstMatch
+        XCTAssertTrue(lectureButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(photoButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(lectureButton.isHittable && photoButton.isHittable)
+        XCTAssertEqual(lectureButton.label, "Mode cours")
+        XCTAssertEqual(photoButton.label, "Photographier une diapo sur cette page")
+        XCTAssertLessThanOrEqual(lectureButton.frame.maxX, photoButton.frame.minX)
+        lectureButton.tap()
+        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8),
+                      "Le bouton Cours ouvre ses réglages et non la caméra")
         let persisted = app.switches["lecture.noteFrames"].firstMatch
         for _ in 0..<4 where !persisted.isHittable { app.swipeUp() }
         XCTAssertTrue(persisted.waitForExistence(timeout: 8))
@@ -541,16 +566,50 @@ final class SidenotesUITests: XCTestCase {
     private func selectCreationOption(_ id: String) {
         let option = app.buttons[id].firstMatch
         let form = app.scrollViews["newNotebook.form"].firstMatch
-        // Défilement vertical du formulaire, en dehors des carrousels horizontaux.
-        XCTAssertTrue(form.waitForExistence(timeout: 5))
-        for _ in 0..<12 where !option.exists || !option.isHittable {
-            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.78))
-            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.25))
+        // Un élément partiellement visible peut être déclaré hittable par XCTest.
+        // Placer son centre dans la zone utile et attendre l'arrêt du défilement.
+        guard form.waitForExistence(timeout: 5) else {
+            XCTFail("Formulaire de création absent : \(id)")
+            return
+        }
+        func centerIsVisible() -> Bool {
+            guard option.exists, option.isHittable else { return false }
+            let frame = option.frame
+            let viewport = form.frame.insetBy(dx: 6, dy: 30)
+            return !frame.isEmpty && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        for _ in 0..<12 {
+            if centerIsVisible() { break }
+            let above = option.exists && option.frame.midY < form.frame.minY + 30
+            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
+            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(option.exists && option.isHittable, "Option visible : \(id)")
-        option.tap()
-        XCTAssertTrue(waitUntil(3) { option.isSelected }, "Option sélectionnée : \(id)")
+        var previousFrame = CGRect.null
+        var consecutiveStableSamples = 0
+        let settled = waitUntil(12) {
+            guard centerIsVisible() else {
+                previousFrame = .null
+                consecutiveStableSamples = 0
+                return false
+            }
+            let current = option.frame
+            if !previousFrame.isNull,
+               abs(current.midX - previousFrame.midX) < 1,
+               abs(current.midY - previousFrame.midY) < 1 {
+                consecutiveStableSamples += 1
+            } else {
+                consecutiveStableSamples = 0
+            }
+            previousFrame = current
+            return consecutiveStableSamples >= 2
+        }
+        guard settled else {
+            XCTFail("Option non stabilisée dans le formulaire : \(id), cadre \(option.frame), formulaire \(form.frame)")
+            return
+        }
+        option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil(8) { option.isSelected }, "Option sélectionnée : \(id)")
     }
 
     private func libraryNotebookIDs() -> Set<String> {
