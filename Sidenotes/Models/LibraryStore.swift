@@ -509,6 +509,10 @@ final class LibraryStore {
         guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        // Capture cohérente des empreintes connues avant le travail hors du fil principal.
+        let expectedInk = Dictionary(doc.slides.map {
+            (p.drawing(doc.id, $0.id).lastPathComponent, inkHashes[$0.id] ?? "")
+        }, uniquingKeysWith: { first, _ in first })
         let required = Set(doc.slides.flatMap { slide -> [URL] in
             var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id), p.original(doc.id, slide.id)] : []
             if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
@@ -524,9 +528,13 @@ final class LibraryStore {
                 if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
                     let data = try Data(contentsOf: url)
                     if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+                    if let expectedHash = expectedInk[name] {
+                        _ = try SyncIO.verifiedDrawing(data, expectedHash: expectedHash)
+                    }
                     files[name] = data
                 }
             }
+            guard required.isSubset(of: Set(files.keys)) else { throw CocoaError(.fileReadNoSuchFile) }
             return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
         }.value
     }
@@ -977,7 +985,8 @@ final class LibraryStore {
                     if disk.inkHash.isEmpty {
                         final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: PKDrawing())
                         merged.insert(id)
-                    } else if let data = try? Data(contentsOf: url), let theirs = try? PKDrawing(data: data) {
+                    } else if let data = try? Data(contentsOf: url),
+                              let theirs = try? SyncIO.verifiedDrawing(data, expectedHash: disk.inkHash) {
                         final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
                         merged.insert(id)
                     } else {
