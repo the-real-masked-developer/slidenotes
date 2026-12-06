@@ -288,6 +288,16 @@ enum SyncIO {
         SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Une encre annoncée ne doit pas être remplacée ou fusionnée à partir d'un fichier
+    /// décalé par iCloud ou corrompu. Une empreinte absente (ancien carnet) autorise
+    /// toujours la lecture d'un PKDrawing valide, sans modifier son format.
+    static func verifiedDrawing(_ data: Data, expectedHash: String) throws -> PKDrawing {
+        guard !data.isEmpty, expectedHash.isEmpty || hash(data) == expectedHash else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return try PKDrawing(data: data)
+    }
+
     static func metaURL(_ dir: URL) -> URL { dir.appendingPathComponent("document.json") }
     static func pagesDir(_ dir: URL) -> URL { dir.appendingPathComponent("pages", isDirectory: true) }
     static func pageURL(_ dir: URL, _ id: UUID) -> URL { pagesDir(dir).appendingPathComponent("\(id.uuidString).json") }

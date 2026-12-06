@@ -418,6 +418,29 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testVerifiedInkRejectsCorruptAndMismatchedPayloads() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...12).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 2)
+        }
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let written = PKDrawing(strokes: [stroke]).dataRepresentation()
+        let expected = SyncIO.hash(written)
+        let empty = PKDrawing().dataRepresentation()
+        let corrupt = Data([0xff, 0x00, 0x7f])
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: expected).strokes.count, 1)
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: "").strokes.count, 1,
+                       "Ancien carnet sans empreinte")
+        XCTAssertTrue(try SyncIO.verifiedDrawing(empty, expectedHash: "").strokes.isEmpty,
+                      "Un vrai dessin vide reste valide")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(empty, expectedHash: expected),
+                             "Un fichier valide mais décalé ne remplace pas l'encre annoncée")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(Data(), expectedHash: expected))
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: SyncIO.hash(corrupt)),
+                             "Une empreinte correcte ne suffit pas si le dessin est indécodable")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: ""))
+    }
+
+    @MainActor
     func testTransparentImageMarkerPreservesAlphaAndText() throws {
         // Le fond est déjà composé avec le PNG. Le facteur de fusion est
         // appliqué exactement une fois au pixel résultant, même dans un trou.
