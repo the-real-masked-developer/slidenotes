@@ -566,16 +566,50 @@ final class SidenotesUITests: XCTestCase {
     private func selectCreationOption(_ id: String) {
         let option = app.buttons[id].firstMatch
         let form = app.scrollViews["newNotebook.form"].firstMatch
-        // Défilement vertical du formulaire, en dehors des carrousels horizontaux.
-        XCTAssertTrue(form.waitForExistence(timeout: 5))
-        for _ in 0..<12 where !option.exists || !option.isHittable {
-            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.78))
-            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.25))
+        // Un élément partiellement visible peut être déclaré hittable par XCTest.
+        // Placer son centre dans la zone utile et attendre l'arrêt du défilement.
+        guard form.waitForExistence(timeout: 5) else {
+            XCTFail("Formulaire de création absent : \(id)")
+            return
+        }
+        func centerIsVisible() -> Bool {
+            guard option.exists, option.isHittable else { return false }
+            let frame = option.frame
+            let viewport = form.frame.insetBy(dx: 6, dy: 30)
+            return !frame.isEmpty && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        for _ in 0..<12 {
+            if centerIsVisible() { break }
+            let above = option.exists && option.frame.midY < form.frame.minY + 30
+            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
+            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(option.exists && option.isHittable, "Option visible : \(id)")
-        option.tap()
-        XCTAssertTrue(waitUntil(3) { option.isSelected }, "Option sélectionnée : \(id)")
+        var previousFrame = CGRect.null
+        var consecutiveStableSamples = 0
+        let settled = waitUntil(12) {
+            guard centerIsVisible() else {
+                previousFrame = .null
+                consecutiveStableSamples = 0
+                return false
+            }
+            let current = option.frame
+            if !previousFrame.isNull,
+               abs(current.midX - previousFrame.midX) < 1,
+               abs(current.midY - previousFrame.midY) < 1 {
+                consecutiveStableSamples += 1
+            } else {
+                consecutiveStableSamples = 0
+            }
+            previousFrame = current
+            return consecutiveStableSamples >= 2
+        }
+        guard settled else {
+            XCTFail("Option non stabilisée dans le formulaire : \(id), cadre \(option.frame), formulaire \(form.frame)")
+            return
+        }
+        option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil(8) { option.isSelected }, "Option sélectionnée : \(id)")
     }
 
     private func libraryNotebookIDs() -> Set<String> {

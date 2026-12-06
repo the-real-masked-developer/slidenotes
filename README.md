@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 06/12/2026 | **#59 (validation RG-77)** : test de choix du papier et de la couverture plus précis pendant le défilement du formulaire ; aucune modification de l’application ni des choix proposés. |
 | 06/12/2026 | **#59 (correctif candidat RG-75)** : zones tactiles distinctes pour Cours et Photo ; priorité aux extrémités fixes de la barre. Aucun changement de données ou de maquette. Validation CI et iPad requise. |
 | 06/12/2026 | **#59 (correctif compilation)** : découpage technique de la bibliothèque, sans modification de l'interface ni des gestes ; nouvelle compilation requise. |
 | 05/12/2026 | **#59 (candidat, consolidation)** : déplacer aussi un tableau en mode Texte via sa poignée ; la police du carnet est respectée par les styles intégrés. Annulation de geste et sécurité des données renforcées. |

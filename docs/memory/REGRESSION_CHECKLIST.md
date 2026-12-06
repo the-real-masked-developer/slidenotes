@@ -114,3 +114,5 @@
 - RG-74 : vérifier compilation optimisée de la bibliothèque après refactorisation SwiftUI ; conserver la chaîne des présentations et alertes, le repère commun home, les préférences de cadres, sélection simple/multiple, glisser-déposer et importer. Ne pas déduire une validation physique d'une compilation verte.
 
 - RG-75 : les zones de Cours et Photo doivent rester séparées, accessibles et touchables quel que soit le défilement central. Tester l'accès direct aux réglages après réouverture d'un carnet et la persistance du choix OFF ; le menu alternatif ne remplace pas ce test. Vérifier portrait/paysage et petit écran sur appareil.
+
+- RG-77 : pour un formulaire avec carrousels et défilement imbriqués, isHittable seul ne garantit pas la visibilité du centre. Attendre la stabilité du cadre avant un toucher unique, conserver toutes les assertions de sélection et de persistance ; ne pas remplacer un parcours réel par une injection de préférence.
