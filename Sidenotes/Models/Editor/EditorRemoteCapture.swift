@@ -109,7 +109,7 @@ extension NotebookEditorModel {
             let id = UUID()
             do {
                 try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id)
-                guard slide(current) != nil else { throw CocoaError(.fileWriteNoSuchFile) }
+                guard slide(current) != nil else { throw CocoaError(.fileNoSuchFile) }
             }
             catch {
                 toast = "Photo non ajoutée : écriture impossible. Réessaie."
