@@ -191,9 +191,8 @@ final class PageCell: UIView {
     /// Avec des marques, le même host dessine contenu, encre, images et fusion.
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
-        let nativePen = model?.tool == .pen && model?.liveStabilization == false
         frontHost.view.isHidden = composite
-        ink.isHidden = composite && !nativePen
+        ink.isHidden = composite
         capture.alpha = composite ? 0 : 1
     }
 
@@ -400,12 +399,6 @@ struct NotebookCanvas: UIViewRepresentable {
         c.eraserGesture.cancel = { [weak c] in c?.cancelErase() }
         c.eraserGesture.isEnabled = false
         scroll.addGestureRecognizer(c.eraserGesture)
-        // Tracé natif : on mesure si le stylet a été maintenu à la fin (formes « tracer puis maintenir »).
-        scroll.addGestureRecognizer(c.hold)
-        c.hold.cancelsTouchesInView = false
-        c.hold.delaysTouchesBegan = false
-        c.hold.delaysTouchesEnded = false
-        c.hold.delegate = c
         // Toucher une diapo du doigt (sans faire défiler) : sa sélection et ses options réapparaissent.
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.fingerTap(_:)))
         tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -485,13 +478,6 @@ struct NotebookCanvas: UIViewRepresentable {
         c.refreshHover()
     }
 
-    /// Délégué des toiles de page : uniquement « le dessin a changé » (le défilement est celui du carnet).
-    @MainActor
-    final class InkDelegate: NSObject, PKCanvasViewDelegate {
-        weak var owner: Coordinator?
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { owner?.inkChanged(canvasView) }
-    }
-
     @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         let model: NotebookEditorModel
@@ -513,8 +499,6 @@ struct NotebookCanvas: UIViewRepresentable {
         private var erasing: EraseSession?
         private var lassoOrigin: CGPoint?
         private var pencilInContact = false
-        let hold = HoldObserverGesture()
-        let inkDelegate = InkDelegate()
         weak var fingerTap: UITapGestureRecognizer?
         weak var pagePress: UILongPressGestureRecognizer?
         weak var pageMenu: UIEditMenuInteraction?
@@ -527,7 +511,6 @@ struct NotebookCanvas: UIViewRepresentable {
         var onDismissToolOptions: (() -> Void)?
         var onAddLink: ((UUID, CGPoint) -> Void)?
         var defaultPanTypes: [NSNumber] = []
-        var suppress = false
         var drawingRevision: Int
         var layoutRevision: Int
         var scrollToken = 0
@@ -549,7 +532,6 @@ struct NotebookCanvas: UIViewRepresentable {
             drawingRevision = model.drawingRevision
             layoutRevision = model.layoutRevision
             super.init()
-            inkDelegate.owner = self
         }
 
         /// Échelle effective (pendant un pincement, le carnet est momentanément agrandi par une transformation).
@@ -563,9 +545,7 @@ struct NotebookCanvas: UIViewRepresentable {
         func applyTool() {
             guard let scroll else { return }
             let draw = drawMode, isLive = liveMode
-            let tool = model.pkTool
-            let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing && !toolOptionsOpen ? .anyInput : .pencilOnly
-            for cell in cells.values { configure(cell, tool: tool, policy: policy, draw: draw, live: isLive) }
+            for cell in cells.values { configure(cell, draw: draw, live: isLive) }
             // N.B. : ne jamais réassigner un réglage identique pendant un trait (cela peut interrompre le geste
             // en cours, et le trait disparaît) : chaque réglage n'est écrit que s'il change.
             // Sécurité : sans objet tenu, le défilement est toujours actif.
@@ -599,21 +579,16 @@ struct NotebookCanvas: UIViewRepresentable {
             }
         }
 
-        private func configure(_ cell: PageCell, tool: PKTool, policy: PKCanvasViewDrawingPolicy, draw: Bool, live: Bool) {
+        private func configure(_ cell: PageCell, draw: Bool, live: Bool) {
             let ink = cell.ink, capture = cell.capture
             let chrome = model.tool == .lasso || model.selection?.pageID == ink.pageID
             if cell.chromeHost.view.isUserInteractionEnabled != chrome {
                 cell.chromeHost.view.isUserInteractionEnabled = chrome
             }
             cell.refreshCompositionVisibility()
-            // Texte de diapo en cours de modification, ou objet sélectionné (mode objet) : les touchers vont à la page.
-            let free = model.captionEdit == nil && model.selection == nil
-            if !Self.sameTool(ink.tool, tool) { ink.tool = tool }
-            if ink.drawingPolicy != policy { ink.drawingPolicy = policy }
-            // Lasso, texte, naviguer : les touchers vont à la page (poignées, mini-barre, texte).
-            let native = draw && !live && free && model.tool == .pen
-            if ink.isUserInteractionEnabled != native { ink.isUserInteractionEnabled = native }
-            if ink.drawingGestureRecognizer.isEnabled != native { ink.drawingGestureRecognizer.isEnabled = native }
+            // PencilKit reste un moteur de rendu, plus une source de gestes.
+            if ink.isUserInteractionEnabled { ink.isUserInteractionEnabled = false }
+            if ink.drawingGestureRecognizer.isEnabled { ink.drawingGestureRecognizer.isEnabled = false }
             // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
             let pencilPreview = draw && live && model.tool == .pen
             if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
@@ -712,15 +687,11 @@ struct NotebookCanvas: UIViewRepresentable {
                 tint = UIColor(Color(hex: model.penColors[model.penColorIndex]))
                 // Pour la plume et le pinceau, il s'agit de la mine nominale :
                 // pression et direction de contact ne sont pas encore connues.
-                if !liveMode, let tool = model.pkTool as? PKInkingTool {
-                    width = tool.width * InkCalibration.ratio(tool.inkType)
-                } else {
-                    let nominal = model.activePenWidths[model.penWidthIndex]
-                    let nib: GPenTMath.Nib = model.penStyle == .ballpoint ? .ball : (model.penStyle == .fountain ? .fountain : .brush)
-                    width = GPenTMath.hoverWidth(nib, nominal: nominal,
-                                                 azimuth: hover.azimuthAngle(in: cell), altitude: hover.altitudeAngle,
-                                                 pressureEnabled: NotebookEditorModel.pressureOn, tiltEnabled: NotebookEditorModel.tiltOn)
-                }
+                let nominal = model.activePenWidths[model.penWidthIndex]
+                let nib: GPenTMath.Nib = model.penStyle == .ballpoint ? .ball : (model.penStyle == .fountain ? .fountain : .brush)
+                width = GPenTMath.hoverWidth(nib, nominal: nominal,
+                                             azimuth: hover.azimuthAngle(in: cell), altitude: hover.altitudeAngle,
+                                             pressureEnabled: NotebookEditorModel.pressureOn, tiltEnabled: NotebookEditorModel.tiltOn)
             case .highlighter:
                 width = model.highlighterWidths[model.highlighterWidthIndex]
                 // La couleur est celle de la mine ; seul l'aperçu a un
@@ -869,9 +840,7 @@ struct NotebookCanvas: UIViewRepresentable {
             cell.markerSource.setDrawing(d)
             let shown = cell.markerSource.needsComposite ? PKDrawing() : d
             if !Self.sameInk(ink.drawing, shown) {
-                suppress = true
                 ink.drawing = shown
-                suppress = false
             }
             ink.strokeCount = ink.drawing.strokes.count
             cell.refreshCompositionVisibility()
@@ -978,38 +947,6 @@ struct NotebookCanvas: UIViewRepresentable {
             model.drawingChanged(d, page: ink.pageID)
         }
 
-        func inkChanged(_ canvasView: PKCanvasView) {
-            guard !suppress, let ink = canvasView as? PageInkView, !ink.isCapture,
-                  model.tool == .pen, !liveMode, let cell = cells[ink.pageID] else { return }
-            hideHover()
-            var d = ink.drawing
-            let stored = model.inks[ink.pageID] ?? PKDrawing()
-            let capturing = cell.markerSource.needsComposite
-            if capturing && d.strokes.isEmpty { return }
-            if d.strokes.count == ink.strokeCount + 1, ink.tool is PKInkingTool, let last = d.strokes.last {
-                var before = d
-                before.strokes.removeLast()
-                let prior = capturing ? PKDrawing(strokes: stored.strokes + before.strokes) : before
-                if let erased = Scribble.erase(with: last, in: prior) {
-                    apply(erased, to: ink)
-                    model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
-                    return
-                }
-                var replacement: [PKStroke]?
-                if model.shapeSnap, let shape = ShapeSnapper.snap(last, held: hold.heldAtEnd ? true : nil) {
-                    replacement = [shape]
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                }
-                if model.dashed { replacement = DashMaker.dashes(from: replacement?.first ?? last) }
-                if let replacement {
-                    d.strokes.removeLast()
-                    d.strokes.append(contentsOf: replacement)
-                }
-            }
-            let complete = capturing ? PKDrawing(strokes: stored.strokes + d.strokes) : d
-            if !Self.sameInk(complete, stored) { apply(complete, to: ink) }
-        }
-
         // MARK: Mise en page
 
         func layout() {
@@ -1060,7 +997,7 @@ struct NotebookCanvas: UIViewRepresentable {
         }
 
         func pagesChanged() {
-            for (id, cell) in cells where !model.pageIDs.contains(id) {
+            for (id, cell) in cells where model.indexOfPage(id) == nil {
                 cell.removeFromSuperview()
                 cells[id] = nil
             }
@@ -1074,9 +1011,9 @@ struct NotebookCanvas: UIViewRepresentable {
             let visibleRect = CGRect(x: scroll.contentOffset.x / z, y: scroll.contentOffset.y / z,
                                      width: scroll.bounds.width / z, height: scroll.bounds.height / z).insetBy(dx: -400, dy: -400)
             var visible = Set<UUID>()
-            let tool = model.pkTool
-            let policy: PKCanvasViewDrawingPolicy = model.fingerDrawing ? .anyInput : .pencilOnly
-            for (i, id) in model.pageIDs.enumerated() {
+            for i in model.visiblePageIndices(in: visibleRect) {
+                guard model.pageIDs.indices.contains(i) else { continue }
+                let id = model.pageIDs[i]
                 guard let frame = model.pageFrame(i), frame.intersects(visibleRect)
                     || (model.tool == .text && (model.activeRichPage == id || model.richFocus?.page == id)) else { continue }
                 visible.insert(id)
@@ -1085,9 +1022,7 @@ struct NotebookCanvas: UIViewRepresentable {
                     cell = existing
                 } else {
                     cell = PageCell(model: model, pageID: id)
-                    cell.ink.delegate = inkDelegate
-                    cell.capture.delegate = inkDelegate
-                    configure(cell, tool: tool, policy: policy, draw: drawMode, live: liveMode)
+                    configure(cell, draw: drawMode, live: liveMode)
                     container.addSubview(cell)
                     cells[id] = cell
                     cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom)
@@ -1258,7 +1193,7 @@ struct NotebookCanvas: UIViewRepresentable {
             g === fingerTap || g === pagePress && other === gpen.gesture
                 || g === pencilHover || other === pencilHover
                 || g === eraserGesture || other === eraserGesture
-                || g is PencilSeenGesture || g is HoldObserverGesture
+                || g is PencilSeenGesture
                 || ((g as? UITapGestureRecognizer)?.numberOfTouchesRequired ?? 1) > 1
         }
 

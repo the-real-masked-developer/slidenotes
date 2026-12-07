@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-83 : index de pages et fenêtre visible, retrait du chemin de saisie natif inaccessible, miniatures ciblées. |
 | 06/12/2026 | RG-77 : attendre la visibilité centrale et la stabilité du cadre de chaque option de création avant le toucher ; conserver les assertions de sélection et de persistance. |
 | 06/12/2026 | RG-75 : test de réouverture du cours renforcé (deux boutons distincts, touchables et sans chevauchement, ouverture des réglages puis persistance OFF). |
 | 05/12/2026 | CI-03 : quatre groupes UI équilibrés (encre incluse), attentes sur l'état réel au lieu de pauses fixes hors scénario ; aucun test ni assertion retiré. Essai « Coller » via l'écran abandonné (l'app ne répondait plus au test), toucher d'origine rétabli. |
@@ -688,3 +689,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-75 (#59) : sur da026e7, la CI 47581344260 échoue à la ligne 548 de testCreateCourseFromNewNotebook après le toucher Mode cours ; une permission caméra apparaît. Le carnet existe après relance. Vérifier les zones tactiles Cours/Photo et les libellés, l'ouverture des réglages depuis la barre (pas via le menu), puis lecture du choix OFF d'origine. Sur iPad en portrait et paysage et sur iPhone, défiler les outils centraux puis toucher séparément les extrémités ; Photo doit toujours ouvrir la capture et Cours les réglages. Aucune assertion de persistance retirée. Nouvelle CI obligatoire.
 
 - RG-77 (#59) : sur 7fc8442, RG-75 passe mais testCreateExactLandscapeFreeNotebook échoue sur paperStyle.grid (ligne 578, job 145890403659), parcours précédemment réussi. Hypothèse de toucher pendant animation/défilement : exiger centre visible, cadre stable et toucher central sans retenter le choix ; vérifier isSelected et toutes les propriétés persistées après relance. Les deux parcours exacts restent obligatoires ; la cause applicative n'est pas établie. Si échec répété, inspecter capture et hiérarchie. Aucun test retiré.
+
+- RG-83 (#61 optimisation 1–4) : QualityChecks compare recherche binaire, fenêtres candidates et ancien parcours exhaustif, dans les deux orientations, pour 0/1/10/100/500 pages, limites de l'espace entre pages, UUID absents et ordre inversé. Sur iPad : vérifier ouverture, déplacement, suppression, zoom, défilement horizontal/vertical, pages de frappe épinglées, Pencil/GPen T, gomme, lasso, ancien dessin, export et actualisation des miniatures (encre, texte, sélection, undo/redo et sync). Mesurer sur les mêmes carnets 10/100/500 pages avant/après ; aucune mesure physique revendiquée.
+
+RG-83 complément : QualityChecks vérifie une révision locale de miniature et l'invalidation globale, plus le refus des déplacements de dossiers vers soi-même, un descendant ou une chaîne déjà cyclique. Le chemin des dossiers conserve l'ordre des noms sans insertion au début du tableau.

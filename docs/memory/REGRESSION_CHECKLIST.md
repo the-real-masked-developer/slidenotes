@@ -116,3 +116,7 @@
 - RG-75 : les zones de Cours et Photo doivent rester séparées, accessibles et touchables quel que soit le défilement central. Tester l'accès direct aux réglages après réouverture d'un carnet et la persistance du choix OFF ; le menu alternatif ne remplace pas ce test. Vérifier portrait/paysage et petit écran sur appareil.
 
 - RG-77 : pour un formulaire avec carrousels et défilement imbriqués, isHittable seul ne garantit pas la visibilité du centre. Attendre la stabilité du cadre avant un toucher unique, conserver toutes les assertions de sélection et de persistance ; ne pas remplacer un parcours réel par une injection de préférence.
+
+- RG-83 : conserver l'intersection CGRect et les pages de saisie épinglées après indexation ; reconstruire les index avec les mutations de l'ordre et du layout. Tester limites du gap, orientations, zoom, anciens dessins et gestes ; invalidation globale conservatrice pour les mutations complexes ; ne pas présenter la CI comme un benchmark physique.
+
+- RG-83 complément : une chaîne de parents cyclique ne doit jamais bloquer le déplacement de dossier ; un trait d'une page ne change pas la révision de la voisine.

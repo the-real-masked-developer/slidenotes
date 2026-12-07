@@ -103,6 +103,8 @@ final class NotebookEditorModel {
 
     // Mise en page
     private(set) var pageIDs: [UUID] = []
+    @ObservationIgnored private var pageIDIndex = PageIDIndex()
+    @ObservationIgnored private var pageLayoutIndex = PageLayoutIndex()
     private(set) var origins: [CGPoint] = []      // coin haut-gauche de chaque page (coordonnées carnet)
     private(set) var widths: [CGFloat] = []
     private(set) var heights: [CGFloat] = []
@@ -180,7 +182,8 @@ final class NotebookEditorModel {
     // #59 : les nouveaux gestes utilisent exclusivement GPen T ; les anciennes encres restent lisibles.
     let penEngine: PenEngineChoice = .gpenT
     var penEngineOn: Bool { penEngine != .native }
-    var usesGPenT: Bool { liveStabilization && (tool == .pen || tool == .highlighter) }
+    var usesGPenT: Bool { tool == .pen || tool == .highlighter }
+    var liveStabilization: Bool { usesGPenT }
     // Les quatre mines GPen T sont indépendantes pour chaque type de plume.
     static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
         switch style {
@@ -198,11 +201,8 @@ final class NotebookEditorModel {
     }
     var gpenWidths: [String: [CGFloat]] = [:] { didSet { savePrefs() } }
     var activePenWidths: [CGFloat] {
-        get { penEngine == .gpenT ? (gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle)) : penWidths }
-        set {
-            if penEngine == .gpenT { gpenWidths[penStyle.rawValue] = newValue }
-            else { penWidths = newValue }
-        }
+        get { gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle) }
+        set { gpenWidths[penStyle.rawValue] = newValue }
     }
     /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
     var penStraight = false { didSet { savePrefs() } }
@@ -215,26 +215,11 @@ final class NotebookEditorModel {
         store.setPressureCurve(curve, for: docID)
     }
 
-    /// Le moteur maison trace ce trait (sinon : tracé natif PencilKit). Le surligneur l'utilise toujours (pointe ronde) ;
-    /// les stylos bille et plume quand la stabilisation est activée, ou quand la pression ou la rotation sont coupées.
-    var liveStabilization: Bool {
-        switch tool {
-        case .pen:
-            // Épaisseur hors de ce que permet le tracé natif : le moteur maison prend le relais.
-            let n = nativeWidth(activePenWidths[penWidthIndex], penStyle.inkType)
-            let outOfRange = !penStyle.inkType.validWidthRange.contains(n)
-            return penEngineOn || penStraight || !Self.pressureOn || !Self.tiltOn || outOfRange
-                || (Self.pressureOn && penStyle != .ballpoint && pressureCurve != .linear)
-        case .highlighter: return true  // Un seul moteur de surlignage, quel que soit le stylo choisi.
-        default: return false
-        }
-    }
-
     /// Lissage appliqué par le moteur maison (0 = aucun).
     var engineSmoothing: Double {
         switch tool {
         case .highlighter: return highlighterStabilization
-        case .pen: return penEngineOn ? penStabilization : 0
+        case .pen: return penStabilization
         default: return 0
         }
     }
@@ -257,7 +242,7 @@ final class NotebookEditorModel {
     /// Plage du curseur d'épaisseur pour chaque outil.
     var penWidthRange: ClosedRange<CGFloat> {
         // Même plage pour tous les stylos : de 0,1 pt à très épais (le moteur maison n'a pas les limites de PencilKit).
-        penEngine == .gpenT ? Self.gpenRange(penStyle) : 0.1...60
+        Self.gpenRange(penStyle)
     }
     static let highlighterWidthRange: ClosedRange<CGFloat> = 1...80
     static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
@@ -301,7 +286,15 @@ final class NotebookEditorModel {
 
     // Caches
     @ObservationIgnored private var images: [String: UIImage] = [:]
-    @ObservationIgnored private var thumbnails: [String: UIImage] = [:]
+    @ObservationIgnored private var thumbnails: [UUID: (key: String, image: UIImage)] = [:]
+    private var thumbnailRevisions = PageThumbnailRevisions()
+
+    /// Les opérations qui touchent plusieurs pages gardent une invalidation
+    /// conservatrice. Le trait courant, lui, ne relance que sa propre miniature.
+    private func invalidateThumbnails() {
+        inkVersion += 1
+        thumbnailRevisions.invalidateAll()
+    }
     @ObservationIgnored private var saveBatch = SaveBatch()
     @ObservationIgnored var inkGestureActive: (() -> Bool)?
     @ObservationIgnored private var scrollToken = 0
@@ -321,7 +314,17 @@ final class NotebookEditorModel {
     }
 
     var document: ScanDocument? { store.document(docID) }
-    func slide(_ id: UUID) -> Slide? { document?.slides.first { $0.id == id } }
+    func slide(_ id: UUID) -> Slide? {
+        guard let slides = document?.slides else { return nil }
+        if let i = pageIDIndex[id], slides.indices.contains(i), slides[i].id == id { return slides[i] }
+        // Un ajout ou un déplacement dans le store peut précéder reload().
+        return slides.first { $0.id == id }
+    }
+
+    func indexOfPage(_ id: UUID) -> Int? {
+        _ = pageIDs // l'ordre reste une dépendance observée des vues
+        return pageIDIndex[id]
+    }
     /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
     /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
     func coverDocument(_ id: UUID) -> CGPDFDocument? {
@@ -489,6 +492,8 @@ final class NotebookEditorModel {
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
         pageIDs = slides.map(\.id)
+        pageIDIndex = PageIDIndex(pageIDs)
+        let activeIDs = Set(pageIDs)
 
         finalizeSelection(commitHistory: false)
         for s in slides where !oldIDs.contains(s.id) || !keepInk {
@@ -496,9 +501,9 @@ final class NotebookEditorModel {
             pageImages[s.id] = s.images
             pagePhotos[s.id] = s.photos
         }
-        textBoxes = textBoxes.filter { pageIDs.contains($0.key) }
-        pageImages = pageImages.filter { pageIDs.contains($0.key) }
-        pagePhotos = pagePhotos.filter { pageIDs.contains($0.key) }
+        textBoxes = textBoxes.filter { activeIDs.contains($0.key) }
+        pageImages = pageImages.filter { activeIDs.contains($0.key) }
+        pagePhotos = pagePhotos.filter { activeIDs.contains($0.key) }
 
         heights = pageIDs.map(measure)
         computeOrigins()
@@ -509,7 +514,7 @@ final class NotebookEditorModel {
         }
         inks = fresh
         drawingRevision += 1
-        inkVersion += 1
+        invalidateThumbnails()
         layoutRevision += 1
         if resetUndo { resetHistory() }
         if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
@@ -528,12 +533,15 @@ final class NotebookEditorModel {
             origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
             totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
         }
+        pageLayoutIndex = PageLayoutIndex(origins: origins,
+                                          lengths: layoutHorizontal ? widths : heights,
+                                          horizontal: layoutHorizontal)
     }
 
     /// Taille affichée d'une page (largeur, hauteur).
     func displaySize(of id: UUID) -> CGSize {
         let w = slide(id)?.pageWidth ?? PageMetrics.width
-        if let i = pageIDs.firstIndex(of: id), heights.indices.contains(i) { return CGSize(width: w, height: heights[i]) }
+        if let i = indexOfPage(id), heights.indices.contains(i) { return CGSize(width: w, height: heights[i]) }
         return CGSize(width: w, height: slide(id)?.pageMinHeight ?? PageMetrics.minHeight)
     }
 
@@ -552,12 +560,20 @@ final class NotebookEditorModel {
     }
 
     func pageIndex(at pt: CGPoint) -> Int {
-        guard !origins.isEmpty else { return 0 }
-        for i in origins.indices.reversed() {
-            let start = layoutHorizontal ? origins[i].x : origins[i].y
-            if (layoutHorizontal ? pt.x : pt.y) >= start - Self.gap / 2 { return i }
+        pageLayoutIndex.page(at: layoutHorizontal ? pt.x : pt.y, gap: Self.gap)
+    }
+
+    /// Seules les pages dans la fenêtre et les pages de saisie épinglées
+    /// doivent être visitées par le coordinateur lors d'un défilement.
+    func visiblePageIndices(in rect: CGRect) -> [Int] {
+        let range = pageLayoutIndex.candidates(minimum: layoutHorizontal ? rect.minX : rect.minY,
+                                               maximum: layoutHorizontal ? rect.maxX : rect.maxY)
+        var indices = Set(range)
+        if tool == .text {
+            if let id = activeRichPage, let i = pageIDIndex[id] { indices.insert(i) }
+            if let id = richFocus?.page, let i = pageIDIndex[id] { indices.insert(i) }
         }
-        return 0
+        return indices.sorted()
     }
 
     func updateCurrentPage(center: CGPoint) {
@@ -586,6 +602,7 @@ final class NotebookEditorModel {
     func drawingChanged(_ d: PKDrawing, page: UUID) {
         inks[page] = d
         inkVersion += 1
+        thumbnailRevisions.invalidate(page)
         commit()
     }
 
@@ -899,7 +916,7 @@ final class NotebookEditorModel {
     /// Nouvelle page avant `id` : elle ressemble à la page d'avant (sinon à `id` en tête de carnet).
     func addPage(before id: UUID) {
         saveNow()
-        let ref = pageIDs.firstIndex(of: id).flatMap { $0 > 0 ? pageIDs[$0 - 1] : nil } ?? id
+        let ref = indexOfPage(id).flatMap { $0 > 0 ? pageIDs[$0 - 1] : nil } ?? id
         guard let new = store.addPage(to: docID, like: ref, before: id) else { return }
         didAddPage(new)
     }
@@ -931,7 +948,7 @@ final class NotebookEditorModel {
 
     private func didAddPage(_ id: UUID) {
         reload()
-        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if let i = indexOfPage(id) { scrollTo(i) }
         if slide(id)?.isKeyboard == true { startTyping(on: id) }
     }
 
@@ -954,7 +971,7 @@ final class NotebookEditorModel {
         saveNow()
         guard let new = store.copyPage(clip.page, from: clip.doc, to: docID, after: id) else { return }
         reload()
-        if let i = pageIDs.firstIndex(of: new) { scrollTo(i) }
+        if let i = indexOfPage(new) { scrollTo(i) }
         toast = "Page collée"
     }
 
@@ -1136,7 +1153,7 @@ final class NotebookEditorModel {
     }
 
     private func nextKeyboardPage(after id: UUID) -> UUID? {
-        guard let i = pageIDs.firstIndex(of: id), pageIDs.indices.contains(i + 1) else { return nil }
+        guard let i = indexOfPage(id), pageIDs.indices.contains(i + 1) else { return nil }
         let n = pageIDs[i + 1]
         return slide(n)?.isKeyboard == true ? n : nil
     }
@@ -1200,11 +1217,11 @@ final class NotebookEditorModel {
             self?.typingPending = false
             self?.commit()
         }
-        if followCursor, tool == .text, cursorPage != id, let i = pageIDs.firstIndex(of: cursorPage) {
+        if followCursor, tool == .text, cursorPage != id, let i = indexOfPage(cursorPage) {
             requestRichFocus(cursorPage, location: max(cursorLoc, 0))
             scrollTo(i)
         }
-        if created { inkVersion += 1 }
+        if created { invalidateThumbnails() }
         return result
     }
 
@@ -1458,7 +1475,7 @@ final class NotebookEditorModel {
         current = s
         selectedBoxID = nil
         drawingRevision += 1
-        inkVersion += 1
+        invalidateThumbnails()
         historyVersion += 1
         scheduleSave()
     }
@@ -1607,7 +1624,7 @@ final class NotebookEditorModel {
         store.setDefaultPaperStyle(paper, for: docID)        // les pages suivantes seront du même type
         guard let id = store.addBlankPage(to: docID, after: currentPageID, paper: paper, tone: tone) else { return }
         reload()
-        if let i = pageIDs.firstIndex(of: id) { scrollTo(i) }
+        if let i = indexOfPage(id) { scrollTo(i) }
         if paper == .keyboard { startTyping(on: id) }
     }
 
@@ -1635,7 +1652,7 @@ final class NotebookEditorModel {
                 }
                 saveNow()
                 reload()
-                if let first = ids.first, let i = pageIDs.firstIndex(of: first) { scrollTo(i) }
+                if let first = ids.first, let i = indexOfPage(first) { scrollTo(i) }
                 toast = "\(ids.count) page\(ids.count > 1 ? "s" : "") du PDF ajoutée\(ids.count > 1 ? "s" : "")"
             } catch {
                 toast = error.localizedDescription
@@ -1705,14 +1722,14 @@ final class NotebookEditorModel {
         saveNow()
         guard store.moveSlides(ids, relativeTo: target, after: after, in: docID) else { return }
         reload()
-        if let active, let index = pageIDs.firstIndex(of: active) { scrollTo(index) }
+        if let active, let index = indexOfPage(active) { scrollTo(index) }
     }
 
     func duplicatePage(_ id: UUID) {
         saveNow()
         guard let copy = store.duplicatePage(id, in: docID) else { return }
         reload()
-        if let i = pageIDs.firstIndex(of: copy) { scrollTo(i) }
+        if let i = indexOfPage(copy) { scrollTo(i) }
     }
 
     func deletePage(_ id: UUID) {
@@ -1743,17 +1760,29 @@ final class NotebookEditorModel {
 
     // MARK: Miniatures (avec l'encre)
 
+    func thumbnailKey(for id: UUID) -> String {
+        let s = slide(id)
+        return "\(id)-\(s?.version ?? 0)-\(thumbnailRevisions.key(for: id))-\(richVersion)-\(s?.isLandscape ?? false)-\(s?.paper ?? "")"
+    }
+
     func thumbnail(for id: UUID) -> UIImage? {
-        let key = "\(id)-\(slide(id)?.version ?? 0)-\(inkVersion)-\(richVersion)-\(slide(id)?.isLandscape ?? false)-\(slide(id)?.paper ?? "")"
-        if let t = thumbnails[key] { return t }
+        let key = thumbnailKey(for: id)
+        if let t = thumbnails[id], t.key == key { return t.image }
+        var drawing = inks[id] ?? PKDrawing()
+        if let sel = selection, sel.pageID == id { drawing.strokes.append(contentsOf: sel.strokes) }
         let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
-                              drawing: splitDrawing()[id] ?? PKDrawing())
+                              drawing: drawing)
         let renderer = ImageRenderer(content: PageRenderView(page: page))
         renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
         renderer.scale = 0.45
         let img = renderer.uiImage
-        thumbnails = thumbnails.filter { !$0.key.hasPrefix(id.uuidString) }
-        thumbnails[key] = img
+        if let img {
+            // Cache borné, sans parcours de toutes les clés à chaque rendu.
+            if thumbnails[id] == nil, thumbnails.count >= 48, let victim = thumbnails.keys.first {
+                thumbnails.removeValue(forKey: victim)
+            }
+            thumbnails[id] = (key, img)
+        } else { thumbnails[id] = nil }
         releaseImages(for: id)
         return img
     }
@@ -1864,7 +1893,7 @@ final class NotebookEditorModel {
         }
         guard moved != order else { commit(); return }
         setObjectOrder(moved, on: s.pageID)
-        inkVersion += 1
+        invalidateThumbnails()
         commit()
         toast = "Ordre des objets modifié"
     }
@@ -1956,7 +1985,7 @@ final class NotebookEditorModel {
         directDragPreview = s.bounds
         selection = s
         setObjectDrag(true)
-        inkVersion += 1
+        invalidateThumbnails()
         renderPreview()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         return true
@@ -1970,7 +1999,7 @@ final class NotebookEditorModel {
     func directInsertionFrame(on page: UUID) -> CGRect? {
         guard let selection, let preview = directDragPreview,
               let source = selection.lectureSourcePage, let photo = selection.photos.first,
-              let a = pageIDs.firstIndex(of: source), let b = pageIDs.firstIndex(of: page),
+              let a = indexOfPage(source), let b = indexOfPage(page),
               let from = pageFrame(a), let to = pageFrame(b),
               let frames = slide(page)?.lecture?.frames else { return nil }
         let point = CGPoint(x: from.minX - to.minX + photo.origin.x + photo.width / 2 + preview.minX - selection.bounds.minX,
@@ -1989,7 +2018,7 @@ final class NotebookEditorModel {
             pageImages[s.pageID, default: []] += s.images
             if !s.tables.isEmpty { setTables(tables(s.pageID) + s.tables, on: s.pageID) }
             if let order = s.originalObjectOrder { restoreObjectOrder(order, on: s.pageID) }
-            inkVersion += 1
+            invalidateThumbnails()
         } else {
             // Même chemin que sélectionner puis glisser, avec insertion des diapos encadrées.
             withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.16)) {
@@ -2068,7 +2097,7 @@ final class NotebookEditorModel {
         }
         sel.bounds = selectionBounds(of: sel)
         selection = sel
-        inkVersion += 1
+        invalidateThumbnails()
         renderPreview()
         scheduleSave()
     }
@@ -2109,7 +2138,7 @@ final class NotebookEditorModel {
         s.bounds = selectionBounds(of: s)
         selection = s
         keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
-        inkVersion += 1
+        invalidateThumbnails()
         renderPreview()
         UISelectionFeedbackGenerator().selectionChanged()
     }
@@ -2198,10 +2227,10 @@ final class NotebookEditorModel {
                 }
             }
         }
-        inkVersion += 1
+        invalidateThumbnails()
         renderPreview()
         scheduleSave()
-        if let s = selection, let pi = pageIDs.firstIndex(of: s.pageID), s.bounds.maxY > heights[pi] { relayout() }
+        if let s = selection, let pi = indexOfPage(s.pageID), s.bounds.maxY > heights[pi] { relayout() }
     }
 
     /// Page de taille fixe : la sélection (déplacée, agrandie, collée) reste dans sa page ;
@@ -2307,7 +2336,7 @@ final class NotebookEditorModel {
     /// Sélection glissée sur une autre page (au-dessus ou en dessous) : elle appartient désormais à cette page,
     /// où elle reste visible et sélectionnable.
     private func relocateSelectionIfNeeded() {
-        guard var sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID), let from = pageFrame(pi) else { return }
+        guard var sel = selection, let pi = indexOfPage(sel.pageID), let from = pageFrame(pi) else { return }
         let center = CGPoint(x: from.minX + sel.bounds.midX, y: from.minY + sel.bounds.midY)
         let ti = pageIndex(at: center)
         guard ti != pi, pageIDs.indices.contains(ti), let to = pageFrame(ti),
@@ -2348,7 +2377,7 @@ final class NotebookEditorModel {
 
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
-        guard let sel = selection, let pi = pageIDs.firstIndex(of: sel.pageID) else { return }
+        guard let sel = selection, let pi = indexOfPage(sel.pageID) else { return }
         inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
@@ -2596,7 +2625,7 @@ final class NotebookEditorModel {
     func deleteSelection() {
         guard selection != nil else { return }
         selection = nil
-        inkVersion += 1
+        invalidateThumbnails()
         commit()
     }
 
@@ -2605,7 +2634,7 @@ final class NotebookEditorModel {
         guard let sel = selection else { return }
         selection = nil
         setObjectDrag(false)
-        if let pi = pageIDs.firstIndex(of: sel.pageID) {
+        if let pi = indexOfPage(sel.pageID) {
             inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
             textBoxes[sel.pageID, default: []] += sel.boxes
             pageImages[sel.pageID, default: []] += sel.images
@@ -2623,7 +2652,7 @@ final class NotebookEditorModel {
             if !ids.isEmpty { fitIntoPage(sel.pageID, only: Set(ids)) }
         }
         drawingRevision += 1
-        inkVersion += 1
+        invalidateThumbnails()
         if commitHistory { commit() }
     }
 
@@ -2671,7 +2700,7 @@ final class NotebookEditorModel {
             waitingCapture = nil
             receivedCaptureToken += 1
             toast = "Photo reçue ✓"
-            if let page = w.page, let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+            if let page = w.page, let i = indexOfPage(page) { scrollTo(i) }
         }
         if let r = current, CaptureRequestRules.shouldAnswer(requestDevice: r.device, myDevice: SyncIO.deviceID, requestDate: r.date,
                                                                now: .now, alreadyHandled: handledRequests.contains(r.id)) {
@@ -2745,7 +2774,7 @@ final class NotebookEditorModel {
             pagePhotos[page, default: []].append(photo)
             pendingOCR.insert(id)
             commit()
-            if let i = pageIDs.firstIndex(of: page) { relayout(); scrollTo(i) }
+            if let i = indexOfPage(page) { relayout(); scrollTo(i) }
             // Sur page clavier, le UITextView ne doit pas rendre la photo inaccessible.
             if slide(page)?.isKeyboard == true {
                 flushPendingRichEdit?()
@@ -2803,7 +2832,7 @@ final class NotebookEditorModel {
         guard let page = store.addBlankPage(to: docID, after: pageIDs.last, paper: .lined) else { onInserted?(nil); return }
         if layout == .side { store.setLandscape(true, pages: [page], in: docID) }
         reload()
-        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        if let i = indexOfPage(page) { scrollTo(i) }
         let enhance = SettingsKeys.enhanceByDefault
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
@@ -2870,7 +2899,7 @@ final class NotebookEditorModel {
             saveNow()
             store.setLectureNoteAppearance(newValue, for: docID)
             thumbnails.removeAll()
-            inkVersion += 1
+            invalidateThumbnails()
         }
     }
 
@@ -2886,7 +2915,7 @@ final class NotebookEditorModel {
         saveNow()
         store.setLectureNoteOverride(value, region: region, page: page, in: docID)
         thumbnails.removeAll()
-        inkVersion += 1
+        invalidateThumbnails()
     }
 
     /// Modèle des pages à cadres de ce carnet (nil : ancien mode cours, photos libres).
@@ -2908,7 +2937,7 @@ final class NotebookEditorModel {
         // Mettre les brouillons locaux en accord avant reload pour ne pas restaurer des cadres anciens.
         if let page, let updated = slide(page) { pagePhotos[page] = updated.photos }
         reload()
-        if let page, let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        if let page, let i = indexOfPage(page) { scrollTo(i) }
         toast = store.hasPendingWrites(for: docID) ? "Mode cours arrêté · enregistrement à réessayer" : "Mode cours arrêté · les autres pages de cours sont conservées"
         return true
     }
@@ -2994,7 +3023,7 @@ final class NotebookEditorModel {
         pendingOCR.insert(id)
         commit()
         relayout()
-        if let i = pageIDs.firstIndex(of: reserved.page) { scrollTo(i) }
+        if let i = indexOfPage(reserved.page) { scrollTo(i) }
         saveNow()                                          // l'autre appareil la reçoit au plus vite
         afterPlaced?()
         onInserted?(id)
@@ -3144,13 +3173,13 @@ final class NotebookEditorModel {
         guard let template = lectureTemplate else { return }
         if let last = pageIDs.last(where: { slide($0)?.lecture != nil }), slide(last)?.lecture == template,
            LectureGrid.nextSlot(filled: filledSlots(last), count: template.count) != nil {
-            if let i = pageIDs.firstIndex(of: last) { scrollTo(i) }
+            if let i = indexOfPage(last) { scrollTo(i) }
             return
         }
         saveNow()
         guard let page = store.addLecturePage(to: docID, after: pageIDs.last, template: template, paper: lecturePaper) else { return }
         reload()
-        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        if let i = indexOfPage(page) { scrollTo(i) }
     }
 
     #if DEBUG
@@ -3258,7 +3287,7 @@ final class NotebookEditorModel {
     /// Tout le volet d'une page en texte (copier, exporter).
     func panelText(_ page: UUID) -> String {
         var out: [String] = []
-        let n = (pageIDs.firstIndex(of: page) ?? 0) + 1
+        let n = (indexOfPage(page) ?? 0) + 1
         out.append("Page \(n)")
         for p in pagePhotos[page] ?? [] where !p.notes.isEmpty {
             out.append(Self.notesText(p.notes).replacingOccurrences(of: "**", with: ""))
@@ -3322,7 +3351,7 @@ final class NotebookEditorModel {
         finalizeSelection()
         guard let page = pagePhotos.first(where: { $0.value.contains { $0.id == id } })?.key,
               let photo = pagePhotos[page]?.first(where: { $0.id == id }) else { return }
-        if let i = pageIDs.firstIndex(of: page) { scrollTo(i) }
+        if let i = indexOfPage(page) { scrollTo(i) }
         pagePhotos[page]?.removeAll { $0.id == id }
         startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
     }
@@ -3449,7 +3478,7 @@ final class NotebookEditorModel {
                 if let i = list.firstIndex(where: { $0.id == id }) { change(&pagePhotos[page]![i]) }
             }
         }
-        inkVersion += 1
+        invalidateThumbnails()
         scheduleSave()
     }
 
@@ -3462,11 +3491,11 @@ final class NotebookEditorModel {
         guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
         pendingNotes.insert(id)
-        inkVersion += 1
+        invalidateThumbnails()
         let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
         let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
         Task {
-            defer { pendingNotes.remove(id); inkVersion += 1 }
+            defer { pendingNotes.remove(id); invalidateThumbnails() }
             do {
                 let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
                                                   job: .sideNotes(slideText: p.text))
@@ -3673,7 +3702,6 @@ final class NotebookEditorModel {
         if d.object(forKey: "tool.penStab") != nil { penStabilization = d.double(forKey: "tool.penStab") }
         // Les anciennes préférences de moteur, y compris Natif, migrent vers GPen T.
         gpenWidths = storedGPenWidths
-        d.set(true, forKey: "tool.engineReset59")
         penStraight = d.bool(forKey: "tool.penStraight")
         if d.object(forKey: "tool.hlStab") != nil { highlighterStabilization = d.double(forKey: "tool.hlStab") }
         highlighterStraight = d.bool(forKey: "tool.hlStraight")

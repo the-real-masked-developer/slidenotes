@@ -60,7 +60,7 @@ jobs:
 
       - name: Tester les fonctions Swift de fiabilité
         run: |
-          swiftc Sidenotes/Services/QualitySupport.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/sidenotes-quality-checks"
+          swiftc Sidenotes/Services/QualitySupport.swift Sidenotes/Services/PageLayoutIndex.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/sidenotes-quality-checks"
           "$RUNNER_TEMP/sidenotes-quality-checks"
           swiftc Sidenotes/Services/ShareCrypto.swift tests/ShareChecks/main.swift -o "$RUNNER_TEMP/sidenotes-share-checks"
           "$RUNNER_TEMP/sidenotes-share-checks"

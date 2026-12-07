@@ -839,24 +839,6 @@ private struct FolderTile: View {
     }
 }
 
-private struct TrashTile: View {
-    let count: Int
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.gray.opacity(0.12))
-                Image(systemName: "trash").font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
-            }
-            .aspectRatio(3 / 4, contentMode: .fit)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Corbeille").font(.subheadline.weight(.semibold))
-                Text("\(count) carnet\(count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary)
-        }
-    }
-}
-
 /// Couverture de carnet : couleur, aperçu de la 1re diapo, titre.
 struct NotebookCover: View {
     @Environment(LibraryStore.self) private var store

@@ -762,9 +762,9 @@ final class LibraryStore {
         var parent = f.parentID
         var visited: Set<UUID> = [f.id]
         while let p = parent, visited.insert(p).inserted, let pf = folder(id: p) {
-            names.insert(pf.name, at: 0); parent = pf.parentID
+            names.append(pf.name); parent = pf.parentID
         }
-        return names.joined(separator: " › ")
+        return names.reversed().joined(separator: " › ")
     }
 
     @discardableResult
@@ -795,8 +795,9 @@ final class LibraryStore {
     func moveFolder(_ id: UUID, to parent: UUID?) {
         guard id != parent, !folderIsTrashed(id), !folderIsTrashed(parent),
               let i = folderRecords.firstIndex(where: { $0.id == id }) else { return }
-        var p = parent                                   // pas de boucle : on ne range pas un dossier dans lui-même
-        while let cur = p { if cur == id { return }; p = folder(id: cur)?.parentID }
+        // Un cycle issu d'anciennes métadonnées ne doit pas bloquer le thread principal.
+        let parents = Dictionary(folderRecords.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard FolderHierarchy.canMove(id, to: parent, parent: { parents[$0]?.parentID }) else { return }
         folderRecords[i].parentID = parent
         saveFolders()
     }

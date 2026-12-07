@@ -251,3 +251,7 @@
 - #59 : mode Texte : poignée de maintien-déplacement distincte des champs, aucune mutation avant le dépôt ; hors Texte, maintien direct. Les styles intégrés respectent le choix de police et taille de base du carnet, les thèmes personnels sont des choix explicites. Geste de bibliothèque annulé remet la grille à zéro ; un échec d'écriture ne déclenche pas de confirmation haptique de réussite.
 
 - RG-74 : réduire la profondeur générique de FolderContentView par frontières AnyView entre groupes structurels stables, comme RG-66 ; garder le même ordre de modificateurs, le même repère home et les mêmes états/gestes. Aucun effacement de type par tuile, aucune modification du design ou des données.
+
+- **07/12/2026 — #61 RG-83, optimisation avant abstraction** : index de layout immuable reconstruit avec les origines, index UUID reconstruit avec l'ordre (repli vérifié si le store a changé avant reload), défilement O(log n + k) hors travail de rendu et tri des candidats, révision de miniature par page pour un trait, cache de 48 images maximum. Retirer le callback de saisie native devenu inatteignable avec #59, conserver le format PencilKit et les préférences historiques. Pas de nouvelle couche I/O ni de mesure physique supposée.
+
+- RG-83 complément : déplacement de dossier validé par parcours itératif avec ensemble de visites et index local des parents ; refus d'une chaîne cyclique avant mutation. Aucun changement de format.

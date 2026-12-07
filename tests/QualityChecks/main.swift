@@ -805,3 +805,58 @@ let folderParents = [trashChild: trashParent]
 require(FolderHierarchy.hasAncestor(trashChild, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "enfant masqué par le dossier dans la corbeille")
 require(!FolderHierarchy.hasAncestor(unrelatedFolder, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "dossier voisin intact")
 require(!FolderHierarchy.hasAncestor(trashChild, parent: { $0 }, matches: { $0 == unrelatedFolder }), "cycle de dossiers sans boucle infinie")
+
+ // RG-83 — Index de layout : caractérisation de l'ancien parcours exhaustif.
+for horizontal in [false, true] {
+    for count in [0, 1, 10, 100, 500] {
+        var origins: [CGPoint] = [], lengths: [CGFloat] = []
+        var cursor: CGFloat = 0
+        for i in 0..<count {
+            let length = CGFloat(350 + (i % 7) * 83)
+            origins.append(horizontal ? CGPoint(x: cursor, y: 0) : CGPoint(x: 0, y: cursor))
+            lengths.append(length)
+            cursor += length + 28
+        }
+        let index = PageLayoutIndex(origins: origins, lengths: lengths, horizontal: horizontal)
+        let starts = origins.map { horizontal ? $0.x : $0.y }
+        for value in stride(from: CGFloat(-100), through: cursor + 100, by: 137) {
+            let expected = starts.indices.reversed().first { value >= starts[$0] - 14 } ?? 0
+            require(index.page(at: value, gap: 28) == expected, "index page identique au parcours inversé")
+            let upper = value + 950
+            let exhaustive = starts.indices.filter { starts[$0] + lengths[$0] >= value && starts[$0] <= upper }
+            require(Array(index.candidates(minimum: value, maximum: upper)) == exhaustive, "fenêtre indexée identique au parcours intégral")
+        }
+        for start in starts {
+            require(index.page(at: start - 14, gap: 28) == (starts.indices.reversed().first { start - 14 >= starts[$0] - 14 } ?? 0), "milieu exact du gap")
+        }
+    }
+}
+let layoutIDs = (0..<500).map { _ in UUID() }
+let indexedIDs = PageIDIndex(layoutIDs)
+require(layoutIDs.enumerated().allSatisfy { indexedIDs[$0.element] == $0.offset }, "index UUID complet")
+require(indexedIDs[UUID()] == nil, "UUID absent")
+let reorderedIDs = Array(layoutIDs.reversed().dropFirst())
+let reorderedIndex = PageIDIndex(reorderedIDs)
+require(reorderedIDs.enumerated().allSatisfy { reorderedIndex[$0.element] == $0.offset }, "index reconstruit après réorganisation")
+require(reorderedIndex[layoutIDs.last!] == nil, "page supprimée de l'index")
+print("PASS: RG-83 indexed page layout and identities")
+
+ // RG-83 — invalidation ciblée et prévention des boucles d'ancêtres.
+let firstPage = UUID(), secondPage = UUID()
+var thumbnailRevisions = PageThumbnailRevisions()
+let firstBefore = thumbnailRevisions.key(for: firstPage)
+let secondBefore = thumbnailRevisions.key(for: secondPage)
+thumbnailRevisions.invalidate(firstPage)
+require(thumbnailRevisions.key(for: firstPage) != firstBefore, "nouveau trait invalide sa page")
+require(thumbnailRevisions.key(for: secondPage) == secondBefore, "page voisine non invalidée")
+let firstEdited = thumbnailRevisions.key(for: firstPage)
+thumbnailRevisions.invalidateAll()
+require(thumbnailRevisions.key(for: firstPage) != firstEdited && thumbnailRevisions.key(for: secondPage) != secondBefore, "mutation complexe invalide toutes les pages")
+let rootFolder = UUID(), childFolder = UUID(), cycleA = UUID(), cycleB = UUID()
+let moveParents = [childFolder: rootFolder, cycleA: cycleB, cycleB: cycleA]
+require(!FolderHierarchy.canMove(rootFolder, to: childFolder, parent: { moveParents[$0] }), "refus d'un descendant")
+require(!FolderHierarchy.canMove(rootFolder, to: rootFolder, parent: { moveParents[$0] }), "refus de soi-même")
+require(!FolderHierarchy.canMove(rootFolder, to: cycleA, parent: { moveParents[$0] }), "refus d'un cycle préexistant")
+require(FolderHierarchy.canMove(childFolder, to: nil, parent: { moveParents[$0] }), "déplacement vers racine")
+require(FolderHierarchy.canMove(childFolder, to: rootFolder, parent: { moveParents[$0] }), "parent valide")
+print("PASS: RG-83 thumbnail revisions and cycle-safe folder move")
