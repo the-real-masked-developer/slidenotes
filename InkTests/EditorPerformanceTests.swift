@@ -98,6 +98,29 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertThrowsError(try InkRevisionStore.url(notebook: dir, hash: "../escape"))
     }
 
+    @MainActor
+    func testRG99WriteReceiptSurvivesCancellationAndCanBeJoined() async {
+        let job = StorageIOWorker.submit { !Thread.isMainThread }
+        let waiter = Task { await job.value() }
+        waiter.cancel()
+        let receipt = await waiter.value
+        XCTAssertTrue(receipt)
+        XCTAssertTrue(job.wait())
+    }
+
+    func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("document.json")
+        let original = Data([1]), concurrent = Data([2]), next = Data([3])
+        try concurrent.write(to: url)
+        XCTAssertThrowsError(try AsyncInkCommitPlan.compareAndPublish(next, expected: original, at: url))
+        XCTAssertEqual(try Data(contentsOf: url), concurrent)
+        _ = try AsyncInkCommitPlan.compareAndPublish(next, expected: concurrent, at: url)
+        XCTAssertEqual(try Data(contentsOf: url), next)
+    }
+
     func testRG95FirstDrawingAndBinaryJournal() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

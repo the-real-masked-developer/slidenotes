@@ -13,8 +13,7 @@ extension NotebookEditorModel {
             guard let self else { return true }
             guard !self.inkReadBlocked, self.inkGestureActive?() != true, !self.objectDragging else { return false }
             self.flushPendingRichEdit?()
-            self.saveNow()
-            return !self.store.hasPendingWrites(for: self.docID)
+            return await self.saveNowOffMain()
         }
     }
 
@@ -34,8 +33,7 @@ extension NotebookEditorModel {
             return
         }
         flushPendingRichEdit?()
-        saveNow()
-        guard !store.hasPendingWrites(for: docID) else {
+        guard await saveNowOffMain(), !store.hasPendingWrites(for: docID) else {
             toast = "Enregistrement en attente : sauvegarde non créée."
             return
         }
@@ -98,6 +96,46 @@ extension NotebookEditorModel {
     func leave() {
         flushForSceneChange()
         store.leavePresence(docID)
+    }
+
+    /// La sauvegarde planifiée ou manuelle peut suspendre le coordinateur
+    /// sans suspendre le Pencil. Les commandes historiques restent explicites.
+    private func saveNowOffMain() async -> Bool {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              inkGestureActive?() != true, !objectDragging else { return false }
+        if selection != nil || !richDirty.isEmpty || !marginDrafts.isEmpty || !tableDrafts.isEmpty
+            || store.hasPendingWrites(for: docID) {
+            saveNow()
+            return !inkReadBlocked && !store.hasPendingWrites(for: docID)
+        }
+        let prepared = persistence.prepare(pages: pageIDs, drawings: inks, boxes: textBoxes,
+                                           images: pageImages, photos: pagePhotos, selection: nil,
+                                           onlyChanged: true, useJournal: true)
+        if prepared.notes.isEmpty {
+            persistence.confirm(prepared)
+            BackupManager.shared.editorSaved(docID)
+            return true
+        }
+        let result = await store.saveInkOffMain(docID, notes: prepared.notes)
+        // Un trait, un undo ou une commande pendant l'attente invalide le ticket.
+        guard persistence.isCurrent(prepared), !inkReadBlocked,
+              inkGestureActive?() != true, !objectDragging, selection == nil else {
+            scheduleSave()
+            return false
+        }
+        switch result {
+        case .committed:
+            guard !store.hasPendingWrites(for: docID) else { scheduleSave(); return false }
+            persistence.confirm(prepared)
+            BackupManager.shared.editorSaved(docID)
+            return true
+        case .fallback:
+            saveNow()
+            return !inkReadBlocked && !store.hasPendingWrites(for: docID)
+        case .retry:
+            scheduleSave()
+            return false
+        }
     }
 
     func saveNow() { saveNow(reloadOnMerge: true) }

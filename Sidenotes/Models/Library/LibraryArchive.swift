@@ -17,7 +17,7 @@ extension LibraryStore {
 
     func archiveData(of doc: ScanDocument) async throws -> Data {
         guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
-        guard !hasInkReadIssue(for: doc.id) else { throw CocoaError(.fileReadUnknown) }
+        guard !hasInkReadIssue(for: doc.id), !hasPendingWrites(for: doc.id) else { throw CocoaError(.fileReadUnknown) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
         // Capture cohérente des empreintes connues avant le travail hors du fil principal.

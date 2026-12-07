@@ -5,6 +5,10 @@ import Foundation
 enum StorageIOWorker {
     private static let queue = DispatchQueue(label: "com.monnom.sidenotes.storage-io", qos: .utility)
 
+    static func submit<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) -> StorageWriteJob<Value> {
+        StorageWriteJob(queue: queue, operation: operation)
+    }
+
     static func perform<Value: Sendable>(_ operation: @escaping @Sendable () throws -> Value) async throws -> Value {
         try Task.checkCancellation()
         let result: Value = try await withCheckedThrowingContinuation { continuation in

@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-99 : sauvegarde d’encre asynchrone et reçus de publication. |
 | 07/12/2026 | RG-98 : révisions immuables d’encre et cohérence des exports. |
 | 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
 | 07/12/2026 | RG-97 : reçus d’écriture ciblés et suivi des modifications distantes. |
@@ -1012,3 +1013,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-95 — Conflit de synchronisation :** la fusion d'un dessin doit désormais confirmer à la fois son fichier et ses métadonnées ; si une version ne peut être vérifiée, le conflit reste conservé.
 
 **RG-98 — Synchronisation de l’écriture :** une version vérifiée du dessin peut être utilisée même si les fichiers iCloud arrivent dans le désordre. Les exports refusent un dessin annoncé mais indisponible plutôt que produire une page vide. Des copies d’encre de récupération restent conservées ; à vérifier sur appareil.
+
+**RG-99 — Enregistrement sans interrompre l’écriture :** la sauvegarde courante d’une seule page d’encre utilise une file dédiée. Les opérations complexes conservent la vérification de sécurité. À vérifier sur iPad.

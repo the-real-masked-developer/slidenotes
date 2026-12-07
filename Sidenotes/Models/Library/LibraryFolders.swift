@@ -20,6 +20,10 @@ extension LibraryStore {
     }
 
     func deletePermanently(_ id: UUID) {
+        finishAsyncInkWrite()
+        guard !hasPendingWrites(for: id), !journalBlocked.contains(id) else {
+            reportError("Enregistrement en attente : suppression reportée."); return
+        }
         do {
             try FileManager.default.removeItem(at: folder(id))
             documents.removeAll { $0.id == id }

@@ -68,6 +68,10 @@ final class EditorPersistenceController {
                         mutationTicket: ticket, inspectedPages: inspected.count)
     }
 
+    func isCurrent(_ prepared: Prepared) -> Bool {
+        prepared.mutationTicket.revision == mutations.capture().revision
+    }
+
     func confirm(_ prepared: Prepared) {
         // Un résultat ancien ne peut pas devenir la référence d'une version plus
         // récente. Réconciliation complète si une mutation a traversé le ticket.

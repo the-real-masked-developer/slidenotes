@@ -17,7 +17,8 @@ final class BackupManager {
     private(set) var lastError: String?
     private(set) var isRunning = false
     @ObservationIgnored private var pending: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var editorFlushes: [UUID: () -> Bool] = [:]
+    private struct EditorFlush { let id: UUID; let action: () async -> Bool }
+    @ObservationIgnored private var editorFlushes: [UUID: EditorFlush] = [:]
     @ObservationIgnored private var cycling = Set<UUID>()
     @ObservationIgnored private var revisions = BackupRevisions(
         pending: (UserDefaults.standard.stringArray(forKey: BackupManager.pendingKey) ?? []).compactMap(UUID.init(uuidString:))
@@ -105,8 +106,8 @@ final class BackupManager {
 
     /// L'éditeur et les écritures techniques utilisent exactement le même échéancier.
     /// La fermeture est faible côté éditeur : aucune rétention du carnet fermé.
-    func scheduleEditor(_ docID: UUID, flush: @escaping () -> Bool) {
-        editorFlushes[docID] = flush
+    func scheduleEditor(_ docID: UUID, flush: @escaping () async -> Bool) {
+        editorFlushes[docID] = EditorFlush(id: UUID(), action: flush)
         arm(docID)
     }
 
@@ -370,9 +371,13 @@ final class BackupManager {
             arm(docID, after: retry)
         }
         if let flush = editorFlushes[docID] {
-            guard flush() else {
+            guard await flush.action() else {
                 retry = SaveBatch.retryDelay
                 if manual { lastError = "Enregistrement du carnet en attente. Réessaie après la fin du geste." }
+                return false
+            }
+            if let current = editorFlushes[docID], current.id != flush.id {
+                retry = SaveBatch.retryDelay
                 return false
             }
             editorFlushes[docID] = nil

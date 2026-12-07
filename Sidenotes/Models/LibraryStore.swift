@@ -21,9 +21,10 @@ final class LibraryStore {
         journalBlocked.contains(docID) || inkReadIssues[docID]?.isEmpty == false
     }
     @ObservationIgnored var foldersDirty = false
-    var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
+    @ObservationIgnored var activeInkWrite: ActiveInkWrite?
+    var hasPendingWrites: Bool { activeInkWrite != nil || !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
     func hasPendingWrites(for docID: UUID) -> Bool {
-        failedDocuments.contains(docID) || pendingInk[docID]?.isEmpty == false
+        activeInkWrite?.docID == docID || failedDocuments.contains(docID) || pendingInk[docID]?.isEmpty == false
     }
     func reportError(_ message: String) { persistenceError = message }
     func dismissError() { persistenceError = nil }

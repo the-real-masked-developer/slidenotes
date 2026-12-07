@@ -123,6 +123,7 @@ extension LibraryStore {
 
     @discardableResult
     func duplicatePage(_ slideID: UUID, in docID: UUID) -> UUID? {
+        finishAsyncInkWrite()
         guard let i = index(docID), let original = documents[i].slides.first(where: { $0.id == slideID }) else { return nil }
         var copy = original
         copy.id = UUID()
@@ -140,7 +141,7 @@ extension LibraryStore {
         do {
             try copyFile(originalURL(docID, original.id), originalURL(docID, copy.id), required: original.hasPhoto)
             try copyFile(croppedURL(docID, original.id), croppedURL(docID, copy.id), required: original.hasPhoto)
-            try copyFile(drawingURL(docID, original.id), drawingURL(docID, copy.id), required: !(inkHashes[original.id] ?? "").isEmpty)
+            try copyCommittedInk(from: docID, page: original.id, to: docID, target: copy.id, created: &created)
             if original.isPDF { try copyFile(paths.pdfPage(docID, original.id), paths.pdfPage(docID, copy.id)) }
             copy.blocks = try original.blocks.map { block in
                 var b = block; b.id = UUID()
@@ -176,6 +177,7 @@ extension LibraryStore {
     /// (`after` nil : à la fin ; `before` : juste avant cette page). Rien n'est perdu en cas d'erreur.
     @discardableResult
     func copyPage(_ slideID: UUID, from src: UUID, to dst: UUID, after: UUID? = nil, before: UUID? = nil) -> UUID? {
+        finishAsyncInkWrite()
         guard let si = index(src), let di = index(dst),
               let original = documents[si].slides.first(where: { $0.id == slideID }) else { return nil }
         var copy = original
@@ -194,7 +196,7 @@ extension LibraryStore {
         do {
             try copyFile(originalURL(src, original.id), originalURL(dst, copy.id), required: false)
             try copyFile(croppedURL(src, original.id), croppedURL(dst, copy.id), required: false)
-            try copyFile(drawingURL(src, original.id), drawingURL(dst, copy.id), required: false)
+            try copyCommittedInk(from: src, page: original.id, to: dst, target: copy.id, created: &created)
             if original.isPDF { try copyFile(paths.pdfPage(src, original.id), paths.pdfPage(dst, copy.id)) }
             copy.blocks = try original.blocks.map { block in
                 var b = block; b.id = UUID()
@@ -282,6 +284,7 @@ extension LibraryStore {
     /// Renvoie les pages dont l'encre a été fusionnée avec celle d'un autre appareil (à recharger).
     @discardableResult
     func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
+        finishAsyncInkWrite()
         guard let i = index(docID), !newerFormat.contains(docID) else { return [] }
         guard !hasInkReadIssue(for: docID) else {
             reportError("Encre indisponible : aucune modification d'encre n'a été enregistrée. Réessaie la lecture.")
@@ -412,6 +415,26 @@ extension LibraryStore {
         bases[docID]?.deleted.insert(slideID)
         documents[i].slides.removeAll { $0.id == slideID }
         persist(i)
+    }
+
+    private func copyCommittedInk(from source: UUID, page: UUID, to destination: UUID,
+                                  target: UUID, created: inout [URL]) throws {
+        guard !hasPendingWrites(for: source), !hasInkReadIssue(for: source) else { throw CocoaError(.fileReadUnknown) }
+        let mirror = drawingURL(source, page)
+        let expected = bases[source]?.pages[page]?.inkHash ?? inkHashes[page] ?? ""
+        let bytes: Data?
+        if let snapshot = bases[source]?.pages[page]?.inkSnapshotHash {
+            bytes = try InkRevisionStore.committed(mirror: mirror, legacyHash: expected, snapshotHash: snapshot).bytes
+        } else {
+            bytes = try CoordinatedPairJournal.readExisting(mirror)
+            if let bytes { _ = try SyncIO.verifiedDrawing(bytes, expectedHash: expected) }
+            else if !expected.isEmpty { throw CocoaError(.fileReadNoSuchFile) }
+        }
+        if let bytes {
+            let url = drawingURL(destination, target)
+            try SyncIO.writeData(bytes, to: url)
+            created.append(url)
+        }
     }
 
 }

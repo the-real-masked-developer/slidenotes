@@ -142,6 +142,12 @@ enum PageWriteJournal {
         return true
     }
 
+    static func hasPending(notebook: URL, page: UUID) -> Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: location(notebook, page).path)
+            || fm.fileExists(atPath: directory(notebook).appendingPathComponent(page.uuidString + ".json").path)
+    }
+
     static func hasDirectory(_ notebook: URL) -> Bool {
         FileManager.default.fileExists(atPath: directory(notebook).path)
     }

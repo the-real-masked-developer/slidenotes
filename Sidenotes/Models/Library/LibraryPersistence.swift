@@ -135,6 +135,7 @@ extension LibraryStore {
     /// Écrit le carnet : seules les pages modifiées sont réécrites. Si l'autre appareil a modifié la même chose
     /// entre-temps, les deux versions sont fusionnées (rien n'est écrasé).
     func persist(_ i: Int, changedPages: Set<UUID>? = nil) {
+        finishAsyncInkWrite()
         guard !newerFormat.contains(documents[i].id) else { return }   // version plus récente : lecture seule
         let id = documents[i].id
         guard !journalBlocked.contains(id) else {
@@ -248,6 +249,7 @@ extension LibraryStore {
 
     /// Un autre appareil a-t-il modifié ce carnet depuis la dernière lecture ?
     func hasRemoteChanges(_ docID: UUID) -> Bool {
+        guard activeInkWrite == nil else { return false }
         guard let base = bases[docID] else { return false }
         let dir = folder(docID)
         // Une reprise locale peut déjà contenir une paire partiellement écrite.
@@ -268,6 +270,7 @@ extension LibraryStore {
 
     /// Relit le carnet depuis le disque (après avoir enregistré et fusionné nos modifications).
     func refresh(_ docID: UUID) {
+        finishAsyncInkWrite()
         guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { return }
         guard let i = index(docID), let r = readNotebook(folder(docID)) else { return }
         documents[i] = r.0
@@ -276,6 +279,7 @@ extension LibraryStore {
 
     /// Lit l'encre d'une page et la retient comme base de fusion.
     func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
+        finishAsyncInkWrite()
         if let drawing = pendingInk[docID]?[slideID] { return drawing }
         let expected = bases[docID]?.pages[slideID]?.inkHash ?? inkHashes[slideID] ?? ""
         let result = SyncIO.readInk(at: drawingURL(docID, slideID), expectedHash: expected,
@@ -307,6 +311,7 @@ extension LibraryStore {
     }
 
     func retryPendingWrites() {
+        finishAsyncInkWrite()
         if foldersDirty { saveFolders() }
         for id in Array(failedDocuments.union(pendingInk.keys)) {
             guard let doc = document(id), let i = index(id) else { continue }
