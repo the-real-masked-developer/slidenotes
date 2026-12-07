@@ -269,3 +269,16 @@
 - **07/12/2026 — #61 RG-89** : deltas réversibles par UUID au lieu de snapshots complets dans les piles, valeurs PencilKit comparées exactement. Sauvegarder seulement les pages différentes du dernier lot confirmé, repli complet pour reprises et invalidation de référence à la modification de structure/refresh distant. Ne pas remplacer le stockage ou le moteur d'encre. Observation par cellule de révision et époque globale, conservation du rechargement forcé clavier. Réutiliser les rasters et éviter les encodages de comparaison, allocations de tableau et placements redondants avant d'envisager un nouveau renderer. Ne revendiquer aucun gain énergétique sans mesure.
 
 - RG-89 : ne pas confondre égalité de représentation PencilKit et égalité de contenu vierge ; vide/vide équivalent, secours par comparaison des octets complets pour le non-vide si nécessaire. Aucun hash approximatif ne doit masquer une modification.
+
+
+- #61 RG-78 (candidat, 06/12) : distinguer lecture vierge confirmée par absence sans empreinte ni placeholder, lecture PencilKit valide, lecture indisponible/décalée, fichier corrompu. Bloquer l'édition du carnet concerné au lieu de fusionner un dessin de substitution ; réessai explicite sans migration de format. Limite héritée : sans empreinte ni marqueur, une absence réelle ne peut pas prouver l'existence passée d'un dessin. Validation CI et physique requise.
+
+- #61 RG-79 (candidat, 06/12) : les images libres exigent une écriture coordonnée réussie avant la référence dans le modèle ; les médias IA sont préparés avant mutation du lot. Les fichiers neufs non référencés après échec restent disponibles pour analyse/collecte séparée. Aucun changement de format ni de qualité d'encodage.
+
+- #61 RG-80 (candidat, 06/12) : réutiliser l'écriture coordonnée RG-79 pour les captures et conversions (deux médias validés avant écriture) et les recadrages (écriture avant métadonnées). Conserver source et fichiers orphelins éventuels pour récupération ; pas de prétention à l'atomicité multi-fichiers, traitée séparément. Qualité et format inchangés.
+
+- #61 RG-81 (candidat, 06/12) : préserver format de clip 1, exiger les références complètes et les octets non vides, refuser les clips incomplets. Préparer les nouveaux médias avant mutation ; ne pas effacer de fichier potentiellement récupérable. Pas de nouvelle garantie transactionnelle disque/métadonnées.
+
+- **07/12/2026 — #61 RG-82** : préparation sans mutation, écriture coordonnée, publication en dernier pour l'ancien éditeur. Une erreur laisse l'éditeur ouvert ; l'UUID de page en attente reste stable. Ne pas supprimer de fichiers en compensation sur un stockage partagé. Appliquer la fusion des métadonnées du carnet après confirmation de l'écriture. Les écritures atomiques individuelles ne constituent pas une transaction distribuée : journal/reprise et tests iCloud restent à réaliser.
+
+- RG-90 : intégrer les protections de stockage dans la structure modulaire, plutôt que réintroduire les anciens monolithes ; conserver le garde de confirmation des sauvegardes et toutes les assertions des deux branches.

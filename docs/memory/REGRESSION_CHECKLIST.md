@@ -134,3 +134,18 @@
 - RG-89 : ne pas perdre les clés supprimées/ajoutées ou les objets sélectionnés dans les deltas ; 100 pas et redo conservés. Référence de sauvegarde actualisée seulement après succès ; repli complet sur pending writes, structure et refresh. Invalidation locale observable et globale si nécessaire, annulation clavier forcée. Préserver ordre, couleurs, masques, opacité, résolution et budget raster ; tests existants intacts. Mesures physiques et intégration stockage obligatoires.
 
 - RG-89 : deux PKDrawing() indépendants ne sont pas une modification ; dessin non vide vers vide doit produire une écriture et un delta, même après confirmation. Préserver les tests historiques et les masques de gomme.
+
+
+- RG-76 : ne jamais accepter comme source d'une fusion une encre distante dont les octets ne correspondent pas à l'empreinte annoncée ; une archive doit refuser les dessins indécodables et les fichiers requis absents. Préserver la lecture des dessins anciens sans empreinte. Ne pas considérer le test du décodeur comme une validation de la récupération iCloud réelle.
+
+- RG-78 : un substitut de rendu vide ne doit jamais devenir base de fusion ou être écrit après lecture échouée. Bloquer les gestes et l'enregistrement du carnet, refuser l'archive et demander une nouvelle lecture. Vérifier récupération après synchronisation, sans écrasement du fichier original ; préserver anciens dessins valides sans empreinte.
+
+- RG-79 : une erreur d'encodage ou d'écriture d'image libre ne doit pas créer de référence ni de succès fictif ; préparer les médias d'un lot IA avant mutation de la page. Ne pas supprimer des fichiers potentiellement récupérables pendant un échec. Conserver encodage, alpha et noms historiques.
+
+- RG-80 : avant de publier une photo neuve, valider et écrire l'original et le rognage ; garder le fichier source d'une conversion pour Annuler. Libérer une réservation échouée, ne pas modifier la géométrie/OCR après échec de rognage. Ne pas supprimer un original récupérable lors d'une panne du second fichier. Vérifier les callbacks et la persistance distante dans le lot transactions.
+
+- RG-81 : ne jamais supprimer une sélection si la copie native n'a pas été préparée intégralement ; vérifier chaque image et les deux fichiers de chaque diapo. Ne pas finaliser la sélection ni publier la copie avant préparation réussie des médias. Refuser les clips incomplets/indécodables au lieu d'ignorer des objets ; tester anciennes sélections complètes et Annuler.
+
+- RG-82 : ne pas publier de nouvelle référence si un média obligatoire est absent ou si une écriture échoue. Ne jamais supprimer l'encre existante via l'ancien éditeur. Conserver l'UUID lors d'un réessai, ne fermer qu'après confirmation de la sauvegarde, ne pas appliquer prématurément une fusion de métadonnées. Les fichiers écrits avant une panne restent récupérables ; aucun rollback destructif.
+
+- RG-90 : vérifier les deux suites réunies, garder le blocage de lecture d’encre et le chemin de récupération, vérifier le couper-coller avec médias indisponibles et la confirmation de sauvegarde différentielle. Aucun test physique présumé.

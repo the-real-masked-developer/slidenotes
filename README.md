@@ -812,6 +812,12 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | **#61 (candidat RG-82)** : une page photo ou IA n'est validée qu'après écriture de ses médias et confirmation de sauvegarde ; en cas d'erreur, l'éditeur reste ouvert, et Réessayer reprend la même page sans doublon. |
+| 06/12/2026 | **#61 (candidat RG-81)** : copier, couper, coller et dupliquer une sélection avec images ou diapos exigent tous les fichiers nécessaires ; si un fichier manque ou ne peut être écrit, le contenu d'origine reste intact. |
+| 06/12/2026 | **#61 (candidat RG-80)** : captures et conversions en diapos vérifient les deux fichiers avant d'ajouter la photo ; un rognage échoué ne modifie pas les réglages de la photo. L'image source d'une conversion est conservée pour l'annulation. |
+| 06/12/2026 | **#61 (candidat RG-79)** : insertion, collage et notes IA avec images libres exigent une écriture réussie avant ajout à la page ; message explicite en cas d'échec. Formats et qualité d'encodage inchangés. |
+| 06/12/2026 | **#61 (candidat RG-78)** : si une page d’encre est illisible ou attend iCloud, le carnet bloque temporairement l’édition et propose de réessayer la lecture. Aucun remplacement par une page vierge ; sauvegarde native refusée tant que l’encre n’est pas lisible. Validation iPad requise. |
+| 06/12/2026 | **#61 (candidat, protection de l’encre)** : une sauvegarde native ou une fusion distante refuse un fichier d’encre illisible ou incompatible avec son empreinte connue. Les formats existants restent lisibles ; validation CI et iCloud requise. |
 | 07/12/2026 | RG-89 : les pages vierges indépendantes ne déclenchent plus une fausse modification d’encre ; l’effacement réel reste enregistré. |
 | 07/12/2026 | **#61 (candidat RG-89)** : historique des seules modifications, sauvegarde ciblée, mises à jour locales du texte et des miniatures, moins d'allocations du rendu. Aucun changement de format ou de design. |
 | 07/12/2026 | **#61 (candidat RG-88)** : règles de pagination, transformations, caches, réglages, sauvegarde et synchronisation confiées aux composants dédiés ; une seule reconstruction après création de plusieurs pages clavier. |
@@ -966,3 +972,9 @@ GPen T est le seul moteur de tracé proposé ; les anciens dessins restent compa
 Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.
 
 **Création de carnet** : dans le formulaire Cours avec diapos et le mode cours, une seule commande « Afficher bordures et fonds des notes » masque ou réaffiche les zones ensemble ; l'appui long par bloc conserve ses options individuelles. En cas d'échec d'enregistrement, le formulaire affiche l'erreur et Réessayer reprend le même carnet, sans duplication. Ne pas supprimer l'application en cas d'erreur.
+
+
+**Enregistrement d'une page photo ou IA** : si une erreur apparaît après Valider, garde l'éditeur ouvert et réessaie lorsque le stockage est accessible. Ne supprime pas les fichiers du carnet. La synchronisation sur un second appareil reste à vérifier.
+
+### Candidat d’intégration RG-90
+Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encre indisponible bloque l’édition, les médias sont écrits avant publication de leurs références, et l’historique et la sauvegarde restent différentiels. Validation conjointe en CI et sur appareil nécessaire avant publication stable.

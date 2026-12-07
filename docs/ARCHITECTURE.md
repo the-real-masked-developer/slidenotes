@@ -75,3 +75,6 @@ La façade conserve les commandes inter-domaines et l'adaptation aux vues, en pa
 Les deltas et comparaisons réduisent les allocations/logique répétées, sans mesure physique de CPU/GPU/RSS/énergie. La campagne de profilage doit comparer les mêmes carnets de 10/100/500 pages, 100 traits, undo/redo, sauvegarde locale et iCloud, défilement/zoom et marqueurs superposés. Les gains sont à mesurer sur le même iPad et la même version iOS, avec Instruments Time Profiler, Allocations, Core Animation et Energy Log.
 
 - Correctif RG-89 : `EditorInkEquality` normalise les dessins vides et conserve une comparaison complète de secours pour les dessins non vides. Partagé par persistance, historique et rendu. Le chemin de rendu peut donc encore sérialiser si les comparaisons rapides ne suffisent pas ; priorité à la fidélité des données.
+
+## RG-90 : intégration des protections de stockage
+Les gardes de lecture d’encre et les opérations médias RG-76/78–82 sont portées dans les modules RG-84–89 ; conserver les contrôleurs, les révisions locales et la confirmation de persistance. Le flux de sauvegarde est bloqué si l’encre est indisponible. Aucun changement de format ni de signature. Les écritures sont atomiques par fichier, non transactionnelles à travers iCloud. Validation conjointe et physique requise.
