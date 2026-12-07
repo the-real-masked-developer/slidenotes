@@ -132,3 +132,5 @@
 - RG-88 : aucun propriétaire ne dépend directement d'un autre propriétaire ou de NotebookEditorModel/LibraryStore/BackupManager. Conserver les ports non échappants, ne pas rappeler reload pendant pagination, préserver intégralement le texte si création impossible ; annulation sync sans dernier poll ; confirmation disque conditionnelle ; rendu uniquement sur cache miss ; choix de saisie et migrations intacts. Tests physiques et CI complète obligatoires.
 
 - RG-89 : ne pas perdre les clés supprimées/ajoutées ou les objets sélectionnés dans les deltas ; 100 pas et redo conservés. Référence de sauvegarde actualisée seulement après succès ; repli complet sur pending writes, structure et refresh. Invalidation locale observable et globale si nécessaire, annulation clavier forcée. Préserver ordre, couleurs, masques, opacité, résolution et budget raster ; tests existants intacts. Mesures physiques et intégration stockage obligatoires.
+
+- RG-89 : deux PKDrawing() indépendants ne sont pas une modification ; dessin non vide vers vide doit produire une écriture et un delta, même après confirmation. Préserver les tests historiques et les masques de gomme.

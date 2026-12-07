@@ -22,7 +22,7 @@ extension EditorHistorySnapshot {
                   (self.photos[id] ?? []) == (photos[id] ?? []),
                   (self.tables[id] ?? []) == tables(id),
                   self.margins[id] == margin(id),
-                  (self.inks[id] ?? PKDrawing()) == (inks[id] ?? PKDrawing()),
+                  EditorInkEquality.same(self.inks[id] ?? PKDrawing(), inks[id] ?? PKDrawing()),
                   (self.rich[id] ?? NSAttributedString()).isEqual(to: rich[id] ?? NSAttributedString()) else { return false }
         }
         return true
@@ -42,7 +42,7 @@ extension EditorHistorySnapshot {
         let margins: DictionaryDelta<UUID, CGFloat>
 
         init(before: EditorHistorySnapshot, after: EditorHistorySnapshot) {
-            inks = DictionaryDelta(before: before.inks, after: after.inks)
+            inks = DictionaryDelta(before: before.inks, after: after.inks, equal: EditorInkEquality.same)
             rich = DictionaryDelta(before: before.rich, after: after.rich, equal: { $0.isEqual(to: $1) })
             boxes = DictionaryDelta(before: before.boxes, after: after.boxes)
             images = DictionaryDelta(before: before.images, after: after.images)

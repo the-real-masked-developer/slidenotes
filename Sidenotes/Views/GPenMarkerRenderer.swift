@@ -170,8 +170,8 @@ final class PageMarkerSource {
     }
 
     func setDrawing(_ drawing: PKDrawing) {
-        // Même dessin : aucun partitionnement, aucune sérialisation ni nouveau raster.
-        guard lastDrawing != drawing else { return }
+        // Même dessin : aucun partitionnement ni nouveau raster ; comparaison rapide en priorité.
+        if let lastDrawing, EditorInkEquality.same(lastDrawing, drawing) { return }
         let before = needsComposite
         lastDrawing = drawing
         var marks: [PKStroke] = [], opaque: [PKStroke] = []
@@ -180,13 +180,13 @@ final class PageMarkerSource {
             else { opaque.append(stroke) }
         }
         let nextMarkers = PKDrawing(strokes: marks)
-        if markers != nextMarkers {
+        if markers.map({ !EditorInkEquality.same($0, nextMarkers) }) ?? true {
             markers = nextMarkers
             paints = Self.prepare(marks)
             committedCount = marks.count
         }
         let ink = PKDrawing(strokes: opaque)
-        if writing != ink {
+        if !EditorInkEquality.same(writing, ink) {
             writing = ink
             writingRaster = nil
         }

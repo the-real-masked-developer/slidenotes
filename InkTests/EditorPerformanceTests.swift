@@ -137,4 +137,32 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertFalse(source.needsComposite)
         XCTAssertEqual(source.committedCount, 0)
     }
+
+    @MainActor
+    func testRG89IndependentEmptyDrawingsAndRealInkDeletion() {
+        let a = PKDrawing(), b = PKDrawing()
+        XCTAssertTrue(EditorInkEquality.same(a, b))
+        let page = UUID()
+        let delta = EditorHistorySnapshot.Delta(
+            before: EditorHistorySnapshot(inks: [page: a], boxes: [:], images: [:], photos: [:]),
+            after: EditorHistorySnapshot(inks: [page: b], boxes: [:], images: [:], photos: [:]))
+        XCTAssertEqual(delta.changedEntries, 0)
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 80, y: 30), 0.1, 3)]
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let nonempty = PKDrawing(strokes: [stroke])
+        XCTAssertFalse(EditorInkEquality.same(a, nonempty))
+        XCTAssertFalse(EditorInkEquality.same(nonempty, b))
+        let writer = EditorPersistenceController()
+        func prepare(_ drawing: PKDrawing) -> EditorPersistenceController.Prepared {
+            writer.prepare(pages: [page], drawings: [page: drawing], boxes: [:], images: [:],
+                           photos: [:], selection: nil, onlyChanged: true)
+        }
+        writer.confirm(prepare(nonempty))
+        let deletion = prepare(a)
+        XCTAssertEqual(deletion.notes[page]?.inkDirty, true)
+        XCTAssertEqual(deletion.notes[page]?.drawing.strokes.count, 0)
+        writer.confirm(deletion)
+        XCTAssertTrue(prepare(b).notes.isEmpty)
+        XCTAssertEqual(prepare(nonempty).notes[page]?.inkDirty, true)
+    }
 }

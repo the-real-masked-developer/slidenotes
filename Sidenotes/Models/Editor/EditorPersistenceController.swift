@@ -40,7 +40,7 @@ final class EditorPersistenceController {
             }
             let drawing = drawings[id] ?? PKDrawing()
             let old = saved[id]
-            let inkDirty = old.map { $0.drawing != drawing } ?? true
+            let inkDirty = old.map { !EditorInkEquality.same($0.drawing, drawing) } ?? true
             let changed = inkDirty || old?.boxes != b || old?.images != i || old?.photos != p
             if !onlyChanged || changed {
                 notes[id] = PageNotes(drawing: drawing, boxes: b, images: i, photos: p, inkDirty: inkDirty)
