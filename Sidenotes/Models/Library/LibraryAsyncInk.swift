@@ -60,17 +60,17 @@ extension LibraryStore {
                 }
             }
             guard next != slide || ink != nil else { continue }
-            guard let json = try? encoder.encode(page) else { return .fallback }
+            guard let json = try? encoder.encode(page), let baseJSON = try? encoder.encode(old) else { return .fallback }
             requests.append(.init(id: id, baseRevision: old.rev, baseInkHash: old.inkHash,
-                                  baseSnapshotHash: old.inkSnapshotHash, ink: ink, json: json))
+                                  baseSnapshotHash: old.inkSnapshotHash, ink: ink, json: json, baseJSON: baseJSON))
             values.append(.init(before: slide, page: page, drawing: drawing))
         }
         guard !requests.isEmpty else { return .committed }
         var meta = base.meta
         meta.rev = SyncIO.newRev(); meta.device = SyncIO.deviceID; meta.updatedAt = now
-        guard let metaJSON = try? encoder.encode(meta) else { return .fallback }
+        guard let metaJSON = try? encoder.encode(meta), let baseMetaJSON = try? encoder.encode(base.meta) else { return .fallback }
         let plan = AsyncInkCommitPlan(notebook: folder(docID), baseMetaRevision: base.meta.rev,
-                                      metaJSON: metaJSON, pages: requests)
+                                      metaJSON: metaJSON, pages: requests, baseMetaJSON: baseMetaJSON)
         let token = UUID()
         let previousHashes = Set(requests.compactMap(\.baseSnapshotHash))
         let job = StorageIOWorker.submit {
@@ -135,10 +135,25 @@ extension LibraryStore {
         let dir = folder(docID)
         guard AsyncInkCommitPlan.hasPending(dir) else { return true }
         do {
-            if try AsyncInkCommitPlan.recover(dir) {
-                // Invalider les dates sans remplacer les mutations utilisateur
-                // déjà en mémoire. La fusion historique relira le disque.
+            if let plan = try AsyncInkCommitPlan.pendingPlan(dir), try AsyncInkCommitPlan.recover(dir) {
+                let decoder = JSONDecoder()
+                for request in plan.pages {
+                    let page = try decoder.decode(StoredPage.self, from: request.json)
+                    let id = request.id
+                    if let i = index(docID), let j = scopedPagePositions([id], in: i)?.first,
+                       let previous = bases[docID]?.pages[id]?.slide {
+                        let current = documents[i].slides[j]
+                        documents[i].slides[j] = current == previous ? page.slide :
+                            Merge.slide(base: previous, ours: current, theirs: page.slide)
+                    }
+                    bases[docID]?.pages[id] = page
+                    if let bytes = request.ink { bases[docID]?.baseInk[id] = try PKDrawing(data: bytes) }
+                    inkHashes[id] = page.inkHash
+                }
+                let meta = try decoder.decode(StoredNotebook.self, from: plan.metaJSON)
+                bases[docID]?.meta = meta
                 bases[docID]?.seen = [:]
+                journalBlocked.remove(docID)
                 BackupManager.shared.schedule(docID)
             }
             return true

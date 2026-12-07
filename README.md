@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
 | 07/12/2026 | RG-100 : lots de sauvegarde asynchrones et reprise locale. |
 | 07/12/2026 | RG-99 : sauvegarde d’encre asynchrone et reçus de publication. |
@@ -1021,3 +1022,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-100 — Sauvegardes de plusieurs pages :** l’enregistrement courant des notes, objets, texte et tableaux peut utiliser la file dédiée, avec reprise d’un lot interrompu. À vérifier sur iPad.
 
 **RG-101 — Entretien du stockage :** les anciennes révisions locales devenues inutiles sont conservées au moins 30 jours après leur détection, puis peuvent être supprimées. Sur iCloud, seules des copies locales déjà envoyées sont libérées ; aucune suppression des révisions distantes. Le quota iCloud ne diminue pas du seul fait de cette éviction. À vérifier sur appareil.
+
+**RG-100/101 — Sécurité :** les lots interrompus conservent leurs données ; le nettoyage protège aussi les pages orphelines et ne supprime que des révisions locales valides.

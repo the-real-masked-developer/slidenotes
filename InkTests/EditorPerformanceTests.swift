@@ -158,6 +158,62 @@ final class EditorPerformanceTests: XCTestCase {
         for slide in slides { XCTAssertEqual(SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, slide.id))?.slide.richText, Data([1, 2, 3])) }
     }
 
+    @MainActor
+    func testRG101LocalCollectionProtectsReferencesAndRequiresTwoObservations() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let id = UUID(), dir = root.appendingPathComponent(id.uuidString)
+        let fm = FileManager.default
+        try fm.createDirectory(at: SyncIO.pagesDir(dir), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let now = Date.now, old = now.addingTimeInterval(-31 * 86_400)
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 60, y: 30), 0.1, 3)]
+        func blob(_ n: Int) throws -> (hash: String, url: URL) {
+            let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples,
+                                               created: Date(timeIntervalSince1970: Double(n)))
+            let bytes = PKDrawing(strokes: [stroke]).dataRepresentation()
+            let hash = InkRevisionStore.digest(bytes)
+            try InkRevisionStore.publish(bytes, notebook: dir, hash: hash)
+            let url = try InkRevisionStore.url(notebook: dir, hash: hash)
+            try fm.setAttributes([.modificationDate: old], ofItemAtPath: url.path)
+            return (hash, url)
+        }
+        let live = try blob(1), orphan = try blob(2), unused = try blob(3)
+        XCTAssertEqual(Set([live.hash, orphan.hash, unused.hash]).count, 3)
+        let slides = (0..<2).map { _ in
+            Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                  text: "", ocrText: "", createdAt: now, version: 0)
+        }
+        let doc = ScanDocument(id: id, title: "Test", createdAt: now, updatedAt: now, slides: [slides[0]])
+        try JSONEncoder().encode(StoredNotebook(doc, rev: "meta")).write(to: SyncIO.metaURL(dir))
+        for (slide, hash) in zip(slides, [live.hash, orphan.hash]) {
+            var page = StoredPage(slide: slide, inkHash: String(hash.prefix(24)), rev: "p", device: "test", modified: now)
+            page.inkSnapshotHash = hash
+            try JSONEncoder().encode(page).write(to: SyncIO.pageURL(dir, slide.id))
+        }
+        var ledger = InkRevisionMaintenance.Ledger()
+        let first = try InkRevisionMaintenance.collect(notebook: dir, localRoot: root, protect: [], now: now, ledger: &ledger)
+        XCTAssertEqual(first.removed, 0)
+        XCTAssertNotNil(ledger.unreferencedSince[unused.hash])
+        let later = now.addingTimeInterval(31 * 86_400)
+        let unrelatedRoot = root.appendingPathComponent("external")
+        var externalLedger = ledger
+        let external = try InkRevisionMaintenance.collect(notebook: dir, localRoot: unrelatedRoot, protect: [], now: later, ledger: &externalLedger)
+        XCTAssertEqual(external.removed, 0)
+        XCTAssertTrue(fm.fileExists(atPath: unused.url.path))
+        let second = try InkRevisionMaintenance.collect(notebook: dir, localRoot: root, protect: [], now: later, ledger: &ledger)
+        XCTAssertEqual(second.removed, 1)
+        XCTAssertFalse(fm.fileExists(atPath: unused.url.path))
+        XCTAssertTrue(fm.fileExists(atPath: live.url.path))
+        XCTAssertTrue(fm.fileExists(atPath: orphan.url.path))
+        let broken = SyncIO.pagesDir(dir).appendingPathComponent("unknown.json")
+        try Data([1]).write(to: broken)
+        let another = try blob(4)
+        ledger.unreferencedSince[another.hash] = old
+        let blocked = try InkRevisionMaintenance.collect(notebook: dir, localRoot: root, protect: [], now: later, ledger: &ledger)
+        XCTAssertTrue(blocked.blocked)
+        XCTAssertTrue(fm.fileExists(atPath: another.url.path))
+    }
+
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

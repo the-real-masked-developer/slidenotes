@@ -47,12 +47,14 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         let baseSnapshotHash: String?
         let ink: Data?
         let json: Data
+        var baseJSON: Data? = nil
     }
 
     let notebook: URL
     let baseMetaRevision: String
     let metaJSON: Data
     let pages: [Page]
+    var baseMetaJSON: Data? = nil
 
     enum Outcome: Sendable { case notStarted, interrupted, committed }
     struct Receipt: Sendable {
@@ -82,13 +84,18 @@ struct AsyncInkCommitPlan: Codable, Sendable {
 
     /// Ne jamais laisser un lot partiel disparaître après interruption : le
     /// plan complet est enregistré avant toute modification d'une page.
-    static func recover(_ notebook: URL) throws -> Bool {
+    static func pendingPlan(_ notebook: URL) throws -> Self? {
         let url = journalURL(notebook)
-        guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return false }
+        guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return nil }
         let plan = try PropertyListDecoder().decode(Self.self, from: bytes)
         guard plan.notebook.standardizedFileURL == notebook.standardizedFileURL else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        return plan
+    }
+
+    static func recover(_ notebook: URL) throws -> Bool {
+        guard let plan = try pendingPlan(notebook) else { return false }
         let receipt = plan.execute(recovering: true)
         guard receipt.outcome == .committed else { throw CocoaError(.fileWriteUnknown) }
         return true
@@ -106,12 +113,19 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         do {
             guard !pages.isEmpty, Set(pages.map(\.id)).count == pages.count,
                   recovering || !Self.hasPending(notebook),
+                  NSFileVersion.unresolvedConflictVersionsOfItem(at: metaURL)?.isEmpty != false,
                   let metaBytes = try CoordinatedPairJournal.readExisting(metaURL) else {
                 throw CocoaError(.fileWriteUnknown)
             }
             let oldMeta = try JSONDecoder().decode(StoredNotebook.self, from: metaBytes)
             let nextMeta = try JSONDecoder().decode(StoredNotebook.self, from: metaJSON)
             let metaDone = recovering && oldMeta == nextMeta
+            if !metaDone, let baseMetaJSON {
+                guard oldMeta == (try JSONDecoder().decode(StoredNotebook.self, from: baseMetaJSON)) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+            }
+            if !recovering, try PageWriteJournal.hasOutstanding(notebook) { throw CocoaError(.fileWriteUnknown) }
             guard (oldMeta.rev == baseMetaRevision || metaDone),
                   NotebookFormat.canWrite(stored: oldMeta.format),
                   oldMeta.id == nextMeta.id, oldMeta.pageOrder == nextMeta.pageOrder,
@@ -129,6 +143,12 @@ struct AsyncInkCommitPlan: Codable, Sendable {
                 let next = try JSONDecoder().decode(StoredPage.self, from: item.json)
                 guard old.slide.id == item.id, next.slide.id == item.id else { throw CocoaError(.fileReadCorruptFile) }
                 let done = recovering && old == next
+                if !done, let baseJSON = item.baseJSON {
+                    var normalized = old; normalized.slide = old.slide.aligningLecturePhotos()
+                    guard normalized == (try JSONDecoder().decode(StoredPage.self, from: baseJSON)) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                }
                 guard done || (old.rev == item.baseRevision && old.inkHash == item.baseInkHash
                                && old.inkSnapshotHash == item.baseSnapshotHash) else { throw CocoaError(.fileWriteUnknown) }
                 guard NSFileVersion.unresolvedConflictVersionsOfItem(at: url)?.isEmpty != false,

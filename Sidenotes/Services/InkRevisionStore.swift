@@ -40,7 +40,12 @@ enum InkRevisionStore {
                     try bytes.write(to: coordinated, options: .atomic)
                 }
                 confirmed = true
-            } catch { failure = error }
+            } catch {
+                if SyncIO.hasDownloadPlaceholder(at: coordinated) {
+                    try? fm.startDownloadingUbiquitousItem(at: coordinated)
+                }
+                failure = error
+            }
         }
         if let coordinationError { throw coordinationError }
         if let failure { throw failure }

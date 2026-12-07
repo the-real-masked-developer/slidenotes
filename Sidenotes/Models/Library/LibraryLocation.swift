@@ -11,7 +11,7 @@ extension LibraryStore {
     /// Si ce dossier contient déjà une bibliothèque (autre appareil, réinstallation), les deux sont fusionnées.
     func moveLibrary(to picked: URL) throws {
         retryPendingWrites()
-        guard !hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
+        guard !hasPendingWrites, journalBlocked.isEmpty else { throw CocoaError(.fileWriteUnknown) }
         guard openNotebookID == nil else { throw NSError(domain: "Sidenotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
         let oldRoot = root
         guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
@@ -25,7 +25,7 @@ extension LibraryStore {
 
     func moveLibraryToDevice() throws {
         retryPendingWrites()
-        guard !hasPendingWrites else { throw CocoaError(.fileWriteUnknown) }
+        guard !hasPendingWrites, journalBlocked.isEmpty else { throw CocoaError(.fileWriteUnknown) }
         guard openNotebookID == nil else { throw NSError(domain: "Sidenotes.Storage", code: 3, userInfo: [NSLocalizedDescriptionKey: "Ferme le carnet avant de changer l'emplacement de la bibliothèque."]) }
         guard !BackupManager.shared.isRunning else { throw CocoaError(.fileWriteUnknown) }
         let oldRoot = root

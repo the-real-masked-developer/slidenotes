@@ -1,4 +1,5 @@
 import Foundation
+import PencilKit
 
 /// Maintenance opportuniste, uniquement après un lot confirmé sur la file I/O.
 /// Jamais de suppression d'un objet partagé : un appareil hors ligne peut
@@ -18,7 +19,9 @@ enum InkRevisionMaintenance {
 
     static func isPrivateNotebook(_ notebook: URL, root: URL = localLibraryRoot) -> Bool {
         let standardized = notebook.standardizedFileURL
-        return UUID(uuidString: standardized.lastPathComponent) != nil
+        return (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
+            && (try? standardized.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
+            && UUID(uuidString: standardized.lastPathComponent) != nil
             && standardized.deletingLastPathComponent().path == root.standardizedFileURL.path
             && standardized.resolvingSymlinksInPath().path == root.resolvingSymlinksInPath()
                 .appendingPathComponent(standardized.lastPathComponent).path
@@ -62,7 +65,9 @@ enum InkRevisionMaintenance {
         guard try pageDirectory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
               try metaURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
               NSFileVersion.otherVersionsOfItem(at: metaURL)?.isEmpty != false,
+              NSFileVersion.unresolvedConflictVersionsOfItem(at: metaURL)?.isEmpty != false,
               let meta = SyncIO.read(StoredNotebook.self, at: metaURL),
+              meta.id == UUID(uuidString: notebook.lastPathComponent),
               NotebookFormat.canWrite(stored: meta.format), meta.slides == nil
         else { throw CocoaError(.fileReadUnknown) }
         let urls = try fm.contentsOfDirectory(at: pageDirectory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -72,10 +77,12 @@ enum InkRevisionMaintenance {
             guard url.pathExtension == "json", resource.isRegularFile == true, resource.isSymbolicLink == false,
                   let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
                   NSFileVersion.otherVersionsOfItem(at: url)?.isEmpty != false,
+                  NSFileVersion.unresolvedConflictVersionsOfItem(at: url)?.isEmpty != false,
                   let record = SyncIO.read(StoredPage.self, at: url), record.slide.id == id,
                   ids.insert(id).inserted else { throw CocoaError(.fileReadCorruptFile) }
             let mirror = notebook.appendingPathComponent(id.uuidString + "-drawing.pk")
-            guard NSFileVersion.otherVersionsOfItem(at: mirror)?.isEmpty != false else {
+            guard NSFileVersion.otherVersionsOfItem(at: mirror)?.isEmpty != false,
+                  NSFileVersion.unresolvedConflictVersionsOfItem(at: mirror)?.isEmpty != false else {
                 throw CocoaError(.fileReadUnknown)
             }
             if let hash = record.inkSnapshotHash {
@@ -135,8 +142,11 @@ enum InkRevisionMaintenance {
                               v.contentModificationDate == date,
                               !fm.isUbiquitousItem(at: item),
                               NSFileVersion.otherVersionsOfItem(at: item)?.isEmpty != false,
-                              InkRevisionStore.digest(try Data(contentsOf: item)) == hash
+                              NSFileVersion.unresolvedConflictVersionsOfItem(at: item)?.isEmpty != false
                         else { return }
+                        let bytes = try Data(contentsOf: item)
+                        guard InkRevisionStore.digest(bytes) == hash else { return }
+                        _ = try PKDrawing(data: bytes)
                         try fm.removeItem(at: item)
                         removed = true
                     } catch { /* conserver le fichier douteux */ }

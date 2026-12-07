@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
 | 07/12/2026 | RG-100 : lots de sauvegarde asynchrones et reprise locale. |
 | 07/12/2026 | RG-99 : sauvegarde d’encre asynchrone et reçus de publication. |
@@ -782,3 +783,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-100 `testRG100RichGenerationRejectsStaleAcknowledgement` : génération clavier/marge. Vérifier lots de pages, objets, tableaux, redistribution de texte, interruption et reprise, fermeture durant une écriture. Tests d'intégration du lot à compléter.
 
 - RG-100 `testRG100BatchReplaysUnwrittenPageAfterInterruption` : panne injectée avant seconde page, journal conservé, reprise et confirmation des deux pages. RG-101 QualityChecks : durée de rétention, réutilisation, critères d’éviction. Vérifier sur appareils iCloud l’éviction et le retour hors ligne ; tests de collecte locale à compléter.
+
+- RG-101 `testRG101LocalCollectionProtectsReferencesAndRequiresTwoObservations` : deux observations, page orpheline référencée, racine externe, métadonnée inconnue. RG-100 : base complète et conflits de document ; validation iCloud physique requise.
