@@ -30,15 +30,17 @@ extension NotebookEditorModel {
         let url = store.pageImageURL(docID, img.id)
         guard let ui = UIImage(contentsOfFile: url.path), let data = ui.jpegData(compressionQuality: 0.9) else { return }
         let id = UUID()
-        let paths = store.paths
-        try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-        try? data.write(to: paths.photoCropped(docID, id), options: .atomic)
+        do { try writeNewPhoto(data, cropped: data, id: id) }
+        catch {
+            toast = "Conversion impossible : l’image originale est conservée. Réessaie."
+            return
+        }
         var photo = SlidePhoto(id: id, origin: CGPoint(x: img.frame.minX, y: img.frame.minY), width: img.width,
                                aspect: img.aspect, quad: .full, detectedQuad: .full, enhance: false)
         photo.text = ""
         photo.showText = showSlideText
         selection = nil
-        try? FileManager.default.removeItem(at: url)
+        // L'image source reste nécessaire à Annuler et aux anciennes versions synchronisées.
         pagePhotos[sel.pageID, default: []].append(photo)
         pendingOCR.insert(id)
         drawingRevision += 1

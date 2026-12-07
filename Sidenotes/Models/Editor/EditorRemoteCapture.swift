@@ -58,8 +58,19 @@ extension NotebookEditorModel {
         }
     }
 
+    /// Écrit les fichiers d'une nouvelle photo avant toute référence au modèle.
+    private func writeNewPhoto(_ original: Data, cropped: Data?, id: UUID) throws {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              document != nil else { throw CocoaError(.fileWriteNoPermission) }
+        let paths = store.paths
+        try SyncIO.writePhotoPair(original: original, cropped: cropped,
+                                  originalURL: paths.photoOriginal(docID, id),
+                                  croppedURL: paths.photoCropped(docID, id))
+    }
+
     func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil, onPage target: UUID? = nil, afterPlaced: (() -> Void)? = nil) {
-        guard let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
         finalizeSelection()
         let enhance = SettingsKeys.enhanceByDefault
         // Mode cours à cadres : la photo va dans le cadre suivant (sauf photo demandée sur une page ordinaire).

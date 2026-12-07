@@ -27,6 +27,10 @@ extension NotebookEditorModel {
     }
 
     func saveManually() async {
+        guard !inkReadBlocked else {
+            toast = "Encre indisponible : sauvegarde non créée."
+            return
+        }
         flushPendingRichEdit?()
         saveNow()
         guard !store.hasPendingWrites(for: docID) else {
@@ -54,6 +58,7 @@ extension NotebookEditorModel {
 
     private func integrateRemote() {
         saveNow(reloadOnMerge: false)                     // nos changements d'abord (fusionnés si besoin)
+        guard !store.hasPendingWrites(for: docID), !inkReadBlocked else { return }
         let before = Set(pageIDs)
         store.refresh(docID)
         reload(keepInk: false)

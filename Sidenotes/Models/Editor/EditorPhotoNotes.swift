@@ -74,8 +74,15 @@ extension NotebookEditorModel {
 
     /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
     func applyRecrop(_ id: UUID, from review: ReviewModel) {
-        guard let cropped = review.cropped else { return }
-        try? cropped.jpegData(compressionQuality: 0.88)?.write(to: store.paths.photoCropped(docID, id), options: .atomic)
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              photo(id) != nil, let cropped = review.cropped else { return }
+        do {
+            try SyncIO.writeMedia(cropped.jpegData(compressionQuality: 0.88),
+                                  to: store.paths.photoCropped(docID, id))
+        } catch {
+            toast = "Rognage non enregistré : la photo précédente est conservée."
+            return
+        }
         updatePhoto(id) { p in
             p.quad = review.quad
             p.enhance = review.enhance
@@ -95,12 +102,26 @@ extension NotebookEditorModel {
     func addAIBlocks(_ review: ReviewModel, below photoID: UUID) {
         guard let photo = self.photo(photoID),
               let page = pagePhotos.first(where: { $0.value.contains { $0.id == photoID } })?.key ?? selection?.pageID else { return }
+        // Préparer tous les fichiers avant de modifier les objets de la page.
+        // En cas d'échec, les fichiers déjà créés (UUID neufs) restent non référencés ;
+        // aucune suppression risquée ni publication d'un lot partiel.
+        var preparedImages: [UUID: UUID] = [:]
+        do {
+            for block in review.blocks where block.kind == .image {
+                guard let img = review.blockImages[block.id] else { continue }
+                let id = UUID()
+                try store.writePageImage(img, id: id, in: docID)
+                preparedImages[block.id] = id
+            }
+        } catch {
+            toast = "Notes IA non ajoutées : enregistrement d’une image impossible. Réessaie."
+            return
+        }
         var y = photo.frame.maxY + 16
         var added: Set<UUID> = []
         for block in review.blocks {
-            if block.kind == .image, let img = review.blockImages[block.id] {
-                let id = UUID()
-                store.writePageImage(img, id: id, in: docID)
+            if block.kind == .image, let img = review.blockImages[block.id],
+               let id = preparedImages[block.id] {
                 let w = min(photo.width, 360)
                 let aspect = img.size.width / max(img.size.height, 1)
                 pageImages[page, default: []].append(PageImage(id: id, center: CGPoint(x: photo.origin.x + w / 2, y: y + w / aspect / 2),

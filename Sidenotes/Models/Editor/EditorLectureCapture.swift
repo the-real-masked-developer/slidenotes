@@ -22,6 +22,7 @@ extension NotebookEditorModel {
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
     func addLectureSlide(_ data: Data, autoCrop: Bool = true, onInserted: ((UUID?) -> Void)? = nil) {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID) else { onInserted?(nil); return }
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
@@ -43,10 +44,12 @@ extension NotebookEditorModel {
             guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()
-            let paths = store.paths
-            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            catch {
+                toast = "Photo non ajoutée : écriture impossible. Réessaie."
+                onInserted?(nil)
+                return
+            }
             let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
             let m = PageMetrics.margin, pw = slide.pageWidth, ph = slide.pageMinHeight
             let width: CGFloat

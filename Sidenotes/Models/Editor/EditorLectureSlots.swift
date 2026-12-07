@@ -110,15 +110,14 @@ extension NotebookEditorModel {
     func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
                              afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil) async -> Bool {
         let id = UUID()
-        let paths = store.paths
         do {
-            try FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            guard let jpeg = cropped.jpegData(compressionQuality: 0.9) else { throw CocoaError(.fileWriteUnknown) }
-            try data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try jpeg.write(to: paths.photoCropped(docID, id), options: .atomic)
+            guard let template = slide(reserved.page)?.lecture,
+                  template.frames.slots.indices.contains(reserved.slot),
+                  reservedSlots[reserved.page]?.contains(reserved.slot) == true,
+                  !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot })
+            else { throw CocoaError(.fileWriteUnknown) }
+            try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.9), id: id)
         } catch {
-            try? FileManager.default.removeItem(at: paths.photoOriginal(docID, id))
-            try? FileManager.default.removeItem(at: paths.photoCropped(docID, id))
             releaseSlot(reserved.slot, on: reserved.page)
             toast = "Photo non enregistrée : " + error.localizedDescription
             onInserted?(nil)

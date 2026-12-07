@@ -112,15 +112,20 @@ extension NotebookEditorModel {
 
     private func insertPasted(clip: ClipPayload? = nil, image: UIImage? = nil, text: String? = nil,
                               on page: UUID, at point: CGPoint?) {
-        guard let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let slide = slide(page) else { toast = "La page n'est plus disponible"; return }
         let pageSize = CGSize(width: slide.pageWidth, height: slide.pageMinHeight)
         let center = point ?? CGPoint(x: pageSize.width / 2, y: pageSize.height / 2)
-        finalizeSelection()
         if let clip {
             pasteClip(clip, on: page, pageSize: pageSize, at: point)
         } else if let image {
             let id = UUID()
-            store.writePageImage(image, id: id, in: docID)
+            do { try store.writePageImage(image, id: id, in: docID) }
+            catch {
+                toast = "Image non collée : écriture impossible. Réessaie."
+                return
+            }
+            finalizeSelection()
             let aspect = image.size.width / max(image.size.height, 1)
             let w = min(pageSize.width - 2 * PageMetrics.margin, 360)
             let img = PageImage(id: id, center: center, width: w, aspect: aspect)
@@ -128,6 +133,7 @@ extension NotebookEditorModel {
             commit()
             toast = "Image collée"
         } else if let text, !text.isEmpty {
+            finalizeSelection()
             let full = pageSize.width - 2 * PageMetrics.margin
             var box = TextBox(text: text, center: center, width: text.count > 280 ? full - 12 : min(360, full), fontSize: 13)
             box.autoFit = true
@@ -148,30 +154,41 @@ extension NotebookEditorModel {
                                width: clip.bounds.width, height: clip.bounds.height) }
         let dx = target.minX - clip.bounds.minX, dy = target.minY - clip.bounds.minY
         let shift = CGAffineTransform(translationX: dx, y: dy)
-        let p = store.paths
-        try? FileManager.default.createDirectory(at: p.folder(docID), withIntermediateDirectories: true)
         var strokes: [PKStroke] = []
-        if let data = clip.drawing, let d = try? PKDrawing(data: data) {
-            strokes = d.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+        do {
+            guard clip.version == 1 else { throw CocoaError(.fileReadUnsupportedScheme) }
+            try clip.validateMedia()
+            if let data = clip.drawing {
+                let d = try SyncIO.verifiedDrawing(data, expectedHash: "")
+                strokes = d.strokes.map { var c = $0; c.transform = $0.transform.concatenating(shift); return c }
+            }
+        } catch {
+            toast = "Collage impossible : contenu incomplet ou illisible."
+            return
         }
         let boxes = clip.boxes.map { b -> TextBox in
             var c = b; c.id = UUID(); c.sourcePhoto = nil
             c.center = CGPoint(x: b.center.x + dx, y: b.center.y + dy); return c
         }
-        let images = clip.images.compactMap { img -> PageImage? in
-            guard let data = clip.files["\(img.id.uuidString)-img"] else { return nil }
-            var c = img; c.id = UUID()
-            try? data.write(to: store.pageImageURL(docID, c.id), options: .atomic)
-            c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
-        }
-        let photos = clip.photos.compactMap { ph -> SlidePhoto? in
-            guard let cropped = clip.files["\(ph.id.uuidString)-photo"] else { return nil }
-            var c = ph; c.id = UUID(); c.slot = nil  // une copie n'occupe pas un ancien cadre
-            try? cropped.write(to: p.photoCropped(docID, c.id), options: .atomic)
-            if let original = clip.files["\(ph.id.uuidString)-photo-original"] {
-                try? original.write(to: p.photoOriginal(docID, c.id), options: .atomic)
+        let images: [PageImage]
+        let photos: [SlidePhoto]
+        do {
+            images = try clip.images.map { img in
+                let data = try SyncIO.requireMedia(clip.files["\(img.id.uuidString)-img"])
+                var c = img; c.id = UUID()
+                try SyncIO.writeMedia(data, to: store.pageImageURL(docID, c.id))
+                c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
             }
-            c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
+            photos = try clip.photos.map { ph in
+                let original = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo-original"])
+                let cropped = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo"])
+                var c = ph; c.id = UUID(); c.slot = nil
+                try writeNewPhoto(original, cropped: cropped, id: c.id)
+                c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
+            }
+        } catch {
+            toast = "Collage impossible : aucun objet ajouté. Réessaie."
+            return
         }
         let tables = clip.tables.map { t -> PageTable in
             var c = t; c.id = UUID(); c.origin = CGPoint(x: t.origin.x + dx, y: t.origin.y + dy); return c
@@ -179,6 +196,7 @@ extension NotebookEditorModel {
         guard !strokes.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tables.isEmpty else {
             toast = "Rien à coller"; return
         }
+        finalizeSelection()
         startSelection(Selection(pageID: page, strokes: strokes, boxes: boxes, images: images, photos: photos, tables: tables, bounds: .zero))
         commit()
         toast = "Collé · glisse pour placer"

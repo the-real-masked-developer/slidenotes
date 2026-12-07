@@ -9,9 +9,13 @@ extension NotebookEditorModel {
     /// Insère une image sur la page courante et la sélectionne (pour la placer / redimensionner).
     func insertImage(_ image: UIImage, offset: CGFloat = 0) {
         guard let page = currentPageID else { return }      // n'importe quelle page, couverture comprise
-        finalizeSelection()
         let id = UUID()
-        store.writePageImage(image, id: id, in: docID)
+        do { try store.writePageImage(image, id: id, in: docID) }
+        catch {
+            toast = "Image non ajoutée : écriture impossible. Réessaie."
+            return
+        }
+        finalizeSelection()
         let aspect = image.size.width / max(image.size.height, 1)
         let width = min(320, PageMetrics.width - 80)
         let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2 + offset, y: 300 + offset), width: width, aspect: aspect)
