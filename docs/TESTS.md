@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
 | 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
 | 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
@@ -788,3 +789,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-101 `testRG101LocalCollectionProtectsReferencesAndRequiresTwoObservations` : deux observations, page orpheline référencée, racine externe, métadonnée inconnue. RG-100 : base complète et conflits de document ; validation iCloud physique requise.
 
 - RG-100/101 : le test d'interruption vérifie également qu'une révision distante empêche la reprise sans écrasement ; le test de collecte vérifie le blocage en présence d'un journal de lot. Réessai via l'échéancier existant lors d'un geste.
+
+- RG-102 `testRG102JournalLocationIgnoresDirectoryMarkerButRejectsOtherNotebook`, `testRG100BatchReplaysUnwrittenPageAfterInterruption` : round-trip plist, URL de répertoire avec/sans slash, autre carnet refusé avec journal intact, conflit distant et reprise. ANN-01 : attente directe de l'état des boutons et assertion avant chacune des deux captures, mêmes délais et geste unique. Vérifier la suite encre-rendu et navigation ; l'origine du timeout screenshot n'est pas confirmée.

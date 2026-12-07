@@ -88,10 +88,20 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         let url = journalURL(notebook)
         guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return nil }
         let plan = try PropertyListDecoder().decode(Self.self, from: bytes)
-        guard plan.notebook.standardizedFileURL == notebook.standardizedFileURL else {
+        guard Self.sameNotebookLocation(plan.notebook, notebook) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return plan
+    }
+
+    /// URL égalité tient compte du marqueur de répertoire (slash final),
+    /// contrairement à la clé du journal. Un aller-retour Codable peut le
+    /// modifier. Comparer les chemins normalisés, sans accepter un autre hôte
+    /// ni résoudre un lien symbolique vers un autre carnet.
+    static func sameNotebookLocation(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard lhs.isFileURL, rhs.isFileURL else { return false }
+        let left = lhs.standardizedFileURL, right = rhs.standardizedFileURL
+        return left.path == right.path && left.host == right.host
     }
 
     static func recover(_ notebook: URL) throws -> Bool {

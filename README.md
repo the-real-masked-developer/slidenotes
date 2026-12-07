@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
 | 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
 | 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
@@ -1027,3 +1028,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-100/101 — Sécurité :** les lots interrompus conservent leurs données ; le nettoyage protège aussi les pages orphelines et ne supprime que des révisions locales valides.
 
 **RG-100/101 — Sécurité de reprise :** si un autre appareil a modifié une page après une interruption, le journal reste disponible et la page distante n'est pas remplacée automatiquement. Un enregistrement différé pendant un geste est reprogrammé.
+
+**RG-102 — Reprise des sauvegardes :** une différence de représentation du même dossier ne doit plus empêcher la récupération d'un lot interrompu. Les vérifications d'intégrité et de conflit restent en place. À vérifier sur iPad.
