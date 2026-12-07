@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-96 : I/O série des captures et sondage de synchronisation hors fil principal. |
 | 07/12/2026 | RG-95 : journal local de reprise de l’encre et des métadonnées de page. |
 | 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
 | 07/12/2026 | RG-93 : correction Codable du ratio optionnel de cadre ; test aller-retour JSON conservé et cas invalide/libre ajoutés. |
@@ -755,3 +756,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-94 : `testRG94JournalVisitsOnlyChangedPageAndRetainsFailedWrites` vérifie 500 pages initiales, zéro page sans mutation, une page modifiée, échec et reprise, repli complet. QualityChecks : tickets anciens, déduplication et invalidation. Sur appareil : stylo/gomme, lasso inter-pages, annuler/rétablir, rognage, ajout/suppression, reprise iCloud et réouverture.
 
 - RG-95 : `testRG95InterruptedPairRecoversAndRejectsConcurrentBytes`, `testRG95PairRejectsStalePreparationBeforeWriting` : interruption après encre, octets concurrents conservés, reprise et nettoyage seulement après succès, préparation périmée sans publication. Sur deux appareils : iCloud hors ligne, réouverture, arrêt forcé après journal, gomme dernier trait, annulation et copie archive. Ne pas présenter la reprise locale comme transaction distribuée.
+
+- RG-96 : `testRG96StorageWorkerRunsOffMainAndPropagatesFailures`, `testRG96RemoteProbeConservativelyReconcilesMissingDirectory` ; vérifier captures libres/cours/galerie, réservation annulée pendant I/O, fermeture ou changement de stockage, iCloud indisponible, présence et conflit, aucun changement de cadence. JPEG et rendu inchangés. Profilage de l'écriture restante sur iPad.

@@ -113,7 +113,12 @@ extension NotebookEditorModel {
                   reservedSlots[reserved.page]?.contains(reserved.slot) == true,
                   !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot })
             else { throw CocoaError(.fileWriteUnknown) }
-            try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.9), id: id)
+            try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.9), id: id)
+            guard slide(reserved.page)?.lecture == template,
+                  reservedSlots[reserved.page]?.contains(reserved.slot) == true,
+                  !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot }),
+                  !(selection?.pageID == reserved.page && selection?.photos.contains(where: { $0.slot == reserved.slot }) == true)
+            else { throw CocoaError(.fileWriteUnknown) }
         } catch {
             releaseSlot(reserved.slot, on: reserved.page)
             toast = "Photo non enregistrée : " + error.localizedDescription

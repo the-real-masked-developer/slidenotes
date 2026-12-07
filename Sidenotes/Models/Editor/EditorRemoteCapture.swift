@@ -68,6 +68,23 @@ extension NotebookEditorModel {
                                   croppedURL: paths.photoCropped(docID, id))
     }
 
+    /// Variante pour les captures déjà asynchrones. Le placement ne traverse
+    /// jamais la suspension ; il est revalidé après confirmation des deux fichiers.
+    func writeNewPhotoOffMain(_ original: Data, cropped: Data?, id: UUID) async throws {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let doc = document, doc.deletedAt == nil else { throw CocoaError(.fileWriteNoPermission) }
+        let paths = store.paths
+        let originalURL = paths.photoOriginal(docID, id)
+        let croppedURL = paths.photoCropped(docID, id)
+        try await StorageIOWorker.perform {
+            try SyncIO.writePhotoPair(original: original, cropped: cropped,
+                                      originalURL: originalURL, croppedURL: croppedURL)
+        }
+        guard store.paths.root == paths.root, !inkReadBlocked, !store.newerFormat.contains(docID),
+              let current = document, current.id == doc.id, current.deletedAt == nil
+        else { throw CocoaError(.fileWriteNoPermission) }
+    }
+
     func insertCapturedPhoto(_ data: Data, chosen: Quad? = nil, onPage target: UUID? = nil, afterPlaced: (() -> Void)? = nil) {
         guard !inkReadBlocked, !store.newerFormat.contains(docID),
               let current = target.flatMap({ pageIDs.contains($0) ? $0 : nil }) ?? currentPageID else { return }
@@ -90,7 +107,10 @@ extension NotebookEditorModel {
 
             guard slide(current) != nil else { toast = "Page indisponible : photo non ajoutée."; return }
             let id = UUID()
-            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            do {
+                try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id)
+                guard slide(current) != nil else { throw CocoaError(.fileWriteNoSuchFile) }
+            }
             catch {
                 toast = "Photo non ajoutée : écriture impossible. Réessaie."
                 return

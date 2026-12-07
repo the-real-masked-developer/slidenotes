@@ -47,7 +47,7 @@ extension NotebookEditorModel {
     func runRemotePolling(isActive: () -> Bool) async {
         await syncSession.run(waitingForCapture: { waitingCapture != nil },
                               lowPower: { ProcessInfo.processInfo.isLowPowerModeEnabled },
-                              isActive: isActive, poll: { pollRemote() })
+                              isActive: isActive, poll: { await pollRemoteOffMain(isActive: isActive) })
     }
 
     func pollRemote() {
@@ -57,6 +57,27 @@ extension NotebookEditorModel {
                             peers: { store.othersEditing(docID) }, hasChanges: { store.hasRemoteChanges(docID) }) {
             integrateRemote()
         }
+    }
+
+    /// Les consultations répétitives de présence, dates et conflits sont hors
+    /// acteur principal. Le modèle et les fusions ne traversent pas la suspension.
+    private func pollRemoteOffMain(isActive: () -> Bool) async {
+        guard !inkReadBlocked else { return }
+        let root = store.root
+        let seen = store.bases[docID]?.seen
+        let busy = selection != nil || selectedBoxID != nil || activeRichPage != nil || inkGestureActive?() == true
+        let probe = try? await StorageIOWorker.probe(notebook: store.folder(docID), seen: seen, inspectPages: !busy)
+        guard !Task.isCancelled, isActive(), root == store.root, !inkReadBlocked,
+              document != nil else { return }
+        guard let probe else { pollRemote(); return }
+        let busyNow = selection != nil || selectedBoxID != nil || activeRichPage != nil || inkGestureActive?() == true
+        if syncSession.poll(now: .now, busy: busyNow, announce: { store.announcePresence(docID) },
+                            peers: { probe.peers }, hasChanges: {
+            // Si une écriture locale est intervenue pendant la lecture, le
+            // résultat n'est plus une preuve que le carnet n'a pas changé.
+            guard probe.requiresReconciliation || seen != store.bases[docID]?.seen else { return false }
+            return store.hasRemoteChanges(docID)
+        }) { integrateRemote() }
     }
 
     private func integrateRemote() {

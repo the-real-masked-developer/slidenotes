@@ -5,6 +5,26 @@ import Observation
 @testable import Sidenotes
 
 final class EditorPerformanceTests: XCTestCase {
+    @MainActor
+    func testRG96StorageWorkerRunsOffMainAndPropagatesFailures() async throws {
+        let onMain = try await StorageIOWorker.perform { Thread.isMainThread }
+        XCTAssertFalse(onMain)
+        let value = try await StorageIOWorker.perform { Data([1, 2, 3]) }
+        XCTAssertEqual(value, Data([1, 2, 3]))
+        do {
+            let _: Int = try await StorageIOWorker.perform { throw CocoaError(.fileWriteOutOfSpace) }
+            XCTFail("Une panne ne doit pas être confirmée")
+        } catch { XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace) }
+    }
+
+    @MainActor
+    func testRG96RemoteProbeConservativelyReconcilesMissingDirectory() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let probe = try await StorageIOWorker.probe(notebook: dir, seen: [:], inspectPages: true)
+        XCTAssertTrue(probe.requiresReconciliation)
+        XCTAssertTrue(probe.peers.isEmpty)
+    }
+
     func testRG95InterruptedPairRecoversAndRejectsConcurrentBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

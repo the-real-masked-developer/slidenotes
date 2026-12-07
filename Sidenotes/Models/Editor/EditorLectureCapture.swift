@@ -41,15 +41,16 @@ extension NotebookEditorModel {
         let enhance = SettingsKeys.enhanceByDefault
         Task {
             let result = await EditorCaptureController.prepare(data: data, autoCrop: autoCrop, enhance: enhance)
-            guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
+            guard let r = result, slide(page) != nil else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()
-            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            do { try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
             catch {
                 toast = "Photo non ajoutée : écriture impossible. Réessaie."
                 onInserted?(nil)
                 return
             }
+            guard let slide = slide(page) else { toast = "Page indisponible : photo non ajoutée."; onInserted?(nil); return }
             let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
             let m = PageMetrics.margin, pw = slide.pageWidth, ph = slide.pageMinHeight
             let width: CGFloat

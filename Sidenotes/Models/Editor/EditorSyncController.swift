@@ -26,13 +26,13 @@ final class EditorSyncController {
         return hasChanges()
     }
     func run(waitingForCapture: () -> Bool, lowPower: () -> Bool,
-             isActive: () -> Bool, poll: () -> Void) async {
+             isActive: () -> Bool, poll: () async -> Void) async {
         while !Task.isCancelled {
             let wait = interval(waitingForCapture: waitingForCapture(), lowPower: lowPower())
             do { try await Task.sleep(for: .seconds(wait)) }
             catch { return }
             guard !Task.isCancelled else { return }
-            if isActive() { poll() }
+            if isActive() { await poll() }
         }
     }
 
