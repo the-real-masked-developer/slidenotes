@@ -165,24 +165,27 @@ extension LibraryStore {
             }
         }
         // 3) Métadonnées et ordre des pages
-        var meta = StoredNotebook(documents[i], rev: SyncIO.newRev())
-        meta.pageOrder = Self.order(ours: documents[i].slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
+        var candidate = documents[i]
+        var meta = StoredNotebook(candidate, rev: SyncIO.newRev())
+        meta.pageOrder = Self.order(ours: candidate.slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
         if !base.meta.rev.isEmpty, let disk = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), disk.rev != base.meta.rev {
             var merged = Merge.meta(base: base.meta, ours: meta, theirs: disk, deleted: deleted)
             merged.rev = meta.rev
             merged.device = meta.device
             merged.slides = nil
             meta = merged
-            meta.apply(to: &documents[i])
-            let byID = Dictionary(documents[i].slides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            documents[i].slides = meta.pageOrder.compactMap { byID[$0] }
-                + documents[i].slides.filter { !meta.pageOrder.contains($0.id) }
+            meta.apply(to: &candidate)
+            let byID = Dictionary(candidate.slides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            candidate.slides = meta.pageOrder.compactMap { byID[$0] }
+                + candidate.slides.filter { !meta.pageOrder.contains($0.id) }
         }
         guard SyncIO.write(meta, to: SyncIO.metaURL(dir)) else {
             bases[doc.id] = base
             reportError("Enregistrement du carnet impossible. Réessaie avant de fermer l'app.")
             return
         }
+        // Appliquer les métadonnées fusionnées uniquement après confirmation disque.
+        documents[i] = candidate
         base.deleted = []
         base.meta = meta
         base.seen = seenDates(dir)
@@ -233,7 +236,21 @@ extension LibraryStore {
     /// Lit l'encre d'une page et la retient comme base de fusion.
     func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
         if let drawing = pendingInk[docID]?[slideID] { return drawing }
-        let d = (try? Data(contentsOf: drawingURL(docID, slideID))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        let expected = bases[docID]?.pages[slideID]?.inkHash ?? inkHashes[slideID] ?? ""
+        let result = SyncIO.readInk(at: drawingURL(docID, slideID), expectedHash: expected)
+        if let issue = result.issue {
+            inkReadIssues[docID, default: [:]][slideID] = issue
+            // Ne jamais mémoriser le substitut d'affichage comme une base de fusion.
+            return bases[docID]?.baseInk[slideID] ?? PKDrawing()
+        }
+        inkReadIssues[docID]?[slideID] = nil
+        if inkReadIssues[docID]?.isEmpty == true { inkReadIssues[docID] = nil }
+        let d: PKDrawing
+        switch result {
+        case .loaded(let drawing): d = drawing
+        case .blank: d = PKDrawing()
+        case .unavailable, .corrupt: return PKDrawing() // déjà traités ci-dessus
+        }
         bases[docID]?.baseInk[slideID] = d
         return d
     }

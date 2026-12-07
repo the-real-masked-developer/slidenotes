@@ -17,8 +17,13 @@ extension LibraryStore {
 
     func archiveData(of doc: ScanDocument) async throws -> Data {
         guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
+        guard !hasInkReadIssue(for: doc.id) else { throw CocoaError(.fileReadUnknown) }
         let p = paths
         let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        // Capture cohérente des empreintes connues avant le travail hors du fil principal.
+        let expectedInk = Dictionary(doc.slides.map {
+            (p.drawing(doc.id, $0.id).lastPathComponent, inkHashes[$0.id] ?? "")
+        }, uniquingKeysWith: { first, _ in first })
         let required = Set(doc.slides.flatMap { slide -> [URL] in
             var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id), p.original(doc.id, slide.id)] : []
             if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
@@ -31,12 +36,16 @@ extension LibraryStore {
         return try await Task.detached(priority: .utility) {
             var files: [String: Data] = [:]
             for (name, url) in urls {
-                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
+                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) || SyncIO.hasDownloadPlaceholder(at: url) {
                     let data = try Data(contentsOf: url)
                     if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+                    if let expectedHash = expectedInk[name] {
+                        _ = try SyncIO.verifiedDrawing(data, expectedHash: expectedHash)
+                    }
                     files[name] = data
                 }
             }
+            guard required.isSubset(of: Set(files.keys)) else { throw CocoaError(.fileReadNoSuchFile) }
             return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
         }.value
     }

@@ -7,25 +7,37 @@ import UniformTypeIdentifiers
 extension LibraryStore {
     // MARK: Pages
 
-    private func writeFiles(docID: UUID, slideID: UUID, model: ReviewModel, notes: Bool = true) {
+    /// Préparer sans effet de bord : valider toutes les références existantes
+    /// et encoder toutes les nouvelles données avant la moindre écriture.
+    private func reviewFiles(docID: UUID, slideID: UUID, model: ReviewModel,
+                             existing: Slide?) throws -> [(url: URL, data: Data?)] {
         let fm = FileManager.default
-        try? fm.createDirectory(at: folder(docID), withIntermediateDirectories: true)
-        if let cropped = model.cropped {
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: croppedURL(docID, slideID), options: .atomic)
-        }
-        if notes {
-            if model.drawing.strokes.isEmpty {
-                try? fm.removeItem(at: drawingURL(docID, slideID))
-            } else {
-                try? model.drawing.dataRepresentation().write(to: drawingURL(docID, slideID), options: .atomic)
-            }
+        var entries: [(url: URL, data: Data?)] = []
+        let original = originalURL(docID, slideID)
+        if let existing, existing.hasPhoto {
+            _ = try SyncIO.readRequiredMedia(at: original)
+            guard model.hasPhoto else { throw CocoaError(.fileReadCorruptFile) }
+        } else if existing == nil, model.hasPhoto {
+            entries.append((original, model.originalData))
         }
         for block in model.blocks where block.kind == .image {
             let url = blockImageURL(docID, block.id)
-            if !fm.fileExists(atPath: url.path), let img = model.blockImages[block.id] {
-                try? img.jpegData(compressionQuality: 0.85)?.write(to: url, options: .atomic)
+            if fm.fileExists(atPath: url.path) || SyncIO.hasDownloadPlaceholder(at: url)
+                || existing?.blocks.contains(where: { $0.id == block.id && $0.kind == .image }) == true {
+                _ = try SyncIO.readRequiredMedia(at: url)
+            } else {
+                entries.append((url, model.blockImages[block.id]?.jpegData(compressionQuality: 0.85)))
             }
         }
+        if existing == nil, !model.drawing.strokes.isEmpty {
+            entries.append((drawingURL(docID, slideID), model.drawing.dataRepresentation()))
+        }
+        // Dernière écriture : le rognage est le seul fichier existant que cette
+        // opération peut remplacer. Le dessin d'une page existante est intouchable.
+        if model.hasPhoto || existing?.hasPhoto == true {
+            entries.append((croppedURL(docID, slideID), model.cropped?.jpegData(compressionQuality: 0.88)))
+        }
+        return entries
     }
 
     func insertionIndex(_ i: Int, after: UUID?) -> Int {
@@ -37,18 +49,37 @@ extension LibraryStore {
 
     @discardableResult
     func addSlide(to docID: UUID, model: ReviewModel, after: UUID? = nil) -> UUID? {
-        guard let i = index(docID) else { return nil }
+        guard let i = index(docID), !newerFormat.contains(docID), !hasInkReadIssue(for: docID) else {
+            reportError("Carnet indisponible en écriture. Réessaie après la synchronisation.")
+            return nil
+        }
+        // Une page en attente de confirmation garde son UUID : aucun nouvel
+        // enregistrement lors d'un deuxième toucher sur Valider.
+        if let sid = model.slideID {
+            guard documents[i].slides.contains(where: { $0.id == sid }) else {
+                reportError("La page en attente est indisponible. Réessaie après la synchronisation.")
+                return nil
+            }
+            return updateSlide(in: docID, model: model) ? sid : nil
+        }
         let slide = Slide(id: UUID(), hasPhoto: model.hasPhoto, quad: model.quad, detectedQuad: model.detectedQuad,
                           enhance: model.enhance, text: model.text, ocrText: model.ocrText, createdAt: .now,
                           version: 0, textBoxes: model.textBoxes, blocks: model.blocks)
-        if let data = model.originalData {
-            try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: originalURL(docID, slide.id), options: .atomic)
+        do {
+            let entries = try reviewFiles(docID: docID, slideID: slide.id, model: model, existing: nil)
+            return try SyncIO.commitMedia(entries) { () -> UUID? in
+                if let ink = entries.first(where: { $0.url == drawingURL(docID, slide.id) })?.data {
+                    inkHashes[slide.id] = SyncIO.hash(ink)
+                }
+                documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+                model.slideID = slide.id
+                persist(i)
+                return hasPendingWrites(for: docID) ? nil : slide.id
+            }
+        } catch {
+            reportError("Impossible d'enregistrer la page : " + error.localizedDescription)
+            return nil
         }
-        writeFiles(docID: docID, slideID: slide.id, model: model)
-        documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
-        persist(i)
-        return slide.id
     }
 
     /// Nouvelle page qui ressemble à la page `like` (papier, teinte, orientation, marge clavier, cadres du mode cours),
@@ -228,8 +259,11 @@ extension LibraryStore {
     }
 
     /// Enregistre une image libre (le placement est géré par le carnet).
-    func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) {
-        try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
+    func writePageImage(_ image: UIImage, id: UUID, in docID: UUID) throws {
+        guard !hasInkReadIssue(for: docID), !newerFormat.contains(docID),
+              index(docID) != nil else { throw CocoaError(.fileWriteNoPermission) }
+        guard image.size.width.isFinite, image.size.height.isFinite,
+              image.size.width > 0, image.size.height > 0 else { throw CocoaError(.fileWriteUnknown) }
         let s = min(1, 1800 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * s, height: image.size.height * s)
         let format = UIGraphicsImageRendererFormat()
@@ -241,7 +275,7 @@ extension LibraryStore {
         let alpha = image.cgImage?.alphaInfo
         let opaque = alpha == CGImageAlphaInfo.none || alpha == CGImageAlphaInfo.noneSkipFirst || alpha == CGImageAlphaInfo.noneSkipLast
         let data = opaque ? resized.jpegData(compressionQuality: 0.88) : resized.pngData()
-        try? data?.write(to: pageImageURL(docID, id), options: .atomic)
+        try SyncIO.writeMedia(data, to: pageImageURL(docID, id))
     }
 
     /// Enregistre l'encre, les zones de texte et les images libres de plusieurs pages en une fois.
@@ -249,6 +283,10 @@ extension LibraryStore {
     @discardableResult
     func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
         guard let i = index(docID), !newerFormat.contains(docID) else { return [] }
+        guard !hasInkReadIssue(for: docID) else {
+            reportError("Encre indisponible : aucune modification d'encre n'a été enregistrée. Réessaie la lecture.")
+            return []
+        }
         let fm = FileManager.default
         let dir = folder(docID)
         var changed = false
@@ -268,7 +306,8 @@ extension LibraryStore {
                     if disk.inkHash.isEmpty {
                         final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: PKDrawing())
                         merged.insert(id)
-                    } else if let data = try? Data(contentsOf: url), let theirs = try? PKDrawing(data: data) {
+                    } else if let data = try? Data(contentsOf: url),
+                              let theirs = try? SyncIO.verifiedDrawing(data, expectedHash: disk.inkHash) {
                         final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
                         merged.insert(id)
                     } else {
@@ -323,18 +362,33 @@ extension LibraryStore {
         persist(i)
     }
 
-    func updateSlide(in docID: UUID, model: ReviewModel) {
+    @discardableResult
+    func updateSlide(in docID: UUID, model: ReviewModel) -> Bool {
         guard let i = index(docID), let sid = model.slideID,
-              let j = documents[i].slides.firstIndex(where: { $0.id == sid }) else { return }
-        // Conserver les médias retirés pour la récupération et les versions concurrentes.
-        writeFiles(docID: docID, slideID: sid, model: model, notes: false)
-        documents[i].slides[j].quad = model.quad
-        documents[i].slides[j].enhance = model.enhance
-        documents[i].slides[j].text = model.text
-        documents[i].slides[j].ocrText = model.ocrText
-        documents[i].slides[j].blocks = model.blocks
-        documents[i].slides[j].version += 1
-        persist(i)
+              let j = documents[i].slides.firstIndex(where: { $0.id == sid }),
+              !newerFormat.contains(docID), !hasInkReadIssue(for: docID) else {
+            reportError("Page indisponible en écriture. Réessaie après la synchronisation.")
+            return false
+        }
+        do {
+            let old = documents[i].slides[j]
+            let entries = try reviewFiles(docID: docID, slideID: sid, model: model, existing: old)
+            return try SyncIO.commitMedia(entries) {
+                var next = old
+                next.quad = model.quad
+                next.enhance = model.enhance
+                next.text = model.text
+                next.ocrText = model.ocrText
+                next.blocks = model.blocks
+                next.version += 1 // Invalide aussi un rognage réencodé à géométrie identique.
+                documents[i].slides[j] = next
+                persist(i)
+                return !hasPendingWrites(for: docID)
+            }
+        } catch {
+            reportError("Impossible d'enregistrer la page : " + error.localizedDescription)
+            return false
+        }
     }
 
     func deleteSlide(_ slideID: UUID, in docID: UUID) {

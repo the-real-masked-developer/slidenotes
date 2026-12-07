@@ -418,6 +418,158 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testReviewMediaCommitPreflightAndPublicationBoundary() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let original = dir.appendingPathComponent("original")
+        let crop = dir.appendingPathComponent("crop.jpg")
+        let old = Data([1, 2, 3])
+        let fresh = Data([4, 5, 6])
+        try old.write(to: crop)
+        var published = 0
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (crop, nil)]) { published += 1 })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertThrowsError(try SyncIO.commitMedia([(crop, fresh), (crop, old)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        let impossible = crop.appendingPathComponent("child")
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (impossible, fresh), (crop, fresh)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertEqual(published, 0)
+        let result = try SyncIO.commitMedia([(original, fresh), (crop, fresh)]) {
+            published += 1
+            return true
+        }
+        XCTAssertTrue(result)
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(try Data(contentsOf: crop), fresh)
+
+        // La réussite des médias n'est pas une confirmation des métadonnées.
+        // Un document.json impossible doit propager false, pas un succès.
+        let confirmed = try SyncIO.commitMedia([(original, fresh)]) {
+            SyncIO.write(["page": "pending"], to: impossible)
+        }
+        XCTAssertFalse(confirmed)
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+    }
+
+    @MainActor
+    func testClipMediaRequiresEveryReferencedFile() throws {
+        let photo = UUID().uuidString
+        let image = UUID().uuidString
+        let required = [image + "-img", photo + "-photo", photo + "-photo-original"]
+        let bytes = Data([1, 2, 3])
+        var files = Dictionary(uniqueKeysWithValues: required.map { ($0, bytes) })
+        XCTAssertNoThrow(try SyncIO.validateClipMedia(files, required: required))
+        for name in required {
+            files[name] = nil
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = Data()
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = bytes
+        }
+        XCTAssertNoThrow(try SyncIO.validateClipMedia([:], required: []), "Texte et encre sans médias")
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try SyncIO.readRequiredMedia(at: missing))
+    }
+
+    @MainActor
+    func testPhotoPairPreflightAndSecondWriteFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = directory.appendingPathComponent("original")
+        let cropped = directory.appendingPathComponent("crop.jpg")
+        let source = Data([1, 2, 3]), preview = Data([4, 5, 6])
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: nil,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: Data(), cropped: preview,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cropped.path))
+        let invalidCrop = original.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: preview,
+                                                       originalURL: original, croppedURL: invalidCrop))
+        XCTAssertEqual(try Data(contentsOf: original), source, "La capture reste récupérable")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalidCrop.path))
+        try SyncIO.writePhotoPair(original: source, cropped: preview, originalURL: original, croppedURL: cropped)
+        XCTAssertEqual(try Data(contentsOf: original), source)
+        XCTAssertEqual(try Data(contentsOf: cropped), preview)
+    }
+
+    @MainActor
+    func testMediaWriteRejectsMissingBytesAndPreservesExistingFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("media.jpg")
+        let bytes = Data([1, 2, 3])
+        XCTAssertThrowsError(try SyncIO.writeMedia(nil, to: url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try SyncIO.writeMedia(bytes, to: url)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertThrowsError(try SyncIO.writeMedia(Data(), to: url))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        // Un fichier ne peut pas servir de répertoire parent : échec réel d'écriture.
+        let impossible = url.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writeMedia(bytes, to: impossible))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
+    func testInkReadStateDistinguishesMissingBlankAndCorrupt() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("page-drawing.pk")
+        let bytes = PKDrawing().dataRepresentation()
+        let expected = SyncIO.hash(bytes)
+        let placeholder = directory.appendingPathComponent(".page-drawing.pk.icloud")
+        if case .blank = SyncIO.readInk(at: url, expectedHash: "") {} else { XCTFail("Page réellement vierge") }
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        try Data([1]).write(to: placeholder)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: "").issue, .unavailable)
+        try FileManager.default.removeItem(at: placeholder)
+        let invalid = Data([0xff, 0x00, 0x7f])
+        try invalid.write(to: url)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: SyncIO.hash(invalid)).issue, .corrupt)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        XCTAssertEqual(try Data(contentsOf: url), invalid, "La lecture n'écrase jamais le fichier")
+        try bytes.write(to: url)
+        let restored = SyncIO.readInk(at: url, expectedHash: expected)
+        XCTAssertNil(restored.issue)
+        if case .loaded(let drawing) = restored {
+            XCTAssertTrue(drawing.strokes.isEmpty)
+        } else { XCTFail("Le fichier restauré doit être lisible") }
+        XCTAssertNil(SyncIO.readInk(at: url, expectedHash: "").issue)
+    }
+
+    @MainActor
+    func testVerifiedInkRejectsCorruptAndMismatchedPayloads() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...12).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 2)
+        }
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let written = PKDrawing(strokes: [stroke]).dataRepresentation()
+        let expected = SyncIO.hash(written)
+        let empty = PKDrawing().dataRepresentation()
+        let corrupt = Data([0xff, 0x00, 0x7f])
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: expected).strokes.count, 1)
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: "").strokes.count, 1,
+                       "Ancien carnet sans empreinte")
+        XCTAssertTrue(try SyncIO.verifiedDrawing(empty, expectedHash: "").strokes.isEmpty,
+                      "Un vrai dessin vide reste valide")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(empty, expectedHash: expected),
+                             "Un fichier valide mais décalé ne remplace pas l'encre annoncée")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(Data(), expectedHash: expected))
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: SyncIO.hash(corrupt)),
+                             "Une empreinte correcte ne suffit pas si le dessin est indécodable")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: ""))
+    }
+
+    @MainActor
     func testTransparentImageMarkerPreservesAlphaAndText() throws {
         // Le fond est déjà composé avec le PNG. Le facteur de fusion est
         // appliqué exactement une fois au pixel résultant, même dans un trou.

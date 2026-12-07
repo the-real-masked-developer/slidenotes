@@ -279,6 +279,24 @@ enum Merge {
 
 // MARK: - Lecture / écriture coordonnées, conflits iCloud, présence
 
+/// Une absence de fichier n'est un dessin vierge que si aucune encre n'est annoncée
+/// et qu'aucun fichier différé n'est connu. Les deux états d'échec interdisent l'écriture.
+enum InkReadIssue: Equatable {
+    case unavailable, corrupt
+}
+
+enum InkReadResult {
+    case blank, loaded(PKDrawing), unavailable, corrupt
+
+    var issue: InkReadIssue? {
+        switch self {
+        case .blank, .loaded: return nil
+        case .unavailable: return .unavailable
+        case .corrupt: return .corrupt
+        }
+    }
+}
+
 enum SyncIO {
     static let deviceID: String = {
         let d = UserDefaults.standard
@@ -296,6 +314,40 @@ enum SyncIO {
         SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Une encre annoncée ne doit pas être remplacée ou fusionnée à partir d'un fichier
+    /// décalé par iCloud ou corrompu. Une empreinte absente (ancien carnet) autorise
+    /// toujours la lecture d'un PKDrawing valide, sans modifier son format.
+    static func verifiedDrawing(_ data: Data, expectedHash: String) throws -> PKDrawing {
+        guard !data.isEmpty, expectedHash.isEmpty || hash(data) == expectedHash else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return try PKDrawing(data: data)
+    }
+
+    static func hasDownloadPlaceholder(at url: URL) -> Bool {
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+        return FileManager.default.fileExists(atPath: placeholder.path)
+    }
+
+    static func readInk(at url: URL, expectedHash: String) -> InkReadResult {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            let code = (error as? CocoaError)?.code
+            if expectedHash.isEmpty, (code == .fileReadNoSuchFile || code == .fileNoSuchFile),
+               !hasDownloadPlaceholder(at: url) {
+                return .blank
+            }
+            return .unavailable
+        }
+        guard !data.isEmpty else { return .corrupt }
+        // Un fichier différent peut simplement précéder ou suivre ses métadonnées iCloud.
+        guard expectedHash.isEmpty || hash(data) == expectedHash else { return .unavailable }
+        do { return .loaded(try PKDrawing(data: data)) }
+        catch { return .corrupt }
+    }
+
     static func metaURL(_ dir: URL) -> URL { dir.appendingPathComponent("document.json") }
     static func pagesDir(_ dir: URL) -> URL { dir.appendingPathComponent("pages", isDirectory: true) }
     static func pageURL(_ dir: URL, _ id: UUID) -> URL { pagesDir(dir).appendingPathComponent("\(id.uuidString).json") }
@@ -308,6 +360,54 @@ enum SyncIO {
             if let data = try? Data(contentsOf: u) { result = try? JSONDecoder().decode(T.self, from: data) }
         }
         return result
+    }
+
+    /// Préparation complète, écritures atomiques unitaires, puis publication.
+    /// Aucun appel de publication si une entrée manque ou une écriture échoue.
+    /// Les fichiers déjà écrits restent récupérables : pas de rollback destructif
+    /// sur un stockage partagé. Ce n'est pas une transaction multi-fichiers iCloud.
+    static func commitMedia<T>(_ entries: [(url: URL, data: Data?)],
+                               publish: () -> T) throws -> T {
+        var seen = Set<URL>()
+        let prepared = try entries.map { entry -> (URL, Data) in
+            guard seen.insert(entry.url.standardizedFileURL).inserted else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return (entry.url, try requireMedia(entry.data))
+        }
+        for (url, data) in prepared { try writeData(data, to: url) }
+        return publish()
+    }
+
+    /// Un média sans octets encodés ne doit jamais devenir une référence persistante.
+    static func writeMedia(_ data: Data?, to url: URL) throws {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        try writeData(data, to: url)
+    }
+
+    /// Les deux médias sont validés avant la première écriture. Les destinations
+    /// sont des UUID neufs ; aucune référence n'est publiée avant le retour réussi.
+    /// En cas de panne du second fichier, conserver le premier pour récupération.
+    static func requireMedia(_ data: Data?) throws -> Data {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return data
+    }
+
+    /// Lire tous les médias obligatoires avant de préparer une copie.
+    static func readRequiredMedia(at url: URL) throws -> Data {
+        try requireMedia(Data(contentsOf: url))
+    }
+
+    static func validateClipMedia(_ files: [String: Data], required: [String]) throws {
+        for name in required { _ = try requireMedia(files[name]) }
+    }
+
+    static func writePhotoPair(original: Data, cropped: Data?,
+                               originalURL: URL, croppedURL: URL) throws {
+        guard !original.isEmpty, let cropped, !cropped.isEmpty,
+              originalURL != croppedURL else { throw CocoaError(.fileWriteUnknown) }
+        try writeMedia(original, to: originalURL)
+        try writeMedia(cropped, to: croppedURL)
     }
 
     static func writeData(_ data: Data, to url: URL) throws {
