@@ -816,3 +816,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 
 - CI-M01/M02 : tests de graphe et clés exactes, ajout des domaines Quality et PageLayoutIndex ; sources Swift identiques au build IPA, contrôles rejoués même cache chaud. CI-M03 : archive XCTest compilée à froid sur main, métadonnées et xctestrun vérifiés, quatre groupes intégraux.
 - CI-M04 : `scripts/test_release_gate.py` — SHA/branche/événement exacts, dernière campagne en cours ou annulée bloque la publication ; IPA/intégrité, UI et CI modulaire requises. Contrôles à exécuter sur la tête consolidée.
+
+- CI-M04 : régression de génération du workflow UI, vérifier la commande de contrôle xctestrun complète et l'étape upload distincte dans `test_release_gate.py`.

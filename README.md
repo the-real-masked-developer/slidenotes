@@ -1045,3 +1045,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **P2.2 (candidat) :** les modifications courantes de pages et d'objets actualisent moins de composants, les observateurs et caches de pages supprimées sont libérés, le classement de la bibliothèque est ajusté sans refaire tous les tris. L'apparence, les gestes et le format des carnets restent inchangés. Validation iPad et mesures de fluidité/autonomie encore requises.
 
 **Validation technique :** les mises à jour stables sont publiées seulement après compilation, contrôle des fichiers et campagnes de tests automatiques du même commit. Le test sur iPad réel reste nécessaire. [Détails CI](docs/CI_MODULES.md).
+
+- Validation de la distribution : correction de la configuration de transfert des binaires XCTest, couverture inchangée.

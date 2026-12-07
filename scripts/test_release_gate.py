@@ -10,6 +10,13 @@ class GateTests(unittest.TestCase):
         self.assertEqual(state([self.run_data(sha="b"), self.run_data(branch="other"),
                                 self.run_data(event="pull_request")], "a"), "pending")
 
+    def test_xctest_artifact_verification_keeps_upload_step(self):
+        from pathlib import Path
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ui-tests.yml").read_text()
+        self.assertIn("grep -E '^\\./Products/[^/]+\\.xctestrun$' test-package/archive-list.txt", workflow)
+        self.assertIn("      - name: Transférer les binaires de test\n        uses: actions/upload-artifact@", workflow)
+        self.assertIn("needs: [plan, build-tests, ui-tests]", workflow)
+
     def test_latest_run(self):
         self.assertEqual(state([self.run_data(), self.run_data(number=2, status="in_progress")], "a"), "pending")
         self.assertEqual(state([self.run_data(), self.run_data(number=2, conclusion="cancelled")], "a"), "failure")
