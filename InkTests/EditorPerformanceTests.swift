@@ -525,6 +525,200 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertFalse(trash.matchesDocuments([a, b]))
     }
 
+
+    @MainActor
+    func testRG111DirectObjectMutationAndIndividualObservation() {
+        let items = EditorPageItems<TextBox>(), a = UUID(), b = UUID()
+        let x = TextBox(text: "A", center: .zero), y = TextBox(text: "B", center: .zero)
+        items.set([x, y], on: a); items.set([y], on: b)
+        let cx = Counter(), cy = Counter(), cb = Counter(), ca = Counter(), cp = Counter()
+        withObservationTracking { _ = items.hasValue(for: a) } onChange: { cp.increment() }
+        withObservationTracking { _ = items.object(x.id, on: a) } onChange: { cx.increment() }
+        withObservationTracking { _ = items.object(y.id, on: a) } onChange: { cy.increment() }
+        withObservationTracking { _ = items.value(for: b) } onChange: { cb.increment() }
+        withObservationTracking { _ = items.value(for: a) } onChange: { ca.increment() }
+        XCTAssertEqual(items.pages(for: y.id), [a, b])
+        XCTAssertTrue(items.update(x.id, on: a) { $0.text = "C" })
+        XCTAssertEqual(cx.count, 1); XCTAssertEqual(cy.count, 0)
+        XCTAssertEqual(ca.count, 1); XCTAssertEqual(cb.count, 0)
+        XCTAssertEqual(cp.count, 0)
+        XCTAssertEqual(items.object(x.id, on: a)?.text, "C")
+        XCTAssertFalse(items.update(x.id, on: a) { $0.text = "C" })
+        items.set(nil, on: a)
+        XCTAssertEqual(cp.count, 1)
+        XCTAssertNil(items.object(x.id, on: a))
+        XCTAssertEqual(items.pages(for: y.id), [b])
+        items.retainPages([b])
+        XCTAssertEqual(items.object(y.id, on: b), y)
+    }
+
+    @MainActor
+    func testRG112InkPageRevisionsAndBulkReplacement() {
+        let ink = EditorInkController(), a = UUID(), b = UUID()
+        ink.replaceAll([a: PKDrawing(), b: PKDrawing()])
+        let ca = Counter(), cb = Counter()
+        let priorB = ink.pageRevision(b)
+        withObservationTracking { _ = ink.drawing(on: a) } onChange: { ca.increment() }
+        withObservationTracking { _ = ink.drawing(on: b) } onChange: { cb.increment() }
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 60, y: 30), 0.1, 3)]
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date(timeIntervalSince1970: 1))
+        ink.record(PKDrawing(strokes: [stroke]), page: a)
+        XCTAssertEqual(ca.count, 1); XCTAssertEqual(cb.count, 0)
+        XCTAssertEqual(ink.pageRevision(b), priorB)
+        ink.replaceAll([a: PKDrawing(), b: PKDrawing()])
+        XCTAssertEqual(ink.drawing(on: a)?.strokes.count, 0)
+        XCTAssertEqual(ink.pageRevision(b), priorB)
+        XCTAssertEqual(cb.count, 0)
+    }
+
+
+    @MainActor
+    func testRG113ScopedFocusAndObserverLifecycle() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let focus = EditorScopedFocus<EditorRichFocus>(key: { $0.page })
+        let ca = Counter(), cb = Counter(), cc = Counter()
+        withObservationTracking { _ = focus.value(for: a) } onChange: { ca.increment() }
+        withObservationTracking { _ = focus.value(for: b) } onChange: { cb.increment() }
+        withObservationTracking { _ = focus.value(for: c) } onChange: { cc.increment() }
+        focus.set(EditorRichFocus(page: a, location: 5, token: 1))
+        XCTAssertEqual(ca.count, 1); XCTAssertEqual(cb.count, 0)
+        let lost = Counter()
+        withObservationTracking { _ = focus.value(for: a) } onChange: { lost.increment() }
+        focus.set(EditorRichFocus(page: b, location: 2, token: 2))
+        XCTAssertEqual(lost.count, 1); XCTAssertEqual(cb.count, 1); XCTAssertEqual(cc.count, 0)
+        XCTAssertNil(focus.value(for: a))
+        XCTAssertEqual(focus.value(for: b)?.location, 2)
+
+        let scope = LibraryNotebookObservation(), owner = UUID(), replacement = UUID()
+        let date = Date(timeIntervalSince1970: 1)
+        let slide = Slide(id: a, hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                          text: "", ocrText: "", createdAt: date, version: 0)
+        var doc = ScanDocument(id: UUID(), title: "Test", createdAt: date, updatedAt: date, slides: [slide])
+        scope.begin(doc.id, owner: owner)
+        _ = scope.slide(a, in: doc.id, current: doc, hint: 0)
+        _ = scope.slide(b, in: doc.id, current: doc, hint: nil)
+        XCTAssertEqual(scope.observedPageCount(in: doc.id), 2)
+        scope.retainPages([a], in: doc.id, owner: owner)
+        XCTAssertEqual(scope.observedPageCount(in: doc.id), 1)
+        let meta = Counter()
+        withObservationTracking { _ = scope.metadata(doc.id, current: doc) } onChange: { meta.increment() }
+        doc.slides[0].text = "Changed"
+        scope.updatePage(doc.slides[0], in: doc, position: 0)
+        doc.updatedAt = date.addingTimeInterval(1)
+        scope.updateMetadata(doc)
+        XCTAssertEqual(meta.count, 0)
+        doc.title = "Renamed"
+        scope.updateMetadata(doc)
+        XCTAssertEqual(meta.count, 1)
+        scope.begin(doc.id, owner: replacement)
+        _ = scope.slide(a, in: doc.id, current: doc, hint: 0, owner: replacement)
+        scope.end(doc.id, owner: owner)
+        XCTAssertEqual(scope.observedPageCount(in: doc.id), 1)
+        scope.end(doc.id, owner: replacement)
+        XCTAssertEqual(scope.observedPageCount(in: doc.id), 0)
+        XCTAssertEqual(scope.slide(a, in: doc.id, current: doc, hint: 0, owner: replacement)?.text, "Changed")
+        XCTAssertEqual(scope.observedPageCount(in: doc.id), 0, "Une vue fermée ne recrée pas d'observateurs")
+    }
+
+    func testRG114IncrementalCatalogMatchesFullRebuild() {
+        let date = Date(timeIntervalSince1970: 1)
+        let folder = LibraryFolder(name: "A", parentID: nil)
+        var hidden = LibraryFolder(name: "B", parentID: nil); hidden.deletedAt = date
+        var docs = (0..<40).map { i in
+            var doc = ScanDocument(id: UUID(), title: String(i), createdAt: date,
+                                   updatedAt: date.addingTimeInterval(Double(i % 4)), slides: [])
+            doc.folderID = i % 3 == 0 ? hidden.id : (i % 3 == 1 ? folder.id : nil)
+            if i % 7 == 0 { doc.deletedAt = date }
+            return doc
+        }
+        let folders = [folder, hidden]
+        var index = LibraryCatalogIndex(documents: docs, records: folders)
+        for iteration in 0..<120 {
+            let i = (iteration * 17) % docs.count
+            docs[i].updatedAt = date.addingTimeInterval(Double((iteration * 13) % 11))
+            if iteration % 3 == 0 { docs[i].folderID = iteration % 2 == 0 ? hidden.id : folder.id }
+            if iteration % 5 == 0 { docs[i].deletedAt = docs[i].deletedAt == nil ? date.addingTimeInterval(Double(iteration)) : nil }
+            XCTAssertTrue(index.updateDocument(at: i, documents: docs))
+            let fresh = LibraryCatalogIndex(documents: docs, records: folders)
+            XCTAssertEqual(index.sorted, fresh.sorted)
+            XCTAssertEqual(index.active, fresh.active)
+            XCTAssertEqual(index.trash, fresh.trash)
+            XCTAssertEqual(index.documentsByFolder, fresh.documentsByFolder)
+        }
+    }
+
+
+    func testRG114ReconcileKeysBeforeIncrementalUpdate() {
+        let date = Date(timeIntervalSince1970: 1)
+        let a = ScanDocument(id: UUID(), title: "A", createdAt: date,
+                             updatedAt: date.addingTimeInterval(10), slides: [])
+        let b = ScanDocument(id: UUID(), title: "B", createdAt: date, updatedAt: date, slides: [])
+        var docs = [a, b]
+        var index = LibraryCatalogIndex(documents: docs, records: [])
+        docs[1].updatedAt = date.addingTimeInterval(9)
+        XCTAssertTrue(index.reconcileDocuments(docs))
+        docs[0].updatedAt = date.addingTimeInterval(5)
+        XCTAssertTrue(index.updateDocument(at: 0, documents: docs))
+        XCTAssertEqual(index.sorted, [1, 0])
+        docs[1].updatedAt = date
+        XCTAssertFalse(index.reconcileDocuments(docs), "Un ancien cache ne doit pas masquer un changement d'ordre")
+    }
+
+    @MainActor
+    func testRG116DirectMutationBenchmark() {
+        func summary(_ samples: [TimeInterval]) -> String {
+            let sorted = samples.sorted()
+            func ms(_ t: TimeInterval) -> String { String(format: "%.4f", t * 1000) }
+            return "p50=\(ms(sorted[sorted.count / 2])) ms p95=\(ms(sorted[Int(Double(sorted.count - 1) * 0.95)])) ms"
+        }
+        let date = Date(timeIntervalSince1970: 1)
+        for count in [10, 100, 500] {
+            let ids = (0..<count).map { _ in UUID() }
+            let values = ids.map { _ in TextBox(text: "initial", center: .zero) }
+            let initial = Dictionary(uniqueKeysWithValues: zip(ids, values.map { [$0] }))
+            let direct = EditorPageItems<TextBox>(), bulk = EditorPageItems<TextBox>()
+            direct.replace(initial); bulk.replace(initial)
+            let folders = [LibraryFolder(name: "Cours", parentID: nil)]
+            var docs = (0..<count).map { i in
+                var doc = ScanDocument(id: UUID(), title: String(i), createdAt: date,
+                                       updatedAt: date.addingTimeInterval(Double(i)), slides: [])
+                doc.folderID = i % 2 == 0 ? folders[0].id : nil
+                return doc
+            }
+            var index = LibraryCatalogIndex(documents: docs, records: folders)
+            var one: [TimeInterval] = [], all: [TimeInterval] = [], incremental: [TimeInterval] = [], rebuild: [TimeInterval] = []
+            for iteration in 0..<32 {
+                let target = iteration % count, id = ids[target], object = values[target].id
+                let value = "new \(iteration)"
+                var start = ProcessInfo.processInfo.systemUptime
+                let changed = direct.update(object, on: id) { $0.text = value }
+                let localTime = ProcessInfo.processInfo.systemUptime - start
+                XCTAssertTrue(changed)
+                start = ProcessInfo.processInfo.systemUptime
+                var snapshot = bulk.all
+                snapshot[id]?[0].text = value
+                let changedPages = bulk.replace(snapshot)
+                let bulkTime = ProcessInfo.processInfo.systemUptime - start
+                XCTAssertEqual(changedPages, [id])
+                docs[target].updatedAt = date.addingTimeInterval(Double(count + iteration))
+                start = ProcessInfo.processInfo.systemUptime
+                let updated = index.updateDocument(at: target, documents: docs)
+                let indexTime = ProcessInfo.processInfo.systemUptime - start
+                XCTAssertTrue(updated)
+                start = ProcessInfo.processInfo.systemUptime
+                let fresh = LibraryCatalogIndex(documents: docs, records: folders)
+                let rebuildTime = ProcessInfo.processInfo.systemUptime - start
+                XCTAssertEqual(index.sorted, fresh.sorted)
+                XCTAssertEqual(index.documentsByFolder, fresh.documentsByFolder)
+                if iteration >= 2 {
+                    one.append(localTime); all.append(bulkTime); incremental.append(indexTime); rebuild.append(rebuildTime)
+                }
+            }
+            XCTAssertEqual(direct.all, bulk.all)
+            print("P22-BENCH n=\(count) direct \(summary(one)); bulk \(summary(all)); incremental \(summary(incremental)); rebuild \(summary(rebuild))")
+        }
+    }
+
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

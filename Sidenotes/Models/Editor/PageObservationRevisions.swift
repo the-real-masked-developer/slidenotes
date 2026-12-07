@@ -24,6 +24,10 @@ final class PageObservationRevisions {
     func key(for page: UUID) -> String { "\(epoch):\(cell(for: page).value)" }
     func localVersion(for page: UUID) -> Int { cell(for: page).value }
     func invalidate(_ page: UUID) { cell(for: page).value &+= 1; allVersion &+= 1 }
+    /// Pour les objets et le focus, aucune cellule ne doit être créée si
+    /// personne n'a encore demandé à observer cet UUID.
+    func invalidateObserved(_ id: UUID) { cells[id]?.value &+= 1; allVersion &+= 1 }
+    func discard(_ id: UUID) { cells[id] = nil }
     func invalidateAll() { epoch &+= 1; allVersion &+= 1 }
 
     func retainPages(_ pages: Set<UUID>) {

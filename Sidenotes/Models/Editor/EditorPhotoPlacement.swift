@@ -19,7 +19,7 @@ extension NotebookEditorModel {
         guard let page = pagePhotos.first(where: { $0.value.contains { $0.id == id } })?.key,
               let photo = pagePhotos[page]?.first(where: { $0.id == id }) else { return }
         if let i = indexOfPage(page) { scrollTo(i) }
-        pagePhotos[page]?.removeAll { $0.id == id }
+        if let list = photosOnPage(page) { setPhotos(list.filter { $0.id != id }, on: page) }
         startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo], bounds: .zero))
     }
 
@@ -41,7 +41,7 @@ extension NotebookEditorModel {
         photo.showText = showSlideText
         selection = nil
         // L'image source reste nécessaire à Annuler et aux anciennes versions synchronisées.
-        pagePhotos[sel.pageID, default: []].append(photo)
+        setPhotos((photosOnPage(sel.pageID) ?? []) + [photo], on: sel.pageID)
         pendingOCR.insert(id)
         drawingRevision += 1
         commit()
@@ -137,16 +137,14 @@ extension NotebookEditorModel {
             selection?.bounds = selectionBounds(of: sel)
             renderPreview()
         } else {
-            for (page, list) in pagePhotos {
-                if let i = list.firstIndex(where: { $0.id == id }) { change(&pagePhotos[page]![i]) }
-            }
+            for page in photoPages(id) { updatePlacedPhoto(id, on: page, change) }
         }
         invalidateThumbnails()
         scheduleSave()
     }
 
     func photo(_ id: UUID) -> SlidePhoto? {
-        selection?.photos.first { $0.id == id } ?? pagePhotos.values.flatMap { $0 }.first { $0.id == id }
+        selection?.photos.first { $0.id == id } ?? photoPages(id).first.flatMap { photo(id, on: $0) }
     }
 
     /// Notes en marge (complément, réexplication, schéma, correction) : une seule requête IA par photo.

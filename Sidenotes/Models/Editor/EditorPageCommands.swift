@@ -78,11 +78,11 @@ extension NotebookEditorModel {
     /// Efface tout le contenu d'une page (le papier reste).
     func clearPage(_ id: UUID) {
         saveNow()
-        inks[id] = PKDrawing()
-        textBoxes[id] = []
-        pageImages[id] = []
-        pagePhotos[id] = []
-        tableDrafts[id] = nil
+        setDrawing(PKDrawing(), on: id)
+        setBoxes([], on: id)
+        setImages([], on: id)
+        setPhotos([], on: id)
+        setTableDraft(nil, on: id)
         richState.resetPage(id)
         drawingRevision += 1
         commit()

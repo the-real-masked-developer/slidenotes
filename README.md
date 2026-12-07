@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-111–116 : optimisations ciblées de l'écriture, des objets, du focus et de la bibliothèque, sans changement des outils ni des fichiers. |
 | 07/12/2026 | RG-105–110 : observation des pages persistées, OCR/IA, sélection et lasso ciblés ; invalidations du catalogue et benchmarks P2. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
 | 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
@@ -1039,3 +1040,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-104 — Fluidité :** les objets d'une page disposent d'observations ciblées, sans modifier l'apparence ni le comportement des outils.
 
 - P2 (candidat) : observations locales des pages et des traitements photo, catalogue à invalidations ciblées ; tests et protocole de performance RG-105–108. Aucun changement d'interface ni de format.
+
+**P2.2 (candidat) :** les modifications courantes de pages et d'objets actualisent moins de composants, les observateurs et caches de pages supprimées sont libérés, le classement de la bibliothèque est ajusté sans refaire tous les tris. L'apparence, les gestes et le format des carnets restent inchangés. Validation iPad et mesures de fluidité/autonomie encore requises.

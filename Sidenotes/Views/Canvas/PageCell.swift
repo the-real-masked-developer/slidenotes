@@ -41,6 +41,8 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     // Le raster composé reste visible jusqu'au signal de fin de rendu natif.
     // Si UIKit ne rend pas une toile transparente, le chemin composé reste sûr.
     private var pendingNativeInk: PKDrawing?
+    var appliedInkRevision: String?
+    var toolConfigured = false
     var isPreparingNativeInk: Bool { pendingNativeInk != nil }
 
     init(model: NotebookEditorModel, pageID: UUID) {
@@ -122,10 +124,12 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Avec des marques, le même host dessine contenu, encre, images et fusion.
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
-        frontHost.view.isHidden = composite
-        ink.isHidden = composite && !isPreparingNativeInk
-        ink.alpha = composite ? 0 : 1
-        capture.alpha = composite ? 0 : 1
+        let hideInk = composite && !isPreparingNativeInk
+        let alpha: CGFloat = composite ? 0 : 1
+        if frontHost.view.isHidden != composite { frontHost.view.isHidden = composite }
+        if ink.isHidden != hideInk { ink.isHidden = hideInk }
+        if ink.alpha != alpha { ink.alpha = alpha }
+        if capture.alpha != alpha { capture.alpha = alpha }
     }
 
     func cancelNativeInkHandoff() {

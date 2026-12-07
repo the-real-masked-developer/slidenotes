@@ -7,7 +7,7 @@ extension NotebookEditorModel {
     // MARK: Contenu des pages
 
     func content(for id: UUID) -> PageContent {
-        guard let slide = slide(id), let doc = store.pagePresentation(docID, cover: slide.isCover) else {
+        guard let slide = slide(id), let doc = store.pagePresentation(docID, cover: slide.isCover, owner: observationOwner) else {
             return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
         }
         var live = slide
@@ -91,7 +91,7 @@ extension NotebookEditorModel {
                 p.origin = CGPoint(x: p.origin.x + d.x, y: p.origin.y + d.y)
                 if p != list[i] { list[i] = p; changed = true }
             }
-            pagePhotos[page] = list
+            setPhotos(list, on: page)
         }
         if var list = pageImages[page] {
             for i in list.indices where wanted(list[i].id) {
@@ -103,7 +103,7 @@ extension NotebookEditorModel {
                 img.center = CGPoint(x: img.center.x + d.x, y: img.center.y + d.y)
                 if img != list[i] { list[i] = img; changed = true }
             }
-            pageImages[page] = list
+            setImages(list, on: page)
         }
         if var list = textBoxes[page] {
             for i in list.indices where wanted(list[i].id) {
@@ -117,7 +117,7 @@ extension NotebookEditorModel {
                 b.center = CGPoint(x: b.center.x + d.x, y: b.center.y + d.y)
                 if b != list[i] { list[i] = b; changed = true }
             }
-            textBoxes[page] = list
+            setBoxes(list, on: page)
         }
         let tbs = tables(page)
         if tbs.contains(where: { wanted($0.id) }) {

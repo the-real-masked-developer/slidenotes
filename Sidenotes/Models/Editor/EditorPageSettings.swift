@@ -16,7 +16,7 @@ extension NotebookEditorModel {
     }
 
     /// Type de page par défaut du carnet (ligné si rien n'a été choisi).
-    var defaultPaper: PaperStyle { document?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
+    var defaultPaper: PaperStyle { notebookMetadata?.defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle }
 
     /// Nouvelle page à la fin du carnet, comme la dernière page (tirer au-delà de la dernière page).
     func addPageAtEnd() {
@@ -60,24 +60,24 @@ extension NotebookEditorModel {
     }
     /// Texte lu affiché sous la photo : choix du carnet, sinon le réglage général (non par défaut).
     var showSlideText: Bool {
-        get { document?.showSlideText ?? SettingsKeys.showSlideTextByDefault }
+        get { notebookMetadata?.showSlideText ?? SettingsKeys.showSlideTextByDefault }
         set { store.setShowSlideText(newValue, for: docID) }
     }
 
     /// Texte des schémas gardé dans le texte affiché : choix du carnet, sinon le réglage général (non par défaut).
     var keepSchemaText: Bool {
-        get { CaptureDisplayDefaults.resolvedSchemaText(notebook: document?.schemaText, device: SettingsKeys.schemaTextByDefault) }
+        get { CaptureDisplayDefaults.resolvedSchemaText(notebook: notebookMetadata?.schemaText, device: SettingsKeys.schemaTextByDefault) }
         set { store.setSchemaText(newValue, for: docID) }
     }
 
     /// Notes de l'IA automatiques après chaque photo : choix du carnet, sinon le réglage général.
     var autoAINotes: Bool {
-        get { document?.aiNotes ?? SideNotes.autoEnabled }
+        get { notebookMetadata?.aiNotes ?? SideNotes.autoEnabled }
         set { store.setAINotes(newValue, for: docID); toast = newValue ? "Notes de l'IA activées pour ce carnet" : "Notes de l'IA coupées pour ce carnet" }
     }
 
     var horizontalScroll: Bool {
-        get { document?.horizontal ?? false }
+        get { notebookMetadata?.horizontal ?? false }
         set {
             saveNow()
             let page = currentPage
@@ -154,10 +154,10 @@ extension NotebookEditorModel {
     func thumbnail(for id: UUID) -> UIImage? {
         let key = thumbnailKey(for: id)
         return mediaCache.preview(page: id, key: key) {
-            var drawing = inks[id] ?? PKDrawing()
-            if let sel = selection, sel.pageID == id { drawing.strokes.append(contentsOf: sel.strokes) }
-            let selectedBoxes = selection.flatMap { $0.pageID == id ? $0.boxes : nil } ?? []
-            let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + selectedBoxes,
+            var drawing = self.drawing(on: id) ?? PKDrawing()
+            if let sel = selection(on: id) { drawing.strokes.append(contentsOf: sel.strokes) }
+            let selectedBoxes = selection(on: id)?.boxes ?? []
+            let page = ExportPage(content: content(for: id), textBoxes: (boxesOnPage(id) ?? []) + selectedBoxes,
                                   drawing: drawing)
             let renderer = ImageRenderer(content: PageRenderView(page: page))
             renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)

@@ -228,7 +228,7 @@ extension NotebookEditorModel {
         var box = TextBox(text: label.isEmpty ? url.absoluteString : label, center: point,
                           width: 240, fontSize: 14, colorHex: "#295DC4")
         box.linkURL = url.absoluteString
-        textBoxes[page, default: []].append(box)
+        setBoxes((boxesOnPage(page) ?? []) + [box], on: page)
         fitIntoPage(page, only: [box.id])
         commit()
         toast = "Lien ajouté · sélectionne-le pour l'ouvrir"
@@ -247,16 +247,20 @@ extension NotebookEditorModel {
         selection = nil
         setObjectDrag(false)
         if let pi = indexOfPage(sel.pageID) {
-            inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
-            textBoxes[sel.pageID, default: []] += sel.boxes
-            pageImages[sel.pageID, default: []] += sel.images
+            if !sel.strokes.isEmpty {
+                var drawing = self.drawing(on: sel.pageID) ?? PKDrawing()
+                drawing.strokes.append(contentsOf: sel.strokes)
+                setDrawing(drawing, on: sel.pageID)
+            }
+            setBoxes((boxesOnPage(sel.pageID) ?? []) + sel.boxes, on: sel.pageID)
+            setImages((imagesOnPage(sel.pageID) ?? []) + sel.images, on: sel.pageID)
             var photos = sel.photos
             if photos.count == 1, let source = sel.lectureSourcePage, photos[0].slot != nil {
                 if insertFramedPhoto(photos[0], from: source, toward: sel.pageID) { photos = [] }
             }
             // Les sélections mixtes, copies et photos libérées ne doivent jamais écraser un cadre.
             snapToSlots(&photos, page: sel.pageID, source: sel.lectureSourcePage)
-            pagePhotos[sel.pageID, default: []] += photos
+            setPhotos((photosOnPage(sel.pageID) ?? []) + photos, on: sel.pageID)
             if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
             if let order = sel.originalObjectOrder { restoreObjectOrder(order, on: sel.pageID) }
             // Page de taille fixe : ce qui a été agrandi (texte d'une photo compris) reste dans la page.

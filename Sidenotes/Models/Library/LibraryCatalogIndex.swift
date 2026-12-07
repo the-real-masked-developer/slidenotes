@@ -60,16 +60,16 @@ struct LibraryCatalogIndex {
         }
     }
 
-    private let keys: [Key]
+    private var keys: [Key]
     let positions: [UUID: Int]
     let folderPositions: [UUID: Int]
     let trashedAncestors: Set<UUID>
-    let active: [Int]
-    let sorted: [Int]
-    let trash: [Int]
+    private(set) var active: [Int]
+    private(set) var sorted: [Int]
+    private(set) var trash: [Int]
     let folders: [Int]
     let trashedFolders: [Int]
-    let documentsByFolder: [UUID?: [Int]]
+    private(set) var documentsByFolder: [UUID?: [Int]]
     let foldersByParent: [UUID?: [Int]]
 
     init(documents: [ScanDocument], records: [LibraryFolder], folderIndex: LibraryFolderIndex? = nil) {
@@ -90,6 +90,84 @@ struct LibraryCatalogIndex {
         trashedFolders = folderIndex.trash
         foldersByParent = folderIndex.byParent
         documentsByFolder = Dictionary(grouping: ordered, by: { documents[$0].folderID })
+    }
+
+    /// Mutation connue d'un carnet existant : ordre actif, groupe de
+    /// dossier et corbeille ajustés localement. Un changement de structure
+    /// de la bibliothèque continue de reconstruire l'index.
+    mutating func updateDocument(at i: Int, documents: [ScanDocument]) -> Bool {
+        guard keys.count == documents.count, keys.indices.contains(i) else { return false }
+        let old = keys[i], next = Key(documents[i])
+        guard old.id == next.id else { return false }
+        let hidden = trashedAncestors
+        func visible(_ key: Key) -> Bool { !(key.folder.map { hidden.contains($0) } ?? false) }
+        let wasActive = old.deletedAt == nil && visible(old)
+        let isActive = next.deletedAt == nil && visible(next)
+        let wasTrash = old.deletedAt != nil && visible(old)
+        let isTrash = next.deletedAt != nil && visible(next)
+        func byUpdated(_ a: Int, _ b: Int) -> Bool {
+            let lhs = documents[a].updatedAt, rhs = documents[b].updatedAt
+            return lhs > rhs || (lhs == rhs && a < b)
+        }
+        func byDeleted(_ a: Int, _ b: Int) -> Bool {
+            let lhs = documents[a].deletedAt ?? .distantPast, rhs = documents[b].deletedAt ?? .distantPast
+            return lhs > rhs || (lhs == rhs && a < b)
+        }
+        func maintain(_ indices: inout [Int], had: Bool, has: Bool, precedes: (Int, Int) -> Bool) -> Bool {
+            if !had && !has { return true }
+            if had {
+                guard let oldIndex = indices.firstIndex(of: i) else { return false }
+                if has,
+                   (oldIndex == 0 || precedes(indices[oldIndex - 1], i)),
+                   (oldIndex + 1 == indices.count || precedes(i, indices[oldIndex + 1])) { return true }
+                indices.remove(at: oldIndex)
+            }
+            if has {
+                var lo = 0, hi = indices.count
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2
+                    if precedes(indices[mid], i) { lo = mid + 1 } else { hi = mid }
+                }
+                indices.insert(i, at: lo)
+            }
+            return true
+        }
+        if wasActive != isActive, !maintain(&active, had: wasActive, has: isActive, precedes: { $0 < $1 }) { return false }
+        guard maintain(&sorted, had: wasActive, has: isActive, precedes: byUpdated),
+              maintain(&trash, had: wasTrash, has: isTrash, precedes: byDeleted) else { return false }
+
+        if old.folder == next.folder {
+            if wasActive || isActive {
+                var group = documentsByFolder[next.folder] ?? []
+                guard maintain(&group, had: wasActive, has: isActive, precedes: byUpdated) else { return false }
+                documentsByFolder[next.folder] = group.isEmpty ? nil : group
+            }
+        } else {
+            if wasActive {
+                var group = documentsByFolder[old.folder] ?? []
+                guard maintain(&group, had: true, has: false, precedes: byUpdated) else { return false }
+                documentsByFolder[old.folder] = group.isEmpty ? nil : group
+            }
+            if isActive {
+                var group = documentsByFolder[next.folder] ?? []
+                guard maintain(&group, had: false, has: true, precedes: byUpdated) else { return false }
+                documentsByFolder[next.folder] = group
+            }
+        }
+        keys[i] = next
+        return true
+    }
+
+    mutating func updateTimestamp(at i: Int, documents: [ScanDocument]) -> Bool {
+        updateDocument(at: i, documents: documents)
+    }
+
+    /// Après un chemin historique accepté, les clés doivent suivre les
+    /// nouvelles dates, même si les positions n'ont pas changé.
+    mutating func reconcileDocuments(_ documents: [ScanDocument]) -> Bool {
+        guard matchesDocuments(documents) else { return false }
+        keys = documents.map(Key.init)
+        return true
     }
 
     /// Les champs de présentation et les pages ne participent pas aux tris.

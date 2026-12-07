@@ -340,7 +340,7 @@ extension LibraryStore {
                     let receipt = try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: oldInk,
                                                                beforePage: pageBytes, afterInk: bytes, afterPage: record)
                     // La paire a été confirmée : seulement maintenant publier la nouvelle base.
-                    documents[i].slides[j] = next
+                    setStoredSlide(next, at: j, in: i)
                     bases[docID]?.pages[id] = record
                     bases[docID]?.seen[id.uuidString + ".json"] = receipt
                     inkHashes[id] = hash
@@ -355,17 +355,14 @@ extension LibraryStore {
                     reportError("Enregistrement de l'encre interrompu. Le tracé reste en mémoire ; la reprise du journal sera vérifiée avant toute nouvelle écriture.")
                 }
             }
-            if documents[i].slides[j].textBoxes != n.boxes {
-                documents[i].slides[j].textBoxes = n.boxes
-                changed.insert(id)
-            }
-            if documents[i].slides[j].photos != n.photos {
-                // Un média peut être déplacé sur une autre page ou restauré par Annuler.
-                documents[i].slides[j].photos = n.photos
-                changed.insert(id)
-            }
-            if documents[i].slides[j].images != n.images {
-                documents[i].slides[j].images = n.images
+            let previous = documents[i].slides[j]
+            var next = previous
+            next.textBoxes = n.boxes
+            // Un média peut être déplacé sur une autre page ou restauré par Annuler.
+            next.photos = n.photos
+            next.images = n.images
+            if previous != next {
+                setStoredSlide(next, at: j, in: i)
                 changed.insert(id)
             }
         }

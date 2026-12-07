@@ -8,8 +8,8 @@ extension NotebookEditorModel {
 
     var notebookTypingStyle: RichStyle {
         var style = RichText.defaultStyle
-        if let font = document?.typingFont { style.font = font }
-        if let size = document?.typingSize, size.isFinite { style.size = min(96, max(6, size)) }
+        if let font = notebookMetadata?.typingFont { style.font = font }
+        if let size = notebookMetadata?.typingSize, size.isFinite { style.size = min(96, max(6, size)) }
         return style
     }
 
@@ -165,7 +165,7 @@ extension NotebookEditorModel {
         let m = NSMutableAttributedString(attributedString: tv.attributedText)
         let at = min(tv.selectedRange.location, m.length)
         var next = typingStyle
-        if section { ParagraphKind.heading1.apply(&next, notebook: notebookTypingStyle, overrideFont: document?.typingFont != nil, overrideSize: document?.typingSize != nil) }
+        if section { ParagraphKind.heading1.apply(&next, notebook: notebookTypingStyle, overrideFont: notebookMetadata?.typingFont != nil, overrideSize: notebookMetadata?.typingSize != nil) }
         let insert = NSMutableAttributedString(string: RichText.pageBreak, attributes: typingStyle.attributes)
         insert.append(NSAttributedString(string: RichText.pageStart, attributes: next.attributes))
         m.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: insert)

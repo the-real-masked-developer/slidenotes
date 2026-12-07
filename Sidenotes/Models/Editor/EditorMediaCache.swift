@@ -18,7 +18,11 @@ final class EditorMediaCache {
     func revision(for page: UUID) -> String { revisions.key(for: page) }
     func invalidate(_ page: UUID) { revisions.invalidate(page) }
     func invalidateAll() { revisions.invalidateAll() }
-    func retainPages(_ pages: Set<UUID>) { revisions.retainPages(pages) }
+    func retainPages(_ pages: Set<UUID>) {
+        revisions.retainPages(pages)
+        resources.retainPages(pages)
+        previews.retainPages(pages)
+    }
     func clearPreviews() { previews.removeAll() }
 
     func preview(page: UUID, key: String) -> UIImage? { previews.value(page: page, key: key) }

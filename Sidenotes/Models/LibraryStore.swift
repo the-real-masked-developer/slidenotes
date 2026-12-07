@@ -22,7 +22,10 @@ final class LibraryStore {
                     documentPositions = nil
                 }
                 documentStorage = newValue
-                if let cache = catalogCache, !cache.matchesDocuments(newValue) { catalogCache = nil }
+                // Le chemin historique peut aussi avoir changé les UUID de
+                // pages à nombre constant. Revalider avant toute mutation ciblée.
+                positionDocument = nil
+                if catalogCache?.reconcileDocuments(newValue) == false { catalogCache = nil }
                 notebookObservation.refresh({ self.unobservedDocument($0) }, previous: { id in
                     if let i = previousPositions?[id], previous.indices.contains(i), previous[i].id == id {
                         return previous[i]
@@ -141,12 +144,58 @@ final class LibraryStore {
         notebookObservation.document(id, current: unobservedDocument(id))
     }
 
-    func pagePresentation(_ id: UUID, cover: Bool) -> ScanDocument? {
-        notebookObservation.presentation(id, current: unobservedDocument(id), cover: cover)
+    func editorDocument(_ id: UUID, owner: UUID) -> ScanDocument? {
+        notebookObservation.document(id, current: unobservedDocument(id), owner: owner)
     }
 
-    func slide(_ page: UUID, in id: UUID, hint: Int?) -> Slide? {
-        notebookObservation.slide(page, in: id, current: unobservedDocument(id), hint: hint)
+    func editorMetadata(_ id: UUID, owner: UUID) -> NotebookEditorMetadata? {
+        notebookObservation.metadata(id, current: unobservedDocument(id), owner: owner)
+    }
+
+    func beginEditorObservations(_ id: UUID, owner: UUID) { notebookObservation.begin(id, owner: owner) }
+    func retainEditorObservations(_ pages: Set<UUID>, in id: UUID, owner: UUID) {
+        notebookObservation.retainPages(pages, in: id, owner: owner)
+    }
+    func endEditorObservations(_ id: UUID, owner: UUID) { notebookObservation.end(id, owner: owner) }
+
+    /// Chemin de persistance d'une page dont la position et l'identité ont
+    /// déjà été validées. Aucun autre carnet ni page ne sont comparés.
+    func setStoredSlide(_ slide: Slide, at j: Int, in i: Int) {
+        let previous = documentStorage[i].slides[j]
+        guard previous != slide else { return }
+        // Un doublon historique est ambigu : utiliser la réconciliation
+        // globale, et non attribuer une page à la mauvaise cellule.
+        guard previous.id == slide.id,
+              scopedPagePositions([slide.id], in: i)?.first == j else {
+            documents[i].slides[j] = slide
+            return
+        }
+        withMutation(keyPath: \.documents) {
+            documentStorage[i].slides[j] = slide
+            notebookObservation.updatePage(slide, in: documentStorage[i], position: j)
+        }
+    }
+
+    /// Mutations de métadonnées autorisées : aucune modification des pages
+    /// ni des identités. L'ordre des carnets stockés ne change pas.
+    private func setCatalogMetadata<Value: Equatable>(_ keyPath: WritableKeyPath<ScanDocument, Value>, _ value: Value, at i: Int) {
+        guard documentStorage[i][keyPath: keyPath] != value else { return }
+        withMutation(keyPath: \.documents) {
+            documentStorage[i][keyPath: keyPath] = value
+            if catalogCache?.updateDocument(at: i, documents: documentStorage) == false { catalogCache = nil }
+            notebookObservation.updateMetadata(documentStorage[i])
+        }
+    }
+    func setUpdatedAt(_ date: Date, at i: Int) { setCatalogMetadata(\.updatedAt, date, at: i) }
+    func setDocumentDeletedAt(_ date: Date?, at i: Int) { setCatalogMetadata(\.deletedAt, date, at: i) }
+    func setDocumentFolder(_ folder: UUID?, at i: Int) { setCatalogMetadata(\.folderID, folder, at: i) }
+
+    func pagePresentation(_ id: UUID, cover: Bool, owner: UUID? = nil) -> ScanDocument? {
+        notebookObservation.presentation(id, current: unobservedDocument(id), cover: cover, owner: owner)
+    }
+
+    func slide(_ page: UUID, in id: UUID, hint: Int?, owner: UUID? = nil) -> Slide? {
+        notebookObservation.slide(page, in: id, current: unobservedDocument(id), hint: hint, owner: owner)
     }
 
     func index(_ id: UUID) -> Int? {

@@ -46,12 +46,22 @@ extension NotebookCanvas.Coordinator {
 
     func configure(_ cell: PageCell, draw: Bool, live: Bool) {
         let ink = cell.ink, capture = cell.capture
-        if model.tool != .eraser, cell.markerSource.holdsObjectErasePresentation {
+        let chrome = model.tool == .lasso || model.selection?.pageID == ink.pageID
+        let pencilPreview = draw && live && model.tool == .pen
+        let handoff = model.tool != .eraser && cell.markerSource.holdsObjectErasePresentation
+        // La composition suit déjà son propre callback. Une autre page
+        // sélectionnée ou un autosave ne nécessite pas de reconfigurer cette toile.
+        guard !cell.toolConfigured || handoff ||
+              cell.chromeHost.view.isUserInteractionEnabled != chrome ||
+              capture.isHidden == pencilPreview || ink.isUserInteractionEnabled ||
+              ink.drawingGestureRecognizer.isEnabled || capture.isUserInteractionEnabled ||
+              capture.drawingGestureRecognizer.isEnabled else { return }
+        cell.toolConfigured = true
+        if handoff {
             // Ne jamais révéler la toile native sur le seul changement d'outil.
             // Le callback de rendu PencilKit doit d'abord confirmer la préparation.
             cell.prepareNativeInkHandoff(model.inks[ink.pageID] ?? PKDrawing())
         }
-        let chrome = model.tool == .lasso || model.selection?.pageID == ink.pageID
         if cell.chromeHost.view.isUserInteractionEnabled != chrome {
             cell.chromeHost.view.isUserInteractionEnabled = chrome
         }
@@ -60,10 +70,9 @@ extension NotebookCanvas.Coordinator {
         if ink.isUserInteractionEnabled { ink.isUserInteractionEnabled = false }
         if ink.drawingGestureRecognizer.isEnabled { ink.drawingGestureRecognizer.isEnabled = false }
         // Moteur maison : la toile d'aperçu (même géométrie que la page) affiche le trait en cours.
-        let pencilPreview = draw && live && model.tool == .pen
         if capture.isHidden == pencilPreview { capture.isHidden = !pencilPreview }
-        capture.isUserInteractionEnabled = false
-        capture.drawingGestureRecognizer.isEnabled = false
+        if capture.isUserInteractionEnabled { capture.isUserInteractionEnabled = false }
+        if capture.drawingGestureRecognizer.isEnabled { capture.drawingGestureRecognizer.isEnabled = false }
     }
 
 }

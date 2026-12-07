@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-111–116 : mutations, encre, focus, durée de vie, catalogue incrémental et benchmark. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
 | 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
 | 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
@@ -805,3 +806,10 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 
 - RG-109 `testRG109SelectionAndLassoInvalidateOnlyAffectedPages` : sélection initiale, transfert, suppression, lasso et absence de notification d'une troisième page.
 - RG-110 `testRG110CatalogTimestampChangesPreserveOnlyStableOrder` : mise à jour de dates sans changement de classement, égalités stables, ordre corbeille et restauration.
+
+- RG-111 : `testRG111DirectObjectMutationAndIndividualObservation` — objet connu, présence de liste, propriétaire multiple, suppression/recréation, isolation objet/page et absence d'invalidation sur valeur identique.
+- RG-112 : `testRG112InkPageRevisionsAndBulkReplacement` — trait, remplacement global, retrait du dernier trait, révision de la page voisine inchangée. Vérifier également les tests gomme normale/partielle et ANN-01 existants.
+- RG-113 : `testRG113ScopedFocusAndObserverLifecycle` — focus transféré, métadonnées indépendantes, suppression, remplacement du propriétaire de session, fermeture et lecture tardive sans recréation de cellules.
+- RG-114 : `testRG114IncrementalCatalogMatchesFullRebuild`, `testRG114ReconcileKeysBeforeIncrementalUpdate` — 120 mutations, déplacements, corbeille, ancêtres masqués, ordre stable, clés actualisées après repli historique.
+- RG-115 : QualityChecks, libération des caches d'image/miniature des pages retirées, conservation des pages actives.
+- RG-116 : `testRG116DirectMutationBenchmark` — 10/100/500 pages/carnets, 30 mesures après deux tours de chauffe, p50/p95, égalité des données/index et une seule page changée. Voir `docs/PERFORMANCE_P2.md`. Aucune comparaison de temps imposée au runner.

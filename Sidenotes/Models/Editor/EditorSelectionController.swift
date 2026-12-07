@@ -41,8 +41,26 @@ final class EditorSelectionController {
         return selectionStorage?.pageID == page ? selectionStorage : nil
     }
 
-    var selectedBoxID: UUID?
-    var focusBoxID: UUID?
+    @ObservationIgnored private let selectedBox = EditorScopedFocus<UUID>(key: { $0 })
+    @ObservationIgnored private let focusedBox = EditorScopedFocus<UUID>(key: { $0 })
+    var selectedBoxID: UUID? {
+        get { selectedBox.current }
+        set { selectedBox.set(newValue) }
+    }
+    var focusBoxID: UUID? {
+        get { focusedBox.current }
+        set { focusedBox.set(newValue) }
+    }
+    func selectedBoxID(in ids: [UUID]) -> UUID? {
+        ids.compactMap { selectedBox.value(for: $0) }.first
+    }
+    func focusBoxID(in ids: [UUID]) -> UUID? {
+        ids.compactMap { focusedBox.value(for: $0) }.first
+    }
+    func retainBoxObservers(_ ids: Set<UUID>) {
+        selectedBox.retainKeys(ids)
+        focusedBox.retainKeys(ids)
+    }
     var lassoPath: [CGPoint] {
         get { access(keyPath: \.lassoPath); return lassoPathStorage }
         set {

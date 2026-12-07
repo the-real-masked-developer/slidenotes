@@ -9,13 +9,13 @@ extension LibraryStore {
 
     func deleteDocument(_ id: UUID) {
         guard let i = index(id) else { return }
-        documents[i].deletedAt = .now
+        setDocumentDeletedAt(.now, at: i)
         persist(i)
     }
 
     func restoreDocument(_ id: UUID) {
         guard let i = index(id) else { return }
-        documents[i].deletedAt = nil
+        setDocumentDeletedAt(nil, at: i)
         persist(i)
     }
 
@@ -148,7 +148,7 @@ extension LibraryStore {
         guard let f = folder(id: id) else { return }
         for i in folderRecords.indices where folderRecords[i].parentID == id { folderRecords[i].parentID = f.parentID }
         for i in documents.indices where documents[i].folderID == id {
-            documents[i].folderID = f.parentID
+            setDocumentFolder(f.parentID, at: i)
             persist(i)
         }
         folderRecords.removeAll { $0.id == id }
@@ -157,7 +157,7 @@ extension LibraryStore {
 
     func moveDocument(_ docID: UUID, to folderID: UUID?) {
         guard let i = index(docID), !folderIsTrashed(folderID), !folderIsTrashed(documents[i].folderID) else { return }
-        documents[i].folderID = folderID
+        setDocumentFolder(folderID, at: i)
         persist(i)
     }
 

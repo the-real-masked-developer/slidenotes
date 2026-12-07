@@ -213,7 +213,9 @@ extension LibraryStore {
         guard let i = index(docID),
               let j = scopedPagePositions([slideID], in: i)?.first ?? documents[i].slides.firstIndex(where: { $0.id == slideID }),
               (documents[i].slides[j].tables ?? []) != tables else { return }
-        documents[i].slides[j].tables = tables.isEmpty ? nil : tables
+        var next = documents[i].slides[j]
+        next.tables = tables.isEmpty ? nil : tables
+        setStoredSlide(next, at: j, in: i)
         persist(i, changedPages: [slideID])
     }
 
@@ -240,13 +242,13 @@ extension LibraryStore {
         let indices = scopedPagePositions(ids, in: i) ?? Array(documents[i].slides.indices)
         var changed = Set<UUID>()
         for j in indices {
-            let id = documents[i].slides[j].id
-            if let data = changes[id], documents[i].slides[j].richText != data {
-                documents[i].slides[j].richText = data
-                changed.insert(id)
-            }
-            if let margin = margins[id], documents[i].slides[j].keyboardMargin != margin {
-                documents[i].slides[j].keyboardMargin = margin
+            let previous = documents[i].slides[j]
+            let id = previous.id
+            var next = previous
+            if let data = changes[id] { next.richText = data }
+            if let margin = margins[id] { next.keyboardMargin = margin }
+            if next != previous {
+                setStoredSlide(next, at: j, in: i)
                 changed.insert(id)
             }
         }

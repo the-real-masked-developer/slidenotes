@@ -19,7 +19,7 @@ extension NotebookEditorModel {
         let aspect = image.size.width / max(image.size.height, 1)
         let width = min(320, PageMetrics.width - 80)
         let img = PageImage(id: id, center: CGPoint(x: PageMetrics.width / 2 + offset, y: 300 + offset), width: width, aspect: aspect)
-        pageImages[page, default: []].append(img)
+        setImages((imagesOnPage(page) ?? []) + [img], on: page)
         fitIntoPage(page, only: [id])            // image très haute : réduite à la page
         commit()
         // Image ajoutée : l'outil ne change pas (rien à voir avec l'ajout d'une diapo). Touche-la du doigt pour ses options.
@@ -44,7 +44,7 @@ extension NotebookEditorModel {
         let ranks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
         if var list = textBoxes[page] {
             for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
-            textBoxes[page] = list
+            setBoxes(list, on: page)
         }
         if var list = pageImages[page] {
             let keyboard = ranks[ObjectLayerOrder.keyboardBoundary]
@@ -56,11 +56,11 @@ extension NotebookEditorModel {
                     list[i].writingPlane = rank < keyboard ? 0 : (rank > ink ? 2 : 1)
                 }
             }
-            pageImages[page] = list
+            setImages(list, on: page)
         }
         if var list = pagePhotos[page] {
             for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
-            pagePhotos[page] = list
+            setPhotos(list, on: page)
         }
         var list = tables(page)
         for i in list.indices { list[i].layerOrder = ranks[list[i].id] }
@@ -77,9 +77,9 @@ extension NotebookEditorModel {
                 return a == b ? $0.offset < $1.offset : a < b
             }.map { $0.element }
         }
-        if let list = textBoxes[page] { textBoxes[page] = sorted(list) }
-        if let list = pageImages[page] { pageImages[page] = sorted(list) }
-        if let list = pagePhotos[page] { pagePhotos[page] = sorted(list) }
+        if let list = boxesOnPage(page) { setBoxes(sorted(list), on: page) }
+        if let list = imagesOnPage(page) { setImages(sorted(list), on: page) }
+        if let list = photosOnPage(page) { setPhotos(sorted(list), on: page) }
         let t = sorted(tables(page))
         if t != tables(page) { setTables(t, on: page) }
     }
@@ -130,12 +130,14 @@ extension NotebookEditorModel {
         let photos = (pagePhotos[page] ?? []).filter { hit($0.frame, $0.rotation) }
         let tbls = tables(page).filter { hit($0.frame, $0.rotation) }
         guard !picked.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tbls.isEmpty else { return }
-        pagePhotos[page]?.removeAll { p in photos.contains { $0.id == p.id } }
+        let photoIDs = Set(photos.map(\.id))
+        if let list = photosOnPage(page) { setPhotos(list.filter { !photoIDs.contains($0.id) }, on: page) }
         if !tbls.isEmpty { setTables(tables(page).filter { t in !tbls.contains { $0.id == t.id } }, on: page) }
 
-        textBoxes[page]?.removeAll { b in boxes.contains { $0.id == b.id } }
-        pageImages[page]?.removeAll { m in images.contains { $0.id == m.id } }
-        inks[page] = PKDrawing(strokes: keep)
+        let boxIDs = Set(boxes.map(\.id)), imageIDs = Set(images.map(\.id))
+        if let list = boxesOnPage(page) { setBoxes(list.filter { !boxIDs.contains($0.id) }, on: page) }
+        if let list = imagesOnPage(page) { setImages(list.filter { !imageIDs.contains($0.id) }, on: page) }
+        setDrawing(PKDrawing(strokes: keep), on: page)
         drawingRevision += 1
         startSelection(Selection(pageID: page, strokes: picked, boxes: boxes, images: images, photos: photos, tables: tbls, originalObjectOrder: originalOrder, bounds: .zero))
     }
@@ -171,12 +173,12 @@ extension NotebookEditorModel {
         let order = objectOrder(page)
         var s: Selection
         if let photo = pagePhotos[page]?.first(where: { $0.id == id }) {
-            pagePhotos[page]?.removeAll { $0.id == id }
+            if let list = photosOnPage(page) { setPhotos(list.filter { $0.id != id }, on: page) }
             s = Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo],
                           originalObjectOrder: order, bounds: .zero)
             if photo.slot != nil { s.lectureSourcePage = page }
         } else if let image = pageImages[page]?.first(where: { $0.id == id }) {
-            pageImages[page]?.removeAll { $0.id == id }
+            if let list = imagesOnPage(page) { setImages(list.filter { $0.id != id }, on: page) }
             s = Selection(pageID: page, strokes: [], boxes: [], images: [image],
                           originalObjectOrder: order, bounds: .zero)
         } else if let table = tables(page).first(where: { $0.id == id }) {
@@ -218,8 +220,8 @@ extension NotebookEditorModel {
         if cancelled || !moved {
             // Annulation : restituer les données exactes, sans reclamp, insertion ni historique.
             selection = nil
-            pagePhotos[s.pageID, default: []] += s.photos
-            pageImages[s.pageID, default: []] += s.images
+            setPhotos((photosOnPage(s.pageID) ?? []) + s.photos, on: s.pageID)
+            setImages((imagesOnPage(s.pageID) ?? []) + s.images, on: s.pageID)
             if !s.tables.isEmpty { setTables(tables(s.pageID) + s.tables, on: s.pageID) }
             if let order = s.originalObjectOrder { restoreObjectOrder(order, on: s.pageID) }
             invalidateThumbnails()
@@ -240,13 +242,13 @@ extension NotebookEditorModel {
         let height = slide(page)?.pageMinHeight ?? PageMetrics.minHeight
         for id in order.reversed() {
             if let photo = pagePhotos[page]?.first(where: { $0.id == id && $0.frame.contains(point) }) {
-                pagePhotos[page]?.removeAll { $0.id == id }
+                if let list = photosOnPage(page) { setPhotos(list.filter { $0.id != id }, on: page) }
                 startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [], photos: [photo],
                                          originalObjectOrder: order, bounds: .zero))
                 return
             }
             if let image = pageImages[page]?.first(where: { $0.id == id && $0.frame.contains(point) }) {
-                pageImages[page]?.removeAll { $0.id == id }
+                if let list = imagesOnPage(page) { setImages(list.filter { $0.id != id }, on: page) }
                 startSelection(Selection(pageID: page, strokes: [], boxes: [], images: [image],
                                          originalObjectOrder: order, bounds: .zero))
                 return
@@ -265,7 +267,7 @@ extension NotebookEditorModel {
                     focusBoxID = box.id
                     return
                 }
-                textBoxes[page]?.removeAll { $0.id == id }
+                if let list = boxesOnPage(page) { setBoxes(list.filter { $0.id != id }, on: page) }
                 startSelection(Selection(pageID: page, strokes: [], boxes: [box], images: [],
                                          originalObjectOrder: order, bounds: .zero))
                 return

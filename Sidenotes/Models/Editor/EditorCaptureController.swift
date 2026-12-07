@@ -15,6 +15,10 @@ final class EditorCaptureController {
 
     func isRecognizing(_ id: UUID) -> Bool { ocrMembership.contains(id) }
     func isWritingNotes(_ id: UUID) -> Bool { notesMembership.contains(id) }
+    func retainPhotoObservers(_ ids: Set<UUID>) {
+        ocrMembership.retainObservers(ids)
+        notesMembership.retainObservers(ids)
+    }
     var pendingCaptureRequest: CaptureRequest?
     var waitingCapture: CaptureRequest?
     var receivedCaptureToken = 0

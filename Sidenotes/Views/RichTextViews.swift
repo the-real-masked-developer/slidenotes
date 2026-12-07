@@ -108,7 +108,7 @@ struct RichTextEditor: UIViewRepresentable {
                 tv.selectedRange = NSRange(location: min(sel.location, t.length), length: 0)
             }
         }
-        if let f = model.richFocus, f.page == pageID, f.token != c.focusToken {
+        if let f = model.richFocus(on: pageID), f.token != c.focusToken {
             c.focusToken = f.token
             let t = model.richText(pageID)
             if !tv.attributedText.isEqual(to: t) { tv.attributedText = t }
@@ -142,11 +142,11 @@ struct RichTextEditor: UIViewRepresentable {
             model.activeRichPage = pageID
             if let explicit = model.insertionStyle {
                 tv.typingAttributes = explicit.attributes
-            } else if model.document?.typingFont != nil || model.document?.typingSize != nil {
+            } else if model.notebookMetadata?.typingFont != nil || model.notebookMetadata?.typingSize != nil {
                 var style = RichStyle.of(tv.typingAttributes)
                 let saved = model.notebookTypingStyle
-                if model.document?.typingFont != nil { style.font = saved.font }
-                if model.document?.typingSize != nil { style.size = saved.size }
+                if model.notebookMetadata?.typingFont != nil { style.font = saved.font }
+                if model.notebookMetadata?.typingSize != nil { style.size = saved.size }
                 model.insertionStyle = style
                 tv.typingAttributes = style.attributes
             }
@@ -260,7 +260,7 @@ struct RichTextToolbar: View {
                 // Styles de paragraphe, comme dans un traitement de texte.
                 Button { showStyles = true } label: {
                     HStack(spacing: 4) {
-                        Text(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil).label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.notebookMetadata?.typingFont != nil, overrideSize: model.notebookMetadata?.typingSize != nil).label).font(.subheadline.weight(.semibold)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     }
                     .padding(.horizontal, 10).frame(height: 32)
@@ -268,7 +268,7 @@ struct RichTextToolbar: View {
                 }
                 .help("Styles")
                 .accessibilityIdentifier("keyboard.styles")          // tests automatiques
-                .accessibilityValue(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil).label)
+                .accessibilityValue(ParagraphKind.detect(s, notebook: model.notebookTypingStyle, overrideFont: model.notebookMetadata?.typingFont != nil, overrideSize: model.notebookMetadata?.typingSize != nil).label)
                 .popover(isPresented: $showStyles) {
                     ParagraphStylePanel(model: model) { showStyles = false }
                         .presentationCompactAdaptation(.popover)
@@ -542,7 +542,7 @@ struct ParagraphStylePanel: View {
     private var themes: WritingThemes { WritingThemes.shared }
 
     var body: some View {
-        let current = ParagraphKind.detect(model.typingStyle, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil)
+        let current = ParagraphKind.detect(model.typingStyle, notebook: model.notebookTypingStyle, overrideFont: model.notebookMetadata?.typingFont != nil, overrideSize: model.notebookMetadata?.typingSize != nil)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Thème d'écriture").font(.headline)
@@ -570,7 +570,7 @@ struct ParagraphStylePanel: View {
                 ForEach(ParagraphKind.allCases) { k in
                     let preview = styled(k)
                     Button {
-                        model.applyRichStyle(paragraph: true) { k.apply(&$0, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil) }
+                        model.applyRichStyle(paragraph: true) { k.apply(&$0, notebook: model.notebookTypingStyle, overrideFont: model.notebookMetadata?.typingFont != nil, overrideSize: model.notebookMetadata?.typingSize != nil) }
                         onDone()
                     } label: {
                         HStack {
@@ -608,7 +608,7 @@ struct ParagraphStylePanel: View {
 
     private func styled(_ k: ParagraphKind) -> RichStyle {
         var s = model.typingStyle
-        k.apply(&s, notebook: model.notebookTypingStyle, overrideFont: model.document?.typingFont != nil, overrideSize: model.document?.typingSize != nil)
+        k.apply(&s, notebook: model.notebookTypingStyle, overrideFont: model.notebookMetadata?.typingFont != nil, overrideSize: model.notebookMetadata?.typingSize != nil)
         return s
     }
 }

@@ -177,3 +177,5 @@
 - RG-105–108 : modifier, supprimer, restaurer, réordonner une page/carnet, undo/redo et reload distant ; vérifier couverture, papier, OCR/IA sur pages voisines, dossiers/corbeille et clavier. Exécuter le benchmark et le protocole physique P2 ; aucune assertion affaiblie.
 
 - RG-109/110 : lasso stylet et doigt, sélection/rotation/transfert, déplacement direct de diapos et aperçu d'insertion, édition de légende, ordre stable des carnets et corbeille ; vérifier physiquement et sur simulateur, ne pas retirer les assertions existantes.
+
+- RG-111–116 : écrire, effacer le dernier trait, changer d'outil pendant la composition, undo/redo, lasso mixte, déplacer une photo entre pages de cours, texte libre, focus clavier et tableau sur deux pages, suppression/restauration, fermeture/réouverture et aller-retour caméra, iCloud et sauvegarde interrompue ; vérifier les mêmes données et le même rendu. Catalogue : déplacement, corbeille, restauration, dates identiques, ordre stable et dossier ancêtre masqué. Conserver les suites et vérifier la tête exacte ; pas de gain physique sans mesure.

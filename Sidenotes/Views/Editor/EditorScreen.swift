@@ -68,7 +68,7 @@ struct EditorScreen: View {
     @State var redoTaps = 0
     @Namespace var toolNS
 
-    var title: String { model.document?.title ?? "" }
+    var title: String { model.notebookMetadata?.title ?? "" }
     var compact: Bool { hSize == .compact }
 
 
@@ -132,6 +132,7 @@ struct EditorScreen: View {
             }
         }
         .onAppear {
+            model.resumeEditorObservations()
             #if !targetEnvironment(macCatalyst)
             UIDevice.current.isBatteryMonitoringEnabled = true
             #endif

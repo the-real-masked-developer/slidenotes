@@ -26,3 +26,6 @@ Swift 6.2.1 Linux x86_64, compilation optimisée `-O -static-stdlib -swift-versi
 | 500 | 1/500 | 1.0074 / 1.1475 | 0.0017 / 0.0021 | 0.7036 / 0.8082 | 0.0715 / 0.0821 |
 
 Le refresh reste linéaire en nombre de cellules consultées. RG-109/110 réduisent les parcours inutiles sur sauvegarde de métadonnées et le fan-out des gestes ; leur nouvelle tête doit être validée à part. Les mesures simulées iOS et physiques restent indispensables.
+
+## Extension P2.2 — RG-116
+`testRG116DirectMutationBenchmark` compare mutation par UUID à remplacement global de la collection, puis mise à jour incrémentale de l'index à reconstruction intégrale : 10/100/500 entrées, 2 chauffes + 30 échantillons, p50/p95. Vérifications déterministes : données finales identiques, une page modifiée, tri et groupes identiques. Logs `P22-BENCH`. La comparaison est interne au candidat, pas un benchmark complet P1/P2. Mesurer aussi le nombre de configurations UIKit effectives et les body updates des hosts séparés, les copies COW, le RSS après fermeture et la cadence du Pencil sur iPad réel. Aucune mesure temporelle P2.2 acquise à l'écriture.

@@ -10,6 +10,9 @@ import Observation
 final class NotebookEditorModel {
     let docID: UUID
     @ObservationIgnored let store: LibraryStore
+    let observationOwner = UUID()
+    private var observationEpoch = 0
+    @ObservationIgnored private var observationsSuspended = false
     static let gap: CGFloat = 28
 
     // Mise en page : seule la façade de lecture est exposée au reste de l'éditeur.
@@ -32,6 +35,9 @@ final class NotebookEditorModel {
         get { inkState.drawings }
         set { inkState.replaceAll(newValue) }
     }
+    func drawing(on page: UUID) -> PKDrawing? { inkState.drawing(on: page) }
+    func inkPageRevision(_ page: UUID) -> String { inkState.pageRevision(page) }
+    func setDrawing(_ drawing: PKDrawing?, on page: UUID) { inkState.set(drawing, on: page) }
     var drawingRevision: Int {
         get { inkState.drawingRevision }
         set { inkState.drawingRevision = newValue }
@@ -40,7 +46,7 @@ final class NotebookEditorModel {
         get { inkState.inkVersion }
         set { inkState.inkVersion = newValue }
     }
-    private let boxObjects = EditorPageObjects<[TextBox]>()
+    private let boxObjects = EditorPageItems<TextBox>()
     var textBoxes: [UUID: [TextBox]] {
         get { boxObjects.all }
         set {
@@ -49,7 +55,15 @@ final class NotebookEditorModel {
         }
     }
     func boxesOnPage(_ page: UUID) -> [TextBox]? { boxObjects.value(for: page) }
-    private let imageObjects = EditorPageObjects<[PageImage]>()
+    func setBoxes(_ value: [TextBox]?, on page: UUID) {
+        if boxObjects.set(value, on: page) { persistence.markChanged(page) }
+    }
+    func box(_ id: UUID, on page: UUID) -> TextBox? { boxObjects.object(id, on: page) }
+    func boxPages(_ id: UUID) -> Set<UUID> { boxObjects.pages(for: id) }
+    func updateBox(_ id: UUID, on page: UUID, _ change: (inout TextBox) -> Void) {
+        if boxObjects.update(id, on: page, change) { persistence.markChanged(page) }
+    }
+    private let imageObjects = EditorPageItems<PageImage>()
     var pageImages: [UUID: [PageImage]] {
         get { imageObjects.all }
         set {
@@ -58,7 +72,10 @@ final class NotebookEditorModel {
         }
     }
     func imagesOnPage(_ page: UUID) -> [PageImage]? { imageObjects.value(for: page) }
-    private let photoObjects = EditorPageObjects<[SlidePhoto]>()
+    func setImages(_ value: [PageImage]?, on page: UUID) {
+        if imageObjects.set(value, on: page) { persistence.markChanged(page) }
+    }
+    private let photoObjects = EditorPageItems<SlidePhoto>()
     var pagePhotos: [UUID: [SlidePhoto]] {
         get { photoObjects.all }
         set {
@@ -67,11 +84,22 @@ final class NotebookEditorModel {
         }
     }
     func photosOnPage(_ page: UUID) -> [SlidePhoto]? { photoObjects.value(for: page) }
+    func setPhotos(_ value: [SlidePhoto]?, on page: UUID) {
+        if photoObjects.set(value, on: page) { persistence.markChanged(page) }
+    }
+    func photo(_ id: UUID, on page: UUID) -> SlidePhoto? { photoObjects.object(id, on: page) }
+    func photoPages(_ id: UUID) -> Set<UUID> { photoObjects.pages(for: id) }
+    func updatePlacedPhoto(_ id: UUID, on page: UUID, _ change: (inout SlidePhoto) -> Void) {
+        if photoObjects.update(id, on: page, change) { persistence.markChanged(page) }
+    }
     func retainPageObjectObservers(_ pages: Set<UUID>) {
         selectionState.retainPages(pages)
         captionRevisions.retainPages(pages)
         boxObjects.retainPages(pages); imageObjects.retainPages(pages); photoObjects.retainPages(pages)
         tableObjects.retainPages(pages)
+        selectionState.retainBoxObservers(Set(textBoxes.values.flatMap { $0.map(\.id) }))
+        captureState.retainPhotoObservers(Set(pagePhotos.values.flatMap { $0.map(\.id) }))
+        tableFocus.retainKeys(Set(pages.flatMap { tables($0).map(\.id) }))
     }
     var pendingOCR: Set<UUID> {
         get { captureState.pendingOCR }
@@ -108,6 +136,20 @@ final class NotebookEditorModel {
     var focusBoxID: UUID? {
         get { selectionState.focusBoxID }
         set { selectionState.focusBoxID = newValue }
+    }
+    func selectedBoxID(on page: UUID) -> UUID? {
+        selectionState.selectedBoxID(in: (boxesOnPage(page) ?? []).map(\.id))
+    }
+    func focusBoxID(on page: UUID) -> UUID? {
+        selectionState.focusBoxID(in: (boxesOnPage(page) ?? []).map(\.id))
+    }
+    func setSelectedBoxID(_ id: UUID?, on page: UUID) {
+        if let id { if box(id, on: page) != nil { selectedBoxID = id } }
+        else if selectedBoxID(on: page) != nil { selectedBoxID = nil }
+    }
+    func setFocusBoxID(_ id: UUID?, on page: UUID) {
+        if let id { if box(id, on: page) != nil { focusBoxID = id } }
+        else if focusBoxID(on: page) != nil { focusBoxID = nil }
     }
 
     // Outils : le composant de préférences possède l'état et ses migrations.
@@ -165,7 +207,7 @@ final class NotebookEditorModel {
     func lassoPath(on page: UUID) -> [CGPoint] { selectionState.lassoPath(on: page) }
 
     var keyboardFingerLasso: Bool {
-        get { document?.keyboardFingerLasso ?? false }
+        get { notebookMetadata?.keyboardFingerLasso ?? false }
         set { store.setKeyboardFingerLasso(newValue, for: docID) }
     }
     func fingerLasso(on page: UUID) -> Bool {
@@ -198,7 +240,7 @@ final class NotebookEditorModel {
     /// Réglages (Réglages › Pages › Écriture au stylet).
     static var pressureOn: Bool { UserDefaults.standard.object(forKey: "ink.pressure") as? Bool ?? true }
     static var tiltOn: Bool { UserDefaults.standard.object(forKey: "ink.tilt") as? Bool ?? true }
-    var pressureCurve: PressureCurve { PressureCurve(document?.pressureCurve) }
+    var pressureCurve: PressureCurve { PressureCurve(notebookMetadata?.pressureCurve) }
     func setPressureCurve(_ curve: PressureCurve) {
         saveNow()
         store.setPressureCurve(curve, for: docID)
@@ -310,6 +352,7 @@ final class NotebookEditorModel {
     init(docID: UUID, store: LibraryStore) {
         self.docID = docID
         self.store = store
+        store.beginEditorObservations(docID, owner: observationOwner)
         inkState.onMutation = { [weak self] page in
             guard let self else { return }
             if let page { self.persistence.markChanged(page) }
@@ -323,7 +366,24 @@ final class NotebookEditorModel {
         reload(keepInk: false)
     }
 
-    var document: ScanDocument? { store.document(docID) }
+    var document: ScanDocument? {
+        _ = observationEpoch
+        return store.editorDocument(docID, owner: observationOwner)
+    }
+    var notebookMetadata: NotebookEditorMetadata? {
+        _ = observationEpoch
+        return store.editorMetadata(docID, owner: observationOwner)
+    }
+    func resumeEditorObservations() {
+        guard observationsSuspended else { return }
+        store.beginEditorObservations(docID, owner: observationOwner)
+        observationsSuspended = false
+        observationEpoch &+= 1
+    }
+    func suspendEditorObservations() {
+        observationsSuspended = true
+        store.endEditorObservations(docID, owner: observationOwner)
+    }
     var inkReadBlocked: Bool { store.hasInkReadIssue(for: docID) }
 
     func retryInkRead() {
@@ -333,7 +393,8 @@ final class NotebookEditorModel {
         reload(keepInk: false)
     }
     func slide(_ id: UUID) -> Slide? {
-        store.slide(id, in: docID, hint: layout.lookupHint(for: id))
+        _ = observationEpoch
+        return store.slide(id, in: docID, hint: layout.lookupHint(for: id), owner: observationOwner)
     }
 
     func indexOfPage(_ id: UUID) -> Int? { layout.index(of: id) }
@@ -341,7 +402,7 @@ final class NotebookEditorModel {
     /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
     func coverDocument(_ id: UUID) -> CGPDFDocument? {
         guard let s = slide(id), s.isCover,
-              let doc = store.pagePresentation(docID, cover: true) else { return nil }
+              let doc = store.pagePresentation(docID, cover: true, owner: observationOwner) else { return nil }
         var info = CoverInfo(title: doc.title, colorHex: doc.coverHex ?? "#5856D6", date: doc.createdAt)
         info.font = doc.coverFont
         info.style = doc.coverStyle
@@ -390,14 +451,32 @@ final class NotebookEditorModel {
 
     /// Tableaux en cours de modification (enregistrés peu après la dernière frappe).
     @ObservationIgnored var tableSaveTask: Task<Void, Never>?
-    private let tableObjects = EditorPageObjects<[PageTable]>()
+    private let tableObjects = EditorPageItems<PageTable>()
     var tableDrafts: [UUID: [PageTable]] {
         get { tableObjects.all }
         set { tableObjects.replace(newValue) }
     }
     func draftTablesOnPage(_ page: UUID) -> [PageTable]? { tableObjects.value(for: page) }
+    func hasTableDraft(on page: UUID) -> Bool { tableObjects.hasValue(for: page) }
+    func setTableDraft(_ value: [PageTable]?, on page: UUID) { tableObjects.set(value, on: page) }
+    func draftTable(_ id: UUID, on page: UUID) -> PageTable? { tableObjects.object(id, on: page) }
+    func updateDraftTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) -> Bool {
+        tableObjects.update(id, on: page, change)
+    }
     struct CellRef: Hashable { var table: UUID; var row: Int; var column: Int }
-    var focusTableCell: CellRef?
+    @ObservationIgnored private let tableFocus = EditorScopedFocus<CellRef>(key: { $0.table })
+    var focusTableCell: CellRef? {
+        get { tableFocus.current }
+        set { tableFocus.set(newValue) }
+    }
+    func focusTableCell(on page: UUID) -> CellRef? {
+        tables(page).compactMap { tableFocus.value(for: $0.id) }.first
+    }
+    func consumeTableFocus(_ ref: CellRef, on page: UUID) -> Bool {
+        guard focusTableCell == ref, focusTableCell(on: page) == ref else { return false }
+        focusTableCell = nil
+        return true
+    }
 
     /// Page copiée (pour la coller ensuite, dans ce carnet ou un autre).
     static var pageClipboard: (doc: UUID, page: UUID)?
@@ -451,6 +530,7 @@ final class NotebookEditorModel {
         get { richState.richFocus }
         set { richState.richFocus = newValue }
     }
+    func richFocus(on page: UUID) -> RichFocus? { richState.focus(on: page) }
     var flushPendingRichEdit: (() -> Void)? {
         get { richState.flushPendingRichEdit }
         set { richState.flushPendingRichEdit = newValue }
