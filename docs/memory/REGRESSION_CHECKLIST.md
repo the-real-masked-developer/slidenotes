@@ -167,3 +167,5 @@
 - RG-101 : aucune suppression iCloud, conserver révisions actuelles, orphelines référencées, versions conflictuelles et journaux. Ne supprimer que les blobs locaux générés et vérifiés ; échec d’une lecture bloque le lot de maintenance. Vérifier éviction/réhydratation sur iCloud réel.
 
 - RG-100/101 : réintégrer la référence récupérée sans écraser un changement plus récent ; empêcher déplacement de bibliothèque avec journal bloqué ; jamais de ramassage via symlink, fichier non PencilKit ou catalogue incomplet.
+
+- RG-102 : conserver l'ordre, les favoris, la corbeille et les dossiers masqués par ancêtre ; vérifier invalidation sur changement d'ordre, suppression et réouverture.

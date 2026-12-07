@@ -40,20 +40,18 @@ extension LibraryStore {
     // MARK: Dossiers
 
     func subfolders(of parent: UUID?) -> [LibraryFolder] {
-        folders.filter { $0.parentID == parent }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        (catalog.foldersByParent[parent] ?? []).map { folderRecords[$0] }
     }
 
-    func documents(in folderID: UUID?) -> [ScanDocument] { sortedDocuments.filter { $0.folderID == folderID } }
-    func folder(id: UUID) -> LibraryFolder? { folderRecords.first { $0.id == id } }
+    func documents(in folderID: UUID?) -> [ScanDocument] { (catalog.documentsByFolder[folderID] ?? []).map { documents[$0] } }
+    func folder(id: UUID) -> LibraryFolder? { catalog.folderPositions[id].map { folderRecords[$0] } }
 
     func folderIsTrashed(_ id: UUID?) -> Bool {
-        FolderHierarchy.hasAncestor(id, parent: { self.folder(id: $0)?.parentID },
-                                    matches: { self.folder(id: $0)?.deletedAt != nil })
+        id.map { catalog.trashedAncestors.contains($0) } ?? false
     }
 
     var trashedFolders: [LibraryFolder] {
-        folderRecords.filter { $0.deletedAt != nil && !folderIsTrashed($0.parentID) }
-            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        catalog.trashedFolders.map { folderRecords[$0] }
     }
 
     @discardableResult

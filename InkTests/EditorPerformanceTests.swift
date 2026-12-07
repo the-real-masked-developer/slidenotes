@@ -151,6 +151,8 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertEqual(receipt.outcome, .interrupted)
         XCTAssertEqual(receipt.completed, [slides[0].id])
         XCTAssertTrue(AsyncInkCommitPlan.hasPending(dir))
+        // Le même chemin avec ou sans indicateur de répertoire désigne le lot.
+        XCTAssertNotNil(try AsyncInkCommitPlan.pendingPlan(URL(fileURLWithPath: dir.path, isDirectory: true)))
         XCTAssertEqual(SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir))?.rev, "old-meta")
         let secondURL = SyncIO.pageURL(dir, slides[1].id)
         let before = try Data(contentsOf: secondURL)
@@ -234,6 +236,26 @@ final class EditorPerformanceTests: XCTestCase {
         let blocked = try InkRevisionMaintenance.collect(notebook: dir, localRoot: root, protect: [], now: later, ledger: &ledger)
         XCTAssertTrue(blocked.blocked)
         XCTAssertTrue(fm.fileExists(atPath: another.url.path))
+    }
+
+    func testRG102CatalogPreservesFolderAndTrashSemantics() {
+        let parent = LibraryFolder(name: "Cours", parentID: nil)
+        var hidden = LibraryFolder(name: "Corbeille", parentID: nil)
+        hidden.deletedAt = .now
+        let child = LibraryFolder(name: "Sous-dossier", parentID: hidden.id)
+        let now = Date.now
+        var first = ScanDocument(id: UUID(), title: "A", createdAt: now, updatedAt: now, slides: [])
+        first.folderID = parent.id
+        var second = ScanDocument(id: UUID(), title: "B", createdAt: now, updatedAt: now, slides: [])
+        second.folderID = child.id
+        var trashed = first; trashed.id = UUID(); trashed.deletedAt = now
+        let index = LibraryCatalogIndex(documents: [first, second, trashed], records: [parent, hidden, child])
+        XCTAssertEqual(index.active, [0])
+        XCTAssertEqual(index.trash, [2])
+        XCTAssertEqual(index.documentsByFolder[parent.id], [0])
+        XCTAssertEqual(index.trashedFolders, [1])
+        XCTAssertEqual(index.trashedAncestors, [hidden.id, child.id])
+        XCTAssertEqual(index.positions[second.id], 1)
     }
 
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {

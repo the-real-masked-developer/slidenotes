@@ -6,10 +6,26 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class LibraryStore {
-    var documents: [ScanDocument] = []
-    var folderRecords: [LibraryFolder] = []
+    var documents: [ScanDocument] = [] {
+        didSet {
+            catalogCache = nil
+            // Détecter un changement d'ordre/identité sans conserver les pages.
+            if oldValue.count != documents.count { documentPositions = [:] }
+        }
+    }
+    var folderRecords: [LibraryFolder] = [] { didSet { catalogCache = nil } }
+    @ObservationIgnored private var catalogCache: LibraryCatalogIndex?
+    var catalog: LibraryCatalogIndex {
+        // Lecture observée même si le cache est chaud ; les mutations des deux
+        // collections invalident le cache, y compris les mutations par indice.
+        let docs = documents, records = folderRecords
+        if let catalogCache { return catalogCache }
+        let value = LibraryCatalogIndex(documents: docs, records: records)
+        catalogCache = value
+        return value
+    }
     /// Les autres écrans (favoris, déplacement, création) ne voient que les dossiers actifs.
-    var folders: [LibraryFolder] { folderRecords.filter { !folderIsTrashed($0.id) } }
+    var folders: [LibraryFolder] { catalog.folders.map { folderRecords[$0] } }
     var persistenceError: String?
     @ObservationIgnored var failedDocuments: Set<UUID> = []
     /// Carnets écrits par une version plus récente de Sidenotes : lecture seule ici (rien n'est réécrit, rien n'est perdu).
@@ -85,13 +101,16 @@ final class LibraryStore {
     var foldersURL: URL { root.appendingPathComponent("folders.json") }
 
     /// Carnets actifs (hors corbeille).
-    var activeDocuments: [ScanDocument] { documents.filter { $0.deletedAt == nil && !folderIsTrashed($0.folderID) } }
-    var sortedDocuments: [ScanDocument] { activeDocuments.sorted { $0.updatedAt > $1.updatedAt } }
-    var trashedDocuments: [ScanDocument] {
-        documents.filter { $0.deletedAt != nil && !folderIsTrashed($0.folderID) }
-            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    var activeDocuments: [ScanDocument] { catalog.active.map { documents[$0] } }
+    var sortedDocuments: [ScanDocument] { catalog.sorted.map { documents[$0] } }
+    var trashedDocuments: [ScanDocument] { catalog.trash.map { documents[$0] } }
+    // Les accès de l'éditeur n'ont pas besoin de reconstruire les tris.
+    @ObservationIgnored private var documentPositions: [UUID: Int] = [:]
+    func document(_ id: UUID) -> ScanDocument? { index(id).map { documents[$0] } }
+    func index(_ id: UUID) -> Int? {
+        if let i = documentPositions[id], documents.indices.contains(i), documents[i].id == id { return i }
+        documentPositions = Dictionary(documents.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        return documentPositions[id]
     }
-    func document(_ id: UUID) -> ScanDocument? { documents.first { $0.id == id } }
-    func index(_ id: UUID) -> Int? { documents.firstIndex { $0.id == id } }
 
 }

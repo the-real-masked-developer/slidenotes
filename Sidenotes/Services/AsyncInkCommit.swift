@@ -88,7 +88,10 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         let url = journalURL(notebook)
         guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return nil }
         let plan = try PropertyListDecoder().decode(Self.self, from: bytes)
-        guard plan.notebook.standardizedFileURL == notebook.standardizedFileURL else {
+        // URL Codable peut rétablir un indicateur de répertoire différent.
+        // Le chemin canonique est l'identité utilisée par le journal lui-même.
+        guard plan.notebook.isFileURL, notebook.isFileURL,
+              plan.notebook.standardizedFileURL.path == notebook.standardizedFileURL.path else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return plan
