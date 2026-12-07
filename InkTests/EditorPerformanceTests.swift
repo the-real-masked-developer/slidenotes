@@ -121,6 +121,43 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertNotEqual(second, state.saveGeneration)
     }
 
+    @MainActor
+    func testRG100BatchReplaysUnwrittenPageAfterInterruption() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fm = FileManager.default
+        try fm.createDirectory(at: SyncIO.pagesDir(dir), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir); try? fm.removeItem(at: AsyncInkCommitPlan.journalURL(dir)) }
+        let slides = (0..<2).map { _ in
+            Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                  text: "", ocrText: "", createdAt: .now, version: 0)
+        }
+        let doc = ScanDocument(id: UUID(), title: "Test", createdAt: .now, updatedAt: .now, slides: slides)
+        let encoder = JSONEncoder()
+        let meta = StoredNotebook(doc, rev: "old-meta")
+        try encoder.encode(meta).write(to: SyncIO.metaURL(dir))
+        var nextMeta = meta; nextMeta.rev = "next-meta"
+        var requests: [AsyncInkCommitPlan.Page] = []
+        for slide in slides {
+            let old = StoredPage(slide: slide, inkHash: "", rev: "old", device: "test", modified: .now)
+            try encoder.encode(old).write(to: SyncIO.pageURL(dir, slide.id))
+            var next = old
+            next.rev = "new"; next.slide.richText = Data([1, 2, 3])
+            requests.append(.init(id: slide.id, baseRevision: "old", baseInkHash: "",
+                                  baseSnapshotHash: nil, ink: nil, json: try encoder.encode(next)))
+        }
+        let plan = AsyncInkCommitPlan(notebook: dir, baseMetaRevision: meta.rev,
+                                      metaJSON: try encoder.encode(nextMeta), pages: requests)
+        let receipt = plan.run { if $0 == slides[1].id { throw CocoaError(.fileWriteOutOfSpace) } }
+        XCTAssertEqual(receipt.outcome, .interrupted)
+        XCTAssertEqual(receipt.completed, [slides[0].id])
+        XCTAssertTrue(AsyncInkCommitPlan.hasPending(dir))
+        XCTAssertEqual(SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir))?.rev, "old-meta")
+        XCTAssertTrue(try AsyncInkCommitPlan.recover(dir))
+        XCTAssertFalse(AsyncInkCommitPlan.hasPending(dir))
+        XCTAssertEqual(SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir))?.rev, "next-meta")
+        for slide in slides { XCTAssertEqual(SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, slide.id))?.slide.richText, Data([1, 2, 3])) }
+    }
+
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

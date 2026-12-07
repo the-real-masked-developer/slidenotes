@@ -148,6 +148,16 @@ enum PageWriteJournal {
             || fm.fileExists(atPath: directory(notebook).appendingPathComponent(page.uuidString + ".json").path)
     }
 
+    static func hasOutstanding(_ notebook: URL) throws -> Bool {
+        let dir = directory(notebook)
+        do { return !(try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)).isEmpty }
+        catch {
+            let code = (error as? CocoaError)?.code
+            if code == .fileReadNoSuchFile || code == .fileNoSuchFile { return false }
+            throw error
+        }
+    }
+
     static func hasDirectory(_ notebook: URL) -> Bool {
         FileManager.default.fileExists(atPath: directory(notebook).path)
     }

@@ -163,3 +163,5 @@
 - RG-98 : vérifier ordre de livraison miroir/pointeur/révision, gomme du dernier trait, fichiers manquants/corrompus, anciens clients, conflits simultanés et exports. Aucun nettoyage de révision sans protocole sûr.
 
 - RG-100 : interruption au milieu d'un lot, reprise sans écraser une révision distante, texte redistribué et sauvegarde pendant une nouvelle frappe ; ne jamais confirmer un ticket périmé.
+
+- RG-101 : aucune suppression iCloud, conserver révisions actuelles, orphelines référencées, versions conflictuelles et journaux. Ne supprimer que les blobs locaux générés et vérifiés ; échec d’une lecture bloque le lot de maintenance. Vérifier éviction/réhydratation sur iCloud réel.

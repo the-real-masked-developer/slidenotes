@@ -72,7 +72,14 @@ extension LibraryStore {
         let plan = AsyncInkCommitPlan(notebook: folder(docID), baseMetaRevision: base.meta.rev,
                                       metaJSON: metaJSON, pages: requests)
         let token = UUID()
-        let job = StorageIOWorker.submit { plan.run() }
+        let previousHashes = Set(requests.compactMap(\.baseSnapshotHash))
+        let job = StorageIOWorker.submit {
+            let receipt = plan.run()
+            if receipt.outcome == .committed {
+                InkRevisionMaintenance.runIfDue(notebook: plan.notebook, protect: previousHashes)
+            }
+            return receipt
+        }
         activeInkWrite = ActiveInkWrite(token: token, docID: docID, root: root,
                                         pages: values, meta: meta, job: job)
         let receipt = await job.value()

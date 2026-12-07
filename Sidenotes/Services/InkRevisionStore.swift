@@ -31,6 +31,11 @@ enum InkRevisionStore {
             do {
                 if let existing = try CoordinatedPairJournal.readExisting(coordinated) {
                     guard existing == bytes else { throw CocoaError(.fileReadCorruptFile) }
+                    // Réutilisation locale (undo) : renouveler le délai de
+                    // conservation sans modifier les octets ni toucher iCloud.
+                    if InkRevisionMaintenance.isPrivateNotebook(notebook) {
+                        try fm.setAttributes([.modificationDate: Date.now], ofItemAtPath: coordinated.path)
+                    }
                 } else {
                     try bytes.write(to: coordinated, options: .atomic)
                 }

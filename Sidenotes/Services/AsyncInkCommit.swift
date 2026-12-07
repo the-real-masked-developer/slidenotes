@@ -70,7 +70,7 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         let alreadyCommitted: Bool
     }
 
-    private static func journalURL(_ notebook: URL) -> URL {
+    static func journalURL(_ notebook: URL) -> URL {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return root.appendingPathComponent("PendingPageBatches", isDirectory: true)
             .appendingPathComponent(SyncIO.hash(Data(notebook.standardizedFileURL.path.utf8)) + ".batch")
@@ -94,9 +94,11 @@ struct AsyncInkCommitPlan: Codable, Sendable {
         return true
     }
 
-    func run() -> Receipt { execute(recovering: false) }
+    func run(beforePageWrite: ((UUID) throws -> Void)? = nil) -> Receipt {
+        execute(recovering: false, beforePageWrite: beforePageWrite)
+    }
 
-    private func execute(recovering: Bool) -> Receipt {
+    private func execute(recovering: Bool, beforePageWrite: ((UUID) throws -> Void)? = nil) -> Receipt {
         let journal = Self.journalURL(notebook)
         let metaURL = SyncIO.metaURL(notebook)
         var completed = Set<UUID>(), dates: [UUID: Date] = [:]
@@ -158,6 +160,7 @@ struct AsyncInkCommitPlan: Codable, Sendable {
             for item in prepared {
                 let id = item.plan.id
                 if !item.alreadyCommitted {
+                    try beforePageWrite?(id)
                     if let ink = item.plan.ink {
                         dates[id] = try PageWriteJournal.commit(notebook: notebook, page: id,
                             beforeInk: item.oldInk, beforePage: item.before, afterInk: ink, afterPage: item.candidate)

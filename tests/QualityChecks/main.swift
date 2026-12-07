@@ -1012,3 +1012,20 @@ func scopedPageOrderChecks() {
     require(actual == [ids[4], ids[5], ids[0], ids[1], ids[2]], "RG-97 : insertion des pages distantes au bon endroit")
 }
 scopedPageOrderChecks()
+
+// RG-101 : délai de rétention local et éviction cloud strictement conditionnée.
+func revisionRetentionChecks() {
+    let now = Date(timeIntervalSince1970: 10_000_000)
+    let old = now.addingTimeInterval(-31 * 86_400)
+    let recent = now.addingTimeInterval(-29 * 86_400)
+    require(!RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: nil, now: now), "RG-101 : première observation conserve")
+    require(!RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: recent, now: now), "RG-101 : délai d'orphelin")
+    require(!RevisionRetentionPolicy.removableLocal(modified: recent, firstUnreferenced: old, now: now), "RG-101 : réutilisation récente")
+    require(RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: old, now: now), "RG-101 : ancienne révision locale non référencée")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: false, uploading: false, conflict: false, current: true), "RG-101 : upload non confirmé")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: true, conflict: false, current: true), "RG-101 : upload actif")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: true, current: true), "RG-101 : conflit")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: false, current: false), "RG-101 : cache non courant")
+    require(RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: false, current: true), "RG-101 : éviction réversible")
+}
+revisionRetentionChecks()

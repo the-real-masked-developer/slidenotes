@@ -103,6 +103,7 @@ extension NotebookEditorModel {
     func saveNowOffMain() async -> Bool {
         guard !inkReadBlocked, !store.newerFormat.contains(docID),
               inkGestureActive?() != true, !objectDragging else { return false }
+        if store.activeInkWrite != nil { scheduleSave(); return false }
         if selection != nil || store.hasPendingWrites(for: docID) {
             saveNow()
             return !inkReadBlocked && !store.hasPendingWrites(for: docID)
