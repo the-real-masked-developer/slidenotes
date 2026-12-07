@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-105–110 : observation des pages persistées, OCR/IA, sélection et lasso ciblés ; invalidations du catalogue et benchmarks P2. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
 | 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
 | 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |

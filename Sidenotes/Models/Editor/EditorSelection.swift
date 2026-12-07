@@ -201,7 +201,7 @@ extension NotebookEditorModel {
     }
 
     func directInsertionFrame(on page: UUID) -> CGRect? {
-        guard let selection, let preview = directDragPreview,
+        guard let preview = directDragPreview, let selection,
               let source = selection.lectureSourcePage, let photo = selection.photos.first,
               let a = indexOfPage(source), let b = indexOfPage(page),
               let from = pageFrame(a), let to = pageFrame(b),

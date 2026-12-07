@@ -386,7 +386,10 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertTrue(folders.matches([folder]))
         XCTAssertFalse(index.matchesDocuments([other, doc]))
         doc.updatedAt = date.addingTimeInterval(1)
-        XCTAssertFalse(index.matchesDocuments([doc, other]))
+        XCTAssertTrue(index.matchesDocuments([doc, other]), "Le premier carnet reste premier")
+        other.updatedAt = date.addingTimeInterval(2)
+        XCTAssertFalse(index.matchesDocuments([doc, other]), "Le classement a changé")
+        other.updatedAt = date
         doc.updatedAt = date
         doc.folderID = nil
         XCTAssertFalse(index.matchesDocuments([doc, other]))
@@ -461,6 +464,65 @@ final class EditorPerformanceTests: XCTestCase {
             }
             print("P2-BENCH n=\(count) fanout=1/\(count) page-refresh \(distribution(mutation)); catalog-check \(distribution(validation)); full-rebuild \(distribution(rebuild)); reuse-folders \(distribution(reuseFolders))")
         }
+    }
+
+
+    @MainActor
+    func testRG109SelectionAndLassoInvalidateOnlyAffectedPages() {
+        let state = EditorSelectionController(), a = UUID(), b = UUID(), c = UUID()
+        let sa = Counter(), sb = Counter(), sc = Counter(), la = Counter(), lb = Counter()
+        withObservationTracking { _ = state.selection(on: a) } onChange: { sa.increment() }
+        withObservationTracking { _ = state.selection(on: b) } onChange: { sb.increment() }
+        withObservationTracking { _ = state.selection(on: c) } onChange: { sc.increment() }
+        state.selection = EditorSelection(pageID: a, strokes: [], boxes: [], images: [], bounds: .zero)
+        XCTAssertEqual(sa.count, 1)
+        XCTAssertEqual(sb.count, 0)
+        XCTAssertEqual(sc.count, 0)
+        let removed = Counter()
+        withObservationTracking { _ = state.selection(on: a) } onChange: { removed.increment() }
+        state.selection?.pageID = b
+        XCTAssertEqual(removed.count, 1)
+        XCTAssertEqual(sb.count, 1)
+        XCTAssertEqual(sc.count, 0)
+        XCTAssertNil(state.selection(on: a))
+        XCTAssertEqual(state.selection(on: b)?.pageID, b)
+        state.selection = nil
+        XCTAssertNil(state.selection(on: b))
+
+        withObservationTracking { _ = state.lassoPath(on: a) } onChange: { la.increment() }
+        withObservationTracking { _ = state.lassoPath(on: b) } onChange: { lb.increment() }
+        state.lassoPageID = a
+        state.lassoPath = [CGPoint(x: 10, y: 20), CGPoint(x: 20, y: 30)]
+        XCTAssertEqual(la.count, 1)
+        XCTAssertEqual(lb.count, 0)
+        XCTAssertTrue(state.lassoPath(on: b).isEmpty)
+        state.lassoPageID = b
+        XCTAssertEqual(lb.count, 1)
+        XCTAssertTrue(state.lassoPath(on: a).isEmpty)
+        XCTAssertEqual(state.lassoPath(on: b).count, 2)
+        state.lassoPath = []
+        state.lassoPageID = nil
+        XCTAssertTrue(state.lassoPath(on: b).isEmpty)
+    }
+
+    func testRG110CatalogTimestampChangesPreserveOnlyStableOrder() {
+        let date = Date(timeIntervalSince1970: 1)
+        var a = ScanDocument(id: UUID(), title: "A", createdAt: date, updatedAt: date, slides: [])
+        var b = ScanDocument(id: UUID(), title: "B", createdAt: date, updatedAt: date.addingTimeInterval(1), slides: [])
+        let index = LibraryCatalogIndex(documents: [a, b], records: [])
+        XCTAssertEqual(index.sorted, [1, 0])
+        b.updatedAt = date.addingTimeInterval(2)
+        XCTAssertTrue(index.matchesDocuments([a, b]))
+        a.updatedAt = b.updatedAt
+        XCTAssertFalse(index.matchesDocuments([a, b]), "L'égalité doit respecter l'ordre stable original")
+        a.deletedAt = date; b.deletedAt = date.addingTimeInterval(1)
+        let trash = LibraryCatalogIndex(documents: [a, b], records: [])
+        b.deletedAt = date.addingTimeInterval(2)
+        XCTAssertTrue(trash.matchesDocuments([a, b]))
+        a.deletedAt = b.deletedAt
+        XCTAssertFalse(trash.matchesDocuments([a, b]))
+        a.deletedAt = nil
+        XCTAssertFalse(trash.matchesDocuments([a, b]))
     }
 
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {

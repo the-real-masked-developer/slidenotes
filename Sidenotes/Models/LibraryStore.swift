@@ -15,13 +15,20 @@ final class LibraryStore {
         get { access(keyPath: \.documents); return documentStorage }
         set {
             withMutation(keyPath: \.documents) {
-                if documentStorage.count != newValue.count ||
-                    !zip(documentStorage, newValue).allSatisfy({ $0.0.id == $0.1.id }) {
-                    documentPositions = [:]
+                let previous = documentStorage
+                let previousPositions = documentPositions
+                if previous.count != newValue.count ||
+                    !zip(previous, newValue).allSatisfy({ $0.0.id == $0.1.id }) {
+                    documentPositions = nil
                 }
                 documentStorage = newValue
                 if let cache = catalogCache, !cache.matchesDocuments(newValue) { catalogCache = nil }
-                notebookObservation.refresh { self.unobservedDocument($0) }
+                notebookObservation.refresh({ self.unobservedDocument($0) }, previous: { id in
+                    if let i = previousPositions?[id], previous.indices.contains(i), previous[i].id == id {
+                        return previous[i]
+                    }
+                    return previous.first { $0.id == id }
+                })
             }
         }
     }
@@ -125,7 +132,7 @@ final class LibraryStore {
     var sortedDocuments: [ScanDocument] { catalog.sorted.map { documents[$0] } }
     var trashedDocuments: [ScanDocument] { catalog.trash.map { documents[$0] } }
     // Les accès de l'éditeur n'ont pas besoin de reconstruire les tris.
-    @ObservationIgnored private var documentPositions: [UUID: Int] = [:]
+    @ObservationIgnored private var documentPositions: [UUID: Int]?
     private func unobservedDocument(_ id: UUID) -> ScanDocument? {
         unobservedIndex(id).map { documentStorage[$0] }
     }
@@ -148,10 +155,11 @@ final class LibraryStore {
     }
 
     private func unobservedIndex(_ id: UUID) -> Int? {
-        if let i = documentPositions[id], documentStorage.indices.contains(i), documentStorage[i].id == id { return i }
-        documentPositions = Dictionary(documentStorage.enumerated().map { ($0.element.id, $0.offset) },
-                                       uniquingKeysWith: { first, _ in first })
-        return documentPositions[id]
+        if let documentPositions { return documentPositions[id] }
+        let positions = Dictionary(documentStorage.enumerated().map { ($0.element.id, $0.offset) },
+                                   uniquingKeysWith: { first, _ in first })
+        documentPositions = positions
+        return positions[id]
     }
 
 }

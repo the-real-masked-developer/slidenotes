@@ -17,7 +17,7 @@ struct EditorPageView: View {
             c.images = c.images.filter { $0.plane == 0 }; c.photos = [] // les objets médians sont dessinés au-dessus du UITextView
         }
         if model.tool == .text { c.editingTables = true }   // tableaux modifiables sur toutes les pages
-        c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
+        c.hiddenCaption = model.captionEdit(on: pageID)?.photo   // texte de diapo en cours de modification sur place
         // Un PDF/une couverture participe à la fusion dans le même host
         // uniquement si nécessaire. Hors composition les tuiles nettes restent.
         c.pdfDrawnBelow = !source.needsComposite
@@ -92,13 +92,14 @@ struct EditorPageView: View {
             .overlay(alignment: .topLeading) {
                 if typing {
                     var c = model.content(for: pageID)
-                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
+                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit(on: pageID)?.photo }()
                     PageObjectsLayer(content: c, boxes: model.boxesOnPage(pageID) ?? [], plane: 1)
                 }
             }
             .overlay(alignment: .topLeading) {
                 // Texte reconnu modifié sur place (toucher le texte d'une diapo).
-                if let edit = model.captionEdit, edit.page == pageID, let photo = model.photo(edit.photo) {
+                if let edit = model.captionEdit(on: pageID),
+                   let photo = model.photosOnPage(pageID)?.first(where: { $0.id == edit.photo }) {
                     let top = photo.origin.y + photo.imageHeight + photo.spacing
                     InlineCaptionEditor(model: model, photoID: photo.id,
                                         tapPoint: CGPoint(x: edit.point.x - photo.origin.x, y: edit.point.y - top),
@@ -125,12 +126,12 @@ struct EditorPageView: View {
                                pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                handleScale: 1 / max(model.viewZoom, 0.05))
-                    .allowsHitTesting(model.selection?.pageID != pageID)
+                    .allowsHitTesting(model.selection(on: pageID) == nil)
                 }
             }
             .overlay(alignment: .topLeading) {
                 // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
-                if model.tool == .text && model.selection?.pageID != pageID {
+                if model.tool == .text && model.selection(on: pageID) == nil {
                     TableEditorLayer(model: model, pageID: pageID)
                 }
             }

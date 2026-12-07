@@ -20,7 +20,7 @@ struct PageSelectionChrome: View {
     let pageID: UUID
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if model.tool == .lasso || model.selection?.pageID == pageID {
+            if model.tool == .lasso || model.selection(on: pageID) != nil {
                 SelectionLayer(model: model, pageID: pageID)
             } else {
                 Color.clear.allowsHitTesting(false)

@@ -43,7 +43,7 @@ struct SelectionPreviewContent: View {
 struct SelectionLayer: View {
     let model: NotebookEditorModel
     let pageID: UUID
-    private var lasso: [CGPoint] { model.lassoPageID == pageID ? model.lassoPath : [] }
+    private var lasso: [CGPoint] { model.lassoPath(on: pageID) }
     @State private var live: CGRect?
     @State private var showColors = false
     @State private var angle: Double = 0
@@ -71,7 +71,7 @@ struct SelectionLayer: View {
                     .allowsHitTesting(false)
             }
 
-            if let sel = model.selection, sel.pageID == pageID {
+            if let sel = model.selection(on: pageID) {
                 let rect = model.directDragPreview ?? live ?? sel.bounds
                 // Poignées et mini-barre : même taille à l'écran quel que soit le zoom de la page,
                 // et toujours DANS la page (hors de la page, rien n'est touchable).
@@ -199,7 +199,7 @@ struct SelectionLayer: View {
         }
         .onPreferenceChange(SelectionMenuSizeKey.self) { menuSize = $0 }
         .onDisappear { model.setObjectDrag(false) }
-        .animation(Motion.bouncy, value: model.selection?.pageID == pageID)
+        .animation(Motion.bouncy, value: model.selection(on: pageID) != nil)
         .coordinateSpace(name: "selpage")
     }
 

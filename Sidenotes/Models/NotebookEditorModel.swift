@@ -68,6 +68,8 @@ final class NotebookEditorModel {
     }
     func photosOnPage(_ page: UUID) -> [SlidePhoto]? { photoObjects.value(for: page) }
     func retainPageObjectObservers(_ pages: Set<UUID>) {
+        selectionState.retainPages(pages)
+        captionRevisions.retainPages(pages)
         boxObjects.retainPages(pages); imageObjects.retainPages(pages); photoObjects.retainPages(pages)
         tableObjects.retainPages(pages)
     }
@@ -97,6 +99,8 @@ final class NotebookEditorModel {
             selectionState.selection = newValue
         }
     }
+    func selection(on page: UUID) -> Selection? { selectionState.selection(on: page) }
+
     var selectedBoxID: UUID? {
         get { selectionState.selectedBoxID }
         set { selectionState.selectedBoxID = newValue }
@@ -158,6 +162,8 @@ final class NotebookEditorModel {
         get { selectionState.lassoPageID }
         set { selectionState.lassoPageID = newValue }
     }
+    func lassoPath(on page: UUID) -> [CGPoint] { selectionState.lassoPath(on: page) }
+
     var keyboardFingerLasso: Bool {
         get { document?.keyboardFingerLasso ?? false }
         set { store.setKeyboardFingerLasso(newValue, for: docID) }
@@ -327,7 +333,7 @@ final class NotebookEditorModel {
         reload(keepInk: false)
     }
     func slide(_ id: UUID) -> Slide? {
-        store.slide(id, in: docID, hint: layout.index(of: id))
+        store.slide(id, in: docID, hint: layout.lookupHint(for: id))
     }
 
     func indexOfPage(_ id: UUID) -> Int? { layout.index(of: id) }
@@ -362,7 +368,25 @@ final class NotebookEditorModel {
     }
     struct CaptionEdit: Equatable { var photo: UUID; var page: UUID; var point: CGPoint }
     /// Texte reconnu en cours de modification, directement sur la page (pas de fenêtre).
-    var captionEdit: CaptionEdit?
+    @ObservationIgnored private var captionEditStorage: CaptionEdit?
+    @ObservationIgnored private let captionRevisions = PageObservationRevisions()
+    var captionEdit: CaptionEdit? {
+        get { access(keyPath: \.captionEdit); return captionEditStorage }
+        set {
+            guard captionEditStorage != newValue else { return }
+            withMutation(keyPath: \.captionEdit) {
+                let previous = captionEditStorage?.page
+                captionEditStorage = newValue
+                if let previous { captionRevisions.invalidate(previous) }
+                if let next = newValue?.page, next != previous { captionRevisions.invalidate(next) }
+            }
+        }
+    }
+
+    func captionEdit(on page: UUID) -> CaptionEdit? {
+        _ = captionRevisions.key(for: page)
+        return captionEditStorage?.page == page ? captionEditStorage : nil
+    }
 
     /// Tableaux en cours de modification (enregistrés peu après la dernière frappe).
     @ObservationIgnored var tableSaveTask: Task<Void, Never>?

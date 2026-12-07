@@ -15,3 +15,14 @@ Statut : candidat, aucune mesure physique disponible. Baseline P1 d50b9e5 (fusio
 ## Résultats
 - P1 : campagne 47904063567 verte et fusion 998007b. Pas de mesure physique.
 - P2 : résultats du nouveau SHA à collecter après CI. Les gains sont à mesurer ; aucun pourcentage extrapolé.
+
+### Mesure locale exploratoire — 07/12/2026
+Swift 6.2.1 Linux x86_64, compilation optimisée `-O -static-stdlib -swift-version 5`, modèles simplifiés (Slide identité/texte, métadonnées synthétiques). Les deux fichiers de production RG-105–108 sont vérifiés par Git blob SHA df2f372d09f74192349caf03ad83dc3da33bd2cd et 6dec7051445062efa58e1d44394a570db363ba0c (commit 3eece60). Observation réelle Foundation, FolderHierarchy algorithmique identique avec import CoreGraphics retiré pour Linux. Une erreur de liaison dynamique libswiftObservation a nécessité la liaison statique. Ces chiffres ne sont pas un benchmark du moteur d'encre, de l'interface ni du matériel cible. 2 chauffes + 30 échantillons, millisecondes p50/p95 :
+
+| N | Notifications | Refresh page | Vérification clés | Reconstruction totale | Topologie réutilisée |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 1/10 | 0.0220 / 0.0573 | 0.0001 / 0.0001 | 0.0140 / 0.0194 | 0.0017 / 0.0020 |
+| 100 | 1/100 | 0.2046 / 0.2799 | 0.0003 / 0.0004 | 0.1380 / 0.1889 | 0.0125 / 0.0134 |
+| 500 | 1/500 | 1.0074 / 1.1475 | 0.0017 / 0.0021 | 0.7036 / 0.8082 | 0.0715 / 0.0821 |
+
+Le refresh reste linéaire en nombre de cellules consultées. RG-109/110 réduisent les parcours inutiles sur sauvegarde de métadonnées et le fan-out des gestes ; leur nouvelle tête doit être validée à part. Les mesures simulées iOS et physiques restent indispensables.

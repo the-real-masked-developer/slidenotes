@@ -175,3 +175,5 @@
 - RG-104 : vérifier invalidation de la page mutée seulement, suppression de la dernière valeur, modification via indice, lasso, undo/redo et changement de structure. Aucune modification du rendu ou des gestes.
 
 - RG-105–108 : modifier, supprimer, restaurer, réordonner une page/carnet, undo/redo et reload distant ; vérifier couverture, papier, OCR/IA sur pages voisines, dossiers/corbeille et clavier. Exécuter le benchmark et le protocole physique P2 ; aucune assertion affaiblie.
+
+- RG-109/110 : lasso stylet et doigt, sélection/rotation/transfert, déplacement direct de diapos et aperçu d'insertion, édition de légende, ordre stable des carnets et corbeille ; vérifier physiquement et sur simulateur, ne pas retirer les assertions existantes.

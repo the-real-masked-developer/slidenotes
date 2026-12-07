@@ -93,7 +93,24 @@ struct LibraryCatalogIndex {
     }
 
     /// Les champs de présentation et les pages ne participent pas aux tris.
+    /// Une date mise à jour lors d'une sauvegarde ne nécessite pas non plus
+    /// de reconstruire les index si le classement est toujours valide.
     func matchesDocuments(_ documents: [ScanDocument]) -> Bool {
-        keys.count == documents.count && zip(keys, documents).allSatisfy { $0.0 == Key($0.1) }
+        guard keys.count == documents.count else { return false }
+        if zip(keys, documents).allSatisfy({ $0.0 == Key($0.1) }) { return true }
+        guard zip(keys, documents).allSatisfy({ key, doc in
+            key.id == doc.id && key.folder == doc.folderID &&
+                (key.deletedAt == nil) == (doc.deletedAt == nil)
+        }) else { return false }
+        // sorted() est stable : en cas d'égalité, l'ordre original des
+        // indices doit être conservé, y compris après un changement de date.
+        func stillOrdered(_ indices: [Int], date: (Int) -> Date) -> Bool {
+            zip(indices, indices.dropFirst()).allSatisfy { a, b in
+                let first = date(a), second = date(b)
+                return first > second || (first == second && a < b)
+            }
+        }
+        return stillOrdered(sorted, date: { documents[$0].updatedAt })
+            && stillOrdered(trash, date: { documents[$0].deletedAt ?? .distantPast })
     }
 }

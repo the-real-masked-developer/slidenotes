@@ -81,12 +81,16 @@ final class LibraryNotebookObservation {
     /// Comparer les seules cellules déjà consultées. Le chemin ordinaire
     /// utilise leur indice connu ; une réorganisation reconstruit au plus
     /// une table d'indices pour le carnet concerné.
-    func refresh(_ lookup: (UUID) -> ScanDocument?) {
+    func refresh(_ lookup: (UUID) -> ScanDocument?, previous: ((UUID) -> ScanDocument?)? = nil) {
         for (id, n) in notebooks {
             let doc = lookup(id)
             n.document?.update(doc)
             if let cell = n.paper { cell.update(Self.presentation(doc, cover: false)) }
             if let cell = n.cover { cell.update(Self.presentation(doc, cover: true)) }
+            guard !n.pages.isEmpty else { continue }
+            // Une sauvegarde de métadonnées (date, titre, etc.) ou un autre
+            // carnet ne doit pas parcourir toutes les pages déjà consultées.
+            if let previous, previous(id)?.slides == doc?.slides { continue }
             let slides = doc?.slides ?? []
             var fallback: [UUID: Int]?
             for (page, cell) in n.pages {

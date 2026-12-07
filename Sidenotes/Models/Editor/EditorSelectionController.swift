@@ -18,11 +18,63 @@ struct EditorSelection {
 /// Sélection transitoire et geste objet. Les transformations ne dépendent pas du carnet.
 @MainActor @Observable
 final class EditorSelectionController {
-    var selection: EditorSelection?
+    @ObservationIgnored private var selectionStorage: EditorSelection?
+    @ObservationIgnored private var lassoPathStorage: [CGPoint] = []
+    @ObservationIgnored private var lassoPageStorage: UUID?
+    @ObservationIgnored private let selectionRevisions = PageObservationRevisions()
+    @ObservationIgnored private let lassoRevisions = PageObservationRevisions()
+
+    var selection: EditorSelection? {
+        get { access(keyPath: \.selection); return selectionStorage }
+        set {
+            withMutation(keyPath: \.selection) {
+                let previous = selectionStorage?.pageID
+                selectionStorage = newValue
+                if let previous { selectionRevisions.invalidate(previous) }
+                if let next = newValue?.pageID, next != previous { selectionRevisions.invalidate(next) }
+            }
+        }
+    }
+
+    func selection(on page: UUID) -> EditorSelection? {
+        _ = selectionRevisions.key(for: page)
+        return selectionStorage?.pageID == page ? selectionStorage : nil
+    }
+
     var selectedBoxID: UUID?
     var focusBoxID: UUID?
-    var lassoPath: [CGPoint] = []
-    var lassoPageID: UUID?
+    var lassoPath: [CGPoint] {
+        get { access(keyPath: \.lassoPath); return lassoPathStorage }
+        set {
+            guard newValue != lassoPathStorage else { return }
+            withMutation(keyPath: \.lassoPath) {
+                lassoPathStorage = newValue
+                if let page = lassoPageStorage { lassoRevisions.invalidate(page) }
+            }
+        }
+    }
+    var lassoPageID: UUID? {
+        get { access(keyPath: \.lassoPageID); return lassoPageStorage }
+        set {
+            guard newValue != lassoPageStorage else { return }
+            withMutation(keyPath: \.lassoPageID) {
+                let previous = lassoPageStorage
+                lassoPageStorage = newValue
+                if let previous { lassoRevisions.invalidate(previous) }
+                if let next = newValue { lassoRevisions.invalidate(next) }
+            }
+        }
+    }
+
+    func lassoPath(on page: UUID) -> [CGPoint] {
+        _ = lassoRevisions.key(for: page)
+        return lassoPageStorage == page ? lassoPathStorage : []
+    }
+
+    func retainPages(_ pages: Set<UUID>) {
+        selectionRevisions.retainPages(pages)
+        lassoRevisions.retainPages(pages)
+    }
     @ObservationIgnored var objectDragging = false
     @ObservationIgnored var onObjectDrag: ((Bool) -> Void)?
     var directDragPreview: CGRect?
