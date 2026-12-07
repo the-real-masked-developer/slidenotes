@@ -6,7 +6,7 @@ import Observation
 extension NotebookEditorModel {
     // MARK: Tableaux
 
-    func tables(_ page: UUID) -> [PageTable] { tableDrafts[page] ?? slide(page)?.tables ?? [] }
+    func tables(_ page: UUID) -> [PageTable] { draftTablesOnPage(page) ?? slide(page)?.tables ?? [] }
 
     func setTables(_ list: [PageTable], on page: UUID) {
         tableDrafts[page] = list

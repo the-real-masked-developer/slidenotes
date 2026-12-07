@@ -258,6 +258,21 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertEqual(index.positions[second.id], 1)
     }
 
+    @MainActor
+    func testRG103PageObjectsObserveOnlyTheirOwnPage() {
+        let objects = EditorPageObjects<[Int]>()
+        let a = UUID(), b = UUID()
+        objects.replace([a: [1], b: [2]])
+        let changedA = expectation(description: "A invalidée")
+        let changedB = expectation(description: "B reste stable")
+        changedB.isInverted = true
+        withObservationTracking { _ = objects.value(for: a) } onChange: { changedA.fulfill() }
+        withObservationTracking { _ = objects.value(for: b) } onChange: { changedB.fulfill() }
+        XCTAssertEqual(objects.replace([a: [3], b: [2]]), [a])
+        wait(for: [changedA, changedB], timeout: 0.1)
+        XCTAssertEqual(objects.all[b], [2])
+    }
+
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

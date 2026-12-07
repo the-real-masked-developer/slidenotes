@@ -169,3 +169,5 @@
 - RG-100/101 : réintégrer la référence récupérée sans écraser un changement plus récent ; empêcher déplacement de bibliothèque avec journal bloqué ; jamais de ramassage via symlink, fichier non PencilKit ou catalogue incomplet.
 
 - RG-102 : conserver l'ordre, les favoris, la corbeille et les dossiers masqués par ancêtre ; vérifier invalidation sur changement d'ordre, suppression et réouverture.
+
+- RG-103 : vérifier invalidation de la page mutée seulement, suppression de la dernière valeur, modification via indice, lasso, undo/redo et changement de structure. Aucune modification du rendu ou des gestes.

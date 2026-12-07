@@ -40,14 +40,36 @@ final class NotebookEditorModel {
         get { inkState.inkVersion }
         set { inkState.inkVersion = newValue }
     }
-    var textBoxes: [UUID: [TextBox]] = [:] {
-        didSet { persistence.markChanges(before: oldValue, after: textBoxes) }
+    private let boxObjects = EditorPageObjects<[TextBox]>()
+    var textBoxes: [UUID: [TextBox]] {
+        get { boxObjects.all }
+        set {
+            let changed = boxObjects.replace(newValue)
+            for id in changed { persistence.markChanged(id) }
+        }
     }
-    var pageImages: [UUID: [PageImage]] = [:] {
-        didSet { persistence.markChanges(before: oldValue, after: pageImages) }
+    func boxesOnPage(_ page: UUID) -> [TextBox]? { boxObjects.value(for: page) }
+    private let imageObjects = EditorPageObjects<[PageImage]>()
+    var pageImages: [UUID: [PageImage]] {
+        get { imageObjects.all }
+        set {
+            let changed = imageObjects.replace(newValue)
+            for id in changed { persistence.markChanged(id) }
+        }
     }
-    var pagePhotos: [UUID: [SlidePhoto]] = [:] {
-        didSet { persistence.markChanges(before: oldValue, after: pagePhotos) }
+    func imagesOnPage(_ page: UUID) -> [PageImage]? { imageObjects.value(for: page) }
+    private let photoObjects = EditorPageObjects<[SlidePhoto]>()
+    var pagePhotos: [UUID: [SlidePhoto]] {
+        get { photoObjects.all }
+        set {
+            let changed = photoObjects.replace(newValue)
+            for id in changed { persistence.markChanged(id) }
+        }
+    }
+    func photosOnPage(_ page: UUID) -> [SlidePhoto]? { photoObjects.value(for: page) }
+    func retainPageObjectObservers(_ pages: Set<UUID>) {
+        boxObjects.retainPages(pages); imageObjects.retainPages(pages); photoObjects.retainPages(pages)
+        tableObjects.retainPages(pages)
     }
     var pendingOCR: Set<UUID> {
         get { captureState.pendingOCR }
@@ -346,7 +368,12 @@ final class NotebookEditorModel {
 
     /// Tableaux en cours de modification (enregistrés peu après la dernière frappe).
     @ObservationIgnored var tableSaveTask: Task<Void, Never>?
-    var tableDrafts: [UUID: [PageTable]] = [:]
+    private let tableObjects = EditorPageObjects<[PageTable]>()
+    var tableDrafts: [UUID: [PageTable]] {
+        get { tableObjects.all }
+        set { tableObjects.replace(newValue) }
+    }
+    func draftTablesOnPage(_ page: UUID) -> [PageTable]? { tableObjects.value(for: page) }
     struct CellRef: Hashable { var table: UUID; var row: Int; var column: Int }
     var focusTableCell: CellRef?
 

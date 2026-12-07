@@ -20,6 +20,7 @@ extension NotebookEditorModel {
         if oldIDs != activeIDs { persistence.invalidateBaseline() }
         mediaCache.retainPages(activeIDs)
         richState.retainPages(activeIDs)
+        retainPageObjectObservers(activeIDs)
 
         finalizeSelection(commitHistory: false)
         for s in slides where !oldIDs.contains(s.id) || !keepInk {

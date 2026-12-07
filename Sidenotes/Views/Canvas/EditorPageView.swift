@@ -56,9 +56,9 @@ struct EditorPageView: View {
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                      pageMargin: model.pageMargin(pageID))
         return PageContentView(content: pageContent,
-                        textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
+                        textBoxes: (model.tool == .text || typing) ? [] : (model.boxesOnPage(pageID) ?? []),
                         includeForegroundImages: false,
-                        lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
+                        lectureFilledSlots: typing ? Set((model.photosOnPage(pageID) ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
                 if typing, model.marginPageID == pageID, let indent = model.marginGuide {
@@ -93,7 +93,7 @@ struct EditorPageView: View {
                 if typing {
                     var c = model.content(for: pageID)
                     let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
-                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [], plane: 1)
+                    PageObjectsLayer(content: c, boxes: model.boxesOnPage(pageID) ?? [], plane: 1)
                 }
             }
             .overlay(alignment: .topLeading) {

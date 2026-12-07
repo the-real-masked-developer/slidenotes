@@ -12,15 +12,15 @@ extension NotebookEditorModel {
         }
         var live = slide
         live.keyboardMargin = explicitPageMargin(id)
-        live.images = pageImages[id] ?? slide.images          // positions en cours d'édition
-        live.photos = pagePhotos[id] ?? slide.photos
+        live.images = imagesOnPage(id) ?? slide.images          // positions en cours d'édition
+        live.photos = photosOnPage(id) ?? slide.photos
         let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
         let load: (URL) -> UIImage? = { url in
             self.mediaCache.image(page: id, version: versions, url: url)
         }
         var c = store.paths.content(live, in: doc, load: load)
         if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
-        if let t = tableDrafts[id] { c.tables = t }
+        if let t = draftTablesOnPage(id) { c.tables = t }
         c.pendingOCR = pendingOCR
         c.pendingNotes = pendingNotes
         c.lectureHints = c.lecture != nil
