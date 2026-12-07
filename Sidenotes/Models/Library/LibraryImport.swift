@@ -73,6 +73,7 @@ extension LibraryStore {
             throw CocoaError(.fileReadCorruptFile)
         }
         var doc = archive.document
+        doc.slides = doc.slides.map { $0.aligningLecturePhotos() }
         for slide in doc.slides {
             guard slide.pdfAspect.map({ $0.isFinite && $0 > 0 }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
             let required = paths.files(doc.id, slide).keys.filter { name in
