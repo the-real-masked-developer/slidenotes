@@ -104,9 +104,12 @@ jobs:
           HIT: ${{ steps.quality-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          args=()
-          if [[ "$HIT" != true ]]; then args+=(--fresh); fi
-          python3 scripts/ci_modules.py run --target quality --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" "${args[@]}"
+          # Bash 3.2 traite un tableau vide comme non défini avec nounset.
+          if [[ "${HIT:-false}" == true ]]; then
+            python3 scripts/ci_modules.py run --target quality --cache-dir "$RUNNER_TEMP/sidenotes-module-cache"
+          else
+            python3 scripts/ci_modules.py run --target quality --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" --fresh
+          fi
       - name: Cache exact ShareChecks
         if: needs.plan.outputs.share == 'true'
         id: share-cache
@@ -120,6 +123,9 @@ jobs:
           HIT: ${{ steps.share-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          args=()
-          if [[ "$HIT" != true ]]; then args+=(--fresh); fi
-          python3 scripts/ci_modules.py run --target share --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" "${args[@]}"
+          # Bash 3.2 traite un tableau vide comme non défini avec nounset.
+          if [[ "${HIT:-false}" == true ]]; then
+            python3 scripts/ci_modules.py run --target share --cache-dir "$RUNNER_TEMP/sidenotes-module-cache"
+          else
+            python3 scripts/ci_modules.py run --target share --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" --fresh
+          fi
