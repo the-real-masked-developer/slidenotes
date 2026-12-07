@@ -11,10 +11,15 @@ final class GPenTRasterTests: XCTestCase {
     @MainActor
     func testRG91ObjectEraserKeepsCorrectPresentationBetweenGestures() throws {
         let rows: [CGFloat] = [30, 60, 90]
-        let strokes = rows.map { y in
-            GPenTEngine.makeStroke(type: .pen, color: .black,
-                samples: (0...20).map { (CGPoint(x: 20 + $0 * 3, y: y), Double($0) * 0.01, CGFloat(4)) },
-                created: Date())
+        var strokes: [PKStroke] = []
+        for y in rows {
+            var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+            for i in 0...20 {
+                let x = CGFloat(20 + i * 3)
+                let time = Double(i) * 0.01
+                samples.append((CGPoint(x: x, y: y), time, 4))
+            }
+            strokes.append(GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date()))
         }
         let original = PKDrawing(strokes: strokes)
         let source = PageMarkerSource()
@@ -39,8 +44,7 @@ final class GPenTRasterTests: XCTestCase {
                 XCTAssertTrue(working.strokes.isEmpty, "Un trait restant doit être visible")
             }
             // Levée du stylet : actualisation du dessin final et masque nul.
-            source.setErasure(nil)
-            source.setDrawing(working)
+            source.commitErasure(working)
             XCTAssertTrue(source.needsComposite, "Aucune réapparition de toile native entre effacements")
             XCTAssertEqual(transitions, 1)
         }
@@ -74,6 +78,38 @@ final class GPenTRasterTests: XCTestCase {
         source.releaseObjectErasePresentation()
         XCTAssertFalse(source.needsComposite)
         XCTAssertEqual(transitions, 1)
+    }
+
+
+    @MainActor
+    func testRG92PartialErasureCommitsBeforeMaskRemoval() throws {
+        var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+        for i in 0...40 {
+            samples.append((CGPoint(x: CGFloat(20 + i * 2), y: 30), Double(i) * 0.01, 4))
+        }
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let original = PKDrawing(strokes: [pen])
+        let source = PageMarkerSource()
+        source.setDrawing(original)
+        let mask = InkEraser.coverage([CGPoint(x: 60, y: 30)], width: 14)
+        source.setErasure(mask)
+        XCTAssertTrue(source.needsComposite)
+        let result = InkEraser.erase(original, coverage: mask, partial: true)
+        XCTAssertTrue(result.changed)
+        let preview = try XCTUnwrap(source.writingRaster?.image)
+        source.commitErasure(result.drawing)
+        XCTAssertNil(source.erasure)
+        XCTAssertTrue(source.holdsObjectErasePresentation)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertTrue(source.matchesCommittedDrawing(result.drawing))
+        XCTAssertFalse(source.matchesCommittedDrawing(original))
+        XCTAssertFalse(source.writingRaster?.image === preview)
+        XCTAssertNotNil(source.writingRaster)
+        // Un rafraîchissement du même modèle n'abandonne pas la composition.
+        source.setDrawing(result.drawing)
+        XCTAssertTrue(source.needsComposite)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
     }
 
     @MainActor

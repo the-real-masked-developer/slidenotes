@@ -47,10 +47,9 @@ extension NotebookCanvas.Coordinator {
     func configure(_ cell: PageCell, draw: Bool, live: Bool) {
         let ink = cell.ink, capture = cell.capture
         if model.tool != .eraser, cell.markerSource.holdsObjectErasePresentation {
-            // Si le geste a été interrompu, le modèle reste l'autorité.
-            // Recharger explicitement la toile visible après le handoff.
-            cell.markerSource.releaseObjectErasePresentation()
-            show(model.inks[ink.pageID] ?? PKDrawing(), on: ink, forceNative: true)
+            // Ne jamais révéler la toile native sur le seul changement d'outil.
+            // Le callback de rendu PencilKit doit d'abord confirmer la préparation.
+            cell.prepareNativeInkHandoff(model.inks[ink.pageID] ?? PKDrawing())
         }
         let chrome = model.tool == .lasso || model.selection?.pageID == ink.pageID
         if cell.chromeHost.view.isUserInteractionEnabled != chrome {

@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-92 : validation avant retrait du masque, préparation de la toile native et correction de compilation RG-91. |
 | 07/12/2026 | RG-91 : effacements successifs, maintien de la composition jusqu’au changement d’outil. |
 | 07/12/2026 | RG-82 : préparation des médias de l'ancien éditeur, publication après écriture, confirmation et reprise sur le même UUID. |
 | 06/12/2026 | RG-81 : validation des fichiers des clips, copie complète avant coupe, duplication/collage préparés avant mutation. |
@@ -740,3 +741,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-90 : intégrer et exécuter sans suppression les tests des deux chaînes, y compris les protections d'encre, médias, presse-papiers, confirmation de persistance et les tests de performance différentielle. Vérifier compilation IPA, groupes UI/XCTest, Pencil et iCloud physique. Les résultats des branches séparées ne valident pas le candidat intégré.
 
 - RG-91 (retour utilisateur) : testRG91ObjectEraserKeepsCorrectPresentationBetweenGestures et testRG91ErasingLastMarkerDoesNotRevealNativeInkEarly. Trois traits séparés, suppression un par un, contrôle du dessin/raster et absence de transition native à chaque levée ; dernier surligneur supprimé ; sortie explicite de la composition. Sur iPad : reproduire au stylet, au doigt, avec/sans surligneur, page PDF, zoom, annulation/rétablissement et gomme partielle, contrôler que chaque trait disparaît avant de reprendre le stylo. Les XCTest vérifient l’état et le raster, pas la réapparition effective des tuiles GPU sur appareil.
+
+- RG-92 : reproduction exacte utilisateur : plume, plusieurs traits, gomme, lever Pencil (trait doit rester absent), reprendre plume, dessiner ailleurs (pas d’effacement tardif). Tester normal et partiel, dernier trait, même page et zoom, annuler/rétablir, sauvegarde et réouverture. Test RG-91 corrigé (expressions Swift trop complexes dans job 146458459420), RG-92 XCTest vérifie maintien de composition après validation partielle, raster renouvelé et absence de masque transitoire. La toile native reste transparente pendant la préparation ; libération seulement au callback PencilKit si dessin du modèle, dessin attendu et source concordent, aucun geste actif. Un callback absent laisse la composition en place. Test physique obligatoire : le simulateur ne prouve pas la fraîcheur des tuiles GPU.

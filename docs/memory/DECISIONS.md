@@ -284,3 +284,5 @@
 - RG-90 : intégrer les protections de stockage dans la structure modulaire, plutôt que réintroduire les anciens monolithes ; conserver le garde de confirmation des sauvegardes et toutes les assertions des deux branches.
 
 - RG-91 : stabiliser le mode de présentation de la gomme objet entre gestes, sans timer, sans changement du dessin ni du stockage ; ne rasteriser les pages concernées que sur modifications et relâcher la composition au changement d’outil. Conserver gomme partielle et fusion des surligneurs.
+
+- RG-92 : ne pas confondre changement d’outil et disponibilité de la toile native. Garder la composition validée jusqu’au callback de rendu et vérifier la concordance du modèle ; si callback absent, rester sur le rendu composé. Ne pas retirer le masque avant le dessin définitif, protéger le geste du layout intermédiaire. Pas de timer arbitraire ni nouveau moteur.

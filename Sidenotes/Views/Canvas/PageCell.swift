@@ -19,7 +19,7 @@ enum InkOrder {
 }
 
 /// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
-final class PageCell: UIView {
+final class PageCell: UIView, PKCanvasViewDelegate {
     let host: UIHostingController<EditorPageView>
     let frontHost: UIHostingController<PageFrontImagesView>
     let chromeHost: UIHostingController<PageSelectionChrome>
@@ -38,6 +38,10 @@ final class PageCell: UIView {
     private weak var model: NotebookEditorModel?
     private let pageID: UUID
     private let isCover: Bool
+    // Le raster composé reste visible jusqu'au signal de fin de rendu natif.
+    // Si UIKit ne rend pas une toile transparente, le chemin composé reste sûr.
+    private var pendingNativeInk: PKDrawing?
+    var isPreparingNativeInk: Bool { pendingNativeInk != nil }
 
     init(model: NotebookEditorModel, pageID: UUID) {
         let source = PageMarkerSource()
@@ -66,6 +70,7 @@ final class PageCell: UIView {
         chromeHost.view.layer.zPosition = 20
 
         ink.pageID = pageID
+        ink.delegate = self
         ink.backgroundColor = .clear
         ink.isOpaque = false
         ink.overrideUserInterfaceStyle = .light          // couleurs d'encre exactes sur papier blanc
@@ -118,8 +123,58 @@ final class PageCell: UIView {
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
         frontHost.view.isHidden = composite
-        ink.isHidden = composite
+        ink.isHidden = composite && !isPreparingNativeInk
+        ink.alpha = composite ? 0 : 1
         capture.alpha = composite ? 0 : 1
+    }
+
+    func cancelNativeInkHandoff() {
+        guard pendingNativeInk != nil else { return }
+        pendingNativeInk = nil
+        refreshCompositionVisibility()
+    }
+
+    func invalidateNativeHandoff(ifDifferentFrom drawing: PKDrawing) {
+        if let pendingNativeInk, !EditorInkEquality.same(pendingNativeInk, drawing) {
+            cancelNativeInkHandoff()
+        }
+    }
+
+    func prepareNativeInkHandoff(_ drawing: PKDrawing) {
+        guard markerSource.holdsObjectErasePresentation,
+              markerSource.erasure == nil, markerSource.active.isEmpty,
+              markerSource.previewRaster == nil,
+              model?.inkGestureActive?() != true,
+              markerSource.matchesCommittedDrawing(drawing) else { return }
+        // Avec des surligneurs, la composition reste le moteur normal.
+        if markerSource.committedCount > 0 {
+            cancelNativeInkHandoff()
+            markerSource.releaseObjectErasePresentation()
+            return
+        }
+        if let pendingNativeInk, EditorInkEquality.same(pendingNativeInk, drawing) { return }
+        pendingNativeInk = drawing
+        // La toile est préparée derrière la composition, totalement transparente.
+        refreshCompositionVisibility()
+        ink.drawing = drawing
+        ink.strokeCount = drawing.strokes.count
+        ink.setNeedsDisplay()
+    }
+
+    func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
+        guard canvasView === ink, let expected = pendingNativeInk else { return }
+        guard let model, model.tool != .eraser, model.inkGestureActive?() != true,
+              markerSource.erasure == nil, markerSource.previewRaster == nil,
+              markerSource.active.isEmpty,
+              markerSource.matchesCommittedDrawing(expected),
+              EditorInkEquality.same(ink.drawing, expected),
+              EditorInkEquality.same(model.inks[pageID] ?? PKDrawing(), expected) else {
+            cancelNativeInkHandoff()
+            return
+        }
+        pendingNativeInk = nil
+        markerSource.releaseObjectErasePresentation()
+        refreshCompositionVisibility()
     }
 
     /// Place la page à l'échelle `zoom` : le repère logique a la même transformation

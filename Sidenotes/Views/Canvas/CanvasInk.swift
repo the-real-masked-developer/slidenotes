@@ -10,6 +10,8 @@ extension NotebookCanvas.Coordinator {
     }
 
     func setInk(_ ink: PageInkView) {
+        // Un layout intermédiaire ne doit pas restaurer l'encre pré-effacement.
+        if let session = erasing, session.page == ink.pageID { return }
         show(model.inks[ink.pageID] ?? PKDrawing(), on: ink)
     }
 
@@ -19,10 +21,13 @@ extension NotebookCanvas.Coordinator {
     /// trait Natif ; l'encre posée est déjà dans le host de composition.
     func show(_ d: PKDrawing, on ink: PageInkView, holdingObjectErase: Bool = false, forceNative: Bool = false) {
         guard let cell = cells[ink.pageID] else { return }
+        cell.invalidateNativeHandoff(ifDifferentFrom: d)
         cell.markerSource.setDrawing(d, holdingObjectErase: holdingObjectErase)
         let composite = cell.markerSource.needsComposite
-        let shown = composite ? PKDrawing() : d
-        if (forceNative && !composite) || !Self.sameInk(ink.drawing, shown) {
+        // Une toile native en préparation reste hors affichage, mais ne doit
+        // pas être vidée par une mise à jour SwiftUI du même dessin.
+        let shown = composite && !cell.isPreparingNativeInk ? PKDrawing() : d
+        if (forceNative && !composite) || !EditorInkEquality.same(ink.drawing, shown) {
             ink.drawing = shown
         }
         ink.strokeCount = ink.drawing.strokes.count

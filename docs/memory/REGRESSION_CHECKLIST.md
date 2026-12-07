@@ -151,3 +151,5 @@
 - RG-90 : vérifier les deux suites réunies, garder le blocage de lecture d’encre et le chemin de récupération, vérifier le couper-coller avec médias indisponibles et la confirmation de sauvegarde différentielle. Aucun test physique présumé.
 
 - RG-91 : après plusieurs traits, gomme normale un par un, aucun trait supprimé ne reste visible entre deux gestes ; vérifier dernier trait et dernier marqueur, annulation, changement d’outil et zoom, sans attendre une nouvelle écriture. Validation physique obligatoire.
+
+- RG-92 : plume, plusieurs traits, gomme, levée du Pencil, changement de plume, trait ailleurs. L’ancien trait ne doit réapparaître à aucun moment. Vérifier normal/partiel, absence de callback et gestes en cours, dernier trait, annulation et stockage. Ne pas révéler une toile native avant préparation.

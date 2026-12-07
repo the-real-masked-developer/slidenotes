@@ -212,6 +212,17 @@ final class PageMarkerSource {
         }
     }
 
+    /// Valider d'abord le dessin définitif, puis retirer le masque transitoire.
+    /// La composition reste en place même si le dernier trait a disparu.
+    func commitErasure(_ drawing: PKDrawing) {
+        setDrawing(drawing, holdingObjectErase: true)
+        setErasure(nil)
+    }
+
+    func matchesCommittedDrawing(_ drawing: PKDrawing) -> Bool {
+        lastDrawing.map { EditorInkEquality.same($0, drawing) } ?? false
+    }
+
     /// La gomme objet garde le résultat composé entre les gestes. La toile
     /// native masquée ne peut pas réafficher un ancien dessin à chaque levée.
     func releaseObjectErasePresentation() {

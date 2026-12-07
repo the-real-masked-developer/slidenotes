@@ -33,6 +33,10 @@ extension NotebookCanvas.Coordinator {
         let original = model.inks[page] ?? PKDrawing()
         let partial = model.eraserPartial
         let width = partial ? model.eraserWidths[model.eraserWidthIndex] : 6 / max(zoom, 0.01)
+        cell.cancelNativeInkHandoff()
+        // Aucun aperçu du stylo précédent ne doit survivre au changement d'outil.
+        if !cell.capture.drawing.strokes.isEmpty { cell.capture.drawing = PKDrawing() }
+        cell.markerSource.setPreviewInk(nil)
         erasing = .init(page: page, original: original, working: original, partial: partial, width: width, points: [p])
         updateErasePreview()
         return true
@@ -86,12 +90,17 @@ extension NotebookCanvas.Coordinator {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let final = result.changed ? result.drawing : session.original
-        // La gomme normale ne quitte pas la composition à chaque trait effacé.
-        // La gomme partielle garde son masque jusqu'à la pose du dessin final.
-        if session.partial { cell.markerSource.setDrawing(final) }
-        cell.markerSource.setErasure(nil)
-        if result.changed { apply(final, to: cell.ink) }
-        else { show(final, on: cell.ink) }
+        if result.changed {
+            // Le rendu final remplace l'aperçu AVANT de retirer le masque.
+            // La validation du modèle ne dépend pas de la prochaine écriture.
+            cell.markerSource.commitErasure(final)
+            model.drawingChanged(final, page: session.page)
+            show(final, on: cell.ink)
+        } else {
+            show(final, on: cell.ink)
+            cell.markerSource.setErasure(nil)
+            cell.refreshCompositionVisibility()
+        }
         CATransaction.commit()
     }
 
