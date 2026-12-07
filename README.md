@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
 | 07/12/2026 | RG-93 : conserver le ratio des cadres de cours lors de la sauvegarde et de la réouverture. |
 | 07/12/2026 | RG-93 : les diapos du mode cours gardent exactement les mêmes cadres, même après rognage ; les anciens cahiers s'alignent à l'ouverture sans modifier les photos. À vérifier sur iPad. |
 | 07/12/2026 | RG-92 : conserver le dessin effacé à la levée du Pencil, dans les deux modes de gomme ; attendre le rendu natif avant de le réafficher. |
@@ -988,3 +989,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-92 — Gomme et plume :** après effacement, le dessin final reste affiché à la levée du Pencil, même lors du retour au stylo. Le retour à la toile native est conditionné à la fin de son rendu ; si elle n’est pas prête, la composition reste visible. À vérifier sur iPad avec le scénario signalé.
 
 **RG-93 — Diapos alignées :** le modèle du cours fixe la taille et la position des cadres ; une photo de proportions différentes est centrée sans étirement ni nouveau rognage. Les anciens cadres valides sont réalignés à l'ouverture, les photos libres et notes restent en place.
+
+**RG-94 — Enregistrement ciblé :** les modifications courantes sont suivies par page, sans comparer tout le carnet à chaque sauvegarde lorsque la référence est confirmée. Les cas complexes et les reprises conservent une vérification complète. À vérifier sur iPad.

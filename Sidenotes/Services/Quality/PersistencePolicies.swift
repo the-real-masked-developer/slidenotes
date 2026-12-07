@@ -109,3 +109,36 @@ enum NotebookFormat {
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }
 
+
+/// Journal de mutations par page. Un lot ne peut confirmer une mutation survenue après sa capture.
+/// Les opérations de structure ou non localisées demandent explicitement une réconciliation complète.
+struct PageMutationJournal {
+    struct Ticket {
+        let revision: UInt64
+        let pages: Set<UUID>?
+    }
+    private var revision: UInt64 = 0
+    private(set) var pages: Set<UUID> = []
+    private(set) var needsFullScan = true
+
+    mutating func mark(_ page: UUID) {
+        revision &+= 1
+        if !needsFullScan { pages.insert(page) }
+    }
+
+    mutating func invalidate() {
+        revision &+= 1
+        needsFullScan = true
+        pages.removeAll(keepingCapacity: true)
+    }
+
+    func capture() -> Ticket { Ticket(revision: revision, pages: needsFullScan ? nil : pages) }
+
+    @discardableResult
+    mutating func confirm(_ ticket: Ticket) -> Bool {
+        guard ticket.revision == revision else { return false }
+        needsFullScan = false
+        pages.removeAll(keepingCapacity: true)
+        return true
+    }
+}

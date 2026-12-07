@@ -40,9 +40,15 @@ final class NotebookEditorModel {
         get { inkState.inkVersion }
         set { inkState.inkVersion = newValue }
     }
-    var textBoxes: [UUID: [TextBox]] = [:]
-    var pageImages: [UUID: [PageImage]] = [:]
-    var pagePhotos: [UUID: [SlidePhoto]] = [:]
+    var textBoxes: [UUID: [TextBox]] = [:] {
+        didSet { persistence.markChanges(before: oldValue, after: textBoxes) }
+    }
+    var pageImages: [UUID: [PageImage]] = [:] {
+        didSet { persistence.markChanges(before: oldValue, after: pageImages) }
+    }
+    var pagePhotos: [UUID: [SlidePhoto]] = [:] {
+        didSet { persistence.markChanges(before: oldValue, after: pagePhotos) }
+    }
     var pendingOCR: Set<UUID> {
         get { captureState.pendingOCR }
         set { captureState.pendingOCR = newValue }
@@ -63,7 +69,11 @@ final class NotebookEditorModel {
     }
     var selection: Selection? {
         get { selectionState.selection }
-        set { selectionState.selection = newValue }
+        set {
+            if let previous = selectionState.selection { persistence.markChanged(previous.pageID) }
+            if let next = newValue { persistence.markChanged(next.pageID) }
+            selectionState.selection = newValue
+        }
     }
     var selectedBoxID: UUID? {
         get { selectionState.selectedBoxID }
@@ -272,6 +282,11 @@ final class NotebookEditorModel {
     init(docID: UUID, store: LibraryStore) {
         self.docID = docID
         self.store = store
+        inkState.onMutation = { [weak self] page in
+            guard let self else { return }
+            if let page { self.persistence.markChanged(page) }
+            else { self.persistence.markAllChanged() }
+        }
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
         if tool == .hand && !showHandTool { tool = .pen }

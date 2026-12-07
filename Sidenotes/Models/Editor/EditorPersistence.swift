@@ -98,7 +98,7 @@ extension NotebookEditorModel {
         }
         let prepared = persistence.prepare(pages: pageIDs, drawings: splitDrawing(), boxes: textBoxes,
                                            images: pageImages, photos: pagePhotos, selection: overlay,
-                                           onlyChanged: !store.hasPendingWrites(for: docID))
+                                           onlyChanged: !store.hasPendingWrites(for: docID), useJournal: true)
         let result = persistence.write(prepared, save: { store.saveNotes(docID, $0) },
                                        hasPendingWrites: { inkReadBlocked || store.hasPendingWrites(for: docID) })
         if !result.confirmed {

@@ -78,3 +78,6 @@ Les deltas et comparaisons réduisent les allocations/logique répétées, sans 
 
 ## RG-90 : intégration des protections de stockage
 Les gardes de lecture d’encre et les opérations médias RG-76/78–82 sont portées dans les modules RG-84–89 ; conserver les contrôleurs, les révisions locales et la confirmation de persistance. Le flux de sauvegarde est bloqué si l’encre est indisponible. Aucun changement de format ni de signature. Les écritures sont atomiques par fichier, non transactionnelles à travers iCloud. Validation conjointe et physique requise.
+
+## RG-94 : journal des mutations de sauvegarde
+Le journal retient les UUID modifiés, pas les états complets. Le geste d’encre marque directement sa page, les dictionnaires d’objets signalent les différences à leur frontière de mutation, la sélection signale ses anciennes/nouvelles pages. Une sauvegarde saine sans sélection ne compare que les UUID marqués, avec ticket de génération ; changement structurel, chargement, encre globale ou reprise imposent une vérification complète. Le calcul historique, les comparaisons des objets lors de leur mutation et la boucle de stockage restent distincts ; aucune mesure de gain physique revendiquée.

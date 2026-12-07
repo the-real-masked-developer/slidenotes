@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
 | 07/12/2026 | RG-93 : correction Codable du ratio optionnel de cadre ; test aller-retour JSON conservé et cas invalide/libre ajoutés. |
 | 07/12/2026 | RG-93 : cadres de diapos fixes, ratios source conservés, anciens carnets et exports. |
 | 07/12/2026 | RG-92 : validation avant retrait du masque, préparation de la toile native et correction de compilation RG-91. |
@@ -749,3 +750,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-93 : ouvrir le carnet de cours portrait 4 diapos 4:3 avec ratios 1,3286 / 1,2912 / 1,3293 / 1,3077 ; vérifier les bords des cadres, rognage répété, déplacement, sortie du cadre, annuler/rétablir, réouverture, synchronisation, PDF et Goodnotes. XCTest `testRG93LectureFramesAlignOldPhotosAndKeepSourceAspect` : ancien JSON, dimensions, aspect original, identité, texte, photo libre, idempotence, rognage et aller-retour JSON. QualityChecks : centrage et proportions. Tester aussi 1–4 cadres portrait/paysage. Aucune validation physique à ce stade.
 
 - RG-93 correctif CI : job 146642191134, échec du test existant à l'aller-retour JSON. `SlidePhoto` implémente Codable manuellement : ajouter `slotFrameAspect` aux clés, lecture tolérante et écriture optionnelle uniquement pour un cadre. Conserver l'égalité intégrale du round-trip, ajouter assertions sur cadre/ratio, donnée invalide et photo détachée. Aucun test retiré.
+
+- RG-94 : `testRG94JournalVisitsOnlyChangedPageAndRetainsFailedWrites` vérifie 500 pages initiales, zéro page sans mutation, une page modifiée, échec et reprise, repli complet. QualityChecks : tickets anciens, déduplication et invalidation. Sur appareil : stylo/gomme, lasso inter-pages, annuler/rétablir, rognage, ajout/suppression, reprise iCloud et réouverture.

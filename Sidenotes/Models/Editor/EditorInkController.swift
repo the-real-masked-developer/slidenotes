@@ -8,11 +8,16 @@ final class EditorInkController {
     private(set) var drawings: [UUID: PKDrawing] = [:]
     var drawingRevision = 0
     var inkVersion = 0
+    @ObservationIgnored var onMutation: ((UUID?) -> Void)?
 
-    func replaceAll(_ values: [UUID: PKDrawing]) { drawings = values }
+    func replaceAll(_ values: [UUID: PKDrawing]) {
+        drawings = values
+        onMutation?(nil)
+    }
 
     func record(_ drawing: PKDrawing, page: UUID) {
         drawings[page] = drawing
+        onMutation?(page)
         inkVersion += 1
     }
 
@@ -32,6 +37,7 @@ final class EditorInkController {
             fresh[id] = previous.contains(id) ? (drawings[id] ?? PKDrawing()) : load(id)
         }
         drawings = fresh
+        onMutation?(nil)
         drawingRevision += 1
     }
 

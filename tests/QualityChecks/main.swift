@@ -979,3 +979,23 @@ require(!sparseHistory.canRedo && sparseHistory.undo() == deltaBefore, "RG-89 br
 for i in 1...5 { var next = deltaBefore; next[0] = -i; sparseHistory.record(next) }
 require(sparseHistory.undoCount == 3, "RG-89 historique différentiel borné")
 print("PASS: RG-89 sparse reversible history (500 pages)")
+
+// RG-94 : journal exact des UUID et confirmation générationnelle.
+func pageMutationJournalChecks() {
+    var journal = PageMutationJournal()
+    let a = UUID(), b = UUID()
+    let initial = journal.capture()
+    require(initial.pages == nil, "RG-94 : état initial à réconcilier")
+    require(journal.confirm(initial), "RG-94 : référence confirmée")
+    journal.mark(a); journal.mark(a)
+    let first = journal.capture()
+    require(first.pages == [a], "RG-94 : une seule page sale")
+    journal.mark(b)
+    require(!journal.confirm(first), "RG-94 : une ancienne confirmation ne perd pas une mutation")
+    let next = journal.capture()
+    require(next.pages == [a, b], "RG-94 : mutations conservées")
+    require(journal.confirm(next) && journal.capture().pages == [], "RG-94 : lot confirmé")
+    journal.invalidate()
+    require(journal.capture().pages == nil, "RG-94 : repli structurel")
+}
+pageMutationJournalChecks()

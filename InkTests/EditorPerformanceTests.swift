@@ -6,6 +6,35 @@ import Observation
 
 final class EditorPerformanceTests: XCTestCase {
     @MainActor
+    func testRG94JournalVisitsOnlyChangedPageAndRetainsFailedWrites() {
+        let writer = EditorPersistenceController()
+        let pages = (0..<500).map { _ in UUID() }
+        let page = pages[217]
+        let box = TextBox(text: "Note", center: .zero, width: 60, fontSize: 12, colorHex: "#000000")
+        var boxes: [UUID: [TextBox]] = [:]
+        func prepare() -> EditorPersistenceController.Prepared {
+            writer.prepare(pages: pages, drawings: [:], boxes: boxes, images: [:], photos: [:],
+                           selection: nil, onlyChanged: true, useJournal: true)
+        }
+        let initial = prepare()
+        XCTAssertEqual(initial.inspectedPages, 500)
+        writer.confirm(initial)
+        XCTAssertEqual(prepare().inspectedPages, 0)
+        let before = boxes
+        boxes[page] = [box]
+        writer.markChanges(before: before, after: boxes)
+        let changed = prepare()
+        XCTAssertEqual(changed.inspectedPages, 1)
+        XCTAssertEqual(Set(changed.notes.keys), [page])
+        XCTAssertFalse(writer.write(changed, save: { _ in [] }, hasPendingWrites: { true }).confirmed)
+        XCTAssertEqual(prepare().inspectedPages, 1)
+        writer.confirm(changed)
+        XCTAssertEqual(prepare().inspectedPages, 0)
+        writer.markAllChanged()
+        XCTAssertEqual(prepare().inspectedPages, 500)
+    }
+
+    @MainActor
     func testRG89SnapshotDeltaPreservesAllCollectionsAndDeletedKeys() {
         let a = UUID(), b = UUID()
         let box = TextBox(text: "Note", center: CGPoint(x: 20, y: 30), width: 60, fontSize: 12, colorHex: "#000000")
