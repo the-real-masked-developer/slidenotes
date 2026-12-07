@@ -245,3 +245,5 @@
 - #61 RG-80 (candidat, 06/12) : réutiliser l'écriture coordonnée RG-79 pour les captures et conversions (deux médias validés avant écriture) et les recadrages (écriture avant métadonnées). Conserver source et fichiers orphelins éventuels pour récupération ; pas de prétention à l'atomicité multi-fichiers, traitée séparément. Qualité et format inchangés.
 
 - #61 RG-81 (candidat, 06/12) : préserver format de clip 1, exiger les références complètes et les octets non vides, refuser les clips incomplets. Préparer les nouveaux médias avant mutation ; ne pas effacer de fichier potentiellement récupérable. Pas de nouvelle garantie transactionnelle disque/métadonnées.
+
+- **07/12/2026 — #61 RG-82** : préparation sans mutation, écriture coordonnée, publication en dernier pour l'ancien éditeur. Une erreur laisse l'éditeur ouvert ; l'UUID de page en attente reste stable. Ne pas supprimer de fichiers en compensation sur un stockage partagé. Appliquer la fusion des métadonnées du carnet après confirmation de l'écriture. Les écritures atomiques individuelles ne constituent pas une transaction distribuée : journal/reprise et tests iCloud restent à réaliser.

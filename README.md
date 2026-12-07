@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | **#61 (candidat RG-82)** : une page photo ou IA n'est validée qu'après écriture de ses médias et confirmation de sauvegarde ; en cas d'erreur, l'éditeur reste ouvert, et Réessayer reprend la même page sans doublon. |
 | 06/12/2026 | **#61 (candidat RG-81)** : copier, couper, coller et dupliquer une sélection avec images ou diapos exigent tous les fichiers nécessaires ; si un fichier manque ou ne peut être écrit, le contenu d'origine reste intact. |
 | 06/12/2026 | **#61 (candidat RG-80)** : captures et conversions en diapos vérifient les deux fichiers avant d'ajouter la photo ; un rognage échoué ne modifie pas les réglages de la photo. L'image source d'une conversion est conservée pour l'annulation. |
 | 06/12/2026 | **#61 (candidat RG-79)** : insertion, collage et notes IA avec images libres exigent une écriture réussie avant ajout à la page ; message explicite en cas d'échec. Formats et qualité d'encodage inchangés. |
@@ -956,3 +957,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.
 
 **Création de carnet** : dans le formulaire Cours avec diapos et le mode cours, une seule commande « Afficher bordures et fonds des notes » masque ou réaffiche les zones ensemble ; l'appui long par bloc conserve ses options individuelles. En cas d'échec d'enregistrement, le formulaire affiche l'erreur et Réessayer reprend le même carnet, sans duplication. Ne pas supprimer l'application en cas d'erreur.
+
+**Enregistrement d'une page photo ou IA** : si une erreur apparaît après Valider, garde l'éditeur ouvert et réessaie lorsque le stockage est accessible. Ne supprime pas les fichiers du carnet. La synchronisation sur un second appareil reste à vérifier.

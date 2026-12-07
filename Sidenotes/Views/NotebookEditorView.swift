@@ -435,12 +435,17 @@ private struct EditorScreen: View {
                 PageEditorView(model: session.model, isNew: session.isNew, startWithAI: session.showAI,
                                onCancel: { editing = nil },
                                onValidate: {
+                                   let saved: Bool
                                    if session.isNew {
-                                       store.addSlide(to: model.docID, model: session.model, after: model.currentPageID)
+                                       saved = store.addSlide(to: model.docID, model: session.model, after: model.currentPageID) != nil
                                    } else {
-                                       store.updateSlide(in: model.docID, model: session.model)
+                                       saved = store.updateSlide(in: model.docID, model: session.model)
                                    }
-                                   editing = nil
+                                   if saved {
+                                       editing = nil
+                                   } else {
+                                       session.model.processingError = store.persistenceError ?? "Enregistrement impossible. Réessaie."
+                                   }
                                })
             }
         )

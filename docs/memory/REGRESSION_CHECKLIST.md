@@ -114,3 +114,5 @@
 - RG-80 : avant de publier une photo neuve, valider et écrire l'original et le rognage ; garder le fichier source d'une conversion pour Annuler. Libérer une réservation échouée, ne pas modifier la géométrie/OCR après échec de rognage. Ne pas supprimer un original récupérable lors d'une panne du second fichier. Vérifier les callbacks et la persistance distante dans le lot transactions.
 
 - RG-81 : ne jamais supprimer une sélection si la copie native n'a pas été préparée intégralement ; vérifier chaque image et les deux fichiers de chaque diapo. Ne pas finaliser la sélection ni publier la copie avant préparation réussie des médias. Refuser les clips incomplets/indécodables au lieu d'ignorer des objets ; tester anciennes sélections complètes et Annuler.
+
+- RG-82 : ne pas publier de nouvelle référence si un média obligatoire est absent ou si une écriture échoue. Ne jamais supprimer l'encre existante via l'ancien éditeur. Conserver l'UUID lors d'un réessai, ne fermer qu'après confirmation de la sauvegarde, ne pas appliquer prématurément une fusion de métadonnées. Les fichiers écrits avant une panne restent récupérables ; aucun rollback destructif.

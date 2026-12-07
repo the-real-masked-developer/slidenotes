@@ -354,6 +354,23 @@ enum SyncIO {
         return result
     }
 
+    /// Préparation complète, écritures atomiques unitaires, puis publication.
+    /// Aucun appel de publication si une entrée manque ou une écriture échoue.
+    /// Les fichiers déjà écrits restent récupérables : pas de rollback destructif
+    /// sur un stockage partagé. Ce n'est pas une transaction multi-fichiers iCloud.
+    static func commitMedia<T>(_ entries: [(url: URL, data: Data?)],
+                               publish: () -> T) throws -> T {
+        var seen = Set<URL>()
+        let prepared = try entries.map { entry -> (URL, Data) in
+            guard seen.insert(entry.url.standardizedFileURL).inserted else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return (entry.url, try requireMedia(entry.data))
+        }
+        for (url, data) in prepared { try writeData(data, to: url) }
+        return publish()
+    }
+
     /// Un média sans octets encodés ne doit jamais devenir une référence persistante.
     static func writeMedia(_ data: Data?, to url: URL) throws {
         guard let data, !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }

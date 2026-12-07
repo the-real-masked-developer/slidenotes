@@ -319,24 +319,27 @@ final class LibraryStore {
             }
         }
         // 3) Métadonnées et ordre des pages
-        var meta = StoredNotebook(documents[i], rev: SyncIO.newRev())
-        meta.pageOrder = Self.order(ours: documents[i].slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
+        var candidate = documents[i]
+        var meta = StoredNotebook(candidate, rev: SyncIO.newRev())
+        meta.pageOrder = Self.order(ours: candidate.slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
         if !base.meta.rev.isEmpty, let disk = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), disk.rev != base.meta.rev {
             var merged = Merge.meta(base: base.meta, ours: meta, theirs: disk, deleted: deleted)
             merged.rev = meta.rev
             merged.device = meta.device
             merged.slides = nil
             meta = merged
-            meta.apply(to: &documents[i])
-            let byID = Dictionary(documents[i].slides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            documents[i].slides = meta.pageOrder.compactMap { byID[$0] }
-                + documents[i].slides.filter { !meta.pageOrder.contains($0.id) }
+            meta.apply(to: &candidate)
+            let byID = Dictionary(candidate.slides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            candidate.slides = meta.pageOrder.compactMap { byID[$0] }
+                + candidate.slides.filter { !meta.pageOrder.contains($0.id) }
         }
         guard SyncIO.write(meta, to: SyncIO.metaURL(dir)) else {
             bases[doc.id] = base
             reportError("Enregistrement du carnet impossible. Réessaie avant de fermer l'app.")
             return
         }
+        // Appliquer les métadonnées fusionnées uniquement après confirmation disque.
+        documents[i] = candidate
         base.deleted = []
         base.meta = meta
         base.seen = seenDates(dir)
@@ -741,25 +744,37 @@ final class LibraryStore {
 
     // MARK: Pages
 
-    private func writeFiles(docID: UUID, slideID: UUID, model: ReviewModel, notes: Bool = true) {
+    /// Préparer sans effet de bord : valider toutes les références existantes
+    /// et encoder toutes les nouvelles données avant la moindre écriture.
+    private func reviewFiles(docID: UUID, slideID: UUID, model: ReviewModel,
+                             existing: Slide?) throws -> [(url: URL, data: Data?)] {
         let fm = FileManager.default
-        try? fm.createDirectory(at: folder(docID), withIntermediateDirectories: true)
-        if let cropped = model.cropped {
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: croppedURL(docID, slideID), options: .atomic)
-        }
-        if notes {
-            if model.drawing.strokes.isEmpty {
-                try? fm.removeItem(at: drawingURL(docID, slideID))
-            } else {
-                try? model.drawing.dataRepresentation().write(to: drawingURL(docID, slideID), options: .atomic)
-            }
+        var entries: [(url: URL, data: Data?)] = []
+        let original = originalURL(docID, slideID)
+        if let existing, existing.hasPhoto {
+            _ = try SyncIO.readRequiredMedia(at: original)
+            guard model.hasPhoto else { throw CocoaError(.fileReadCorruptFile) }
+        } else if existing == nil, model.hasPhoto {
+            entries.append((original, model.originalData))
         }
         for block in model.blocks where block.kind == .image {
             let url = blockImageURL(docID, block.id)
-            if !fm.fileExists(atPath: url.path), let img = model.blockImages[block.id] {
-                try? img.jpegData(compressionQuality: 0.85)?.write(to: url, options: .atomic)
+            if fm.fileExists(atPath: url.path) || SyncIO.hasDownloadPlaceholder(at: url)
+                || existing?.blocks.contains(where: { $0.id == block.id && $0.kind == .image }) == true {
+                _ = try SyncIO.readRequiredMedia(at: url)
+            } else {
+                entries.append((url, model.blockImages[block.id]?.jpegData(compressionQuality: 0.85)))
             }
         }
+        if existing == nil, !model.drawing.strokes.isEmpty {
+            entries.append((drawingURL(docID, slideID), model.drawing.dataRepresentation()))
+        }
+        // Dernière écriture : le rognage est le seul fichier existant que cette
+        // opération peut remplacer. Le dessin d'une page existante est intouchable.
+        if model.hasPhoto || existing?.hasPhoto == true {
+            entries.append((croppedURL(docID, slideID), model.cropped?.jpegData(compressionQuality: 0.88)))
+        }
+        return entries
     }
 
     private func insertionIndex(_ i: Int, after: UUID?) -> Int {
@@ -771,18 +786,37 @@ final class LibraryStore {
 
     @discardableResult
     func addSlide(to docID: UUID, model: ReviewModel, after: UUID? = nil) -> UUID? {
-        guard let i = index(docID) else { return nil }
+        guard let i = index(docID), !newerFormat.contains(docID), !hasInkReadIssue(for: docID) else {
+            reportError("Carnet indisponible en écriture. Réessaie après la synchronisation.")
+            return nil
+        }
+        // Une page en attente de confirmation garde son UUID : aucun nouvel
+        // enregistrement lors d'un deuxième toucher sur Valider.
+        if let sid = model.slideID {
+            guard documents[i].slides.contains(where: { $0.id == sid }) else {
+                reportError("La page en attente est indisponible. Réessaie après la synchronisation.")
+                return nil
+            }
+            return updateSlide(in: docID, model: model) ? sid : nil
+        }
         let slide = Slide(id: UUID(), hasPhoto: model.hasPhoto, quad: model.quad, detectedQuad: model.detectedQuad,
                           enhance: model.enhance, text: model.text, ocrText: model.ocrText, createdAt: .now,
                           version: 0, textBoxes: model.textBoxes, blocks: model.blocks)
-        if let data = model.originalData {
-            try? FileManager.default.createDirectory(at: folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: originalURL(docID, slide.id), options: .atomic)
+        do {
+            let entries = try reviewFiles(docID: docID, slideID: slide.id, model: model, existing: nil)
+            return try SyncIO.commitMedia(entries) { () -> UUID? in
+                if let ink = entries.first(where: { $0.url == drawingURL(docID, slide.id) })?.data {
+                    inkHashes[slide.id] = SyncIO.hash(ink)
+                }
+                documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
+                model.slideID = slide.id
+                persist(i)
+                return hasPendingWrites(for: docID) ? nil : slide.id
+            }
+        } catch {
+            reportError("Impossible d'enregistrer la page : " + error.localizedDescription)
+            return nil
         }
-        writeFiles(docID: docID, slideID: slide.id, model: model)
-        documents[i].slides.insert(slide, at: insertionIndex(i, after: after))
-        persist(i)
-        return slide.id
     }
 
     /// Nouvelle page qui ressemble à la page `like` (papier, teinte, orientation, marge clavier, cadres du mode cours),
@@ -1065,18 +1099,33 @@ final class LibraryStore {
         persist(i)
     }
 
-    func updateSlide(in docID: UUID, model: ReviewModel) {
+    @discardableResult
+    func updateSlide(in docID: UUID, model: ReviewModel) -> Bool {
         guard let i = index(docID), let sid = model.slideID,
-              let j = documents[i].slides.firstIndex(where: { $0.id == sid }) else { return }
-        // Conserver les médias retirés pour la récupération et les versions concurrentes.
-        writeFiles(docID: docID, slideID: sid, model: model, notes: false)
-        documents[i].slides[j].quad = model.quad
-        documents[i].slides[j].enhance = model.enhance
-        documents[i].slides[j].text = model.text
-        documents[i].slides[j].ocrText = model.ocrText
-        documents[i].slides[j].blocks = model.blocks
-        documents[i].slides[j].version += 1
-        persist(i)
+              let j = documents[i].slides.firstIndex(where: { $0.id == sid }),
+              !newerFormat.contains(docID), !hasInkReadIssue(for: docID) else {
+            reportError("Page indisponible en écriture. Réessaie après la synchronisation.")
+            return false
+        }
+        do {
+            let old = documents[i].slides[j]
+            let entries = try reviewFiles(docID: docID, slideID: sid, model: model, existing: old)
+            return try SyncIO.commitMedia(entries) {
+                var next = old
+                next.quad = model.quad
+                next.enhance = model.enhance
+                next.text = model.text
+                next.ocrText = model.ocrText
+                next.blocks = model.blocks
+                next.version += 1 // Invalide aussi un rognage réencodé à géométrie identique.
+                documents[i].slides[j] = next
+                persist(i)
+                return !hasPendingWrites(for: docID)
+            }
+        } catch {
+            reportError("Impossible d'enregistrer la page : " + error.localizedDescription)
+            return false
+        }
     }
 
     func deleteSlide(_ slideID: UUID, in docID: UUID) {

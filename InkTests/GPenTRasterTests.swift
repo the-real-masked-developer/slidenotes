@@ -418,6 +418,44 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testReviewMediaCommitPreflightAndPublicationBoundary() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let original = dir.appendingPathComponent("original")
+        let crop = dir.appendingPathComponent("crop.jpg")
+        let old = Data([1, 2, 3])
+        let fresh = Data([4, 5, 6])
+        try old.write(to: crop)
+        var published = 0
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (crop, nil)]) { published += 1 })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertThrowsError(try SyncIO.commitMedia([(crop, fresh), (crop, old)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        let impossible = crop.appendingPathComponent("child")
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (impossible, fresh), (crop, fresh)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertEqual(published, 0)
+        let result = try SyncIO.commitMedia([(original, fresh), (crop, fresh)]) {
+            published += 1
+            return true
+        }
+        XCTAssertTrue(result)
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(try Data(contentsOf: crop), fresh)
+
+        // La réussite des médias n'est pas une confirmation des métadonnées.
+        // Un document.json impossible doit propager false, pas un succès.
+        let confirmed = try SyncIO.commitMedia([(original, fresh)]) {
+            SyncIO.write(["page": "pending"], to: impossible)
+        }
+        XCTAssertFalse(confirmed)
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+    }
+
+    @MainActor
     func testClipMediaRequiresEveryReferencedFile() throws {
         let photo = UUID().uuidString
         let image = UUID().uuidString
