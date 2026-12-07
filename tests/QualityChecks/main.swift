@@ -342,6 +342,13 @@ func lectureChecks() {
     // Les diapos remplissent la place : colonne pleine en portrait, rangée pleine en paysage.
     let p4 = LectureGrid.frames(page: portrait, landscape: false, count: 4, aspect: 4.0 / 3.0, large: false)
     require(p4.slots.last!.maxY > 842 - 12 - 60, "4 diapos 4:3 en portrait : la colonne est remplie")
+    let sourceRatios: [CGFloat] = [1.3285859613, 1.2911611785, 1.3292929293, 1.3076923077]
+    for (slot, ratio) in zip(p4.slots, sourceRatios) {
+        require(slot.minX == p4.slots[0].minX && slot.size == p4.slots[0].size, "RG-93 : cadres identiques")
+        let content = LectureGrid.fit(aspect: ratio, in: slot)
+        require(abs(content.width / content.height - ratio) < 0.00001, "RG-93 : proportions conservées")
+        require(abs(content.midX - slot.midX) < 0.00001 && abs(content.midY - slot.midY) < 0.00001, "RG-93 : contenu centré")
+    }
     let l4 = LectureGrid.frames(page: landscape, landscape: true, count: 4, aspect: 16.0 / 9.0, large: false)
     require(l4.slots.allSatisfy { $0.width > 195 } && l4.slots.last!.maxX > 842 - 12 - 1, "4 diapos 16:9 en paysage : grandes, rangée remplie")
     require(l4.notes.allSatisfy { $0.minY > l4.slots[0].maxY }, "paysage : notes sous les diapos")

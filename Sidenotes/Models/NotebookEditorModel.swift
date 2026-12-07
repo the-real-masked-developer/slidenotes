@@ -421,6 +421,9 @@ final class NotebookEditorModel {
         if var list = pagePhotos[page] {
             for i in list.indices where wanted(list[i].id) {
                 var p = list[i]
+                // Les cadres valides suivent le template, pas les marges génériques des objets libres.
+                if let slot = p.slot, let lecture = s.lecture, lecture.frames.slots.indices.contains(slot),
+                   list.filter({ $0.slot == slot }).count == 1 { continue }
                 for _ in 0..<4 {                    // le texte sous la photo dépend de sa largeur : quelques passes
                     let f = p.frame.rotatedBounds(p.rotation)
                     let k = min(1, (W - 2 * m) / max(f.width, 1), (H - 2 * m) / max(f.height, 1))
@@ -2881,16 +2884,13 @@ final class NotebookEditorModel {
         if reservedSlots[page]?.isEmpty == true { reservedSlots[page] = nil }
     }
 
-    /// Ajuste la photo à son cadre (le plus grand possible, centrée), sans texte dessous : le cadre reste net.
+    /// Le cadre fixe la géométrie ; l'image est centrée sans déformation.
     func fitPhoto(_ photo: inout SlidePhoto, slot: Int, page: UUID) {
         guard let lt = slide(page)?.lecture else { return }
         let frames = lt.frames
         guard frames.slots.indices.contains(slot) else { return }
-        let r = LectureGrid.fit(aspect: photo.aspect, in: frames.slots[slot])
-        photo.origin = r.origin
-        photo.width = r.width
         photo.slot = slot
-        photo.rotation = nil
+        photo.alignInLectureFrame(frames.slots[slot])
         photo.showText = false
         photo.showNotes = false
     }
@@ -3488,8 +3488,9 @@ final class NotebookEditorModel {
 
     /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
     func applyRecrop(_ id: UUID, from review: ReviewModel) {
-        guard let cropped = review.cropped else { return }
-        try? cropped.jpegData(compressionQuality: 0.88)?.write(to: store.paths.photoCropped(docID, id), options: .atomic)
+        guard photo(id) != nil, let cropped = review.cropped, let data = cropped.jpegData(compressionQuality: 0.88) else { return }
+        do { try data.write(to: store.paths.photoCropped(docID, id), options: .atomic) }
+        catch { toast = "Rognage non enregistré : la photo précédente est conservée."; return }
         updatePhoto(id) { p in
             p.quad = review.quad
             p.enhance = review.enhance
@@ -3499,7 +3500,9 @@ final class NotebookEditorModel {
             p.ocrText = review.ocrText
         }
         if let page = pageID(ofPhoto: id), let slot = photo(id)?.slot {
-            updatePhoto(id) { fitPhoto(&$0, slot: slot, page: page) }   // nouvelles proportions : réajustée au cadre
+            if let lecture = slide(page)?.lecture, lecture.frames.slots.indices.contains(slot) {
+                updatePhoto(id) { $0.alignInLectureFrame(lecture.frames.slots[slot]) }
+            }
         }
         commit()
         relayout()

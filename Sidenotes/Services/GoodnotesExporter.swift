@@ -109,7 +109,7 @@ enum GoodnotesExporter {
             background.imageFiles = [:]
 
             for photo in original.photos {
-                guard let ui = original.photoFiles[photo.id], let data = ui.pngData() else {
+                guard let ui = original.photoFiles[photo.id], let data = photoPNG(ui, photo: photo) else {
                     throw GoodnotesArchive.Failure.invalidObject
                 }
                 // PhotoElementView is centered on the measured object frame; its
@@ -173,6 +173,25 @@ enum GoodnotesExporter {
         let pdf = try backgroundPDF(view.environment(\.colorScheme, .light), size: size)
         let ink = try strokes(PKDrawing(strokes: writing + marks))
         return .init(size: size, background: pdf, pictures: pictures, ink: ink, texts: texts)
+    }
+
+    /// Ajouter les marges uniquement au PNG exporté, pour garder une photo éditable sans étirement.
+    private static func photoPNG(_ image: UIImage, photo: SlidePhoto) -> Data? {
+        guard photo.slot != nil, photo.slotFrameAspect != nil else { return image.pngData() }
+        let frame = CGSize(width: photo.width, height: photo.imageHeight)
+        let longest = min(8192, max(image.size.width, image.size.height) * image.scale)
+        guard frame.width > 0, frame.height > 0, frame.width.isFinite, frame.height.isFinite,
+              longest.isFinite, longest > 0, image.size.height > 0 else { return nil }
+        let scale = longest / max(frame.width, frame.height)
+        let output = CGSize(width: max(1, (frame.width * scale).rounded()), height: max(1, (frame.height * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: output, format: format).image { context in
+            UIColor(white: 0.94, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: output))
+            image.draw(in: LectureGrid.fit(aspect: image.size.width / image.size.height, in: CGRect(origin: .zero, size: output)))
+        }.pngData()
     }
 
     private static func backgroundPDF<V: View>(_ view: V, size: CGSize) throws -> Data {

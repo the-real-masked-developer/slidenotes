@@ -104,3 +104,5 @@
 - RG-65 : ne pas tester uniquement le chemin direct cours ou le carnet sans couverture. Tester les deux configurations exactes utilisateur depuis Nouveau carnet, titre vide, sélectionner réellement chaque option, confirmer ouverture et propriétés persistées après relance. Ne pas déduire une validation globale d'une campagne ciblée.
 
 - RG-66 : vérifier création et réouverture sur iPad physique avec l'IPA optimisée ; garder les frontières de types stables autour de l'éditeur, tester propagation de l'ancre du chrome fixe au volet Pages, ouverture/fermeture des présentations, barre flottante, sélection d'outil et état des onglets. Pas de migration ni réinitialisation de données.
+
+- RG-93 : cadres valides suivant exclusivement le template, aspect source inchangé, centrage sans rognage ; anciens fichiers lisibles, collisions conservées, photos libres inchangées ; vérifier rognage, échange, réouverture, synchronisation et exports sur iPad.

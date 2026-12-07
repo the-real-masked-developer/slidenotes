@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-93 : cadres des diapos alignés, même après rognage ; les anciens cahiers s'alignent à l'ouverture sans réencodage des photos. À vérifier sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
 | 05/12/2026 | **Correctif création (candidat)** : un seul interrupteur « Afficher bordures et fonds des notes » ; création du carnet complet en un enregistrement initial, ouverture après fermeture du formulaire, possibilité de réessayer l'enregistrement sans dupliquer le carnet. |
 | 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
@@ -951,3 +952,5 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.
 
 **Création de carnet** : dans le formulaire Cours avec diapos et le mode cours, une seule commande « Afficher bordures et fonds des notes » masque ou réaffiche les zones ensemble ; l'appui long par bloc conserve ses options individuelles. En cas d'échec d'enregistrement, le formulaire affiche l'erreur et Réessayer reprend le même carnet, sans duplication. Ne pas supprimer l'application en cas d'erreur.
+
+**RG-93 — Diapos alignées :** les cadres du modèle de cours restent fixes ; les images sont centrées sans étirement ni rognage supplémentaire. Les anciens cadres valides sont réalignés à l'ouverture et à l'import. Les photos libres et notes restent en place.
