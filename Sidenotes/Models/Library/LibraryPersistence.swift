@@ -167,13 +167,15 @@ extension LibraryStore {
                 record.slide = Merge.slide(base: b.slide, ours: slide, theirs: disk.slide)
                 if hash == b.inkHash { record.inkHash = disk.inkHash }
             }
-            guard SyncIO.write(record, to: url) else {
+            let receipt = SyncIO.writeStamped(record, to: url)
+            guard receipt.written else {
                 bases[doc.id] = base
                 reportError("Enregistrement d'une page impossible. Les modifications restent en mémoire ; réessaie avant de fermer l'app.")
                 return
             }
             documents[i].slides[j] = record.slide
             base.pages[slide.id] = record
+            base.seen[url.lastPathComponent] = receipt.date
             inkHashes[slide.id] = record.inkHash
         }
 
@@ -184,6 +186,7 @@ extension LibraryStore {
             if let b = base.pages[id], let disk = SyncIO.read(StoredPage.self, at: url), disk.rev != b.rev {
                 documents[i].slides.append(disk.slide)
                 base.pages[id] = disk
+                base.seen[url.lastPathComponent] = nil
             } else {
                 // Les médias restent disponibles pour Annuler, les autres pages et les conflits.
                 // Leur collecte sera une opération distincte, après vérification des références.
@@ -195,6 +198,7 @@ extension LibraryStore {
                     return
                 }
                 base.pages[id] = nil
+                base.seen[url.lastPathComponent] = nil
             }
         }
         // 3) Métadonnées et ordre des pages
@@ -212,7 +216,8 @@ extension LibraryStore {
             candidate.slides = meta.pageOrder.compactMap { byID[$0] }
                 + candidate.slides.filter { !meta.pageOrder.contains($0.id) }
         }
-        guard SyncIO.write(meta, to: SyncIO.metaURL(dir)) else {
+        let metaReceipt = SyncIO.writeStamped(meta, to: SyncIO.metaURL(dir))
+        guard metaReceipt.written else {
             bases[doc.id] = base
             reportError("Enregistrement du carnet impossible. Réessaie avant de fermer l'app.")
             return
@@ -221,14 +226,9 @@ extension LibraryStore {
         documents[i] = candidate
         base.deleted = []
         base.meta = meta
-        if let scoped {
-            // Ne pas déclarer vues les pages distantes non consultées. Les dates
-            // des pages ciblées restent à confirmer par le prochain sondage.
-            for j in scoped { base.seen[doc.slides[j].id.uuidString + ".json"] = nil }
-            base.seen["document.json"] = nil
-        } else {
-            base.seen = seenDates(dir)
-        }
+        // Acquitter seulement les fichiers réellement écrits sous coordination.
+        // Les dates des pages distantes non consultées restent inchangées.
+        base.seen["document.json"] = metaReceipt.date
         bases[doc.id] = base
         failedDocuments.remove(doc.id)
         if !hasPendingWrites { persistenceError = nil }

@@ -338,11 +338,12 @@ extension LibraryStore {
                     }
                     let record = StoredPage(slide: next, inkHash: hash, rev: SyncIO.newRev(),
                                             device: SyncIO.deviceID, modified: .now)
-                    try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: oldInk,
-                                                beforePage: pageBytes, afterInk: bytes, afterPage: record)
+                    let receipt = try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: oldInk,
+                                                               beforePage: pageBytes, afterInk: bytes, afterPage: record)
                     // La paire a été confirmée : seulement maintenant publier la nouvelle base.
                     documents[i].slides[j] = next
                     bases[docID]?.pages[id] = record
+                    bases[docID]?.seen[id.uuidString + ".json"] = receipt
                     inkHashes[id] = hash
                     bases[docID]?.baseInk[id] = final
                     pendingInk[docID]?[id] = nil

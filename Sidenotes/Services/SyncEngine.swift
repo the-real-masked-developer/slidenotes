@@ -413,17 +413,34 @@ enum SyncIO {
     }
 
     static func writeData(_ data: Data, to url: URL) throws {
+        _ = try writeDataStamped(data, to: url, captureDate: false)
+    }
+
+    /// Lire la date sous la même coordination que l'écriture : ne pas
+    /// acquitter une modification distante arrivée ensuite.
+    private static func writeDataStamped(_ data: Data, to url: URL, captureDate: Bool = true) throws -> Date? {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var coordinationError: NSError?
         var writeError: Error?
         var wrote = false
+        var writtenDate: Date?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { u in
-            do { try data.write(to: u, options: .atomic); wrote = true }
+            do {
+                try data.write(to: u, options: .atomic)
+                if captureDate { writtenDate = modificationDate(u) }
+                wrote = true
+            }
             catch { writeError = error }
         }
         if let error = coordinationError { throw error }
         if let error = writeError { throw error }
         guard wrote else { throw CocoaError(.fileWriteUnknown) }
+        return writtenDate
+    }
+
+    static func writeStamped<T: Encodable>(_ value: T, to url: URL) -> (written: Bool, date: Date?) {
+        do { return (true, try writeDataStamped(JSONEncoder().encode(value), to: url)) }
+        catch { return (false, nil) }
     }
 
     @discardableResult

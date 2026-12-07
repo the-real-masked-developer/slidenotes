@@ -561,3 +561,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - RG-97 CI 47830637281 : compilation XCTest interrompue, `EditorRemoteCapture.swift:112`, code CocoaError.fileWriteNoSuchFile inexistant. Remplacé par `.fileNoSuchFile`, garde de destination inchangée ; nouvelle CI nécessaire. RG-94 seul : IPA 47828925806 verte.
 
 - RG-95 consolidation : journal binaire (lecture tolérante de l'ancien candidat JSON), carnet conservé en lecture seule si reprise bloquée, sauvegarde automatique redemandée après récupération. XCTest du premier trait sans fichier préalable ajouté. CI et appareil non vérifiés.
+
+- RG-97 consolidation : dates d'écriture capturées sous coordination et acquittement ciblé dans le store ; pas de scan de dates à chaque sauvegarde ni acquittement de pages distantes non consultées. Une date manquante force la vérification suivante. CI et appareil non vérifiés.

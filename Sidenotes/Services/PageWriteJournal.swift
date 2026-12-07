@@ -29,22 +29,25 @@ enum CoordinatedPairJournal {
         return try JSONDecoder().decode(Record.self, from: data)
     }
 
+    @discardableResult
     static func commit(_ record: Record, ink: URL, page: URL, journal: URL,
-                       afterInkWrite: () throws -> Void = {}) throws {
+                       afterInkWrite: () throws -> Void = {}) throws -> Date? {
         guard try readExisting(journal) == nil else { throw CocoaError(.fileWriteUnknown) }
-        try apply(record, ink: ink, page: page, journal: journal, stage: true, afterInkWrite: afterInkWrite)
+        return try apply(record, ink: ink, page: page, journal: journal, stage: true, afterInkWrite: afterInkWrite)
     }
 
-    static func recover(_ record: Record, ink: URL, page: URL, journal: URL) throws {
+    @discardableResult
+    static func recover(_ record: Record, ink: URL, page: URL, journal: URL) throws -> Date? {
         try apply(record, ink: ink, page: page, journal: journal, stage: false, afterInkWrite: {})
     }
 
     private static func apply(_ record: Record, ink: URL, page: URL, journal: URL, stage: Bool,
-                              afterInkWrite: () throws -> Void) throws {
+                              afterInkWrite: () throws -> Void) throws -> Date? {
         let fm = FileManager.default
         var coordinationError: NSError?
         var failure: Error?
         var completed = false
+        var writtenDate: Date?
         // Une seule coordination locale des deux destinations, sans coordination imbriquée.
         NSFileCoordinator().coordinate(writingItemAt: ink, options: .forReplacing,
                                         writingItemAt: page, options: .forReplacing,
@@ -70,6 +73,7 @@ enum CoordinatedPairJournal {
                 if !afterInk { try record.afterInk.write(to: inkURL, options: .atomic) }
                 try afterInkWrite()
                 if !afterPage { try record.afterPage.write(to: pageURL, options: .atomic) }
+                writtenDate = try? pageURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
                 completed = true
             } catch { failure = error }
         }
@@ -78,6 +82,7 @@ enum CoordinatedPairJournal {
         guard completed else { throw CocoaError(.fileWriteUnknown) }
         // Un journal impossible à retirer reste idempotent et sera rejoué.
         try fm.removeItem(at: journal)
+        return writtenDate
     }
 }
 
@@ -99,12 +104,13 @@ enum PageWriteJournal {
         notebook.appendingPathComponent(page.uuidString + "-drawing.pk")
     }
 
+    @discardableResult
     static func commit(notebook: URL, page: UUID, beforeInk: Data?, beforePage: Data,
-                       afterInk: Data, afterPage: StoredPage) throws {
+                       afterInk: Data, afterPage: StoredPage) throws -> Date? {
         guard afterPage.slide.id == page else { throw CocoaError(.fileWriteUnknown) }
         let record = CoordinatedPairJournal.Record(beforeInk: beforeInk, beforePage: beforePage,
             afterInk: afterInk, afterPage: try JSONEncoder().encode(afterPage))
-        try CoordinatedPairJournal.commit(record, ink: inkURL(notebook, page),
+        return try CoordinatedPairJournal.commit(record, ink: inkURL(notebook, page),
             page: SyncIO.pageURL(notebook, page), journal: location(notebook, page))
     }
 
