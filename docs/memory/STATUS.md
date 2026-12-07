@@ -1,5 +1,11 @@
 # État du projet
 
+## Consolidation des branches ChatGPT — 07/12/2026
+- Inventaire de 44 branches `chatgpt/*` : 20 têtes déjà ancêtres de main 46ad3f5 ; 20 têtes (#82 comprise) couvertes par P1 d50b9e5 ; 4 exceptions : CI #81, variante RG-93 isolée, P2 observation/index, ancienne QA documentaire.
+- QA `1ff7a08` : deux commits documentaires seulement, PR #83 conflictuelle sur la mémoire. Résolution explicite en préservant les textes récents et les deux entrées historiques ; aucun ancien état présenté comme actuel. Fusion dans la branche CI, pas dans main.
+- P2 `9ba865e` : deux commits propres, un commit de retard sur #82 ; ne pas fusionner avant P1. CI UI 47900330424 startup_failure, IPA 47900330476 en attente au relevé. Conserver la branche et réconcilier RG-102 avant validation.
+- #81 : échec du cache chaud (job 146932131817) avant exécution de QualityChecks, Bash 3.2/nounset et tableau vide. Correction eba43f9 : branches explicites cache hit/miss, toujours lancer les tests, --fresh uniquement en absence de cache. Huit cas shell avec stub validés localement ; test de régression ajouté. CI réelle à confirmer. Échec UI clavier antérieur non résolu. #82 non modifiée ; IPA et intégrité réussies, tests iPad encore incomplets au relevé.
+
 ## Relais et consolidation Git — 07/12/2026 (ChatGPT)
 - Demande utilisateur confirmée : reprise de la maintenance par ChatGPT ; anciennes branches Claude supprimables uniquement si intégrées. Règle durable dans `AGENTS.md` (commit 7af24b8 sur #81, non encore fusionné).
 - 22 PR ouvertes au départ ; #60, #62–#77, #79–#80 fermées comme remplacées après preuve Git que leurs 19 têtes sont ancêtres de #82 d50b9e5. #78 fermée après comparaison de son correctif RG-93 avec #82 (version modulaire, sérialisation corrigée) ; branche isolée conservée. Deux PR ouvertes : #82 candidat P1, #81 CI modulaire indépendante. Aucune fusion ni publication effectuée lors de cette consolidation.
@@ -494,3 +500,10 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - RG-65 : deux scénarios de création exacts préparés ; vérification de sélection, ouverture, unicité et propriétés après relance. Campagne ciblée uniquement trois tests de création après résolution de RG-64 ; compilation et résultats à vérifier. Pas de modification visible des sélecteurs, seuls identifiants/états d'accessibilité et résumé de tuile.
 
 - RG-66 (ChatGPT, 05/12 20:08) : .ips v189 reçu ; EXC_BAD_ACCESS dans Stack Guard, décodeur Swift récursif, premier cadre applicatif EditorScreen.editorSurface, puis photo sheets, sidebars, presentations. Correctif candidat sur la PR #58 existante : frontières AnyView stables et ciblées dans la composition de l'éditeur et des groupes de chrome, sans changement de hiérarchie visuelle, données, états ou gestes. Préserve RG-64/65. CI IPA + 3 parcours ciblés à relancer, appareil physique requis. Ne pas supprimer l'application ni les carnets.
+
+
+## Archive : point de reprise QA du 03/12/2026
+
+## Assurance qualité indépendante — 03/12/2026 (ChatGPT)
+- Branche `chatgpt/quality-assurance`, base `f2f2b3f373abc9d6e9f21eb665ac641065c0eaba`. Exigence confirmée : QA approfondie et benchmarks facultatifs, déclenchés à la demande, aucun allongement imposé au build normal. Contrôles rapides actuels conservés. Voir DECISIONS.md.
+- État : décision documentée ; aucun nouveau workflow ni test implémenté dans cette intervention. Prochaine étape : isoler les campagnes et valider leur indépendance du pipeline de publication ; reprendre les tests Claude sans les écraser, vérifier les cas limites avant de déclarer des bugs. Les tests sur appareils physiques restent distincts.

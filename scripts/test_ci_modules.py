@@ -52,6 +52,31 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(changed_paths("origin/main"), ["old.swift", "new.swift"])
         self.assertIn("--no-renames", command.call_args.args[0])
 
+    def test_workflow_native_cache_hit_and_miss(self):
+        # Exercise the actual shell blocks with a stub: always execute checks,
+        # only request a fresh compilation when there is no exact cache hit.
+        import os
+        import subprocess
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/ci-module.yml").read_text()
+        for target, label in (("quality", "QualityChecks"), ("share", "ShareChecks")):
+            step = workflow.split(f"- name: Compiler si nécessaire, exécuter {label}\n", 1)[1]
+            block = step.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
+            script = "python3() { printf '%s\\n' \"$@\"; }\n" + block
+            for hit in ("true", "false", "", None):
+                with self.subTest(target=target, hit=hit):
+                    env = dict(os.environ, RUNNER_TEMP="/tmp/with space")
+                    env.pop("HIT", None)
+                    if hit is not None:
+                        env["HIT"] = hit
+                    output = subprocess.check_output(
+                        ["bash", "-c", script], env=env, text=True).splitlines()
+                    expected = ["scripts/ci_modules.py", "run", "--target", target,
+                                "--cache-dir", "/tmp/with space/sidenotes-module-cache"]
+                    if hit != "true":
+                        expected.append("--fresh")
+                    self.assertEqual(output, expected)
+
     def test_exact_cache_key(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

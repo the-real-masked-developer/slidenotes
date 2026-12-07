@@ -84,3 +84,6 @@ Avant généralisation : CI du pilote verte, comparaison répétée à froid/cha
 coût du cache ; vérifier les deux cibles seules et un cas inconnu. Si le cache est plus lent,
 le retirer. Pour une livraison, compilation IPA et suite XCTest intégrale restent nécessaires ;
 validation iPad physique lorsqu'un comportement utilisateur est modifié.
+
+## 07/12/2026 — Régression cache chaud
+Le runner macOS a échoué avant QualityChecks (`args[@]: unbound variable`, job 146932131817). Les commandes utilisent désormais deux branches explicites sans tableau vide ; le cache chaud rejoue le test et le cache froid recompile. Huit combinaisons (deux cibles × hit, miss, valeur vide, variable absente) contrôlées avec un stub shell sur Linux, test de régression du bloc réel ajouté. Validation macOS et mesures réelles encore nécessaires.

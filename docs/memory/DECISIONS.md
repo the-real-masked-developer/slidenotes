@@ -239,3 +239,11 @@
 - RG-65 : tests par identifiants stables, choix réellement touchés (pas de configuration injectée), contrôle de l'UUID et résumé accessible issu des données du carnet après relance. Titre automatique pour les deux scénarios, le second n'ayant pas de titre spécifié. Aucun changement de design.
 
 - RG-66 : pour le débordement de pile du runtime Swift lors du décodage de types dans EditorScreen, utiliser des frontières d'effacement de type AnyView à quelques sous-arbres structurels stables (surface, groupes de présentations et chrome). Un getter some View seul ne borne pas la profondeur générique. Ne pas effacer les types des pages, des éléments ForEach, des traits ou des gestes individuellement ; états, préférences, identités explicites et ordre des modificateurs restent inchangés. Validation appareil et tests de géométrie indispensables ; pas de gain de performance revendiqué.
+
+## 2026-12-03 — Assurance qualité approfondie facultative (ChatGPT)
+- Exigence utilisateur confirmée : les nouveaux tests approfondis ne doivent pas rallonger les compilations ordinaires. Conserver les contrôles rapides existants et l'intégrité de la distribution.
+- Organisation retenue : workflows QA et benchmarks séparés, déclenchement à la demande, sans dépendance de la compilation ni de la publication, sans fabriquer ni publier d'IPA. Choix de la référence à tester. Pas de lancement automatique lourd ni de nouveaux services payants.
+- Les résultats et régressions sont documentés séparément ; aucun résultat ne doit être présenté comme vérifié sans preuve. Les défauts critiques confirmés sont signalés avant une livraison, sans transformer la campagne approfondie en étape obligatoire du pipeline.
+- Statut : exigence confirmée, implémentation à réaliser et vérifier. Préserver les tests et changements de Claude.
+
+- 07/12/2026 — Récupération historique de la décision QA dans le cadre de la consolidation ; l'état d'implémentation du 03/12 n'est pas un état courant. Les contrôles de livraison restent obligatoires.
