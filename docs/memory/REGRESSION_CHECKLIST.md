@@ -124,3 +124,5 @@
 - RG-84 : conserver les mêmes objets observables et sources d'état, attributs MainActor/Observation, ordre des modificateurs et gestes, signatures et formats ; ne pas remplacer PencilKit ni ajouter de couche de rendu. Tous les modules purs doivent être compilés par QualityChecks ; ne retirer aucune assertion. Vérifier la compilation Release et tous les groupes UI avant intégration.
 
 - RG-85 : aucune mutation des piles d'historique hors du contrôleur ; conserver 100 pas, branche redo et persistance après undo/redo. Les dimensions et l'index du layout doivent rester cohérents ; préserver les pages clavier épinglées. Libérer un cache par UUID sans toucher les autres ; ne pas mémoriser les médias indisponibles. Préserver toutes les clés et migrations de réglages, tester plusieurs onglets et réouverture.
+
+- RG-86 : conserver les assertions RG-77 (trois positions stables, centre visible, toucher unique, sélection et persistance), budget explicite et borné. ANN-01 exige un carnet sans couverture, panneau fermé, stylo actif, un seul trait réel, puis undo/redo. Ne pas transformer une intermittence en succès sans preuve.

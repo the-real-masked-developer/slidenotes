@@ -57,9 +57,13 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(title)
         if !cover {
-            // Sans page de couverture : la première page (à écrire) est visible tout de suite.
+            // Ne pas dessiner par erreur sur une couverture si l'élément AX tarde à apparaître.
             let sw = app.switches["Page de couverture"].firstMatch
-            if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
+            guard sw.waitForExistence(timeout: 15) else {
+                XCTFail("Interrupteur de couverture absent")
+                return false
+            }
+            setSwitch(sw, on: false, "Sans page de couverture")
         }
         if keyboard {
             let tile = app.buttons["Écriture clavier"].firstMatch
@@ -293,18 +297,22 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(finger.waitForExistence(timeout: 5))
         setSwitch(finger, on: true, "Dessiner avec le doigt")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()       // ferme le panneau
+        XCTAssertTrue(waitUntilGone(finger, timeout: 15), "Le panneau d'options ne doit plus intercepter le geste")
         let pen = app.buttons["Stylo"].firstMatch
+        XCTAssertTrue(pen.waitForExistence(timeout: 8))
         if !pen.isSelected { pen.tap() }              // déjà choisi : le toucher ouvrirait ses options
+        XCTAssertTrue(waitUntil(15) { pen.isSelected }, "Le stylo est actif avant de dessiner")
         let undo = app.buttons["editor.undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertFalse(undo.isEnabled, "ANN-01 : rien à annuler dans un carnet neuf")
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
         let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6))
         a.press(forDuration: 0.05, thenDragTo: b)
-        let enabled = NSPredicate(format: "isEnabled == true")
-        expectation(for: enabled, evaluatedWith: undo)
-        waitForExpectations(timeout: 8)
+        // Un seul trait réel : aucun retry du geste ni injection de dessin.
+        // L'attente couvre aussi la lenteur des requêtes AX constatée dans les logs.
+        let didDraw = waitUntil(25) { undo.exists && undo.isEnabled }
         shot("carnet-trait")
+        XCTAssertTrue(didDraw, "ANN-01 : le trait réel active Annuler")
         undo.tap()
         let redo = app.buttons["editor.redo"]
         waitUntil(5) { undo.exists && !undo.isEnabled && redo.exists && redo.isEnabled }
@@ -566,50 +574,63 @@ final class SidenotesUITests: XCTestCase {
     private func selectCreationOption(_ id: String) {
         let option = app.buttons[id].firstMatch
         let form = app.scrollViews["newNotebook.form"].firstMatch
-        // Un élément partiellement visible peut être déclaré hittable par XCTest.
-        // Placer son centre dans la zone utile et attendre l'arrêt du défilement.
         guard form.waitForExistence(timeout: 5) else {
             XCTFail("Formulaire de création absent : \(id)")
             return
         }
-        func centerIsVisible() -> Bool {
-            guard option.exists, option.isHittable else { return false }
-            let frame = option.frame
-            let viewport = form.frame.insetBy(dx: 6, dy: 30)
-            return !frame.isEmpty && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
-        }
-        for _ in 0..<12 {
-            if centerIsVisible() { break }
-            let above = option.exists && option.frame.midY < form.frame.minY + 30
-            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
-            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
-            start.press(forDuration: 0.05, thenDragTo: end)
-        }
-        var previousFrame = CGRect.null
-        var consecutiveStableSamples = 0
-        let settled = waitUntil(12) {
-            guard centerIsVisible() else {
-                previousFrame = .null
-                consecutiveStableSamples = 0
-                return false
-            }
-            let current = option.frame
-            if !previousFrame.isNull,
-               abs(current.midX - previousFrame.midX) < 1,
-               abs(current.midY - previousFrame.midY) < 1 {
-                consecutiveStableSamples += 1
+
+        // RG-86 : les requêtes AX du simulateur peuvent prendre plusieurs secondes.
+        // Une attente XCTest de 12 s ne garantissait même pas trois échantillons.
+        // Lire le cadre une seule fois par échantillon, conserver la marge utile,
+        // exiger trois positions stables et ne jamais retoucher une option.
+        let deadline = ProcessInfo.processInfo.systemUptime + 45
+        var viewport = form.frame.insetBy(dx: 6, dy: 30)
+        var previousFrame: CGRect?
+        var stableSamples = 0
+        var scrolls = 0
+        var lastFrame = CGRect.null
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let exists = option.exists
+            let frame = exists ? option.frame : .null
+            lastFrame = frame
+            let visible = exists && !frame.isEmpty && !frame.isNull
+                && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+                && option.isHittable
+            if visible {
+                if let previous = previousFrame,
+                   abs(frame.midX - previous.midX) < 1,
+                   abs(frame.midY - previous.midY) < 1 {
+                    stableSamples += 1
+                } else {
+                    stableSamples = 1
+                }
+                previousFrame = frame
+                if stableSamples >= 3 {
+                    option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    XCTAssertTrue(waitUntil(15) { option.isSelected }, "Option sélectionnée : \(id)")
+                    return
+                }
             } else {
-                consecutiveStableSamples = 0
+                previousFrame = nil
+                stableSamples = 0
+                // Si le cadre est déjà dans la zone utile, attendre sa disponibilité
+                // plutôt que faire défiler un élément temporairement non hittable.
+                let centerInside = exists && !frame.isEmpty && !frame.isNull
+                    && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+                if !centerInside && scrolls < 12 {
+                    let above = exists && !frame.isNull && frame.midY < viewport.minY
+                    let from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
+                    let to = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
+                    from.press(forDuration: 0.05, thenDragTo: to)
+                    scrolls += 1
+                    viewport = form.frame.insetBy(dx: 6, dy: 30)
+                }
             }
-            previousFrame = current
-            return consecutiveStableSamples >= 2
+            // Intervalle entre mesures, pas une hypothèse sur la fin d'une animation.
+            Thread.sleep(forTimeInterval: 0.25)
         }
-        guard settled else {
-            XCTFail("Option non stabilisée dans le formulaire : \(id), cadre \(option.frame), formulaire \(form.frame)")
-            return
-        }
-        option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(waitUntil(8) { option.isSelected }, "Option sélectionnée : \(id)")
+        shot("rg86-option-non-stabilisee-" + id)
+        XCTFail("Option non stabilisée dans le formulaire : \(id), cadre \(lastFrame), zone utile \(viewport), échantillons stables \(stableSamples), défilements \(scrolls)")
     }
 
     private func libraryNotebookIDs() -> Set<String> {
