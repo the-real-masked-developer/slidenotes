@@ -1,6 +1,12 @@
-# AGENTS.md — Règles communes (Claude + ChatGPT)
+# AGENTS.md — Gouvernance et continuité de Sidenotes
 
-Sidenotes est développé **à deux IA** (Claude et ChatGPT) pour un seul utilisateur, étudiant, sans Mac. **GitHub est la source de vérité et la mémoire commune.** Ces règles valent pour les deux IA, à chaque intervention.
+Sidenotes a été développé par Claude et ChatGPT pour un seul utilisateur, étudiant, sans Mac. **GitHub est la source de vérité et la mémoire du projet.**
+
+## Relais de maintenance — 07/12/2026
+- Décision explicite de l'utilisateur : ChatGPT reprend le pilotage et la maintenance ; les contributions historiques de Claude sont préservées. Les règles de collaboration ci-dessous restent applicables en cas de reprise d'un travail à plusieurs.
+- Une seule PR active par chantier cohérent ; les étapes intermédiaires sont des commits. Fermer une PR remplacée uniquement après vérification de son historique ou de l'équivalence de son correctif, documenter la PR de référence et conserver ses branches tant que le candidat n'est pas intégré à `main`.
+- Suppression des anciennes branches Claude autorisée seulement lorsque leur tête courante est un ancêtre de `main`, après vérification de l'absence de PR active et de modification concurrente ; ne pas effacer de commit unique, de tag ni de release. Préserver les branches non intégrées.
+- Intégrer le candidat complet après compilation et tests pertinents réussis ; conserver l'historique Git (merge sans squash pour une chaîne de PR déjà consolidée). Pas de publication intermédiaire non demandée, ni de contournement de la CI.
 
 ## Avant d'intervenir
 1. Lire **ce fichier**, `CLAUDE.md` et la mémoire du projet dans `docs/memory/` :
