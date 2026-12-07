@@ -44,6 +44,8 @@ struct StoredNotebook: Codable, Equatable {
     var lectureTemplate: LectureTemplate?
     var pressureCurve: [Double]?
     var lectureNoteAppearance: LectureNoteAppearance?
+    var typingFont: String?
+    var typingSize: CGFloat?
     var format: Int?               // génération du format (NotebookFormat) ; absent = 1 (v1.0.147 et avant)
 
     init(_ d: ScanDocument, rev: String) {
@@ -63,13 +65,14 @@ struct StoredNotebook: Codable, Equatable {
         lectureTemplate = d.lectureTemplate
         pressureCurve = d.pressureCurve
         lectureNoteAppearance = d.lectureNoteAppearance
+        typingFont = d.typingFont; typingSize = d.typingSize
         format = NotebookFormat.current
         self.rev = rev; device = SyncIO.deviceID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, coverHex, folderID, defaultPaper, defaultTone, deletedAt, decks,
-             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve, lectureNoteAppearance
+             pageOrder, rev, device, slides, horizontal, landscape, favorite, coverFont, coverStyle, aiNotes, lectureLayout, aiInPanel, showSlideText, schemaText, coverLabel, captureRequest, lectureTemplate, format, keyboardFingerLasso, pressureCurve, lectureNoteAppearance, typingFont, typingSize
     }
 
     init(from decoder: Decoder) throws {
@@ -104,6 +107,8 @@ struct StoredNotebook: Codable, Equatable {
         lectureTemplate = try? c.decodeIfPresent(LectureTemplate.self, forKey: .lectureTemplate)
         pressureCurve = try? c.decodeIfPresent([Double].self, forKey: .pressureCurve)
         lectureNoteAppearance = try? c.decodeIfPresent(LectureNoteAppearance.self, forKey: .lectureNoteAppearance)
+        typingFont = try? c.decodeIfPresent(String.self, forKey: .typingFont)
+        typingSize = try? c.decodeIfPresent(CGFloat.self, forKey: .typingSize)
         format = try? c.decodeIfPresent(Int.self, forKey: .format)
     }
 
@@ -123,6 +128,7 @@ struct StoredNotebook: Codable, Equatable {
         d.lectureTemplate = lectureTemplate
         d.pressureCurve = pressureCurve
         d.lectureNoteAppearance = lectureNoteAppearance
+        d.typingFont = typingFont; d.typingSize = typingSize
         d.updatedAt = max(d.updatedAt, updatedAt)
     }
 }
@@ -133,6 +139,8 @@ struct StoredPage: Codable, Equatable {
     var rev: String
     var device: String
     var modified: Date
+    /// Pointeur optionnel ; les anciens clients continuent de lire le miroir .pk.
+    var inkSnapshotHash: String? = nil
 }
 
 // MARK: - Fusion à 3 voies
@@ -182,9 +190,11 @@ enum Merge {
         r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
-        r.photos = list(base: base.photos, ours: ours.photos, theirs: theirs.photos)
+        // Comparer des géométries canoniques : ne pas confondre une ancienne position avec une édition.
+        r.photos = list(base: base.aligningLecturePhotos().photos, ours: ours.aligningLecturePhotos().photos,
+                        theirs: theirs.aligningLecturePhotos().photos)
         r.blocks = list(base: base.blocks, ours: ours.blocks, theirs: theirs.blocks)
-        return r
+        return r.aligningLecturePhotos()
     }
 
     static func meta(base: StoredNotebook, ours: StoredNotebook, theirs: StoredNotebook, deleted: Set<UUID>) -> StoredNotebook {
@@ -209,6 +219,8 @@ enum Merge {
         pick(\StoredNotebook.lectureTemplate, base: base, ours: ours, into: &r)
         r.lectureNoteAppearance = LectureNoteAppearance.merged(base: base.lectureNoteAppearance, ours: ours.lectureNoteAppearance, theirs: theirs.lectureNoteAppearance)
         pick(\StoredNotebook.pressureCurve, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.typingFont, base: base, ours: ours, into: &r)
+        pick(\StoredNotebook.typingSize, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.captureRequest, base: base, ours: ours, into: &r)
         pick(\StoredNotebook.schemaText, base: base, ours: ours, into: &r)
         r.decks = list(base: base.decks, ours: ours.decks, theirs: theirs.decks)
@@ -271,6 +283,24 @@ enum Merge {
 
 // MARK: - Lecture / écriture coordonnées, conflits iCloud, présence
 
+/// Une absence de fichier n'est un dessin vierge que si aucune encre n'est annoncée
+/// et qu'aucun fichier différé n'est connu. Les deux états d'échec interdisent l'écriture.
+enum InkReadIssue: Equatable {
+    case unavailable, corrupt
+}
+
+enum InkReadResult {
+    case blank, loaded(PKDrawing), unavailable, corrupt
+
+    var issue: InkReadIssue? {
+        switch self {
+        case .blank, .loaded: return nil
+        case .unavailable: return .unavailable
+        case .corrupt: return .corrupt
+        }
+    }
+}
+
 enum SyncIO {
     static let deviceID: String = {
         let d = UserDefaults.standard
@@ -288,6 +318,47 @@ enum SyncIO {
         SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Une encre annoncée ne doit pas être remplacée ou fusionnée à partir d'un fichier
+    /// décalé par iCloud ou corrompu. Une empreinte absente (ancien carnet) autorise
+    /// toujours la lecture d'un PKDrawing valide, sans modifier son format.
+    static func verifiedDrawing(_ data: Data, expectedHash: String) throws -> PKDrawing {
+        guard !data.isEmpty, expectedHash.isEmpty || hash(data) == expectedHash else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return try PKDrawing(data: data)
+    }
+
+    static func hasDownloadPlaceholder(at url: URL) -> Bool {
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+        return FileManager.default.fileExists(atPath: placeholder.path)
+    }
+
+    static func readInk(at url: URL, expectedHash: String, snapshotHash: String? = nil) -> InkReadResult {
+        if let snapshotHash {
+            do {
+                return .loaded(try InkRevisionStore.committed(mirror: url, legacyHash: expectedHash, snapshotHash: snapshotHash).drawing)
+            } catch {
+                return (error as? CocoaError)?.code == .fileReadCorruptFile ? .corrupt : .unavailable
+            }
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            let code = (error as? CocoaError)?.code
+            if expectedHash.isEmpty, (code == .fileReadNoSuchFile || code == .fileNoSuchFile),
+               !hasDownloadPlaceholder(at: url) {
+                return .blank
+            }
+            return .unavailable
+        }
+        guard !data.isEmpty else { return .corrupt }
+        // Un fichier différent peut simplement précéder ou suivre ses métadonnées iCloud.
+        guard expectedHash.isEmpty || hash(data) == expectedHash else { return .unavailable }
+        do { return .loaded(try PKDrawing(data: data)) }
+        catch { return .corrupt }
+    }
+
     static func metaURL(_ dir: URL) -> URL { dir.appendingPathComponent("document.json") }
     static func pagesDir(_ dir: URL) -> URL { dir.appendingPathComponent("pages", isDirectory: true) }
     static func pageURL(_ dir: URL, _ id: UUID) -> URL { pagesDir(dir).appendingPathComponent("\(id.uuidString).json") }
@@ -302,18 +373,83 @@ enum SyncIO {
         return result
     }
 
+    /// Préparation complète, écritures atomiques unitaires, puis publication.
+    /// Aucun appel de publication si une entrée manque ou une écriture échoue.
+    /// Les fichiers déjà écrits restent récupérables : pas de rollback destructif
+    /// sur un stockage partagé. Ce n'est pas une transaction multi-fichiers iCloud.
+    static func commitMedia<T>(_ entries: [(url: URL, data: Data?)],
+                               publish: () -> T) throws -> T {
+        var seen = Set<URL>()
+        let prepared = try entries.map { entry -> (URL, Data) in
+            guard seen.insert(entry.url.standardizedFileURL).inserted else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return (entry.url, try requireMedia(entry.data))
+        }
+        for (url, data) in prepared { try writeData(data, to: url) }
+        return publish()
+    }
+
+    /// Un média sans octets encodés ne doit jamais devenir une référence persistante.
+    static func writeMedia(_ data: Data?, to url: URL) throws {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        try writeData(data, to: url)
+    }
+
+    /// Les deux médias sont validés avant la première écriture. Les destinations
+    /// sont des UUID neufs ; aucune référence n'est publiée avant le retour réussi.
+    /// En cas de panne du second fichier, conserver le premier pour récupération.
+    static func requireMedia(_ data: Data?) throws -> Data {
+        guard let data, !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return data
+    }
+
+    /// Lire tous les médias obligatoires avant de préparer une copie.
+    static func readRequiredMedia(at url: URL) throws -> Data {
+        try requireMedia(Data(contentsOf: url))
+    }
+
+    static func validateClipMedia(_ files: [String: Data], required: [String]) throws {
+        for name in required { _ = try requireMedia(files[name]) }
+    }
+
+    static func writePhotoPair(original: Data, cropped: Data?,
+                               originalURL: URL, croppedURL: URL) throws {
+        guard !original.isEmpty, let cropped, !cropped.isEmpty,
+              originalURL != croppedURL else { throw CocoaError(.fileWriteUnknown) }
+        try writeMedia(original, to: originalURL)
+        try writeMedia(cropped, to: croppedURL)
+    }
+
     static func writeData(_ data: Data, to url: URL) throws {
+        _ = try writeDataStamped(data, to: url, captureDate: false)
+    }
+
+    /// Lire la date sous la même coordination que l'écriture : ne pas
+    /// acquitter une modification distante arrivée ensuite.
+    private static func writeDataStamped(_ data: Data, to url: URL, captureDate: Bool = true) throws -> Date? {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var coordinationError: NSError?
         var writeError: Error?
         var wrote = false
+        var writtenDate: Date?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { u in
-            do { try data.write(to: u, options: .atomic); wrote = true }
+            do {
+                try data.write(to: u, options: .atomic)
+                if captureDate { writtenDate = modificationDate(u) }
+                wrote = true
+            }
             catch { writeError = error }
         }
         if let error = coordinationError { throw error }
         if let error = writeError { throw error }
         guard wrote else { throw CocoaError(.fileWriteUnknown) }
+        return writtenDate
+    }
+
+    static func writeStamped<T: Encodable>(_ value: T, to url: URL) -> (written: Bool, date: Date?) {
+        do { return (true, try writeDataStamped(JSONEncoder().encode(value), to: url)) }
+        catch { return (false, nil) }
     }
 
     @discardableResult
@@ -324,6 +460,26 @@ enum SyncIO {
 
     static func modificationDate(_ url: URL) -> Date? {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Une fusion de dessins sans base commune conserve les traits des deux
+    /// versions, mais ne peut pas déduire une intention de suppression.
+    /// La paire résultante doit toujours annoncer l'empreinte du dessin écrit.
+    static func resolvedInkConflict(current: Data, other: Data, page: StoredPage) throws -> (drawing: Data, page: StoredPage) {
+        let a = try InkRevisionStore.verifyMirror(current, page: page)
+        // Un hash vide et des traits présents peuvent être une ancienne version
+        // ou un téléchargement incomplet : ne pas résoudre automatiquement.
+        guard !page.inkHash.isEmpty || a.strokes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let b = try verifiedDrawing(other, expectedHash: "")
+        let merged = Merge.ink(base: PKDrawing(), ours: b, theirs: a)
+        let bytes = merged.dataRepresentation()
+        var next = page
+        next.inkHash = merged.strokes.isEmpty ? "" : hash(bytes)
+        next.inkSnapshotHash = InkRevisionStore.digest(bytes)
+        next.rev = newRev()
+        next.device = deviceID
+        next.modified = .now
+        return (bytes, next)
     }
 
     /// Versions en conflit créées par iCloud (deux appareils hors ligne qui écrivent le même fichier) :
@@ -352,23 +508,56 @@ enum SyncIO {
                 var mergedSuccessfully = false
                 if url.lastPathComponent == "document.json",
                    let a = try? JSONDecoder().decode(StoredNotebook.self, from: mine),
-                   let b = try? JSONDecoder().decode(StoredNotebook.self, from: other) {
+                   let b = try? JSONDecoder().decode(StoredNotebook.self, from: other),
+                   NotebookFormat.canWrite(stored: a.format), NotebookFormat.canWrite(stored: b.format) {
                     var empty = a; empty.pageOrder = []; empty.decks = []
                     var m = Merge.meta(base: empty, ours: b, theirs: a, deleted: [])
                     m.rev = newRev()
                     mergedSuccessfully = write(m, to: url)
                 } else if url.pathExtension == "json",
                           let a = try? JSONDecoder().decode(StoredPage.self, from: mine),
-                          let b = try? JSONDecoder().decode(StoredPage.self, from: other) {
+                          let b = try? JSONDecoder().decode(StoredPage.self, from: other), a.slide.id == b.slide.id,
+                          let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format),
+                          readInk(at: dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk"), expectedHash: a.inkHash, snapshotHash: a.inkSnapshotHash).issue == nil {
                     var empty = a.slide; empty.textBoxes = []; empty.images = []; empty.photos = []; empty.blocks = []
                     let merged = Merge.slide(base: empty, ours: b.slide, theirs: a.slide)
-                    mergedSuccessfully = write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
-                } else if url.pathExtension == "pk",
-                          let a = try? PKDrawing(data: mine), let b = try? PKDrawing(data: other) {
+                    if a.inkHash == b.inkHash, a.inkSnapshotHash == b.inkSnapshotHash {
+                        var record = StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now)
+                        record.inkSnapshotHash = a.inkSnapshotHash
+                        mergedSuccessfully = write(record, to: url)
+                    } else if let otherHash = b.inkSnapshotHash {
+                        // La métadonnée concurrente désigne sa propre encre ;
+                        // ne jamais acquitter ce conflit en ne fusionnant que le texte.
+                        do {
+                            let mirror = dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk")
+                            let currentInk = try CoordinatedPairJournal.readExisting(mirror)
+                            let currentDrawing = try InkRevisionStore.verifyMirror(currentInk, page: a)
+                            let otherDrawing = try InkRevisionStore.committed(mirror: mirror, legacyHash: b.inkHash,
+                                                                              snapshotHash: otherHash).drawing
+                            let drawing = Merge.ink(base: PKDrawing(), ours: otherDrawing, theirs: currentDrawing)
+                            let bytes = drawing.dataRepresentation()
+                            var record = StoredPage(slide: merged, inkHash: drawing.strokes.isEmpty ? "" : hash(bytes),
+                                                    rev: newRev(), device: deviceID, modified: .now)
+                            record.inkSnapshotHash = InkRevisionStore.digest(bytes)
+                            try PageWriteJournal.commit(notebook: dir, page: a.slide.id, beforeInk: currentInk,
+                                                        beforePage: mine, afterInk: bytes, afterPage: record)
+                            mergedSuccessfully = true
+                        } catch { /* attendre la révision, conserver les deux versions */ }
+                    }
+                } else if url.lastPathComponent.hasSuffix("-drawing.pk"),
+                          let id = UUID(uuidString: String(url.lastPathComponent.dropLast("-drawing.pk".count))),
+                          let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format) {
                     do {
-                        try writeData(Merge.ink(base: PKDrawing(), ours: b, theirs: a).dataRepresentation(), to: url)
+                        guard let pageBytes = try CoordinatedPairJournal.readExisting(pageURL(dir, id)) else {
+                            throw CocoaError(.fileReadNoSuchFile)
+                        }
+                        let current = try JSONDecoder().decode(StoredPage.self, from: pageBytes)
+                        guard current.slide.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                        let result = try resolvedInkConflict(current: mine, other: other, page: current)
+                        try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: mine, beforePage: pageBytes,
+                                                    afterInk: result.drawing, afterPage: result.page)
                         mergedSuccessfully = true
-                    } catch { /* laisser le conflit intact */ }
+                    } catch { /* conserver conflit et éventuel journal, ne jamais acquitter une paire incomplète */ }
                 }
                 if mergedSuccessfully { v.isResolved = true }
             }

@@ -311,7 +311,7 @@ Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (
   - Touche ailleurs pour revenir à ton outil. Le **lasso**, lui, sert à entourer des traits (et ce qu'ils contiennent).
 - **Annuler / Rétablir** : grisés quand il n'y a rien à annuler ; fonctionnent aussi pour ce que tu tapes au clavier.
   - **Raccourcis tactiles** : **2 tapes rapides à deux doigts** = annuler, **à trois doigts** = rétablir. Désactivable dans *⋯ › Carnet*.
-- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : *⋯ › Coller*. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. Dans ⋯, le bouton de collage natif iOS charge le contenu autorisé sans bloquer l'interface pendant le transfert.
+- **Copier, couper, coller** : sélectionne n'importe quoi (photo de diapo, image, zone de texte, tableau, encre au lasso), puis **📄 Copier** ou **✂️ Couper** dans sa mini-barre. Pour coller : maintiens une zone vide de la page, puis touche **Coller**. Ça marche sur la même page, sur une autre page, dans **un autre carnet** (même onglet ou autre onglet), et **vers d'autres apps** (Notes, Mail, GoodNotes… reçoivent l'image et le texte). Une image ou un texte copiés depuis une autre app se collent aussi. Ce qui est collé arrive sélectionné : glisse-le à sa place. iOS peut demander une autorisation lors du collage depuis une autre application.
 - **Icônes des objets toujours à la même taille** : la mini-barre et les poignées d'une photo, d'une image, d'un texte ou d'un tableau gardent la taille des icônes de la barre d'outils, quel que soit le zoom.
 - **Barres flottantes** : gris chaud uni, pour qu'elles se distinguent de la page.
 - **Bulles d'aide** : sur tablette, on ne peut pas survoler une icône. **Appuie longtemps** sur une icône pour voir son nom et à quoi elle sert.
@@ -336,8 +336,7 @@ Dans les **options du stylo** (touche l'icône du stylo à gauche des couleurs) 
 | Réglage | Effet |
 |---|---|
 | **Moteur : GPen T** (par défaut) | Le **moteur d'écriture maison** trace les trois stylos et le surligneur. |
-| **Moteur : Natif** | Tracé **natif** de l'iPad, sans aucun filtre. |
-| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. Grisé en Natif. |
+| **Lissage du trait** (0 à 100 %) | **0 %** : tracé brut. **100 %** : courbes très arrondies, comme dans GoodNotes. Aucun retard dans les deux cas. |
 | **Lignes droites** | Chaque trait devient une ligne droite, affichée en direct entre ton point de départ et la pointe. |
 
 Le moteur maison (GPen T) :
@@ -352,7 +351,7 @@ Le moteur maison (GPen T) :
 
 **Formes et traits droits** : trace, puis **garde le stylet immobile une demi-seconde**. Le trait devient une ligne droite, un cercle, un rectangle ou un triangle, tout de suite visible. **Sans lever le stylet**, comme dans Procreate, tu peux encore l'ajuster : pour une ligne, le départ reste fixe et la fin suit la pointe ; pour une forme, elle tourne et s'agrandit avec toi.
 
-**Choix du moteur** : dans les options du stylo, un sélecteur **Natif / GPen T** (GPen T par défaut). Couper la pression ou l'inclinaison fait passer par GPen T.
+**Moteur** : GPen T est le seul mode de tracé proposé. Les anciennes écritures restent lisibles et modifiables ; pression et inclinaison restent réglables.
 
 **Épaisseurs identiques** : l'épaisseur choisie est la même avec les deux moteurs et pour les trois stylos (bille, plume, pinceau) ; les pastilles montrent la vraie taille.
 
@@ -813,6 +812,46 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
+| 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
+| 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
+| 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
+| 07/12/2026 | RG-100 : lots de sauvegarde asynchrones et reprise locale. |
+| 07/12/2026 | RG-99 : sauvegarde d’encre asynchrone et reçus de publication. |
+| 07/12/2026 | RG-98 : révisions immuables d’encre et cohérence des exports. |
+| 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
+| 07/12/2026 | RG-97 : reçus d’écriture ciblés et suivi des modifications distantes. |
+| 07/12/2026 | RG-95 : journal de reprise binaire et protection en lecture seule. |
+| 07/12/2026 | RG-97 : persistance ciblée jusqu’au store et réconciliation d’ordre linéaire. |
+| 07/12/2026 | RG-96 : I/O série des captures et sondage de synchronisation hors fil principal. |
+| 07/12/2026 | RG-95 : journal local de reprise de l’encre et des métadonnées de page. |
+| 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
+| 07/12/2026 | RG-93 : conserver le ratio des cadres de cours lors de la sauvegarde et de la réouverture. |
+| 07/12/2026 | RG-93 : les diapos du mode cours gardent exactement les mêmes cadres, même après rognage ; les anciens cahiers s'alignent à l'ouverture sans modifier les photos. À vérifier sur iPad. |
+| 07/12/2026 | RG-92 : conserver le dessin effacé à la levée du Pencil, dans les deux modes de gomme ; attendre le rendu natif avant de le réafficher. |
+| 07/12/2026 | RG-91 : correction du rafraîchissement après effacements successifs en mode gomme normale (à vérifier sur iPad). |
+| 07/12/2026 | **#61 (candidat RG-82)** : une page photo ou IA n'est validée qu'après écriture de ses médias et confirmation de sauvegarde ; en cas d'erreur, l'éditeur reste ouvert, et Réessayer reprend la même page sans doublon. |
+| 06/12/2026 | **#61 (candidat RG-81)** : copier, couper, coller et dupliquer une sélection avec images ou diapos exigent tous les fichiers nécessaires ; si un fichier manque ou ne peut être écrit, le contenu d'origine reste intact. |
+| 06/12/2026 | **#61 (candidat RG-80)** : captures et conversions en diapos vérifient les deux fichiers avant d'ajouter la photo ; un rognage échoué ne modifie pas les réglages de la photo. L'image source d'une conversion est conservée pour l'annulation. |
+| 06/12/2026 | **#61 (candidat RG-79)** : insertion, collage et notes IA avec images libres exigent une écriture réussie avant ajout à la page ; message explicite en cas d'échec. Formats et qualité d'encodage inchangés. |
+| 06/12/2026 | **#61 (candidat RG-78)** : si une page d’encre est illisible ou attend iCloud, le carnet bloque temporairement l’édition et propose de réessayer la lecture. Aucun remplacement par une page vierge ; sauvegarde native refusée tant que l’encre n’est pas lisible. Validation iPad requise. |
+| 06/12/2026 | **#61 (candidat, protection de l’encre)** : une sauvegarde native ou une fusion distante refuse un fichier d’encre illisible ou incompatible avec son empreinte connue. Les formats existants restent lisibles ; validation CI et iCloud requise. |
+| 07/12/2026 | RG-89 : les pages vierges indépendantes ne déclenchent plus une fausse modification d’encre ; l’effacement réel reste enregistré. |
+| 07/12/2026 | **#61 (candidat RG-89)** : historique des seules modifications, sauvegarde ciblée, mises à jour locales du texte et des miniatures, moins d'allocations du rendu. Aucun changement de format ou de design. |
+| 07/12/2026 | **#61 (candidat RG-88)** : règles de pagination, transformations, caches, réglages, sauvegarde et synchronisation confiées aux composants dédiés ; une seule reconstruction après création de plusieurs pages clavier. |
+| 07/12/2026 | **#61 (candidat RG-87)** : état de l’encre, sélection, texte, sauvegarde, présence et traitements photo/IA isolés ; pipeline de rognage commun, aucune modification volontaire de l'interface ni des formats. |
+| 07/12/2026 | **#61 (candidat RG-86)** : fiabilisation des tests de création de carnet et de dessin sur simulateur chargé ; aucun changement volontaire de l'interface ni des données. |
+| 07/12/2026 | **#61 (candidat RG-85)** : layout, historique, caches et préférences isolés ; libération ciblée des images et écriture des seuls réglages modifiés. |
+| 07/12/2026 | **#61 (candidat RG-84)** : réorganisation interne de l'éditeur, de la bibliothèque, du rendu et des calculs par responsabilités ; aucun changement volontaire de l'interface ni des formats des carnets. |
+| 07/12/2026 | **#61 (candidat RG-83)** : le défilement ne parcourt plus toutes les pages du carnet et un trait ne relance que sa miniature ; ancien chemin de saisie natif retiré, anciennes encres toujours prises en charge. |
+| 06/12/2026 | **#59 (validation RG-77)** : test de choix du papier et de la couverture plus précis pendant le défilement du formulaire ; aucune modification de l’application ni des choix proposés. |
+| 06/12/2026 | **#59 (correctif candidat RG-75)** : zones tactiles distinctes pour Cours et Photo ; priorité aux extrémités fixes de la barre. Aucun changement de données ou de maquette. Validation CI et iPad requise. |
+| 06/12/2026 | **#59 (correctif compilation)** : découpage technique de la bibliothèque, sans modification de l'interface ni des gestes ; nouvelle compilation requise. |
+| 05/12/2026 | **#59 (candidat, consolidation)** : déplacer aussi un tableau en mode Texte via sa poignée ; la police du carnet est respectée par les styles intégrés. Annulation de geste et sécurité des données renforcées. |
+| 05/12/2026 | **#59 (candidat, étape 4)** : sélection multiple par balayage à deux doigts dans la bibliothèque et le volet Pages ; corbeille animée par glisser-déposer, dossiers restaurables avec leur contenu. Les dossiers restent dans la corbeille jusqu'à suppression définitive confirmée ; les carnets supprimés seuls gardent la durée de 30 jours. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 3)** : maintien-déplacement tableau hors texte, police/taille propres au carnet, gomme partielle plus robuste. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 2)** : barre fixe validée V2, disquette, collage par appui long. Tests et appareil requis. |
+| 05/12/2026 | **#59 (candidat, étape 1)** : moteur GPen T seul, déplacement des pages par identifiants stables, gribouillage plus accessible, insertion de tableau sans changer d'outil, retrait de la palette générique sur image/tableau. En attente de compilation et validation sur iPad. |
 | 05/12/2026 | **Correctif crash éditeur (candidat)** : stabilisation de l'ouverture des carnets neufs et existants, sans modification de l'interface ni des données. Validation sur iPad réel nécessaire. |
 | 05/12/2026 | **Correctif création (candidat)** : un seul interrupteur « Afficher bordures et fonds des notes » ; création du carnet complet en un enregistrement initial, ouverture après fermeture du formulaire, possibilité de réessayer l'enregistrement sans dupliquer le carnet. |
 | 05/12/2026 | **#55 (candidat)** : Prune directement comme icône principale, plus de dialogue d'icône lors de la configuration ; contrôle UIKit de collage couvrant toute sa zone, prise en charge du texte UTF-8. Ancien défaut Lavande devient Prune ; Lavande reste disponible. |
@@ -915,7 +954,7 @@ Sidenotes/
 | 30/11/2026 | Première version complète : photos de diapo posées sur la page, carnet façon GoodNotes, lasso avec redimensionnement, papiers, dossiers à icône, flashcards, IA (gratuite, compte ChatGPT ou API), synchro iCloud avec fusion des sessions simultanées, exports GoodNotes / PDF / PNG, compilation automatique. |
 
 ### GPen T — moteur expérimental
-Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'ancien moteur a été retiré ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
+GPen T est le seul moteur de tracé proposé ; les anciens dessins restent compatibles. GPen T utilise quatre épaisseurs personnalisables par type de stylo. Onze nouvelles collections d'encres sont intégrées, sans modifier les palettes personnelles. L'aperçu indique la largeur nominale à l'échelle du carnet (ou signale s'il est réduit pour tenir dans le panneau) ; la plume et le pinceau varient ensuite selon l'appui et l'orientation. Le lissage des stylos tient compte de plusieurs points voisins et des angles ; les variations de pression sont filtrées selon le temps pour limiter les à-coups. La plage nominale proposée est de 0,6 à 300 points pour les stylos (environ une demi-page A4, à vérifier sur appareil) ; la bille garde une épaisseur constante, la plume et le pinceau restent expressifs. Le surligneur conserve la couleur de l'encre manuscrite et les gestes distincts se superposent et s'intensifient ; repasser sans lever le Pencil garde la même opacité. L'opacité est réglable de 10 à 85 %. Le lasso sélectionne l'objet entier dès qu'il en touche une partie. Les performances et la fidélité visuelle restent à mesurer sur appareil.
 
 - **Marges clavier par page :** règle la largeur de la zone de texte dans la barre clavier, indépendamment des styles de paragraphe. Le réglage est enregistré avec la page, avec redistribution du texte et annulation/rétablissement.
 
@@ -951,3 +990,43 @@ Dans les options du stylo ou du surligneur, choisis **GPen T** ou **Natif**. L'a
 Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages et dossiers inclus, distinct du dossier source ; restauration en choisissant ce dossier. Les copies manuelles et avant mise à jour ne sont pas purgées. Les archives créées par cette version utilisent le format d’archive 2 (lecture des archives 1 maintenue). Prune est désormais intégrée comme icône principale au paquet, sans dialogue au premier lancement. Les anciens choix alternatifs Prune/Porcelaine sont conservés. Une installation utilisant l'ancienne icône principale Lavande passe à Prune à la mise à jour ; iOS ne distingue pas un ancien choix explicite de Lavande du défaut. Lavande reste sélectionnable dans Réglages. Validation appareil nécessaire.
 
 **Création de carnet** : dans le formulaire Cours avec diapos et le mode cours, une seule commande « Afficher bordures et fonds des notes » masque ou réaffiche les zones ensemble ; l'appui long par bloc conserve ses options individuelles. En cas d'échec d'enregistrement, le formulaire affiche l'erreur et Réessayer reprend le même carnet, sans duplication. Ne pas supprimer l'application en cas d'erreur.
+
+
+**Enregistrement d'une page photo ou IA** : si une erreur apparaît après Valider, garde l'éditeur ouvert et réessaie lorsque le stockage est accessible. Ne supprime pas les fichiers du carnet. La synchronisation sur un second appareil reste à vérifier.
+
+### Candidat d’intégration RG-90
+Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encre indisponible bloque l’édition, les médias sont écrits avant publication de leurs références, et l’historique et la sauvegarde restent différentiels. Validation conjointe en CI et sur appareil nécessaire avant publication stable.
+
+**Gomme normale — RG-91 :** un trait effacé doit disparaître immédiatement et rester invisible après la levée du Pencil, sans reprendre le stylo. La correction conserve le rendu de la page entre les effacements, puis remet la toile native à jour au changement d’outil. Vérification sur appareil nécessaire.
+
+**RG-92 — Gomme et plume :** après effacement, le dessin final reste affiché à la levée du Pencil, même lors du retour au stylo. Le retour à la toile native est conditionné à la fin de son rendu ; si elle n’est pas prête, la composition reste visible. À vérifier sur iPad avec le scénario signalé.
+
+**RG-93 — Diapos alignées :** le modèle du cours fixe la taille et la position des cadres ; une photo de proportions différentes est centrée sans étirement ni nouveau rognage. Les anciens cadres valides sont réalignés à l'ouverture, les photos libres et notes restent en place.
+
+**RG-94 — Enregistrement ciblé :** les modifications courantes sont suivies par page, sans comparer tout le carnet à chaque sauvegarde lorsque la référence est confirmée. Les cas complexes et les reprises conservent une vérification complète. À vérifier sur iPad.
+
+**RG-95 — Reprise d’enregistrement :** un journal local protège l’encre et les informations associées d’une interruption entre leurs écritures. Une divergence inattendue est conservée et signalée, sans remplacement automatique. À vérifier sur appareil.
+
+**RG-96 — Réactivité :** les écritures des nouvelles photos de cours et la consultation périodique de la synchronisation utilisent une file d’E/S dédiée ; le placement est vérifié après enregistrement. À vérifier sur iPad.
+
+**RG-97 — Sauvegarde ciblée jusqu’au stockage :** les pages concernées sont retrouvées par UUID et seules leurs données sont examinées en régime courant. À vérifier sur iPad.
+
+**RG-95 — Consolidation :** le journal local utilise un format binaire compact ; si une reprise exige une vérification, le carnet reste lisible mais protégé des modifications.
+
+**RG-97 — Synchronisation :** les dates des fichiers modifiés sont suivies lors de leur écriture, pour éviter de reparcourir tout le carnet à chaque enregistrement et préserver la détection des modifications distantes.
+
+**RG-95 — Conflit de synchronisation :** la fusion d'un dessin doit désormais confirmer à la fois son fichier et ses métadonnées ; si une version ne peut être vérifiée, le conflit reste conservé.
+
+**RG-98 — Synchronisation de l’écriture :** une version vérifiée du dessin peut être utilisée même si les fichiers iCloud arrivent dans le désordre. Les exports refusent un dessin annoncé mais indisponible plutôt que produire une page vide. Des copies d’encre de récupération restent conservées ; à vérifier sur appareil.
+
+**RG-99 — Enregistrement sans interrompre l’écriture :** la sauvegarde courante d’une seule page d’encre utilise une file dédiée. Les opérations complexes conservent la vérification de sécurité. À vérifier sur iPad.
+
+**RG-100 — Sauvegardes de plusieurs pages :** l’enregistrement courant des notes, objets, texte et tableaux peut utiliser la file dédiée, avec reprise d’un lot interrompu. À vérifier sur iPad.
+
+**RG-101 — Entretien du stockage :** les anciennes révisions locales devenues inutiles sont conservées au moins 30 jours après leur détection, puis peuvent être supprimées. Sur iCloud, seules des copies locales déjà envoyées sont libérées ; aucune suppression des révisions distantes. Le quota iCloud ne diminue pas du seul fait de cette éviction. À vérifier sur appareil.
+
+**RG-100/101 — Sécurité :** les lots interrompus conservent leurs données ; le nettoyage protège aussi les pages orphelines et ne supprime que des révisions locales valides.
+
+**RG-100/101 — Sécurité de reprise :** si un autre appareil a modifié une page après une interruption, le journal reste disponible et la page distante n'est pas remplacée automatiquement. Un enregistrement différé pendant un geste est reprogrammé.
+
+**RG-102 — Reprise des sauvegardes :** une différence de représentation du même dossier ne doit plus empêcher la récupération d'un lot interrompu. Les vérifications d'intégrité et de conflit restent en place. À vérifier sur iPad.

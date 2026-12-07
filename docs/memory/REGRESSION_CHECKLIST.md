@@ -104,3 +104,68 @@
 - RG-65 : ne pas tester uniquement le chemin direct cours ou le carnet sans couverture. Tester les deux configurations exactes utilisateur depuis Nouveau carnet, titre vide, sélectionner réellement chaque option, confirmer ouverture et propriétés persistées après relance. Ne pas déduire une validation globale d'une campagne ciblée.
 
 - RG-66 : vérifier création et réouverture sur iPad physique avec l'IPA optimisée ; garder les frontières de types stables autour de l'éditeur, tester propagation de l'ancre du chrome fixe au volet Pages, ouverture/fermeture des présentations, barre flottante, sélection d'outil et état des onglets. Pas de migration ni réinitialisation de données.
+
+- RG-67/68/69 (#59) : jamais d'indices périmés après sauvegarde/merge ; réordonner par UUID et annuler si source/cible absente ; page active stable. Gomme multi-traits après sérialisation, pas uniquement dernier trait. GPen T seul pour nouveaux gestes, anciennes encres compatibles. Trois allers-retours, conserver tests négatifs manuscrits. Tableau sans autofocus ni changement d'outil, couleurs spécifiques et options des autres objets intactes. Validation physique obligatoire.
+
+- RG-70/71 (#59) : garder les frontières RG-66 ; trois groupes de chrome responsive avec Tableau/Galerie au centre, volet joint ; collage contextuel et permission système ; style d'insertion explicite et champs optionnels par carnet, pas d'écrasement global, texte existant intact ; déplacement et annulation de tableau en préservant les données. Gomme partielle multi-traits, modes, masques cumulés, export et sauvegarde ; tester sur iPad réel.
+
+- RG-72/73 : balayage strictement deux doigts, ne pas intercepter un tap/appui long/défilement à un doigt ; tester déplacement multiple après balayage, volet joint ; corbeille zone fixe avec cadre stable, aucune mutation hors cible, dossiers restaurables avec descendants et éléments individuellement supprimés inchangés, sauvegardes intactes et réduction de mouvement. Vérifier iCloud et appareils synchronisés.
+
+- RG-74 : vérifier compilation optimisée de la bibliothèque après refactorisation SwiftUI ; conserver la chaîne des présentations et alertes, le repère commun home, les préférences de cadres, sélection simple/multiple, glisser-déposer et importer. Ne pas déduire une validation physique d'une compilation verte.
+
+- RG-75 : les zones de Cours et Photo doivent rester séparées, accessibles et touchables quel que soit le défilement central. Tester l'accès direct aux réglages après réouverture d'un carnet et la persistance du choix OFF ; le menu alternatif ne remplace pas ce test. Vérifier portrait/paysage et petit écran sur appareil.
+
+- RG-77 : pour un formulaire avec carrousels et défilement imbriqués, isHittable seul ne garantit pas la visibilité du centre. Attendre la stabilité du cadre avant un toucher unique, conserver toutes les assertions de sélection et de persistance ; ne pas remplacer un parcours réel par une injection de préférence.
+
+- RG-83 : conserver l'intersection CGRect et les pages de saisie épinglées après indexation ; reconstruire les index avec les mutations de l'ordre et du layout. Tester limites du gap, orientations, zoom, anciens dessins et gestes ; invalidation globale conservatrice pour les mutations complexes ; ne pas présenter la CI comme un benchmark physique.
+
+- RG-83 complément : une chaîne de parents cyclique ne doit jamais bloquer le déplacement de dossier ; un trait d'une page ne change pas la révision de la voisine.
+
+- RG-84 : conserver les mêmes objets observables et sources d'état, attributs MainActor/Observation, ordre des modificateurs et gestes, signatures et formats ; ne pas remplacer PencilKit ni ajouter de couche de rendu. Tous les modules purs doivent être compilés par QualityChecks ; ne retirer aucune assertion. Vérifier la compilation Release et tous les groupes UI avant intégration.
+
+- RG-85 : aucune mutation des piles d'historique hors du contrôleur ; conserver 100 pas, branche redo et persistance après undo/redo. Les dimensions et l'index du layout doivent rester cohérents ; préserver les pages clavier épinglées. Libérer un cache par UUID sans toucher les autres ; ne pas mémoriser les médias indisponibles. Préserver toutes les clés et migrations de réglages, tester plusieurs onglets et réouverture.
+
+- RG-86 : conserver les assertions RG-77 (trois positions stables, centre visible, toucher unique, sélection et persistance), budget explicite et borné. ANN-01 exige un carnet sans couverture, panneau fermé, stylo actif, un seul trait réel, puis undo/redo. Ne pas transformer une intermittence en succès sans preuve.
+
+- RG-87 : préserver l'encre sélectionnée dans les snapshots, le cache clavier sale après refresh, la confirmation des empreintes uniquement sur succès, l'absence de lecture distante pendant les interactions, les réservations indépendantes et la déduplication IA. Ne pas supprimer les assertions historiques ni déduire une validation iCloud/Pencil de la CI.
+
+- RG-88 : aucun propriétaire ne dépend directement d'un autre propriétaire ou de NotebookEditorModel/LibraryStore/BackupManager. Conserver les ports non échappants, ne pas rappeler reload pendant pagination, préserver intégralement le texte si création impossible ; annulation sync sans dernier poll ; confirmation disque conditionnelle ; rendu uniquement sur cache miss ; choix de saisie et migrations intacts. Tests physiques et CI complète obligatoires.
+
+- RG-89 : ne pas perdre les clés supprimées/ajoutées ou les objets sélectionnés dans les deltas ; 100 pas et redo conservés. Référence de sauvegarde actualisée seulement après succès ; repli complet sur pending writes, structure et refresh. Invalidation locale observable et globale si nécessaire, annulation clavier forcée. Préserver ordre, couleurs, masques, opacité, résolution et budget raster ; tests existants intacts. Mesures physiques et intégration stockage obligatoires.
+
+- RG-89 : deux PKDrawing() indépendants ne sont pas une modification ; dessin non vide vers vide doit produire une écriture et un delta, même après confirmation. Préserver les tests historiques et les masques de gomme.
+
+
+- RG-76 : ne jamais accepter comme source d'une fusion une encre distante dont les octets ne correspondent pas à l'empreinte annoncée ; une archive doit refuser les dessins indécodables et les fichiers requis absents. Préserver la lecture des dessins anciens sans empreinte. Ne pas considérer le test du décodeur comme une validation de la récupération iCloud réelle.
+
+- RG-78 : un substitut de rendu vide ne doit jamais devenir base de fusion ou être écrit après lecture échouée. Bloquer les gestes et l'enregistrement du carnet, refuser l'archive et demander une nouvelle lecture. Vérifier récupération après synchronisation, sans écrasement du fichier original ; préserver anciens dessins valides sans empreinte.
+
+- RG-79 : une erreur d'encodage ou d'écriture d'image libre ne doit pas créer de référence ni de succès fictif ; préparer les médias d'un lot IA avant mutation de la page. Ne pas supprimer des fichiers potentiellement récupérables pendant un échec. Conserver encodage, alpha et noms historiques.
+
+- RG-80 : avant de publier une photo neuve, valider et écrire l'original et le rognage ; garder le fichier source d'une conversion pour Annuler. Libérer une réservation échouée, ne pas modifier la géométrie/OCR après échec de rognage. Ne pas supprimer un original récupérable lors d'une panne du second fichier. Vérifier les callbacks et la persistance distante dans le lot transactions.
+
+- RG-81 : ne jamais supprimer une sélection si la copie native n'a pas été préparée intégralement ; vérifier chaque image et les deux fichiers de chaque diapo. Ne pas finaliser la sélection ni publier la copie avant préparation réussie des médias. Refuser les clips incomplets/indécodables au lieu d'ignorer des objets ; tester anciennes sélections complètes et Annuler.
+
+- RG-82 : ne pas publier de nouvelle référence si un média obligatoire est absent ou si une écriture échoue. Ne jamais supprimer l'encre existante via l'ancien éditeur. Conserver l'UUID lors d'un réessai, ne fermer qu'après confirmation de la sauvegarde, ne pas appliquer prématurément une fusion de métadonnées. Les fichiers écrits avant une panne restent récupérables ; aucun rollback destructif.
+
+- RG-90 : vérifier les deux suites réunies, garder le blocage de lecture d’encre et le chemin de récupération, vérifier le couper-coller avec médias indisponibles et la confirmation de sauvegarde différentielle. Aucun test physique présumé.
+
+- RG-91 : après plusieurs traits, gomme normale un par un, aucun trait supprimé ne reste visible entre deux gestes ; vérifier dernier trait et dernier marqueur, annulation, changement d’outil et zoom, sans attendre une nouvelle écriture. Validation physique obligatoire.
+
+- RG-92 : plume, plusieurs traits, gomme, levée du Pencil, changement de plume, trait ailleurs. L’ancien trait ne doit réapparaître à aucun moment. Vérifier normal/partiel, absence de callback et gestes en cours, dernier trait, annulation et stockage. Ne pas révéler une toile native avant préparation.
+
+- RG-93 : les cadres valides suivent exclusivement le template, sans translation générique, aspect source inchangé, centrage sans rognage, anciens fichiers sans nouveau champ lisibles, collisions conservées, photos libres inchangées ; vérifier recadrage, échange, réouverture, synchronisation et exports sur iPad.
+
+- RG-93 : aller-retour JSON exact du carnet aligné ; ancien JSON sans champ, champ invalide et photo libre doivent rester lisibles. Le ratio source et l'UUID restent inchangés.
+
+- RG-94/95 : suivre mutations par UUID/génération, repli complet sur structure ou reprise, journal avant écriture de la paire encre/JSON, comparaison exacte, refus de conflits et conservation des octets. Vérifier arrêt forcé, iCloud, réouverture, suppression du dernier trait, annuler/rétablir et archives. Aucun gain physique ou atomicité distribuée présumés.
+
+- RG-98 : vérifier ordre de livraison miroir/pointeur/révision, gomme du dernier trait, fichiers manquants/corrompus, anciens clients, conflits simultanés et exports. Aucun nettoyage de révision sans protocole sûr.
+
+- RG-100 : interruption au milieu d'un lot, reprise sans écraser une révision distante, texte redistribué et sauvegarde pendant une nouvelle frappe ; ne jamais confirmer un ticket périmé.
+
+- RG-101 : aucune suppression iCloud, conserver révisions actuelles, orphelines référencées, versions conflictuelles et journaux. Ne supprimer que les blobs locaux générés et vérifiés ; échec d’une lecture bloque le lot de maintenance. Vérifier éviction/réhydratation sur iCloud réel.
+
+- RG-100/101 : réintégrer la référence récupérée sans écraser un changement plus récent ; empêcher déplacement de bibliothèque avec journal bloqué ; jamais de ramassage via symlink, fichier non PencilKit ou catalogue incomplet.
+
+- RG-102 : rejouer un lot créé avec URL sans marqueur de répertoire via URL de répertoire ; rejet d'un journal copié vers un autre carnet, octets conservés. ANN-01 : un seul trait, annulation et rétablissement vérifiés avant capture, timeout capture = échec CI conservé.

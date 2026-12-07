@@ -57,9 +57,13 @@ final class SidenotesUITests: XCTestCase {
         field.tap()
         field.typeText(title)
         if !cover {
-            // Sans page de couverture : la première page (à écrire) est visible tout de suite.
+            // Ne pas dessiner par erreur sur une couverture si l'élément AX tarde à apparaître.
             let sw = app.switches["Page de couverture"].firstMatch
-            if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
+            guard sw.waitForExistence(timeout: 15) else {
+                XCTFail("Interrupteur de couverture absent")
+                return false
+            }
+            setSwitch(sw, on: false, "Sans page de couverture")
         }
         if keyboard {
             let tile = app.buttons["Écriture clavier"].firstMatch
@@ -219,6 +223,15 @@ final class SidenotesUITests: XCTestCase {
             typed += b
             Thread.sleep(forTimeInterval: i % 2 == 0 ? 1.5 : 4)        // pauses : historique, enregistrements
         }
+        // Un changement de taille suivi d'une frappe ne doit pas revenir à la valeur précédente.
+        let size = app.buttons["keyboard.size"].firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.tap()
+        let preset = app.buttons["24"].firstMatch
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.45)).tap()
+        XCTAssertTrue(waitUntil(5) { (size.value as? String) == "24" }, "Taille explicitement choisie")
         let value = (editor.value as? String) ?? ""
         shot("page-clavier-frappe")
         XCTAssertEqual(value.replacingOccurrences(of: "\u{200B}", with: ""), typed, "RG-13 : texte intact après les enregistrements")
@@ -284,27 +297,41 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(finger.waitForExistence(timeout: 5))
         setSwitch(finger, on: true, "Dessiner avec le doigt")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()       // ferme le panneau
+        XCTAssertTrue(waitUntilGone(finger, timeout: 15), "Le panneau d'options ne doit plus intercepter le geste")
         let pen = app.buttons["Stylo"].firstMatch
+        XCTAssertTrue(pen.waitForExistence(timeout: 8))
         if !pen.isSelected { pen.tap() }              // déjà choisi : le toucher ouvrirait ses options
+        XCTAssertTrue(waitUntil(15) { pen.isSelected }, "Le stylo est actif avant de dessiner")
         let undo = app.buttons["editor.undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertFalse(undo.isEnabled, "ANN-01 : rien à annuler dans un carnet neuf")
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
         let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6))
         a.press(forDuration: 0.05, thenDragTo: b)
-        let enabled = NSPredicate(format: "isEnabled == true")
-        expectation(for: enabled, evaluatedWith: undo)
-        waitForExpectations(timeout: 8)
-        shot("carnet-trait")
+        // Un seul trait réel, aucun retry ni injection de dessin. Les boutons
+        // sont déjà localisés : un prédicat sur l'état évite les deux lectures
+        // AX synchrones (exists, isEnabled) par évaluation.
+        func waitEnabled(_ button: XCUIElement, _ enabled: Bool, timeout: TimeInterval) -> Bool {
+            let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == %@", NSNumber(value: enabled)), object: button)
+            return XCTWaiter.wait(for: [state], timeout: timeout) == .completed
+        }
+        // Vérifier le comportement avant d'appeler le service de capture du
+        // simulateur : un timeout de capture ne doit pas masquer l'assertion.
+        XCTAssertTrue(waitEnabled(undo, true, timeout: 25), "ANN-01 : le trait réel active Annuler")
+        XCTContext.runActivity(named: "ANN-01 — trait vérifié, capture") { _ in
+            shot("carnet-trait")
+        }
         undo.tap()
         let redo = app.buttons["editor.redo"]
-        waitUntil(5) { undo.exists && !undo.isEnabled && redo.exists && redo.isEnabled }
-        shot("carnet-apres-annuler")
-        XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
-        XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
+        let undone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == NO"), object: undo)
+        let redoAvailable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == YES"), object: redo)
+        XCTAssertEqual(XCTWaiter.wait(for: [undone, redoAvailable], timeout: 5), .completed,
+                       "ANN-01 : plus rien à annuler et Rétablir disponible après le seul trait")
+        XCTContext.runActivity(named: "ANN-01 — annulation vérifiée, capture") { _ in
+            shot("carnet-apres-annuler")
+        }
         redo.tap()
-        waitUntil(5) { undo.exists && undo.isEnabled }
-        XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
+        XCTAssertTrue(waitEnabled(undo, true, timeout: 5), "ANN-01 : le trait est revenu")
     }
 
     /// PAG-04, PAG-05, RG-17 : étiquette du titre de la couverture choisie avec aperçu, puis changée depuis le carnet.
@@ -431,11 +458,16 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
         openMore()
-        let paste = app.buttons["notebook.paste"].firstMatch
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil(8) { paste.isEnabled && paste.isHittable }, "Le contrôle natif accepte le texte copié")
+        XCTAssertFalse(app.buttons["notebook.paste"].exists, "Coller n'est plus dans les options")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.9)
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Coller")).firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 8), "Coller reste dans le menu contextuel de la page")
         paste.tap()
-        XCTAssertTrue(waitUntilGone(paste, timeout: 8), "Le contrôle natif remet les fournisseurs et ferme le volet")
+        // iOS peut demander l'autorisation de lire le presse-papiers externe.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
@@ -528,7 +560,18 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(created.waitForExistence(timeout: 10), "Le carnet créé est bien enregistré")
         created.tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
-        app.buttons["Mode cours"].firstMatch.tap()
+        // RG-75 : les deux commandes fixes restent distinctes et touchables après réouverture.
+        let lectureButton = app.buttons["editor.toolbar.lecture"].firstMatch
+        let photoButton = app.buttons["editor.toolbar.photo"].firstMatch
+        XCTAssertTrue(lectureButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(photoButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(lectureButton.isHittable && photoButton.isHittable)
+        XCTAssertEqual(lectureButton.label, "Mode cours")
+        XCTAssertEqual(photoButton.label, "Photographier une diapo sur cette page")
+        XCTAssertLessThanOrEqual(lectureButton.frame.maxX, photoButton.frame.minX)
+        lectureButton.tap()
+        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8),
+                      "Le bouton Cours ouvre ses réglages et non la caméra")
         let persisted = app.switches["lecture.noteFrames"].firstMatch
         for _ in 0..<4 where !persisted.isHittable { app.swipeUp() }
         XCTAssertTrue(persisted.waitForExistence(timeout: 8))
@@ -541,16 +584,63 @@ final class SidenotesUITests: XCTestCase {
     private func selectCreationOption(_ id: String) {
         let option = app.buttons[id].firstMatch
         let form = app.scrollViews["newNotebook.form"].firstMatch
-        // Défilement vertical du formulaire, en dehors des carrousels horizontaux.
-        XCTAssertTrue(form.waitForExistence(timeout: 5))
-        for _ in 0..<12 where !option.exists || !option.isHittable {
-            let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.78))
-            let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.25))
-            start.press(forDuration: 0.05, thenDragTo: end)
+        guard form.waitForExistence(timeout: 5) else {
+            XCTFail("Formulaire de création absent : \(id)")
+            return
         }
-        XCTAssertTrue(option.exists && option.isHittable, "Option visible : \(id)")
-        option.tap()
-        XCTAssertTrue(waitUntil(3) { option.isSelected }, "Option sélectionnée : \(id)")
+
+        // RG-86 : les requêtes AX du simulateur peuvent prendre plusieurs secondes.
+        // Une attente XCTest de 12 s ne garantissait même pas trois échantillons.
+        // Lire le cadre une seule fois par échantillon, conserver la marge utile,
+        // exiger trois positions stables et ne jamais retoucher une option.
+        let deadline = ProcessInfo.processInfo.systemUptime + 45
+        var viewport = form.frame.insetBy(dx: 6, dy: 30)
+        var previousFrame: CGRect?
+        var stableSamples = 0
+        var scrolls = 0
+        var lastFrame = CGRect.null
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let exists = option.exists
+            let frame = exists ? option.frame : .null
+            lastFrame = frame
+            let visible = exists && !frame.isEmpty && !frame.isNull
+                && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+                && option.isHittable
+            if visible {
+                if let previous = previousFrame,
+                   abs(frame.midX - previous.midX) < 1,
+                   abs(frame.midY - previous.midY) < 1 {
+                    stableSamples += 1
+                } else {
+                    stableSamples = 1
+                }
+                previousFrame = frame
+                if stableSamples >= 3 {
+                    option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    XCTAssertTrue(waitUntil(15) { option.isSelected }, "Option sélectionnée : \(id)")
+                    return
+                }
+            } else {
+                previousFrame = nil
+                stableSamples = 0
+                // Si le cadre est déjà dans la zone utile, attendre sa disponibilité
+                // plutôt que faire défiler un élément temporairement non hittable.
+                let centerInside = exists && !frame.isEmpty && !frame.isNull
+                    && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
+                if !centerInside && scrolls < 12 {
+                    let above = exists && !frame.isNull && frame.midY < viewport.minY
+                    let from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
+                    let to = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
+                    from.press(forDuration: 0.05, thenDragTo: to)
+                    scrolls += 1
+                    viewport = form.frame.insetBy(dx: 6, dy: 30)
+                }
+            }
+            // Intervalle entre mesures, pas une hypothèse sur la fin d'une animation.
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        shot("rg86-option-non-stabilisee-" + id)
+        XCTFail("Option non stabilisée dans le formulaire : \(id), cadre \(lastFrame), zone utile \(viewport), échantillons stables \(stableSamples), défilements \(scrolls)")
     }
 
     private func libraryNotebookIDs() -> Set<String> {

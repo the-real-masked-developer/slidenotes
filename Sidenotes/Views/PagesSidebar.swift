@@ -27,6 +27,9 @@ struct PagesSidebar: View {
     }
     private var liftedIDs: Set<UUID> { dragID.map(movingIDs) ?? [] }
     @State private var frames: [UUID: CGRect] = [:]
+    @State private var sweepFrames: [UUID: CGRect] = [:]
+    @State private var sweepActive = false
+    @State private var suppressSweepTapUntil = Date.distantPast
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private var orderedSelection: [UUID] { model.pageIDs.filter { selected.contains($0) } }
@@ -50,6 +53,11 @@ struct PagesSidebar: View {
                         ForEach(shown) { item in cell(index: item.index, id: item.id) }
                     }
                     .padding(12)
+                    .background(TwoFingerSelectionBridge(onSweep: selectSweep, onActive: { active in
+                        sweepActive = active
+                        suppressSweepTapUntil = Date().addingTimeInterval(active ? 2 : 0.35)
+                    }))
+                    .onPreferenceChange(SweepFramesKey.self) { sweepFrames = $0 }
                     .coordinateSpace(name: "pagesGrid")
                     .onPreferenceChange(ThumbFramesKey.self) { next in
                         // Figer les références pendant le geste : les offsets des voisins
@@ -96,6 +104,18 @@ struct PagesSidebar: View {
         }
     }
 
+    private func selectSweep(from: CGPoint, to: CGPoint) {
+        guard dragID == nil else { return }
+        let visible = Set(shown.map(\.id))
+        let hits = Set(sweepFrames.compactMap { id, rect in
+            visible.contains(id) && SweepMath.crosses(rect.insetBy(dx: -4, dy: -4), from: from, to: to) ? id : nil
+        }).subtracting(selected)
+        guard !hits.isEmpty else { return }
+        if !selecting { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        selecting = true
+        selected.formUnion(hits)
+    }
+
     // MARK: Réorganisation
 
     private func reorderGesture(_ id: UUID) -> some Gesture {
@@ -103,21 +123,22 @@ struct PagesSidebar: View {
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("pagesGrid")))
             .updating($lift) { value, state, _ in
                 // `.first` = appui en cours (pas encore « long ») ; `.second` = appui long réussi (puis glissé).
-                guard case .second(true, let drag) = value else { return }
+                guard !sweepActive, case .second(true, let drag) = value else { return }
                 if state == nil { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
                 let start = frames[id].map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
                 state = (id, drag?.location ?? state?.point ?? start)
             }
             .onEnded { value in
-                guard case .second(true, let drag?) = value,
+                guard !sweepActive, case .second(true, let drag?) = value,
                       hypot(drag.translation.width, drag.translation.height) >= 8,
-                      let gap = dropGap(at: drag.location, moving: id) else { return }
+                      let target = dropTarget(at: drag.location) else { return }
                 let ids = model.pageIDs
                 let moving = movingIDs(id)
-                let sources = IndexSet(ids.indices.filter { moving.contains(ids[$0]) })
-                guard !sources.isEmpty, ReorderMath.moving(ids, sources: sources, gap: gap) != ids else { return }
+                guard ReorderMath.movingIDs(ids, selected: moving, target: target.id, after: target.after) != ids else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(Motion.snappy) { model.movePages(fromOffsets: sources, toOffset: gap) }
+                withAnimation(Motion.snappy) {
+                    model.movePages(moving, relativeTo: target.id, after: target.after)
+                }
             }
     }
 
@@ -255,6 +276,7 @@ struct PagesSidebar: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    guard !sweepActive, Date() >= suppressSweepTapUntil else { return }
                     if selecting {
                         withAnimation(Motion.snappy) { if isOn { selected.remove(id) } else { selected.insert(id) } }
                     } else {
@@ -265,6 +287,7 @@ struct PagesSidebar: View {
                 .scaleEffect(liftedIDs.contains(id) ? 0.94 : 1)
                 .background(GeometryReader { g in
                     Color.clear.preference(key: ThumbFramesKey.self, value: [id: g.frame(in: .named("pagesGrid"))])
+                        .preference(key: SweepFramesKey.self, value: [id: g.frame(in: .global)])
                 })
                 // Maintenir puis glisser : réorganiser (un trait montre où la page sera déposée).
                 .gesture(reorderGesture(id), including: .all)

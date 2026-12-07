@@ -106,6 +106,20 @@ struct Slide: Codable, Identifiable, Equatable {
     }
     var isKeyboard: Bool { paper == PaperStyle.keyboard.rawValue }
 
+    /// Géométrie dérivée du modèle de cours, y compris pour les anciens carnets.
+    /// Les collisions historiques et les photos libres restent intactes.
+    func aligningLecturePhotos() -> Self {
+        guard let lecture else { return self }
+        let slots = lecture.frames.slots
+        let counts = Dictionary(grouping: photos.compactMap(\.slot), by: { $0 })
+        var result = self
+        for i in photos.indices {
+            guard let slot = photos[i].slot, slots.indices.contains(slot), counts[slot]?.count == 1 else { continue }
+            result.photos[i].alignInLectureFrame(slots[slot])
+        }
+        return result
+    }
+
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
     var allText: [String] {
         [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
@@ -142,10 +156,21 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var notesInBox: Bool?
     /// Cadre du mode cours occupé par la photo (page à cadres) ; nil = photo libre.
     var slot: Int?
+    /// Rapport du cadre, dérivé du template et recalculable à la lecture.
+    /// L'aspect de l'image source reste indépendant ; ancien format accepté.
+    var slotFrameAspect: CGFloat? = nil
+
+    mutating func alignInLectureFrame(_ rect: CGRect) {
+        guard slot != nil, rect.width > 0, rect.height > 0 else { return }
+        origin = rect.origin
+        width = rect.width
+        slotFrameAspect = rect.width / rect.height
+        rotation = nil
+    }
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
-    var imageHeight: CGFloat { width / max(aspect, 0.01) }
+    var imageHeight: CGFloat { width / max((slot != nil ? slotFrameAspect : nil) ?? aspect, 0.01) }
     var scale: CGFloat { width / Self.baseWidth }
     /// Taille de base du texte sous les photos, pour une photo pleine largeur (Réglages › Pages, 8 à 16 pt).
     static let captionSizeKey = "photo.captionSize"
@@ -366,7 +391,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
-        case textSize, notesSize, notesInBox, slot
+        case textSize, notesSize, notesInBox, slot, slotFrameAspect
     }
 
     init(from decoder: Decoder) throws {
@@ -390,6 +415,12 @@ extension SlidePhoto {
         notesSize = try c.decodeIfPresent(CGFloat.self, forKey: .notesSize)
         notesInBox = try c.decodeIfPresent(Bool.self, forKey: .notesInBox)
         slot = try? c.decodeIfPresent(Int.self, forKey: .slot)
+        // Valeur dérivée facultative : un ancien fichier ou une valeur invalide
+        // reste lisible et le cadre sera recalculé depuis le template.
+        if let ratio = try? c.decodeIfPresent(CGFloat.self, forKey: .slotFrameAspect),
+           ratio.isFinite, ratio > 0, slot != nil {
+            slotFrameAspect = ratio
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -407,6 +438,9 @@ extension SlidePhoto {
         try c.encodeIfPresent(notesSize, forKey: .notesSize)
         try c.encodeIfPresent(notesInBox, forKey: .notesInBox)
         try c.encodeIfPresent(slot, forKey: .slot)
+        if slot != nil, let ratio = slotFrameAspect, ratio.isFinite, ratio > 0 {
+            try c.encode(ratio, forKey: .slotFrameAspect)
+        }
     }
 }
 
@@ -661,6 +695,8 @@ struct ScanDocument: Codable, Identifiable, Equatable {
     var lectureTemplate: LectureTemplate? // mode cours : modèle des nouvelles pages à cadres (nil = ancien mode cours)
     var pressureCurve: [Double]? // nil : réponse historique linéaire
     var lectureNoteAppearance: LectureNoteAppearance?
+    var typingFont: String? = nil
+    var typingSize: CGFloat? = nil
 }
 
 /// Mode cours : modèle d'une page « à cadres ». Les diapos vont dans des cadres (1 à 4), les notes dans des
@@ -735,6 +771,7 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var parentID: UUID?
     var createdAt = Date()
     var favorite: Bool?
+    var deletedAt: Date? = nil       // racine d'un dossier mis à la corbeille, sans déplacer ses enfants
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }

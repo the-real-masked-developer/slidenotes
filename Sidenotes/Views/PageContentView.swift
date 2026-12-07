@@ -211,7 +211,13 @@ struct PhotoElementView: View {
         VStack(alignment: .leading, spacing: photo.spacing) {
             ZStack {
                 Color(white: 0.94)
-                if let image { Image(uiImage: image).resizable() }
+                if let image {
+                    if photo.slot != nil {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        Image(uiImage: image).resizable()
+                    }
+                }
             }
             .frame(width: photo.width, height: photo.imageHeight)
             .overlay(Rectangle().stroke(Color(white: 0.8), lineWidth: 0.5))

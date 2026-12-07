@@ -5,6 +5,113 @@ import PencilKit
 @testable import Sidenotes
 
 final class GPenTRasterTests: XCTestCase {
+
+    /// RG-91 : plusieurs traits effacés l'un après l'autre, sans quitter la gomme.
+    /// La composition ne doit jamais redonner la main à une toile native périmée.
+    @MainActor
+    func testRG91ObjectEraserKeepsCorrectPresentationBetweenGestures() throws {
+        let rows: [CGFloat] = [30, 60, 90]
+        var strokes: [PKStroke] = []
+        for y in rows {
+            var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+            for i in 0...20 {
+                let x = CGFloat(20 + i * 3)
+                let time = Double(i) * 0.01
+                samples.append((CGPoint(x: x, y: y), time, 4))
+            }
+            strokes.append(GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date()))
+        }
+        let original = PKDrawing(strokes: strokes)
+        let source = PageMarkerSource()
+        source.setDrawing(original)
+        XCTAssertFalse(source.needsComposite)
+        var transitions = 0
+        source.onPresentationChanged = { transitions += 1 }
+        var working = original
+        for (index, y) in rows.enumerated() {
+            let result = InkEraser.erase(working, coverage: InkEraser.coverage([CGPoint(x: 50, y: y)], width: 10), partial: false)
+            XCTAssertTrue(result.changed)
+            working = result.drawing
+            XCTAssertEqual(working.strokes.count, 2 - index)
+            source.setDrawing(working, holdingObjectErase: true)
+            XCTAssertTrue(source.holdsObjectErasePresentation)
+            XCTAssertTrue(source.needsComposite)
+            XCTAssertNil(source.erasure)
+            if let raster = source.writingRaster {
+                XCTAssertEqual(raster.rect, working.bounds.insetBy(dx: -4, dy: -4))
+                XCTAssertFalse(raster.rect.contains(CGPoint(x: 50, y: y)), "Le trait supprimé n'est plus dans le raster")
+            } else {
+                XCTAssertTrue(working.strokes.isEmpty, "Un trait restant doit être visible")
+            }
+            // Levée du stylet : actualisation du dessin final et masque nul.
+            source.commitErasure(working)
+            XCTAssertTrue(source.needsComposite, "Aucune réapparition de toile native entre effacements")
+            XCTAssertEqual(transitions, 1)
+        }
+        XCTAssertNil(source.writingRaster)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertEqual(transitions, 2)
+        source.setDrawing(original) // Annuler / rétablir restaure le modèle, pas le cache.
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertFalse(source.holdsObjectErasePresentation)
+    }
+
+    @MainActor
+    func testRG91ErasingLastMarkerDoesNotRevealNativeInkEarly() {
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 80, y: 30), 0.1, 4)]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let marker = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                            samples: points, created: Date())
+        let source = PageMarkerSource()
+        source.setDrawing(PKDrawing(strokes: [pen, marker]))
+        XCTAssertTrue(source.needsComposite)
+        var transitions = 0
+        source.onPresentationChanged = { transitions += 1 }
+        let final = PKDrawing(strokes: [pen])
+        source.setDrawing(final, holdingObjectErase: true)
+        XCTAssertEqual(source.committedCount, 0)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertNotNil(source.writingRaster)
+        XCTAssertEqual(transitions, 0)
+        source.setDrawing(final)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertEqual(transitions, 1)
+    }
+
+
+    @MainActor
+    func testRG92PartialErasureCommitsBeforeMaskRemoval() throws {
+        var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+        for i in 0...40 {
+            samples.append((CGPoint(x: CGFloat(20 + i * 2), y: 30), Double(i) * 0.01, 4))
+        }
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let original = PKDrawing(strokes: [pen])
+        let source = PageMarkerSource()
+        source.setDrawing(original)
+        let mask = InkEraser.coverage([CGPoint(x: 60, y: 30)], width: 14)
+        source.setErasure(mask)
+        XCTAssertTrue(source.needsComposite)
+        let result = InkEraser.erase(original, coverage: mask, partial: true)
+        XCTAssertTrue(result.changed)
+        let preview = try XCTUnwrap(source.writingRaster?.image)
+        source.commitErasure(result.drawing)
+        XCTAssertNil(source.erasure)
+        XCTAssertTrue(source.holdsObjectErasePresentation)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertTrue(source.matchesCommittedDrawing(result.drawing))
+        XCTAssertFalse(source.matchesCommittedDrawing(original))
+        XCTAssertFalse(source.writingRaster?.image === preview)
+        XCTAssertNotNil(source.writingRaster)
+        // Un rafraîchissement du même modèle n'abandonne pas la composition.
+        source.setDrawing(result.drawing)
+        XCTAssertTrue(source.needsComposite)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+    }
+
     @MainActor
     func testInkWidthAndSerialization() throws {
         for nib in [GPenTMath.Nib.ball, .fountain, .brush] {
@@ -418,6 +525,158 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 final class PageCompositionTests: XCTestCase {
     @MainActor
+    func testReviewMediaCommitPreflightAndPublicationBoundary() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let original = dir.appendingPathComponent("original")
+        let crop = dir.appendingPathComponent("crop.jpg")
+        let old = Data([1, 2, 3])
+        let fresh = Data([4, 5, 6])
+        try old.write(to: crop)
+        var published = 0
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (crop, nil)]) { published += 1 })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertThrowsError(try SyncIO.commitMedia([(crop, fresh), (crop, old)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        let impossible = crop.appendingPathComponent("child")
+        XCTAssertThrowsError(try SyncIO.commitMedia([(original, fresh), (impossible, fresh), (crop, fresh)]) { published += 1 })
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+        XCTAssertEqual(try Data(contentsOf: crop), old)
+        XCTAssertEqual(published, 0)
+        let result = try SyncIO.commitMedia([(original, fresh), (crop, fresh)]) {
+            published += 1
+            return true
+        }
+        XCTAssertTrue(result)
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(try Data(contentsOf: crop), fresh)
+
+        // La réussite des médias n'est pas une confirmation des métadonnées.
+        // Un document.json impossible doit propager false, pas un succès.
+        let confirmed = try SyncIO.commitMedia([(original, fresh)]) {
+            SyncIO.write(["page": "pending"], to: impossible)
+        }
+        XCTAssertFalse(confirmed)
+        XCTAssertEqual(try Data(contentsOf: original), fresh)
+    }
+
+    @MainActor
+    func testClipMediaRequiresEveryReferencedFile() throws {
+        let photo = UUID().uuidString
+        let image = UUID().uuidString
+        let required = [image + "-img", photo + "-photo", photo + "-photo-original"]
+        let bytes = Data([1, 2, 3])
+        var files = Dictionary(uniqueKeysWithValues: required.map { ($0, bytes) })
+        XCTAssertNoThrow(try SyncIO.validateClipMedia(files, required: required))
+        for name in required {
+            files[name] = nil
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = Data()
+            XCTAssertThrowsError(try SyncIO.validateClipMedia(files, required: required), name)
+            files[name] = bytes
+        }
+        XCTAssertNoThrow(try SyncIO.validateClipMedia([:], required: []), "Texte et encre sans médias")
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try SyncIO.readRequiredMedia(at: missing))
+    }
+
+    @MainActor
+    func testPhotoPairPreflightAndSecondWriteFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = directory.appendingPathComponent("original")
+        let cropped = directory.appendingPathComponent("crop.jpg")
+        let source = Data([1, 2, 3]), preview = Data([4, 5, 6])
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: nil,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: Data(), cropped: preview,
+                                                       originalURL: original, croppedURL: cropped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cropped.path))
+        let invalidCrop = original.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writePhotoPair(original: source, cropped: preview,
+                                                       originalURL: original, croppedURL: invalidCrop))
+        XCTAssertEqual(try Data(contentsOf: original), source, "La capture reste récupérable")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalidCrop.path))
+        try SyncIO.writePhotoPair(original: source, cropped: preview, originalURL: original, croppedURL: cropped)
+        XCTAssertEqual(try Data(contentsOf: original), source)
+        XCTAssertEqual(try Data(contentsOf: cropped), preview)
+    }
+
+    @MainActor
+    func testMediaWriteRejectsMissingBytesAndPreservesExistingFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("media.jpg")
+        let bytes = Data([1, 2, 3])
+        XCTAssertThrowsError(try SyncIO.writeMedia(nil, to: url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try SyncIO.writeMedia(bytes, to: url)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertThrowsError(try SyncIO.writeMedia(Data(), to: url))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        // Un fichier ne peut pas servir de répertoire parent : échec réel d'écriture.
+        let impossible = url.appendingPathComponent("child.jpg")
+        XCTAssertThrowsError(try SyncIO.writeMedia(bytes, to: impossible))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
+    func testInkReadStateDistinguishesMissingBlankAndCorrupt() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("page-drawing.pk")
+        let bytes = PKDrawing().dataRepresentation()
+        let expected = SyncIO.hash(bytes)
+        let placeholder = directory.appendingPathComponent(".page-drawing.pk.icloud")
+        if case .blank = SyncIO.readInk(at: url, expectedHash: "") {} else { XCTFail("Page réellement vierge") }
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        try Data([1]).write(to: placeholder)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: "").issue, .unavailable)
+        try FileManager.default.removeItem(at: placeholder)
+        let invalid = Data([0xff, 0x00, 0x7f])
+        try invalid.write(to: url)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: SyncIO.hash(invalid)).issue, .corrupt)
+        XCTAssertEqual(SyncIO.readInk(at: url, expectedHash: expected).issue, .unavailable)
+        XCTAssertEqual(try Data(contentsOf: url), invalid, "La lecture n'écrase jamais le fichier")
+        try bytes.write(to: url)
+        let restored = SyncIO.readInk(at: url, expectedHash: expected)
+        XCTAssertNil(restored.issue)
+        if case .loaded(let drawing) = restored {
+            XCTAssertTrue(drawing.strokes.isEmpty)
+        } else { XCTFail("Le fichier restauré doit être lisible") }
+        XCTAssertNil(SyncIO.readInk(at: url, expectedHash: "").issue)
+    }
+
+    @MainActor
+    func testVerifiedInkRejectsCorruptAndMismatchedPayloads() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...12).map {
+            (CGPoint(x: 20 + $0 * 2, y: 30), Double($0) * 0.01, 2)
+        }
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let written = PKDrawing(strokes: [stroke]).dataRepresentation()
+        let expected = SyncIO.hash(written)
+        let empty = PKDrawing().dataRepresentation()
+        let corrupt = Data([0xff, 0x00, 0x7f])
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: expected).strokes.count, 1)
+        XCTAssertEqual(try SyncIO.verifiedDrawing(written, expectedHash: "").strokes.count, 1,
+                       "Ancien carnet sans empreinte")
+        XCTAssertTrue(try SyncIO.verifiedDrawing(empty, expectedHash: "").strokes.isEmpty,
+                      "Un vrai dessin vide reste valide")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(empty, expectedHash: expected),
+                             "Un fichier valide mais décalé ne remplace pas l'encre annoncée")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(Data(), expectedHash: expected))
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: SyncIO.hash(corrupt)),
+                             "Une empreinte correcte ne suffit pas si le dessin est indécodable")
+        XCTAssertThrowsError(try SyncIO.verifiedDrawing(corrupt, expectedHash: ""))
+    }
+
+    @MainActor
     func testTransparentImageMarkerPreservesAlphaAndText() throws {
         // Le fond est déjà composé avec le PNG. Le facteur de fusion est
         // appliqué exactement une fois au pixel résultant, même dans un trou.
@@ -554,8 +813,36 @@ final class PageCompositionTests: XCTestCase {
         InkMask.hash(stroke, into: &a)
         InkMask.hash(masked, into: &b)
         XCTAssertNotEqual(a.finalize(), b.finalize())
+
+        // RG-68 : traverser plusieurs traits déjà enregistrés, pas uniquement le dernier.
+        let rows: [CGFloat] = [25, 55, 85]
+        var strokes: [PKStroke] = []
+        for (index, y) in rows.enumerated() {
+            var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+            for point in 0...40 {
+                let x = CGFloat(20 + point * 2)
+                let time = Double(point) * 0.01
+                samples.append((CGPoint(x: x, y: y), time, CGFloat(4)))
+            }
+            let created = Date(timeIntervalSince1970: Double(index + 1))
+            let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: created)
+            strokes.append(stroke)
+        }
+        let stored = try PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation())
+        let multiCut = InkEraser.coverage([CGPoint(x: 60, y: 12), CGPoint(x: 60, y: 98)], width: 14)
+        let multi = InkEraser.erase(stored, coverage: multiCut, partial: true)
+        XCTAssertTrue(multi.changed)
+        let saved = try PKDrawing(data: multi.drawing.dataRepresentation())
+        XCTAssertEqual(saved.strokes.count, 3)
+        for y in rows {
+            let rect = CGRect(x: 0, y: y - 10, width: 120, height: 20)
+            let image = saved.image(from: rect, scale: 1)
+            XCTAssertLessThan(try pixel(image, x: 60)[3], 0.03, "Ancien trait gommé durablement")
+            XCTAssertGreaterThan(try pixel(image, x: 30)[3], 0.5, "Partie non gommée conservée")
+        }
     }
 
+    @MainActor
     func testLegacyImagePlaneAndFontDecode() throws {
         let image = PageImage(center: CGPoint(x: 10, y: 10), width: 20, aspect: 1)
         XCTAssertEqual(image.plane, 2)
@@ -568,6 +855,37 @@ final class PageCompositionTests: XCTestCase {
         var modern = box
         modern.fontFamily = "Avenir Next"
         XCTAssertEqual(try JSONDecoder().decode(TextBox.self, from: JSONEncoder().encode(modern)).fontFamily, "Avenir Next")
+
+        // RG-71 : anciennes métadonnées lisibles, deux modifications indépendantes
+        // (police et taille) fusionnées, puis réouverture.
+        let doc = ScanDocument(id: UUID(), title: "Test", createdAt: .now, updatedAt: .now, slides: [])
+        let base = StoredNotebook(doc, rev: "base")
+        var ours = base
+        ours.typingFont = "Avenir Next"
+        var theirs = base
+        theirs.typingSize = 23
+        let merged = Merge.meta(base: base, ours: ours, theirs: theirs, deleted: [])
+        let roundTrip = try JSONDecoder().decode(StoredNotebook.self, from: JSONEncoder().encode(merged))
+        var reopened = doc
+        roundTrip.apply(to: &reopened)
+        XCTAssertEqual(reopened.typingFont, "Avenir Next")
+        XCTAssertEqual(reopened.typingSize, 23)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(roundTrip)) as? [String: Any])
+        legacy.removeValue(forKey: "typingFont")
+        legacy.removeValue(forKey: "typingSize")
+        let oldMeta = try JSONDecoder().decode(StoredNotebook.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(oldMeta.typingFont)
+        XCTAssertNil(oldMeta.typingSize)
+        // RG-73 : un dossier ancien sans tombstone est toujours actif.
+        let folder = LibraryFolder(name: "Cours")
+        let savedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(folder))
+        XCTAssertNil(savedFolder.deletedAt)
+        var trashed = folder
+        trashed.deletedAt = .now
+        let decodedFolder = try JSONDecoder().decode(LibraryFolder.self, from: JSONEncoder().encode(trashed))
+        XCTAssertEqual(decodedFolder.id, folder.id)
+        XCTAssertEqual(decodedFolder.parentID, folder.parentID)
+        XCTAssertNotNil(decodedFolder.deletedAt)
     }
 
     private func pixel(_ image: UIImage, x: Int) throws -> [CGFloat] {

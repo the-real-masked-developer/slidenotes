@@ -47,32 +47,6 @@ enum InkCalibration {
     }
 }
 
-/// Observe le stylet sans rien intercepter : le stylet a-t-il été maintenu immobile avant d'être levé ?
-/// (Tracé natif : PencilKit n'enregistre pas de points pendant un maintien.)
-final class HoldObserverGesture: UIGestureRecognizer {
-    private(set) var heldAtEnd = false
-    private var lastMove: TimeInterval = 0
-    private var lastPoint: CGPoint = .zero
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let t = touches.first else { return }
-        heldAtEnd = false
-        lastMove = t.timestamp
-        lastPoint = t.location(in: view)
-    }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let t = touches.first else { return }
-        let p = t.location(in: view)
-        if hypot(p.x - lastPoint.x, p.y - lastPoint.y) > 3 { lastMove = t.timestamp; lastPoint = p }
-    }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let t = touches.first else { return }
-        heldAtEnd = t.timestamp - lastMove >= 0.45
-        state = .failed
-    }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
-}
-
 /// Observe seulement : signale le premier contact d'un Apple Pencil, puis échoue (n'interrompt rien).
 final class PencilSeenGesture: UIGestureRecognizer {
     private let onPencil: () -> Void

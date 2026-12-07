@@ -129,6 +129,8 @@ func loops(_ count: Int, n: Int = 300) -> [CGPoint] {           // « lll »
 require(ScribbleShape.isZigzag(zigzag(passes: 10)), "vrai gribouillage horizontal reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 10).map { CGPoint(x: $0.y, y: $0.x) }), "vrai gribouillage vertical reconnu")
 require(ScribbleShape.isZigzag(zigzag(passes: 8)), "4 allers-retours suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6)), "3 allers-retours francs suffisent")
+require(ScribbleShape.isZigzag(zigzag(passes: 6).map { CGPoint(x: $0.y, y: $0.x) }), "3 allers-retours verticaux francs suffisent")
 require(!ScribbleShape.isZigzag(zigzag(passes: 4)), "2 allers-retours ne suffisent pas")
 require(!ScribbleShape.isZigzag(cursive()), "écriture liée jamais prise pour un gribouillage")
 require(!ScribbleShape.isZigzag(cursive(length: 400, n: 150)), "écriture rapide jamais prise pour un gribouillage")
@@ -162,6 +164,11 @@ require(PagePullMath.progress(armed: true, overscroll: 140, forward: 120, cross:
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 5) == [0, 2, 4, 1, 3], "groupe vers la fin")
 require(ReorderMath.moving([0, 1, 2, 3, 4], sources: IndexSet([1, 3]), gap: 0) == [1, 3, 0, 2, 4], "groupe vers le début")
 require(ReorderMath.moving([0, 1, 2, 3], sources: IndexSet([1, 2]), gap: 2) == [0, 1, 2, 3], "groupe déjà à destination")
+require(ReorderMath.movingIDs([0, 1, 2, 3, 4], selected: [1, 3], target: 4, after: true) == [0, 2, 4, 1, 3], "déplacement groupé par ID")
+require(ReorderMath.movingIDs([4, 0, 1, 2, 3], selected: [1, 3], target: 4, after: false) == [1, 3, 4, 0, 2], "ordre modifié avant le dépôt")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1, 3], target: 2, after: true) == [0, 1, 2], "source disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 2], selected: [1], target: 3, after: false) == [0, 1, 2], "cible disparue : annulation")
+require(ReorderMath.movingIDs([0, 1, 1], selected: [1], target: 0, after: false) == [0, 1, 1], "ID dupliqué : annulation")
 
 // MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
 var slideA = [UInt8](repeating: 230, count: 24 * 16)
@@ -342,6 +349,14 @@ func lectureChecks() {
     // Les diapos remplissent la place : colonne pleine en portrait, rangée pleine en paysage.
     let p4 = LectureGrid.frames(page: portrait, landscape: false, count: 4, aspect: 4.0 / 3.0, large: false)
     require(p4.slots.last!.maxY > 842 - 12 - 60, "4 diapos 4:3 en portrait : la colonne est remplie")
+    // RG-93 : cas du carnet utilisateur, ratios de rognage différents.
+    let sourceRatios: [CGFloat] = [1.3285859613, 1.2911611785, 1.3292929293, 1.3076923077]
+    for (slot, ratio) in zip(p4.slots, sourceRatios) {
+        require(slot.minX == p4.slots[0].minX && slot.size == p4.slots[0].size, "RG-93 : géométrie commune des cadres")
+        let content = LectureGrid.fit(aspect: ratio, in: slot)
+        require(abs(content.width / content.height - ratio) < 0.00001, "RG-93 : aucun étirement")
+        require(abs(content.midX - slot.midX) < 0.00001 && abs(content.midY - slot.midY) < 0.00001, "RG-93 : contenu centré")
+    }
     let l4 = LectureGrid.frames(page: landscape, landscape: true, count: 4, aspect: 16.0 / 9.0, large: false)
     require(l4.slots.allSatisfy { $0.width > 195 } && l4.slots.last!.maxX > 842 - 12 - 1, "4 diapos 16:9 en paysage : grandes, rangée remplie")
     require(l4.notes.allSatisfy { $0.minY > l4.slots[0].maxY }, "paysage : notes sous les diapos")
@@ -672,9 +687,11 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 4, "format des préférences de notes")
+require(NotebookFormat.current == 5, "format des préférences typographiques du carnet")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
-require(!NotebookFormat.canWrite(stored: 5), "format futur : lecture seule")
+require(NotebookFormat.canWrite(stored: 4), "format des notes précédent modifiable")
+require(!NotebookFormat.canWrite(stored: 6), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 5, app: 4), "les anciens clients ne peuvent pas effacer les préférences typographiques")
 
 // MARK: RG-47 — Texte au bord de page
 for size in [CGSize(width: 600, height: 900), CGSize(width: 900, height: 600)] {
@@ -784,3 +801,231 @@ resetPressureCurve.move(1, to: 0.1)
 resetPressureCurve = .linear
 require(resetPressureCurve == .linear && resetPressureCurve.response(0.137) == 0.137, "factory reset")
 print("PASS: smooth pressure response and factory reset")
+
+// RG-72 : sélection à deux doigts, balayage continu et hiérarchie restaurable.
+let sweepRect = CGRect(x: 10, y: 10, width: 20, height: 20)
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 20), to: CGPoint(x: 40, y: 20)), "sélection entre deux événements")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 5), to: CGPoint(x: 40, y: 5)), "ne pas sélectionner la ligne voisine")
+require(SweepMath.crosses(sweepRect, from: CGPoint(x: 20, y: 20), to: CGPoint(x: 20, y: 20)), "départ dans une case")
+require(!SweepMath.crosses(sweepRect, from: CGPoint(x: 0, y: 0), to: CGPoint(x: 9, y: 9)), "pas de sélection par boîte englobante seule")
+let trashParent = UUID(), trashChild = UUID(), unrelatedFolder = UUID()
+let folderParents = [trashChild: trashParent]
+require(FolderHierarchy.hasAncestor(trashChild, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "enfant masqué par le dossier dans la corbeille")
+require(!FolderHierarchy.hasAncestor(unrelatedFolder, parent: { folderParents[$0] }, matches: { $0 == trashParent }), "dossier voisin intact")
+require(!FolderHierarchy.hasAncestor(trashChild, parent: { $0 }, matches: { $0 == unrelatedFolder }), "cycle de dossiers sans boucle infinie")
+
+ // RG-83 — Index de layout : caractérisation de l'ancien parcours exhaustif.
+for horizontal in [false, true] {
+    for count in [0, 1, 10, 100, 500] {
+        var origins: [CGPoint] = [], lengths: [CGFloat] = []
+        var cursor: CGFloat = 0
+        for i in 0..<count {
+            let length = CGFloat(350 + (i % 7) * 83)
+            origins.append(horizontal ? CGPoint(x: cursor, y: 0) : CGPoint(x: 0, y: cursor))
+            lengths.append(length)
+            cursor += length + 28
+        }
+        let index = PageLayoutIndex(origins: origins, lengths: lengths, horizontal: horizontal)
+        let starts = origins.map { horizontal ? $0.x : $0.y }
+        for value in stride(from: CGFloat(-100), through: cursor + 100, by: 137) {
+            let expected = starts.indices.reversed().first { value >= starts[$0] - 14 } ?? 0
+            require(index.page(at: value, gap: 28) == expected, "index page identique au parcours inversé")
+            let upper = value + 950
+            let exhaustive = starts.indices.filter { starts[$0] + lengths[$0] >= value && starts[$0] <= upper }
+            require(Array(index.candidates(minimum: value, maximum: upper)) == exhaustive, "fenêtre indexée identique au parcours intégral")
+        }
+        for start in starts {
+            require(index.page(at: start - 14, gap: 28) == (starts.indices.reversed().first { start - 14 >= starts[$0] - 14 } ?? 0), "milieu exact du gap")
+        }
+    }
+}
+let layoutIDs = (0..<500).map { _ in UUID() }
+let indexedIDs = PageIDIndex(layoutIDs)
+require(layoutIDs.enumerated().allSatisfy { indexedIDs[$0.element] == $0.offset }, "index UUID complet")
+require(indexedIDs[UUID()] == nil, "UUID absent")
+let reorderedIDs = Array(layoutIDs.reversed().dropFirst())
+let reorderedIndex = PageIDIndex(reorderedIDs)
+require(reorderedIDs.enumerated().allSatisfy { reorderedIndex[$0.element] == $0.offset }, "index reconstruit après réorganisation")
+require(reorderedIndex[layoutIDs.last!] == nil, "page supprimée de l'index")
+print("PASS: RG-83 indexed page layout and identities")
+
+ // RG-83 — invalidation ciblée et prévention des boucles d'ancêtres.
+let firstPage = UUID(), secondPage = UUID()
+var thumbnailRevisions = PageThumbnailRevisions()
+let firstBefore = thumbnailRevisions.key(for: firstPage)
+let secondBefore = thumbnailRevisions.key(for: secondPage)
+thumbnailRevisions.invalidate(firstPage)
+require(thumbnailRevisions.key(for: firstPage) != firstBefore, "nouveau trait invalide sa page")
+require(thumbnailRevisions.key(for: secondPage) == secondBefore, "page voisine non invalidée")
+let firstEdited = thumbnailRevisions.key(for: firstPage)
+thumbnailRevisions.invalidateAll()
+require(thumbnailRevisions.key(for: firstPage) != firstEdited && thumbnailRevisions.key(for: secondPage) != secondBefore, "mutation complexe invalide toutes les pages")
+let rootFolder = UUID(), childFolder = UUID(), cycleA = UUID(), cycleB = UUID()
+let moveParents = [childFolder: rootFolder, cycleA: cycleB, cycleB: cycleA]
+require(!FolderHierarchy.canMove(rootFolder, to: childFolder, parent: { moveParents[$0] }), "refus d'un descendant")
+require(!FolderHierarchy.canMove(rootFolder, to: rootFolder, parent: { moveParents[$0] }), "refus de soi-même")
+require(!FolderHierarchy.canMove(rootFolder, to: cycleA, parent: { moveParents[$0] }), "refus d'un cycle préexistant")
+require(FolderHierarchy.canMove(childFolder, to: nil, parent: { moveParents[$0] }), "déplacement vers racine")
+require(FolderHierarchy.canMove(childFolder, to: rootFolder, parent: { moveParents[$0] }), "parent valide")
+print("PASS: RG-83 thumbnail revisions and cycle-safe folder move")
+
+ // RG-84 — les politiques de persistance et la géométrie restent composables après séparation des sources.
+var modularBatch = SaveBatch()
+var modularRevisions = BackupRevisions()
+let modularPage = UUID()
+modularBatch.record(at: 100)
+modularRevisions.markChanged(modularPage)
+let capturedRevision = modularRevisions.dirty[modularPage]
+modularBatch.record(at: 110)
+modularRevisions.markChanged(modularPage)
+require(modularBatch.delay(at: 110) == SaveBatch.maxDelay - 10, "RG-84 : délai initial conservé")
+require(!modularRevisions.markSaved(modularPage, revision: capturedRevision), "RG-84 : un nouveau changement reste à sauvegarder")
+require(modularRevisions.markSaved(modularPage, revision: modularRevisions.dirty[modularPage]), "RG-84 : génération courante confirmée")
+modularBatch.markSaved()
+require(!modularBatch.isDirty && modularRevisions.dirty.isEmpty, "RG-84 : fin du lot")
+require(PagePullMath.progress(armed: true, overscroll: 60, forward: 80, cross: 10, threshold: 120) == 0.5, "RG-84 : géométrie de tirage conservée")
+print("PASS: RG-84 independent quality modules")
+
+ // RG-85 — composants autonomes : historique, géométrie et caches.
+var autonomousHistory = UndoHistory(initial: 0, limit: 3)
+for i in 1...5 { autonomousHistory.record(i) }
+require(autonomousHistory.undoCount == 3 && autonomousHistory.current == 5, "RG-85 historique borné")
+require(autonomousHistory.undo() == 4 && autonomousHistory.undo() == 3 && autonomousHistory.undo() == 2, "RG-85 ordre undo")
+require(autonomousHistory.undo() == nil && autonomousHistory.current == 2, "RG-85 limite undo")
+require(autonomousHistory.redo() == 3 && autonomousHistory.redo() == 4, "RG-85 ordre redo")
+autonomousHistory.record(9)
+require(!autonomousHistory.canRedo && autonomousHistory.undo() == 4, "RG-85 nouvelle branche efface redo")
+autonomousHistory.reset(to: 20)
+require(!autonomousHistory.canUndo && !autonomousHistory.canRedo && autonomousHistory.current == 20, "RG-85 reset")
+
+let minNotebook = CGSize(width: 100, height: 150)
+let verticalNotebook = NotebookLayoutGeometry(widths: [100, 200], heights: [150, 300],
+                                              horizontal: false, gap: 28, minimumSize: minNotebook)
+require(verticalNotebook.frame(0) == CGRect(x: 50, y: 0, width: 100, height: 150), "RG-85 centrage vertical")
+require(verticalNotebook.frame(1) == CGRect(x: 0, y: 178, width: 200, height: 300), "RG-85 origine verticale")
+require(verticalNotebook.totalSize == CGSize(width: 200, height: 478), "RG-85 taille verticale")
+require(verticalNotebook.page(at: CGPoint(x: 0, y: 164)) == 1, "RG-85 milieu du gap")
+let horizontalNotebook = NotebookLayoutGeometry(widths: [100, 200], heights: [150, 300],
+                                                horizontal: true, gap: 28, minimumSize: minNotebook)
+require(horizontalNotebook.frame(1) == CGRect(x: 128, y: 0, width: 200, height: 300), "RG-85 origine horizontale")
+require(horizontalNotebook.totalSize == CGSize(width: 328, height: 300), "RG-85 taille horizontale")
+require(Array(horizontalNotebook.candidates(in: CGRect(x: 140, y: 0, width: 10, height: 50))) == [1], "RG-85 visibilité")
+require(!horizontalNotebook.matches(widths: [100, 200], heights: [150, 301], horizontal: true), "RG-85 changement de taille")
+require(horizontalNotebook.frame(9) == nil, "RG-85 cadre absent")
+
+let mediaPageA = UUID(), mediaPageB = UUID()
+var mediaResources = PageResourceCache<Int>()
+var mediaLoads = 0
+func nextMedia() -> Int? { mediaLoads += 1; return mediaLoads }
+require(mediaResources.value(page: mediaPageA, version: 1, key: "image", load: nextMedia) == 1, "RG-85 chargement initial")
+require(mediaResources.value(page: mediaPageA, version: 1, key: "image", load: nextMedia) == 1 && mediaLoads == 1, "RG-85 cache hit")
+require(mediaResources.value(page: mediaPageB, version: 1, key: "image", load: nextMedia) == 2, "RG-85 pages indépendantes")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "image", load: nextMedia) == 3, "RG-85 nouvelle génération")
+mediaResources.release(mediaPageA)
+require(mediaResources.value(page: mediaPageB, version: 1, key: "image", load: nextMedia) == 2 && mediaLoads == 3, "RG-85 libération locale")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "absent", load: { nil }) == nil, "RG-85 absence non cachée")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "absent", load: nextMedia) == 4, "RG-85 retry média")
+var mediaPreviews = PagePreviewCache<Int>(limit: 1)
+mediaPreviews.store(1, page: mediaPageA, key: "v1")
+require(mediaPreviews.value(page: mediaPageA, key: "v2") == nil, "RG-85 miniature obsolète")
+mediaPreviews.store(2, page: mediaPageB, key: "v1")
+require(mediaPreviews.count == 1 && mediaPreviews.value(page: mediaPageA, key: "v1") == nil, "RG-85 miniature bornée")
+print("PASS: RG-85 independent history, layout and media caches")
+
+ // RG-85 — écritures de préférences idempotentes, isolées du domaine réel.
+let preferenceSuite = "Sidenotes.RG85." + UUID().uuidString
+if let isolatedPreferences = UserDefaults(suiteName: preferenceSuite) {
+    defer { isolatedPreferences.removePersistentDomain(forName: preferenceSuite) }
+    require(PreferenceWriter.setIfChanged(1, key: "width", in: isolatedPreferences), "RG-85 première écriture")
+    require(!PreferenceWriter.setIfChanged(1, key: "width", in: isolatedPreferences), "RG-85 valeur identique ignorée")
+    require(PreferenceWriter.setIfChanged(["pen": [1.0, 2.0]], key: "presets", in: isolatedPreferences), "RG-85 dictionnaire")
+    require(!PreferenceWriter.setIfChanged(["pen": [1.0, 2.0]], key: "presets", in: isolatedPreferences), "RG-85 dictionnaire identique ignoré")
+    require(PreferenceWriter.setIfChanged(2, key: "width", in: isolatedPreferences), "RG-85 valeur modifiée")
+    require(isolatedPreferences.dictionary(forKey: "presets") != nil, "RG-85 autre clé préservée")
+    require(PreferenceWriter.setIfChanged(nil, key: "width", in: isolatedPreferences), "RG-85 suppression optionnelle")
+    require(!PreferenceWriter.setIfChanged(nil, key: "width", in: isolatedPreferences), "RG-85 suppression idempotente")
+} else {
+    require(false, "RG-85 suite de préférences indisponible")
+}
+print("PASS: RG-85 idempotent preference writes")
+
+ // RG-89 — historique réellement différentiel ; le nombre d'entrées
+ // retenues dépend des clés modifiées, pas du nombre de pages du carnet.
+let deltaBefore = Dictionary(uniqueKeysWithValues: (0..<500).map { ($0, $0) })
+var deltaAfter = deltaBefore
+deltaAfter[42] = 900
+deltaAfter[43] = nil
+deltaAfter[500] = 100
+let sparseDelta = DictionaryDelta(before: deltaBefore, after: deltaAfter)
+require(sparseDelta.count == 3, "RG-89 trois entrées modifiées sur 500")
+var deltaRoundTrip = deltaBefore
+sparseDelta.apply(to: &deltaRoundTrip, forward: true)
+require(deltaRoundTrip == deltaAfter, "RG-89 delta avant")
+sparseDelta.apply(to: &deltaRoundTrip, forward: false)
+require(deltaRoundTrip == deltaBefore, "RG-89 delta inverse, suppression et ajout")
+var sparseHistory = UndoHistory(initial: deltaBefore, limit: 3, makeStep: { before, after in
+    let patch = DictionaryDelta(before: before, after: after)
+    return .init(undo: { patch.apply(to: &$0, forward: false) },
+                 redo: { patch.apply(to: &$0, forward: true) })
+})
+sparseHistory.record(deltaAfter)
+require(sparseHistory.undo() == deltaBefore, "RG-89 undo différentiel")
+require(sparseHistory.redo() == deltaAfter, "RG-89 redo différentiel")
+_ = sparseHistory.undo()
+var branched = deltaBefore
+branched[0] = -1
+sparseHistory.record(branched)
+require(!sparseHistory.canRedo && sparseHistory.undo() == deltaBefore, "RG-89 branche historique")
+for i in 1...5 { var next = deltaBefore; next[0] = -i; sparseHistory.record(next) }
+require(sparseHistory.undoCount == 3, "RG-89 historique différentiel borné")
+print("PASS: RG-89 sparse reversible history (500 pages)")
+
+// RG-94 : journal exact des UUID et confirmation générationnelle.
+func pageMutationJournalChecks() {
+    var journal = PageMutationJournal()
+    let a = UUID(), b = UUID()
+    let initial = journal.capture()
+    require(initial.pages == nil, "RG-94 : état initial à réconcilier")
+    require(journal.confirm(initial), "RG-94 : référence confirmée")
+    journal.mark(a); journal.mark(a)
+    let first = journal.capture()
+    require(first.pages == [a], "RG-94 : une seule page sale")
+    journal.mark(b)
+    require(!journal.confirm(first), "RG-94 : une ancienne confirmation ne perd pas une mutation")
+    let next = journal.capture()
+    require(next.pages == [a, b], "RG-94 : mutations conservées")
+    require(journal.confirm(next) && journal.capture().pages == [], "RG-94 : lot confirmé")
+    journal.invalidate()
+    require(journal.capture().pages == nil, "RG-94 : repli structurel")
+}
+pageMutationJournalChecks()
+
+// RG-97 : conserver exactement l'ancienne politique d'ordre, même avec pages distantes non téléchargées.
+func scopedPageOrderChecks() {
+    let ids = (0..<500).map { _ in UUID() }
+    let base = ids
+    require(PageOrderReconciliation.preservingMissing(ours: ids, base: base, deleted: []) == ids, "RG-97 : ordre intact")
+    let ours = [ids[4], ids[0], ids[2]]
+    let deleted: Set<UUID> = [ids[3]]
+    let prefix = Array(ids.prefix(6))
+    let actual = PageOrderReconciliation.preservingMissing(ours: ours, base: prefix, deleted: deleted)
+    require(actual == [ids[4], ids[5], ids[0], ids[1], ids[2]], "RG-97 : insertion des pages distantes au bon endroit")
+}
+scopedPageOrderChecks()
+
+// RG-101 : délai de rétention local et éviction cloud strictement conditionnée.
+func revisionRetentionChecks() {
+    let now = Date(timeIntervalSince1970: 10_000_000)
+    let old = now.addingTimeInterval(-31 * 86_400)
+    let recent = now.addingTimeInterval(-29 * 86_400)
+    require(!RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: nil, now: now), "RG-101 : première observation conserve")
+    require(!RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: recent, now: now), "RG-101 : délai d'orphelin")
+    require(!RevisionRetentionPolicy.removableLocal(modified: recent, firstUnreferenced: old, now: now), "RG-101 : réutilisation récente")
+    require(RevisionRetentionPolicy.removableLocal(modified: old, firstUnreferenced: old, now: now), "RG-101 : ancienne révision locale non référencée")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: false, uploading: false, conflict: false, current: true), "RG-101 : upload non confirmé")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: true, conflict: false, current: true), "RG-101 : upload actif")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: true, current: true), "RG-101 : conflit")
+    require(!RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: false, current: false), "RG-101 : cache non courant")
+    require(RevisionRetentionPolicy.evictableCloud(uploaded: true, uploading: false, conflict: false, current: true), "RG-101 : éviction réversible")
+}
+revisionRetentionChecks()

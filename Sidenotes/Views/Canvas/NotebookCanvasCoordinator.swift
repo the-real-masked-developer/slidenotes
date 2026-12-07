@@ -1,0 +1,69 @@
+import SwiftUI
+import PencilKit
+
+extension NotebookCanvas {
+    @MainActor
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
+        let model: NotebookEditorModel
+        weak var scroll: NotebookScrollView?
+        weak var container: UIView?
+        var cells: [UUID: PageCell] = [:]
+        let gpen = GPenTEngine()
+        let eraserGesture = GPenTGesture()
+        let lassoGesture = LassoInputGesture()
+        struct EraseSession {
+            let page: UUID
+            let original: PKDrawing
+            var working: PKDrawing
+            let partial: Bool
+            let width: CGFloat
+            var points: [CGPoint]
+            var changed = false
+        }
+        var erasing: EraseSession?
+        var lassoOrigin: CGPoint?
+        var pencilInContact = false
+        weak var fingerTap: UITapGestureRecognizer?
+        weak var pagePress: UILongPressGestureRecognizer?
+        weak var pageMenu: UIEditMenuInteraction?
+        weak var pencilHover: UIHoverGestureRecognizer?
+        let hoverCursor = PencilHoverCursorView(frame: .zero)
+        var hoverEnabled = true
+        var menuPage: (UUID, CGPoint)?
+        var directMediaPress: (page: UUID, start: CGPoint)?
+        var toolOptionsOpen = false
+        var onDismissToolOptions: (() -> Void)?
+        var onAddLink: ((UUID, CGPoint) -> Void)?
+        var defaultPanTypes: [NSNumber] = []
+        var drawingRevision: Int
+        var layoutRevision: Int
+        var scrollToken = 0
+        var topInset: CGFloat = 0
+        var blocksInk = false
+        /// Échelle d'affichage des pages (en dehors d'un pincement en cours).
+        var zoom: CGFloat = 1
+        var minZoom: CGFloat = 0.5
+        var maxZoom: CGFloat = 5
+        var fittedWidth: CGFloat = 0
+        var fittedPage: CGFloat = 0
+        var isLayingOut = false
+        var baking = false
+        // Un pincement invalide le tirage jusqu'au prochain glissement volontaire.
+        var pagePullArmed = false
+
+        init(model: NotebookEditorModel) {
+            self.model = model
+            drawingRevision = model.drawingRevision
+            layoutRevision = model.layoutRevision
+            super.init()
+        }
+
+        /// Échelle effective (pendant un pincement, le carnet est momentanément agrandi par une transformation).
+        var effectiveZoom: CGFloat { zoom * (scroll?.zoomScale ?? 1) }
+
+
+        // MARK: Constantes du coordinateur
+        static let pullDistance: CGFloat = 110
+
+    }
+}

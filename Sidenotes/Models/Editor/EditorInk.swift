@@ -1,0 +1,40 @@
+import SwiftUI
+import PencilKit
+import UniformTypeIdentifiers
+import Observation
+
+extension NotebookEditorModel {
+    // MARK: Encre
+
+    /// Un trait a été ajouté ou effacé sur la toile d'une page.
+    func drawingChanged(_ d: PKDrawing, page: UUID) {
+        inkState.record(d, page: page)
+        mediaCache.invalidate(page)
+        commit()
+    }
+
+    /// Largeur à donner à PencilKit pour que le trait natif ait l'épaisseur choisie (la même qu'avec le moteur maison
+    /// et que les pastilles d'épaisseur) : PencilKit dessine chaque encre un peu plus large ou plus fine que demandé.
+    func nativeWidth(_ w: CGFloat, _ type: PKInk.InkType) -> CGFloat { w / InkCalibration.ratio(type) }
+
+    var pkTool: PKTool {
+        switch tool {
+        case .pen:
+            let type = penStyle.inkType
+            let w = min(max(nativeWidth(activePenWidths[penWidthIndex], type), type.validWidthRange.lowerBound), type.validWidthRange.upperBound)
+            return PKInkingTool(type, color: UIColor(Color(hex: penColors[penColorIndex])), width: w)
+        case .highlighter, .eraser, .lasso, .text, .hand:
+            // Les gestes du surligneur et de la gomme sont traités par le coordinateur.
+            return PKLassoTool()
+        }
+    }
+
+    var engineInk: (type: PKInk.InkType, color: UIColor, width: CGFloat)? {
+        toolPreferences.engineInk(for: tool)
+    }
+
+    /// Double-tap sur l'Apple Pencil.
+    func toggleEraser() { tool = (tool == .eraser) ? previousTool : .eraser }
+    func switchToPrevious() { let p = previousTool; tool = p }
+
+}

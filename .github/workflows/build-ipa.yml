@@ -12,6 +12,7 @@ on:
       - 'scripts/check_app_icons.py'
       - 'scripts/release_metadata.py'
       - 'scripts/test_release_metadata.py'
+      - 'scripts/test_editor_boundaries.py'
       - 'tests/QualityChecks/**'
       - 'tests/ShareChecks/**'
       - 'tests/vectors/**'
@@ -47,6 +48,8 @@ jobs:
           python-version: '3.12'
       - name: Tester les métadonnées de distribution
         run: python3 -m unittest discover -s scripts -p 'test_release_metadata.py'
+      - name: Vérifier les frontières des domaines de l'éditeur
+        run: python3 -m unittest discover -s scripts -p 'test_editor_boundaries.py'
 
       - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
         run: |
@@ -60,7 +63,7 @@ jobs:
 
       - name: Tester les fonctions Swift de fiabilité
         run: |
-          swiftc Sidenotes/Services/QualitySupport.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/sidenotes-quality-checks"
+          swiftc Sidenotes/Services/QualitySupport.swift Sidenotes/Services/Quality/*.swift Sidenotes/Services/PageLayoutIndex.swift tests/QualityChecks/main.swift -o "$RUNNER_TEMP/sidenotes-quality-checks"
           "$RUNNER_TEMP/sidenotes-quality-checks"
           swiftc Sidenotes/Services/ShareCrypto.swift tests/ShareChecks/main.swift -o "$RUNNER_TEMP/sidenotes-share-checks"
           "$RUNNER_TEMP/sidenotes-share-checks"

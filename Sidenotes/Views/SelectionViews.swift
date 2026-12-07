@@ -322,11 +322,14 @@ struct SelectionLayer: View {
                 }
                 .accessibilityLabel("Ouvrir le lien")
             }
-            Button { showColors = true } label: { Image(systemName: "paintpalette").frame(width: 38, height: 34) }
-                .popover(isPresented: $showColors) {
-                    ColorPaletteView(hex: Binding(get: { colorHex }, set: { colorHex = $0; model.recolorSelection($0) }))
-                        .presentationCompactAdaptation(.popover)
-                }
+            // Les images n'ont pas de couleur d'encre ; les tableaux ont leurs propres commandes.
+            if let s = model.selection, !s.strokes.isEmpty || !s.boxes.isEmpty {
+                Button { showColors = true } label: { Image(systemName: "paintpalette").frame(width: 38, height: 34) }
+                    .popover(isPresented: $showColors) {
+                        ColorPaletteView(hex: Binding(get: { colorHex }, set: { colorHex = $0; model.recolorSelection($0) }))
+                            .presentationCompactAdaptation(.popover)
+                    }
+            }
             if let s = model.selection, s.strokes.isEmpty {
                 Menu {
                     Button("Premier plan", systemImage: "square.3.layers.3d.top.filled") { model.reorderSelectedObjects(.front) }
