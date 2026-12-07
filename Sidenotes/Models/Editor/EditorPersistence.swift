@@ -101,9 +101,11 @@ extension NotebookEditorModel {
     /// La sauvegarde planifiée ou manuelle peut suspendre le coordinateur
     /// sans suspendre le Pencil. Les commandes historiques restent explicites.
     func saveNowOffMain() async -> Bool {
-        guard !inkReadBlocked, !store.newerFormat.contains(docID),
-              inkGestureActive?() != true, !objectDragging else { return false }
-        if store.activeInkWrite != nil { scheduleSave(); return false }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID) else { return false }
+        if inkGestureActive?() == true || objectDragging || store.activeInkWrite != nil {
+            scheduleSave()
+            return false
+        }
         if selection != nil || store.hasPendingWrites(for: docID) {
             saveNow()
             return !inkReadBlocked && !store.hasPendingWrites(for: docID)
