@@ -391,7 +391,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
-        case textSize, notesSize, notesInBox, slot
+        case textSize, notesSize, notesInBox, slot, slotFrameAspect
     }
 
     init(from decoder: Decoder) throws {
@@ -415,6 +415,12 @@ extension SlidePhoto {
         notesSize = try c.decodeIfPresent(CGFloat.self, forKey: .notesSize)
         notesInBox = try c.decodeIfPresent(Bool.self, forKey: .notesInBox)
         slot = try? c.decodeIfPresent(Int.self, forKey: .slot)
+        // Valeur dérivée facultative : un ancien fichier ou une valeur invalide
+        // reste lisible et le cadre sera recalculé depuis le template.
+        if let ratio = try? c.decodeIfPresent(CGFloat.self, forKey: .slotFrameAspect),
+           ratio.isFinite, ratio > 0, slot != nil {
+            slotFrameAspect = ratio
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -432,6 +438,9 @@ extension SlidePhoto {
         try c.encodeIfPresent(notesSize, forKey: .notesSize)
         try c.encodeIfPresent(notesInBox, forKey: .notesInBox)
         try c.encodeIfPresent(slot, forKey: .slot)
+        if slot != nil, let ratio = slotFrameAspect, ratio.isFinite, ratio > 0 {
+            try c.encode(ratio, forKey: .slotFrameAspect)
+        }
     }
 }
 

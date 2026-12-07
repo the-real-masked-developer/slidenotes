@@ -155,3 +155,5 @@
 - RG-92 : plume, plusieurs traits, gomme, levée du Pencil, changement de plume, trait ailleurs. L’ancien trait ne doit réapparaître à aucun moment. Vérifier normal/partiel, absence de callback et gestes en cours, dernier trait, annulation et stockage. Ne pas révéler une toile native avant préparation.
 
 - RG-93 : les cadres valides suivent exclusivement le template, sans translation générique, aspect source inchangé, centrage sans rognage, anciens fichiers sans nouveau champ lisibles, collisions conservées, photos libres inchangées ; vérifier recadrage, échange, réouverture, synchronisation et exports sur iPad.
+
+- RG-93 : aller-retour JSON exact du carnet aligné ; ancien JSON sans champ, champ invalide et photo libre doivent rester lisibles. Le ratio source et l'UUID restent inchangés.

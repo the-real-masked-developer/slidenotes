@@ -50,6 +50,22 @@ final class EditorRemainingDomainsTests: XCTestCase {
         XCTAssertEqual(recropped.imageHeight, recropped.width / 0.75, accuracy: 0.00001)
         let roundTrip = try JSONDecoder().decode(Slide.self, from: JSONEncoder().encode(aligned))
         XCTAssertEqual(roundTrip, aligned)
+        for index in aspects.indices {
+            XCTAssertEqual(roundTrip.photos[index].frame, aligned.photos[index].frame)
+            XCTAssertEqual(roundTrip.photos[index].aspect, aspects[index])
+        }
+        // Un champ dérivé invalide ne doit pas rendre le carnet illisible.
+        var invalid = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(aligned.photos[0])) as? [String: Any])
+        invalid["slotFrameAspect"] = -1
+        let recovered = try JSONDecoder().decode(SlidePhoto.self, from: JSONSerialization.data(withJSONObject: invalid))
+        XCTAssertNil(recovered.slotFrameAspect)
+        XCTAssertEqual(recovered.aspect, aspects[0])
+        XCTAssertEqual(recovered.id, aligned.photos[0].id)
+        var detached = aligned.photos[0]
+        detached.slot = nil
+        let freeRoundTrip = try JSONDecoder().decode(SlidePhoto.self, from: JSONEncoder().encode(detached))
+        XCTAssertNil(freeRoundTrip.slotFrameAspect)
+        XCTAssertEqual(freeRoundTrip.imageHeight, detached.imageHeight)
     }
 
     @MainActor

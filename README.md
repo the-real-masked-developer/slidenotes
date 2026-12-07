@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-93 : conserver le ratio des cadres de cours lors de la sauvegarde et de la réouverture. |
 | 07/12/2026 | RG-93 : les diapos du mode cours gardent exactement les mêmes cadres, même après rognage ; les anciens cahiers s'alignent à l'ouverture sans modifier les photos. À vérifier sur iPad. |
 | 07/12/2026 | RG-92 : conserver le dessin effacé à la levée du Pencil, dans les deux modes de gomme ; attendre le rendu natif avant de le réafficher. |
 | 07/12/2026 | RG-91 : correction du rafraîchissement après effacements successifs en mode gomme normale (à vérifier sur iPad). |
