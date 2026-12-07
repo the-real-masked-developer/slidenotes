@@ -32,6 +32,12 @@ SYN-01, SYN-02, SYN-05, PDF-01, COURS-01, COURS-05, RG-01 à RG-08, RG-13 à RG-
 
 ## 0. Tests automatiques (à chaque compilation)
 
+### CI modulaire (pilote, CI-M01)
+- `python3 -m unittest discover -s scripts -p 'test_ci_modules.py'` : fermeture transitive, chemins inconnus (plan complet), documentation seule, union d'impacts, renommages, clés exactes et invalidation indépendante.
+- CI-M02 : chaque contrôle Swift autonome sélectionné compile si cache absent ; exécuter tous ses tests à chaque fois, cache chaud compris. Changer une source ou le SDK invalide sa clé ; changer les vecteurs invalide ShareChecks seulement. Comparer les temps du journal, sans annoncer de gain non mesuré.
+- Aucune modification du plan XCTest obligatoire ni du build IPA. Voir [CI_MODULES.md](CI_MODULES.md). Validation macOS du pilote à confirmer.
+
+
 Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Services/QualitySupport.swift`
 (utilisé tel quel par l'app). Étape GitHub « Tester les fonctions Swift de fiabilité ».
 
@@ -505,6 +511,9 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | _à remplir_ | | | | | |
 
 ## Journal des modifications de ce fichier
+
+- 07/12/2026 — CI-M01/M02 : plan et cache pilote ; couverture existante inchangée.
+
 
 Échec CI groupée 47167577273 : 12/15 (annuler/rétablir, frappe rapide, débordement). Correctifs RG-18/19 : blocage de l'encre sous les options, pagination après pause, demande de focus consommée, historique conservé et assertion intégrale du texte. Nouveau contrôle CI requis ; tests de composition et d'historique multi-page sur appareil à faire.
 

@@ -810,6 +810,8 @@ Sidenotes/
 ---
 
 ## 📝 Journal des versions
+- **07/12/2026 — Tests techniques plus ciblés (pilote)** : retour de validation rapide des fonctions autonomes, sans changer l’application ni les tests complets nécessaires à une livraison. Aucun gain de durée encore confirmé. [Détails techniques](docs/CI_MODULES.md).
+
 
 | Date | Nouveautés |
 |---|---|

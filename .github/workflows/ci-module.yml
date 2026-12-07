@@ -1,0 +1,125 @@
+name: CI modulaire (retour rapide, pilote)
+
+# Les workflows IPA, XCTest, PC et Mac restent les validations de référence.
+# Cette voie de retour rapide ne publie rien et ne remplace aucun contrôle.
+on:
+  push:
+    branches: [main, 'chatgpt/**', 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modular-feedback-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      quality: ${{ steps.impact.outputs.quality }}
+      share: ${{ steps.impact.outputs.share }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tester le graphe et l'invalidation
+        run: python3 -m unittest discover -s scripts -p 'test_ci_modules.py'
+      - name: Déterminer les cibles affectées
+        id: impact
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == "refs/heads/main" || "$EVENT" == "workflow_dispatch" ]]; then
+            python3 scripts/ci_modules.py plan --full > ci-impact.json
+          else
+            python3 scripts/ci_modules.py plan > ci-impact.json
+          fi
+          python3 - <<'PY'
+          import json, os
+          plan = json.load(open("ci-impact.json"))
+          print(json.dumps(plan, indent=2))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for target in ("quality", "share", "release", "partition"):
+                  print(f"{target}={str(target in plan['targets']).lower()}", file=out)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Impact (les validations complètes restent indépendantes)", file=summary)
+              print(", ".join(plan["targets"]) or "Documentation uniquement", file=summary)
+              if plan["full"]:
+                  print("\nPlan intégral (main, manuel ou impact inconnu).", file=summary)
+          PY
+      - name: Tests des métadonnées de release (Linux)
+        if: steps.impact.outputs.release == 'true'
+        run: python3 -m unittest discover -s scripts -p 'test_release_metadata.py'
+      - name: Tests de la partition XCTest (Linux)
+        if: steps.impact.outputs.partition == 'true'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_ui_test_shards.py'
+          python3 scripts/ui_test_shards.py plan
+
+  swift-checks:
+    needs: plan
+    if: needs.plan.outputs.quality == 'true' || needs.plan.outputs.share == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Choisir Xcode 26
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          test -n "$XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+      - name: Calculer les clés exactes par cible
+        id: keys
+        env:
+          QUALITY: ${{ needs.plan.outputs.quality }}
+          SHARE: ${{ needs.plan.outputs.share }}
+        run: |
+          set -euo pipefail
+          if [[ "$QUALITY" == true ]]; then
+            echo "quality=$(python3 scripts/ci_modules.py key --target quality)" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$SHARE" == true ]]; then
+            echo "share=$(python3 scripts/ci_modules.py key --target share)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Cache exact QualityChecks
+        if: needs.plan.outputs.quality == 'true'
+        id: quality-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sidenotes-module-cache/quality/check
+          key: sidenotes-feedback-quality-${{ steps.keys.outputs.quality }}
+      - name: Compiler si nécessaire, exécuter QualityChecks
+        if: needs.plan.outputs.quality == 'true'
+        env:
+          HIT: ${{ steps.quality-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$HIT" != true ]]; then args+=(--fresh); fi
+          python3 scripts/ci_modules.py run --target quality --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" "${args[@]}"
+      - name: Cache exact ShareChecks
+        if: needs.plan.outputs.share == 'true'
+        id: share-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sidenotes-module-cache/share/check
+          key: sidenotes-feedback-share-${{ steps.keys.outputs.share }}
+      - name: Compiler si nécessaire, exécuter ShareChecks
+        if: needs.plan.outputs.share == 'true'
+        env:
+          HIT: ${{ steps.share-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$HIT" != true ]]; then args+=(--fresh); fi
+          python3 scripts/ci_modules.py run --target share --cache-dir "$RUNNER_TEMP/sidenotes-module-cache" "${args[@]}"

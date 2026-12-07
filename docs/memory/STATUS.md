@@ -2,6 +2,11 @@
 
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
+## CI modulaire — 07/12/2026 (ChatGPT, `chatgpt/ci-module-feedback`)
+- Demande confirmée : audit, graphe, isolation de contrôles, sélection par impact et cache. Base main `46ad3f55`; refonte #61 en PR, branches existantes intactes. Pilote uniquement, aucune fusion ni livraison demandée.
+- Audit et mesures Actions, graphe, scripts de planification et tests, contrôles Swift autonomes et caches exacts : [CI_MODULES.md](../CI_MODULES.md). Les cibles métier restent dans Sidenotes ; IPA/XCTest/PC/Mac actuels conservés. CI et mesures froid/chaud à vérifier avant extension.
+
+
 
 ## #55 — courbe lissée et réinitialisation (ChatGPT, 05/12/2026)
 - Demande confirmée : lisser les segments et réinitialiser. Hermite monotone C1, tangentes précalculées, mêmes Bézier pour graphe et moteur, identité exacte en mode linéaire. Reset du carnet vers défaut global, reset des réglages vers usine. Anciens traits préservés, RG-53 étendu, CI/appareil requis.
