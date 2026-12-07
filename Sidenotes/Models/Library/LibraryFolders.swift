@@ -9,13 +9,13 @@ extension LibraryStore {
 
     func deleteDocument(_ id: UUID) {
         guard let i = index(id) else { return }
-        documents[i].deletedAt = .now
+        setDocumentDeletedAt(.now, at: i)
         persist(i)
     }
 
     func restoreDocument(_ id: UUID) {
         guard let i = index(id) else { return }
-        documents[i].deletedAt = nil
+        setDocumentDeletedAt(nil, at: i)
         persist(i)
     }
 
@@ -40,20 +40,18 @@ extension LibraryStore {
     // MARK: Dossiers
 
     func subfolders(of parent: UUID?) -> [LibraryFolder] {
-        folders.filter { $0.parentID == parent }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        (catalog.foldersByParent[parent] ?? []).map { folderRecords[$0] }
     }
 
-    func documents(in folderID: UUID?) -> [ScanDocument] { sortedDocuments.filter { $0.folderID == folderID } }
-    func folder(id: UUID) -> LibraryFolder? { folderRecords.first { $0.id == id } }
+    func documents(in folderID: UUID?) -> [ScanDocument] { (catalog.documentsByFolder[folderID] ?? []).map { documents[$0] } }
+    func folder(id: UUID) -> LibraryFolder? { catalog.folderPositions[id].map { folderRecords[$0] } }
 
     func folderIsTrashed(_ id: UUID?) -> Bool {
-        FolderHierarchy.hasAncestor(id, parent: { self.folder(id: $0)?.parentID },
-                                    matches: { self.folder(id: $0)?.deletedAt != nil })
+        id.map { catalog.trashedAncestors.contains($0) } ?? false
     }
 
     var trashedFolders: [LibraryFolder] {
-        folderRecords.filter { $0.deletedAt != nil && !folderIsTrashed($0.parentID) }
-            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        catalog.trashedFolders.map { folderRecords[$0] }
     }
 
     @discardableResult
@@ -150,7 +148,7 @@ extension LibraryStore {
         guard let f = folder(id: id) else { return }
         for i in folderRecords.indices where folderRecords[i].parentID == id { folderRecords[i].parentID = f.parentID }
         for i in documents.indices where documents[i].folderID == id {
-            documents[i].folderID = f.parentID
+            setDocumentFolder(f.parentID, at: i)
             persist(i)
         }
         folderRecords.removeAll { $0.id == id }
@@ -159,7 +157,7 @@ extension LibraryStore {
 
     func moveDocument(_ docID: UUID, to folderID: UUID?) {
         guard let i = index(docID), !folderIsTrashed(folderID), !folderIsTrashed(documents[i].folderID) else { return }
-        documents[i].folderID = folderID
+        setDocumentFolder(folderID, at: i)
         persist(i)
     }
 

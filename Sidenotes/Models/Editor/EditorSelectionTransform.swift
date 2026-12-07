@@ -231,10 +231,12 @@ extension NotebookEditorModel {
             toast = "Duplication impossible : la sélection originale est conservée."
             return
         }
-        inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
-        textBoxes[sel.pageID, default: []] += sel.boxes
-        pageImages[sel.pageID, default: []] += sel.images
-        pagePhotos[sel.pageID, default: []] += sel.photos
+        var drawing = self.drawing(on: sel.pageID) ?? PKDrawing()
+        drawing.strokes.append(contentsOf: sel.strokes)
+        setDrawing(drawing, on: sel.pageID)
+        setBoxes((boxesOnPage(sel.pageID) ?? []) + sel.boxes, on: sel.pageID)
+        setImages((imagesOnPage(sel.pageID) ?? []) + sel.images, on: sel.pageID)
+        setPhotos((photosOnPage(sel.pageID) ?? []) + sel.photos, on: sel.pageID)
         if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
         drawingRevision += 1
         selection = copy

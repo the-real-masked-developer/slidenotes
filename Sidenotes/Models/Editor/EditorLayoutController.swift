@@ -33,6 +33,10 @@ final class EditorLayoutController {
         return idIndex[id]
     }
 
+    /// Indice indicatif pour une lecture du contenu par UUID, validé par le
+    /// stockage. Un réordre n'invalide pas une vue de contenu inchangé.
+    func lookupHint(for id: UUID) -> Int? { idIndex[id] }
+
     @discardableResult
     func rebuild(widths: [CGFloat], heights: [CGFloat], horizontal: Bool) -> Bool {
         guard !geometry.matches(widths: widths, heights: heights, horizontal: horizontal) else { return false }

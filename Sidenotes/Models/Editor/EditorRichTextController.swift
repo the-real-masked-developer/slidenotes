@@ -20,7 +20,12 @@ final class EditorRichTextController {
     var typingStyle = RichText.defaultStyle
     @ObservationIgnored var insertionStyle: RichStyle?
     @ObservationIgnored var applyingTypingStyle = false
-    var richFocus: EditorRichFocus?
+    @ObservationIgnored private let focus = EditorScopedFocus<EditorRichFocus>(key: { $0.page })
+    var richFocus: EditorRichFocus? {
+        get { focus.current }
+        set { focus.set(newValue) }
+    }
+    func focus(on page: UUID) -> EditorRichFocus? { focus.value(for: page) }
     @ObservationIgnored private var focusSequence = 0
     @ObservationIgnored var flushPendingRichEdit: (() -> Void)?
     var marginGuide: CGFloat?
@@ -178,6 +183,11 @@ final class EditorRichTextController {
 
     func pageVersion(_ page: UUID) -> Int { pageRevisions.localVersion(for: page) }
     func pageKey(_ page: UUID) -> String { pageRevisions.key(for: page) }
-    func retainPages(_ pages: Set<UUID>) { pageRevisions.retainPages(pages) }
+    func retainPages(_ pages: Set<UUID>) {
+        pageRevisions.retainPages(pages)
+        focus.retainKeys(pages)
+        // Les textes non confirmés restent protégés même après suppression.
+        cachedTexts = cachedTexts.filter { pages.contains($0.key) || dirtyPages.contains($0.key) }
+    }
 
 }

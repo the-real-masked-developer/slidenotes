@@ -10,14 +10,14 @@ struct EditorPageView: View {
     private var isKeyboard: Bool { model.slide(pageID)?.isKeyboard ?? false }
     private var typing: Bool { isKeyboard && model.tool == .text }
 
-    private var pageContent: PageContent {
-        var c = model.content(for: pageID)
+    private func pageContent(_ raw: PageContent) -> PageContent {
+        var c = raw
         if typing {
             c.richText = nil                    // la zone d'écriture prend le relais
             c.images = c.images.filter { $0.plane == 0 }; c.photos = [] // les objets médians sont dessinés au-dessus du UITextView
         }
         if model.tool == .text { c.editingTables = true }   // tableaux modifiables sur toutes les pages
-        c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
+        c.hiddenCaption = model.captionEdit(on: pageID)?.photo   // texte de diapo en cours de modification sur place
         // Un PDF/une couverture participe à la fusion dans le même host
         // uniquement si nécessaire. Hors composition les tuiles nettes restent.
         c.pdfDrawnBelow = !source.needsComposite
@@ -26,8 +26,10 @@ struct EditorPageView: View {
     }
 
     @ViewBuilder var body: some View {
+        let raw = model.content(for: pageID)
+        let prepared = pageContent(raw)
         if source.needsComposite {
-            pageBody
+            pageBody(raw: raw, prepared: prepared)
                 .overlay(alignment: .topLeading) {
                     ErasableInkLayer(erasure: source.erasure) {
                         ZStack(alignment: .topLeading) {
@@ -39,26 +41,26 @@ struct EditorPageView: View {
                     .allowsHitTesting(false)
                 }
                 .overlay(alignment: .topLeading) {
-                    PageObjectsLayer(content: model.content(for: pageID), plane: 2)
+                    PageObjectsLayer(content: raw, plane: 2)
                 }
                 .overlay {
-                    PageMarkerOverlay(paints: source.paints, dark: pageContent.tone.isDark,
+                    PageMarkerOverlay(paints: source.paints, dark: prepared.tone.isDark,
                                       erasure: source.erasure, activePaints: source.active)
                 }
                 .compositingGroup()
         } else {
-            pageBody
+            pageBody(raw: raw, prepared: prepared)
         }
     }
 
-    private var pageBody: some View {
+    private func pageBody(raw: PageContent, prepared: PageContent) -> some View {
         let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                      pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                      pageMargin: model.pageMargin(pageID))
-        return PageContentView(content: pageContent,
-                        textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
+        return PageContentView(content: prepared,
+                        textBoxes: (model.tool == .text || typing) ? [] : (model.boxesOnPage(pageID) ?? []),
                         includeForegroundImages: false,
-                        lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
+                        lectureFilledSlots: typing ? Set((model.photosOnPage(pageID) ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
                 if typing, model.marginPageID == pageID, let indent = model.marginGuide {
@@ -91,14 +93,15 @@ struct EditorPageView: View {
             }
             .overlay(alignment: .topLeading) {
                 if typing {
-                    var c = model.content(for: pageID)
-                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
-                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [], plane: 1)
+                    var c = raw
+                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit(on: pageID)?.photo }()
+                    PageObjectsLayer(content: c, boxes: model.boxesOnPage(pageID) ?? [], plane: 1)
                 }
             }
             .overlay(alignment: .topLeading) {
                 // Texte reconnu modifié sur place (toucher le texte d'une diapo).
-                if let edit = model.captionEdit, edit.page == pageID, let photo = model.photo(edit.photo) {
+                if let edit = model.captionEdit(on: pageID),
+                   let photo = model.photo(edit.photo, on: pageID) {
                     let top = photo.origin.y + photo.imageHeight + photo.spacing
                     InlineCaptionEditor(model: model, photoID: photo.id,
                                         tapPoint: CGPoint(x: edit.point.x - photo.origin.x, y: edit.point.y - top),
@@ -111,26 +114,26 @@ struct EditorPageView: View {
             .overlay {
                 if model.tool == .text && !isKeyboard {
                 TextBoxesLayer(boxes: model.boxesBinding(pageID),
-                               selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
-                               focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
+                               selectedID: Binding(get: { model.selectedBoxID(on: pageID) }, set: { model.setSelectedBoxID($0, on: pageID) }),
+                               focusID: Binding(get: { model.focusBoxID(on: pageID) }, set: { model.setFocusBoxID($0, on: pageID) }),
                                interactive: model.tool == .text && !isKeyboard,
                                onAdd: { model.addBox(on: pageID, at: $0) },
                                onFinish: { model.finishBox($0, on: pageID) },
                                onDelete: { model.deleteBox($0, on: pageID) },
                                onCommit: {
-                                   if let id = model.selectedBoxID { model.fitIntoPage(pageID, only: [id]) }
+                                   if let id = model.selectedBoxID(on: pageID) { model.fitIntoPage(pageID, only: [id]) }
                                    model.commit()
                                },
                                onDragging: { model.setObjectDrag($0) },
                                pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
                                pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
                                handleScale: 1 / max(model.viewZoom, 0.05))
-                    .allowsHitTesting(model.selection?.pageID != pageID)
+                    .allowsHitTesting(model.selection(on: pageID) == nil)
                 }
             }
             .overlay(alignment: .topLeading) {
                 // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
-                if model.tool == .text && model.selection?.pageID != pageID {
+                if model.tool == .text && model.selection(on: pageID) == nil {
                     TableEditorLayer(model: model, pageID: pageID)
                 }
             }

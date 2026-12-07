@@ -113,8 +113,9 @@ extension LibraryStore {
                 let current = documents[i].slides[j]
                 // Une commande synchrone a pu modifier la page avant la
                 // barrière : préserver sa mutation plus récente.
-                documents[i].slides[j] = current == item.before ? item.page.slide :
+                let next = current == item.before ? item.page.slide :
                     Merge.slide(base: item.before, ours: current, theirs: item.page.slide)
+                setStoredSlide(next, at: j, in: i)
             }
         }
         guard receipt.outcome == .committed else {
@@ -124,7 +125,7 @@ extension LibraryStore {
         }
         bases[docID]?.meta = active.meta
         bases[docID]?.seen["document.json"] = receipt.metaDate
-        documents[i].updatedAt = max(documents[i].updatedAt, active.meta.updatedAt)
+        setUpdatedAt(max(documents[i].updatedAt, active.meta.updatedAt), at: i)
         BackupManager.shared.schedule(docID)
         return .committed
     }
@@ -143,8 +144,9 @@ extension LibraryStore {
                     if let i = index(docID), let j = scopedPagePositions([id], in: i)?.first,
                        let previous = bases[docID]?.pages[id]?.slide {
                         let current = documents[i].slides[j]
-                        documents[i].slides[j] = current == previous ? page.slide :
+                        let next = current == previous ? page.slide :
                             Merge.slide(base: previous, ours: current, theirs: page.slide)
+                        setStoredSlide(next, at: j, in: i)
                     }
                     bases[docID]?.pages[id] = page
                     if let bytes = request.ink { bases[docID]?.baseInk[id] = try PKDrawing(data: bytes) }

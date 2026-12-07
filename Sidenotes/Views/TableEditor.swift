@@ -31,12 +31,10 @@ struct TableEditorLayer: View {
                         y: t.origin.y - 34 + (lift?.id == t.id ? lift?.offset.height ?? 0 : 0))
             }
         }
-        .onChange(of: model.focusTableCell) { _, ref in
-            if let ref { DispatchQueue.main.async { focused = ref; model.focusTableCell = nil } }
+        .onChange(of: model.focusTableCell(on: pageID)) { _, ref in
+            claimFocus(ref)
         }
-        .onAppear {
-            if let ref = model.focusTableCell { DispatchQueue.main.async { focused = ref; model.focusTableCell = nil } }
-        }
+        .onAppear { claimFocus(model.focusTableCell(on: pageID)) }
         .onChange(of: lift != nil) { _, active in
             if active { focused = nil }
             model.setObjectDrag(active)
@@ -44,9 +42,19 @@ struct TableEditorLayer: View {
         .onDisappear { model.setObjectDrag(false); model.flushTables() }
     }
 
+    private func claimFocus(_ ref: NotebookEditorModel.CellRef?) {
+        guard let ref else { return }
+        DispatchQueue.main.async {
+            if model.consumeTableFocus(ref, on: pageID) { focused = ref }
+        }
+    }
+
     private func binding(_ id: UUID, _ r: Int, _ c: Int) -> Binding<String> {
         Binding(get: {
-            guard let t = model.tables(pageID).first(where: { $0.id == id }), t.cells.indices.contains(r),
+            guard let t = model.hasTableDraft(on: pageID)
+                ? model.draftTable(id, on: pageID)
+                : model.slide(pageID)?.tables?.first(where: { $0.id == id }),
+                  t.cells.indices.contains(r),
                   t.cells[r].indices.contains(c) else { return "" }
             return t.cells[r][c]
         }, set: { v in

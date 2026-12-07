@@ -7,10 +7,10 @@ extension NotebookEditorModel {
     // MARK: Zones de texte
 
     func boxesBinding(_ page: UUID) -> Binding<[TextBox]> {
-        Binding(get: { self.textBoxes[page] ?? [] },
+        Binding(get: { self.boxesOnPage(page) ?? [] },
                 set: { boxes in
-                    let previous = self.textBoxes[page] ?? []
-                    self.textBoxes[page] = boxes
+                    let previous = self.boxesOnPage(page) ?? []
+                    self.setBoxes(boxes, on: page)
                     if let id = self.selectedBoxID, let before = previous.first(where: { $0.id == id }),
                        let after = boxes.first(where: { $0.id == id }) {
                         let font = before.fontFamily != after.fontFamily ? after.fontFamily : nil
@@ -51,14 +51,13 @@ extension NotebookEditorModel {
                     CGPoint(x: rect.midX, y: rect.midY),
                     CGPoint(x: rect.maxX - 0.01, y: rect.maxY - 0.01)].allSatisfy(layout.contains)
             }
-            if candidates.count == 1, var existing = candidates.first,
-               let i = textBoxes[page]?.firstIndex(where: { $0.id == existing.id }) {
+            if candidates.count == 1, var existing = candidates.first {
                 existing.lectureNoteLayout = layout
                 existing.center = box.center
                 existing.width = box.width
                 existing.autoFit = nil
                 existing.boxHeight = nil
-                textBoxes[page]?[i] = existing
+                updateBox(existing.id, on: page) { $0 = existing }
                 selectedBoxID = existing.id
                 focusBoxID = existing.id
                 commit()
@@ -72,7 +71,7 @@ extension NotebookEditorModel {
                 box.center = CGPoint(x: zone.midX, y: max(point.y, zone.minY + 20))
             }
         }
-        textBoxes[page, default: []].append(box)
+        setBoxes((boxesOnPage(page) ?? []) + [box], on: page)
         fitIntoPage(page, only: [box.id])
         selectedBoxID = box.id
         focusBoxID = box.id
@@ -82,7 +81,7 @@ extension NotebookEditorModel {
     func finishBox(_ id: UUID, on page: UUID) {
         guard let box = textBoxes[page]?.first(where: { $0.id == id }) else { return }   // déjà terminée
         if box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, box.lectureNoteLayout == nil {
-            textBoxes[page]?.removeAll { $0.id == id }
+            if let list = boxesOnPage(page) { setBoxes(list.filter { $0.id != id }, on: page) }
         } else {
             fitIntoPage(page, only: [id])
         }
@@ -91,33 +90,32 @@ extension NotebookEditorModel {
     }
 
     func deleteBox(_ id: UUID, on page: UUID) {
-        textBoxes[page]?.removeAll { $0.id == id }
+        if let list = boxesOnPage(page) { setBoxes(list.filter { $0.id != id }, on: page) }
         if selectedBoxID == id { selectedBoxID = nil }
         commit()
     }
 
     func deselectBox() {
         guard let id = selectedBoxID else { return }
-        if let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key { finishBox(id, on: page) }
+        if let page = boxPages(id).first { finishBox(id, on: page) }
         selectedBoxID = nil
     }
 
     /// Accès à la zone sélectionnée (barre de style).
     var selectedBoxBinding: Binding<TextBox>? {
         guard let id = selectedBoxID,
-              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return nil }
-        return Binding(get: { self.textBoxes[page]?.first { $0.id == id } ?? TextBox(center: .zero) },
+              let page = boxPages(id).first else { return nil }
+        return Binding(get: { self.box(id, on: page) ?? TextBox(center: .zero) },
                        set: { new in
-                           if let i = self.textBoxes[page]?.firstIndex(where: { $0.id == id }) {
-                               self.textBoxes[page]?[i] = new
-                               self.scheduleSave()
-                           }
+                           guard self.box(id, on: page) != nil else { return }
+                           self.updateBox(id, on: page) { $0 = new }
+                           self.scheduleSave()
                        })
     }
 
     func deleteSelectedBox() {
         guard let id = selectedBoxID,
-              let page = textBoxes.first(where: { $0.value.contains { $0.id == id } })?.key else { return }
+              let page = boxPages(id).first else { return }
         deleteBox(id, on: page)
     }
 

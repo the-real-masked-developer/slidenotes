@@ -7,22 +7,23 @@ extension NotebookEditorModel {
     // MARK: Contenu des pages
 
     func content(for id: UUID) -> PageContent {
-        guard let doc = document, let slide = slide(id) else {
+        guard let slide = slide(id), let doc = store.pagePresentation(docID, cover: slide.isCover, owner: observationOwner) else {
             return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
         }
         var live = slide
         live.keyboardMargin = explicitPageMargin(id)
-        live.images = pageImages[id] ?? slide.images          // positions en cours d'édition
-        live.photos = pagePhotos[id] ?? slide.photos
+        live.images = imagesOnPage(id) ?? slide.images          // positions en cours d'édition
+        live.photos = photosOnPage(id) ?? slide.photos
         let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
         let load: (URL) -> UIImage? = { url in
             self.mediaCache.image(page: id, version: versions, url: url)
         }
         var c = store.paths.content(live, in: doc, load: load)
         if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
-        if let t = tableDrafts[id] { c.tables = t }
-        c.pendingOCR = pendingOCR
-        c.pendingNotes = pendingNotes
+        if let t = draftTablesOnPage(id) { c.tables = t }
+        let photoIDs = live.photos.map(\.id)
+        c.pendingOCR = Set(photoIDs.filter { captureState.isRecognizing($0) })
+        c.pendingNotes = Set(photoIDs.filter { captureState.isWritingNotes($0) })
         c.lectureHints = c.lecture != nil
         return c
     }
@@ -90,7 +91,7 @@ extension NotebookEditorModel {
                 p.origin = CGPoint(x: p.origin.x + d.x, y: p.origin.y + d.y)
                 if p != list[i] { list[i] = p; changed = true }
             }
-            pagePhotos[page] = list
+            setPhotos(list, on: page)
         }
         if var list = pageImages[page] {
             for i in list.indices where wanted(list[i].id) {
@@ -102,7 +103,7 @@ extension NotebookEditorModel {
                 img.center = CGPoint(x: img.center.x + d.x, y: img.center.y + d.y)
                 if img != list[i] { list[i] = img; changed = true }
             }
-            pageImages[page] = list
+            setImages(list, on: page)
         }
         if var list = textBoxes[page] {
             for i in list.indices where wanted(list[i].id) {
@@ -116,7 +117,7 @@ extension NotebookEditorModel {
                 b.center = CGPoint(x: b.center.x + d.x, y: b.center.y + d.y)
                 if b != list[i] { list[i] = b; changed = true }
             }
-            textBoxes[page] = list
+            setBoxes(list, on: page)
         }
         let tbs = tables(page)
         if tbs.contains(where: { wanted($0.id) }) {

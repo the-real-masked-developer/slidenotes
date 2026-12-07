@@ -931,6 +931,12 @@ require(mediaPreviews.value(page: mediaPageA, key: "v2") == nil, "RG-85 miniatur
 mediaPreviews.store(2, page: mediaPageB, key: "v1")
 require(mediaPreviews.count == 1 && mediaPreviews.value(page: mediaPageA, key: "v1") == nil, "RG-85 miniature bornée")
 print("PASS: RG-85 independent history, layout and media caches")
+mediaResources.retainPages([mediaPageB])
+require(mediaResources.value(page: mediaPageB, version: 1, key: "image", load: nextMedia) == 2, "RG-115 média conservé")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "absent", load: nextMedia) == 5, "RG-115 média supprimé libéré")
+mediaPreviews.retainPages([mediaPageA])
+require(mediaPreviews.count == 0, "RG-115 miniature supprimée libérée")
+print("PASS: RG-115 cache pruning")
 
  // RG-85 — écritures de préférences idempotentes, isolées du domaine réel.
 let preferenceSuite = "Sidenotes.RG85." + UUID().uuidString

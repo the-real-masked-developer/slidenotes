@@ -20,16 +20,17 @@ extension NotebookEditorModel {
         if oldIDs != activeIDs { persistence.invalidateBaseline() }
         mediaCache.retainPages(activeIDs)
         richState.retainPages(activeIDs)
-
         finalizeSelection(commitHistory: false)
         for s in slides where !oldIDs.contains(s.id) || !keepInk {
-            textBoxes[s.id] = s.textBoxes
-            pageImages[s.id] = s.images
-            pagePhotos[s.id] = s.photos
+            setBoxes(s.textBoxes, on: s.id)
+            setImages(s.images, on: s.id)
+            setPhotos(s.photos, on: s.id)
         }
         textBoxes = textBoxes.filter { activeIDs.contains($0.key) }
         pageImages = pageImages.filter { activeIDs.contains($0.key) }
         pagePhotos = pagePhotos.filter { activeIDs.contains($0.key) }
+        retainPageObjectObservers(activeIDs)
+        store.retainEditorObservations(activeIDs, in: docID, owner: observationOwner)
 
         rebuildPageGeometry()
 

@@ -6,10 +6,14 @@ import Observation
 extension NotebookEditorModel {
     // MARK: Tableaux
 
-    func tables(_ page: UUID) -> [PageTable] { tableDrafts[page] ?? slide(page)?.tables ?? [] }
+    func tables(_ page: UUID) -> [PageTable] { draftTablesOnPage(page) ?? slide(page)?.tables ?? [] }
 
     func setTables(_ list: [PageTable], on page: UUID) {
-        tableDrafts[page] = list
+        setTableDraft(list, on: page)
+        scheduleTableSave()
+    }
+
+    private func scheduleTableSave() {
         tableSaveTask?.cancel()
         tableSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.8))
@@ -64,10 +68,15 @@ extension NotebookEditorModel {
     }
 
     func updateTable(_ id: UUID, on page: UUID, _ change: (inout PageTable) -> Void) {
-        var list = tables(page)
-        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
-        change(&list[i])
-        setTables(list, on: page)
+        if !hasTableDraft(on: page) {
+            var list = slide(page)?.tables ?? []
+            guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+            let previous = list[i]
+            change(&list[i])
+            if previous != list[i] { setTables(list, on: page) }
+        } else if updateDraftTable(id, on: page, change) {
+            scheduleTableSave()
+        }
     }
 
     func deleteTable(_ id: UUID, on page: UUID) {

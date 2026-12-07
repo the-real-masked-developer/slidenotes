@@ -96,6 +96,7 @@ extension NotebookEditorModel {
     func leave() {
         flushForSceneChange()
         store.leavePresence(docID)
+        suspendEditorObservations()
     }
 
     /// La sauvegarde planifiée ou manuelle peut suspendre le coordinateur

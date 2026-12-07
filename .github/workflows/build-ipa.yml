@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, 'chatgpt/**', 'claude/**']
+    branches: [main]
     # Les XCTest et leur partition sont validés par ui-tests.yml, pas par le build Release.
     paths:
       - 'Sidenotes/**'
@@ -13,6 +13,8 @@ on:
       - 'scripts/release_metadata.py'
       - 'scripts/test_release_metadata.py'
       - 'scripts/test_editor_boundaries.py'
+      - 'scripts/release_gate.py'
+      - 'scripts/test_release_gate.py'
       - 'tests/QualityChecks/**'
       - 'tests/ShareChecks/**'
       - 'tests/vectors/**'
@@ -48,6 +50,8 @@ jobs:
           python-version: '3.12'
       - name: Tester les métadonnées de distribution
         run: python3 -m unittest discover -s scripts -p 'test_release_metadata.py'
+      - name: Tester la barrière de publication
+        run: python3 -m unittest discover -s scripts -p 'test_release_gate.py'
       - name: Vérifier les frontières des domaines de l'éditeur
         run: python3 -m unittest discover -s scripts -p 'test_editor_boundaries.py'
 
@@ -137,9 +141,26 @@ jobs:
             test -s "$file"
           done
 
+  validation:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, verify-artifact]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Vérifier les validations intégrales du même commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_gate.py
+
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [build, verify-artifact]
+    needs: [build, verify-artifact, validation]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -157,6 +178,7 @@ jobs:
           set -euo pipefail
           sha256sum -c SHA256SUMS
           TAG="v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           # Une ancienne relance ne doit jamais remplacer une version plus récente.
           RELEASES=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease)
           python3 -c 'import json,sys; v=tuple(map(int,sys.argv[1].split("."))); tags=[tuple(map(int,r["tagName"][1:].split("."))) for r in json.load(sys.stdin) if not r["isDraft"] and not r["isPrerelease"] and r["tagName"].startswith("v") and len(r["tagName"][1:].split("."))==3 and all(x.isdigit() for x in r["tagName"][1:].split("."))]; sys.exit(0 if not tags or max(tags)<=v else 2)' "$VERSION" <<< "$RELEASES"

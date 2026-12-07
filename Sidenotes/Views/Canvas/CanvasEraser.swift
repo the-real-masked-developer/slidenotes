@@ -101,6 +101,7 @@ extension NotebookCanvas.Coordinator {
             cell.markerSource.setErasure(nil)
             cell.refreshCompositionVisibility()
         }
+        cell.appliedInkRevision = model.inkPageRevision(session.page)
         CATransaction.commit()
     }
 
@@ -113,6 +114,7 @@ extension NotebookCanvas.Coordinator {
         cell.markerSource.setDrawing(original)
         cell.markerSource.setErasure(nil)
         show(original, on: cell.ink)
+        cell.appliedInkRevision = model.inkPageRevision(session.page)
     }
 
 }

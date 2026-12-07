@@ -6,10 +6,56 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class LibraryStore {
-    var documents: [ScanDocument] = []
-    var folderRecords: [LibraryFolder] = []
+    @ObservationIgnored private var documentStorage: [ScanDocument] = []
+    @ObservationIgnored private let notebookObservation = LibraryNotebookObservation()
+
+    /// Les écrans historiques observent toujours la collection. Les lectures
+    /// ciblées ci-dessous utilisent le même stockage sans abonnement global.
+    var documents: [ScanDocument] {
+        get { access(keyPath: \.documents); return documentStorage }
+        set {
+            withMutation(keyPath: \.documents) {
+                let previous = documentStorage
+                let previousPositions = documentPositions
+                if previous.count != newValue.count ||
+                    !zip(previous, newValue).allSatisfy({ $0.0.id == $0.1.id }) {
+                    documentPositions = nil
+                }
+                documentStorage = newValue
+                // Le chemin historique peut aussi avoir changé les UUID de
+                // pages à nombre constant. Revalider avant toute mutation ciblée.
+                positionDocument = nil
+                if catalogCache?.reconcileDocuments(newValue) == false { catalogCache = nil }
+                notebookObservation.refresh({ self.unobservedDocument($0) }, previous: { id in
+                    if let i = previousPositions?[id], previous.indices.contains(i), previous[i].id == id {
+                        return previous[i]
+                    }
+                    return previous.first { $0.id == id }
+                })
+            }
+        }
+    }
+    var folderRecords: [LibraryFolder] = [] {
+        didSet {
+            if let cache = folderIndexCache, !cache.matches(folderRecords) {
+                folderIndexCache = nil
+                catalogCache = nil
+            }
+        }
+    }
+    @ObservationIgnored private var catalogCache: LibraryCatalogIndex?
+    @ObservationIgnored private var folderIndexCache: LibraryFolderIndex?
+    var catalog: LibraryCatalogIndex {
+        let docs = documents, records = folderRecords
+        if let catalogCache { return catalogCache }
+        let folderIndex = folderIndexCache ?? LibraryFolderIndex(records: records)
+        folderIndexCache = folderIndex
+        let value = LibraryCatalogIndex(documents: docs, records: records, folderIndex: folderIndex)
+        catalogCache = value
+        return value
+    }
     /// Les autres écrans (favoris, déplacement, création) ne voient que les dossiers actifs.
-    var folders: [LibraryFolder] { folderRecords.filter { !folderIsTrashed($0.id) } }
+    var folders: [LibraryFolder] { catalog.folders.map { folderRecords[$0] } }
     var persistenceError: String?
     @ObservationIgnored var failedDocuments: Set<UUID> = []
     /// Carnets écrits par une version plus récente de Sidenotes : lecture seule ici (rien n'est réécrit, rien n'est perdu).
@@ -85,13 +131,84 @@ final class LibraryStore {
     var foldersURL: URL { root.appendingPathComponent("folders.json") }
 
     /// Carnets actifs (hors corbeille).
-    var activeDocuments: [ScanDocument] { documents.filter { $0.deletedAt == nil && !folderIsTrashed($0.folderID) } }
-    var sortedDocuments: [ScanDocument] { activeDocuments.sorted { $0.updatedAt > $1.updatedAt } }
-    var trashedDocuments: [ScanDocument] {
-        documents.filter { $0.deletedAt != nil && !folderIsTrashed($0.folderID) }
-            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    var activeDocuments: [ScanDocument] { catalog.active.map { documents[$0] } }
+    var sortedDocuments: [ScanDocument] { catalog.sorted.map { documents[$0] } }
+    var trashedDocuments: [ScanDocument] { catalog.trash.map { documents[$0] } }
+    // Les accès de l'éditeur n'ont pas besoin de reconstruire les tris.
+    @ObservationIgnored private var documentPositions: [UUID: Int]?
+    private func unobservedDocument(_ id: UUID) -> ScanDocument? {
+        unobservedIndex(id).map { documentStorage[$0] }
     }
-    func document(_ id: UUID) -> ScanDocument? { documents.first { $0.id == id } }
-    func index(_ id: UUID) -> Int? { documents.firstIndex { $0.id == id } }
+
+    func document(_ id: UUID) -> ScanDocument? {
+        notebookObservation.document(id, current: unobservedDocument(id))
+    }
+
+    func editorDocument(_ id: UUID, owner: UUID) -> ScanDocument? {
+        notebookObservation.document(id, current: unobservedDocument(id), owner: owner)
+    }
+
+    func editorMetadata(_ id: UUID, owner: UUID) -> NotebookEditorMetadata? {
+        notebookObservation.metadata(id, current: unobservedDocument(id), owner: owner)
+    }
+
+    func beginEditorObservations(_ id: UUID, owner: UUID) { notebookObservation.begin(id, owner: owner) }
+    func retainEditorObservations(_ pages: Set<UUID>, in id: UUID, owner: UUID) {
+        notebookObservation.retainPages(pages, in: id, owner: owner)
+    }
+    func endEditorObservations(_ id: UUID, owner: UUID) { notebookObservation.end(id, owner: owner) }
+
+    /// Chemin de persistance d'une page dont la position et l'identité ont
+    /// déjà été validées. Aucun autre carnet ni page ne sont comparés.
+    func setStoredSlide(_ slide: Slide, at j: Int, in i: Int) {
+        let previous = documentStorage[i].slides[j]
+        guard previous != slide else { return }
+        // Un doublon historique est ambigu : utiliser la réconciliation
+        // globale, et non attribuer une page à la mauvaise cellule.
+        guard previous.id == slide.id,
+              scopedPagePositions([slide.id], in: i)?.first == j else {
+            documents[i].slides[j] = slide
+            return
+        }
+        withMutation(keyPath: \.documents) {
+            documentStorage[i].slides[j] = slide
+            notebookObservation.updatePage(slide, in: documentStorage[i], position: j)
+        }
+    }
+
+    /// Mutations de métadonnées autorisées : aucune modification des pages
+    /// ni des identités. L'ordre des carnets stockés ne change pas.
+    private func setCatalogMetadata<Value: Equatable>(_ keyPath: WritableKeyPath<ScanDocument, Value>, _ value: Value, at i: Int) {
+        guard documentStorage[i][keyPath: keyPath] != value else { return }
+        withMutation(keyPath: \.documents) {
+            documentStorage[i][keyPath: keyPath] = value
+            if catalogCache?.updateDocument(at: i, documents: documentStorage) == false { catalogCache = nil }
+            notebookObservation.updateMetadata(documentStorage[i])
+        }
+    }
+    func setUpdatedAt(_ date: Date, at i: Int) { setCatalogMetadata(\.updatedAt, date, at: i) }
+    func setDocumentDeletedAt(_ date: Date?, at i: Int) { setCatalogMetadata(\.deletedAt, date, at: i) }
+    func setDocumentFolder(_ folder: UUID?, at i: Int) { setCatalogMetadata(\.folderID, folder, at: i) }
+
+    func pagePresentation(_ id: UUID, cover: Bool, owner: UUID? = nil) -> ScanDocument? {
+        notebookObservation.presentation(id, current: unobservedDocument(id), cover: cover, owner: owner)
+    }
+
+    func slide(_ page: UUID, in id: UUID, hint: Int?, owner: UUID? = nil) -> Slide? {
+        notebookObservation.slide(page, in: id, current: unobservedDocument(id), hint: hint, owner: owner)
+    }
+
+    func index(_ id: UUID) -> Int? {
+        access(keyPath: \.documents)
+        return unobservedIndex(id)
+    }
+
+    private func unobservedIndex(_ id: UUID) -> Int? {
+        if let documentPositions { return documentPositions[id] }
+        let positions = Dictionary(documentStorage.enumerated().map { ($0.element.id, $0.offset) },
+                                   uniquingKeysWith: { first, _ in first })
+        documentPositions = positions
+        return positions[id]
+    }
 
 }

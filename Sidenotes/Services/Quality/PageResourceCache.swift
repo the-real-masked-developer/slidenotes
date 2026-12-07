@@ -20,6 +20,7 @@ struct PageResourceCache<Value> {
     }
 
     mutating func release(_ page: UUID) { buckets.removeValue(forKey: page) }
+    mutating func retainPages(_ pages: Set<UUID>) { buckets = buckets.filter { pages.contains($0.key) } }
 }
 
 /// Cache borné de miniatures : un emplacement par UUID, validé par sa clé de rendu.
@@ -43,5 +44,6 @@ struct PagePreviewCache<Value> {
         entries[page] = (key, value)
     }
 
+    mutating func retainPages(_ pages: Set<UUID>) { entries = entries.filter { pages.contains($0.key) } }
     mutating func removeAll() { entries.removeAll(keepingCapacity: true) }
 }

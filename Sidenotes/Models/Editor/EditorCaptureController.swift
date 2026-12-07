@@ -8,8 +8,17 @@ struct EditorCompanionNudge: Equatable { var photo: UUID; var message: String; v
 /// placement et de persistance sont des commandes explicites du coordinateur.
 @MainActor @Observable
 final class EditorCaptureController {
-    var pendingOCR: Set<UUID> = []
-    private(set) var pendingNotes: Set<UUID> = []
+    @ObservationIgnored private let ocrMembership = LibraryObservedMembership()
+    @ObservationIgnored private let notesMembership = LibraryObservedMembership()
+    var pendingOCR: Set<UUID> = [] { didSet { ocrMembership.replace(pendingOCR) } }
+    private(set) var pendingNotes: Set<UUID> = [] { didSet { notesMembership.replace(pendingNotes) } }
+
+    func isRecognizing(_ id: UUID) -> Bool { ocrMembership.contains(id) }
+    func isWritingNotes(_ id: UUID) -> Bool { notesMembership.contains(id) }
+    func retainPhotoObservers(_ ids: Set<UUID>) {
+        ocrMembership.retainObservers(ids)
+        notesMembership.retainObservers(ids)
+    }
     var pendingCaptureRequest: CaptureRequest?
     var waitingCapture: CaptureRequest?
     var receivedCaptureToken = 0

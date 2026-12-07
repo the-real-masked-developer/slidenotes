@@ -148,7 +148,7 @@ extension LibraryStore {
         // peuvent contenir d'autres modifications : ne jamais les exclure.
         let scoped = !hasPendingWrites(for: id) && bases[id]?.deleted.isEmpty == true
             ? changedPages.flatMap { scopedPagePositions($0, in: i) } : nil
-        documents[i].updatedAt = .now
+        setUpdatedAt(.now, at: i)
         let doc = documents[i]
         failedDocuments.insert(doc.id)
         guard pendingInk[doc.id]?.isEmpty != false else { return }
@@ -180,7 +180,7 @@ extension LibraryStore {
                 reportError("Enregistrement d'une page impossible. Les modifications restent en mémoire ; réessaie avant de fermer l'app.")
                 return
             }
-            documents[i].slides[j] = record.slide
+            setStoredSlide(record.slide, at: j, in: i)
             base.pages[slide.id] = record
             base.seen[url.lastPathComponent] = receipt.date
             inkHashes[slide.id] = record.inkHash
@@ -210,9 +210,11 @@ extension LibraryStore {
         }
         // 3) Métadonnées et ordre des pages
         var candidate = documents[i]
+        var mergedMetadata = false
         var meta = StoredNotebook(candidate, rev: SyncIO.newRev())
         meta.pageOrder = Self.order(ours: candidate.slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
         if !base.meta.rev.isEmpty, let disk = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), disk.rev != base.meta.rev {
+            mergedMetadata = true
             var merged = Merge.meta(base: base.meta, ours: meta, theirs: disk, deleted: deleted)
             merged.rev = meta.rev
             merged.device = meta.device
@@ -230,7 +232,7 @@ extension LibraryStore {
             return
         }
         // Appliquer les métadonnées fusionnées uniquement après confirmation disque.
-        documents[i] = candidate
+        if mergedMetadata { documents[i] = candidate }
         base.deleted = []
         base.meta = meta
         // Acquitter seulement les fichiers réellement écrits sous coordination.

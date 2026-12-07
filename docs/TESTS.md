@@ -510,6 +510,9 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-111–116 : mutations, encre, focus, durée de vie, catalogue incrémental et benchmark. |
+| 07/12/2026 | RG-104 : observation locale des objets par page. |
+| 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
 | 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
 | 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
 | 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
@@ -791,3 +794,25 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-100/101 : le test d'interruption vérifie également qu'une révision distante empêche la reprise sans écrasement ; le test de collecte vérifie le blocage en présence d'un journal de lot. Réessai via l'échéancier existant lors d'un geste.
 
 - RG-102 `testRG102JournalLocationIgnoresDirectoryMarkerButRejectsOtherNotebook`, `testRG100BatchReplaysUnwrittenPageAfterInterruption` : round-trip plist, URL de répertoire avec/sans slash, autre carnet refusé avec journal intact, conflit distant et reprise. ANN-01 : attente directe de l'état des boutons et assertion avant chacune des deux captures, mêmes délais et geste unique. Vérifier la suite encre-rendu et navigation ; l'origine du timeout screenshot n'est pas confirmée.
+
+- RG-103 `testRG103CatalogPreservesFolderAndTrashSemantics` : regroupement, parent masqué, corbeille et identité. CI/appareil requis.
+
+- RG-104 `testRG104PageObjectsObserveOnlyTheirOwnPage` ; validation sur iPad et profilage requis.
+
+- RG-105 : `testRG105StoredNotebookAndPageObservation` — modification, réordre, suppression/recréation, isolation carnet, couverture et papier.
+- RG-106 : `testRG106CaptureMembershipIsLocal` — OCR/IA, début/fin et absence d'invalidation voisine.
+- RG-107 : `testRG107CatalogKeysIgnoreOnlyIrrelevantChanges` — métadonnées sans effet sur tri, identité, ordre, date, dossier et corbeille.
+- RG-108 : `testRG108ObservationAndCatalogBenchmark` — 10/100/500 pages/carnets, fan-out 1, p50/p95 des opérations, 30 mesures après chauffe, sans seuil temporel fragile ; vérifier les logs `P2-BENCH` et effectuer les mesures physiques décrites dans `docs/PERFORMANCE_P2.md`.
+
+- RG-109 `testRG109SelectionAndLassoInvalidateOnlyAffectedPages` : sélection initiale, transfert, suppression, lasso et absence de notification d'une troisième page.
+- RG-110 `testRG110CatalogTimestampChangesPreserveOnlyStableOrder` : mise à jour de dates sans changement de classement, égalités stables, ordre corbeille et restauration.
+
+- RG-111 : `testRG111DirectObjectMutationAndIndividualObservation` — objet connu, présence de liste, propriétaire multiple, suppression/recréation, isolation objet/page et absence d'invalidation sur valeur identique.
+- RG-112 : `testRG112InkPageRevisionsAndBulkReplacement` — trait, remplacement global, retrait du dernier trait, révision de la page voisine inchangée. Vérifier également les tests gomme normale/partielle et ANN-01 existants.
+- RG-113 : `testRG113ScopedFocusAndObserverLifecycle` — focus transféré, métadonnées indépendantes, suppression, remplacement du propriétaire de session, fermeture et lecture tardive sans recréation de cellules.
+- RG-114 : `testRG114IncrementalCatalogMatchesFullRebuild`, `testRG114ReconcileKeysBeforeIncrementalUpdate` — 120 mutations, déplacements, corbeille, ancêtres masqués, ordre stable, clés actualisées après repli historique.
+- RG-115 : QualityChecks, libération des caches d'image/miniature des pages retirées, conservation des pages actives.
+- RG-116 : `testRG116DirectMutationBenchmark` — 10/100/500 pages/carnets, 30 mesures après deux tours de chauffe, p50/p95, égalité des données/index et une seule page changée. Voir `docs/PERFORMANCE_P2.md`. Aucune comparaison de temps imposée au runner.
+
+- CI-M01/M02 : tests de graphe et clés exactes, ajout des domaines Quality et PageLayoutIndex ; sources Swift identiques au build IPA, contrôles rejoués même cache chaud. CI-M03 : archive XCTest compilée à froid sur main, métadonnées et xctestrun vérifiés, quatre groupes intégraux.
+- CI-M04 : `scripts/test_release_gate.py` — SHA/branche/événement exacts, dernière campagne en cours ou annulée bloque la publication ; IPA/intégrité, UI et CI modulaire requises. Contrôles à exécuter sur la tête consolidée.

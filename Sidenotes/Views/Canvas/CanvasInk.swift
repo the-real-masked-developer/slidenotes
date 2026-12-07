@@ -5,14 +5,20 @@ extension NotebookCanvas.Coordinator {
     // MARK: Encre
 
     func reloadInk() {
-        cancelErase()
+        // Un changement sur une autre page ne doit pas annuler le geste actif.
+        if let session = erasing, let cell = cells[session.page],
+           cell.appliedInkRevision != model.inkPageRevision(session.page) { cancelErase() }
         for cell in cells.values { setInk(cell.ink) }
     }
 
     func setInk(_ ink: PageInkView) {
         // Un layout intermédiaire ne doit pas restaurer l'encre pré-effacement.
         if let session = erasing, session.page == ink.pageID { return }
-        show(model.inks[ink.pageID] ?? PKDrawing(), on: ink)
+        guard let cell = cells[ink.pageID] else { return }
+        let revision = model.inkPageRevision(ink.pageID)
+        guard cell.appliedInkRevision != revision else { return }
+        show(model.drawing(on: ink.pageID) ?? PKDrawing(), on: ink)
+        cell.appliedInkRevision = revision
     }
 
     /// Rendu enregistré : la source conserve le dessin complet, tandis que
@@ -133,6 +139,7 @@ extension NotebookCanvas.Coordinator {
     func apply(_ d: PKDrawing, to ink: PageInkView) {
         show(d, on: ink)
         model.drawingChanged(d, page: ink.pageID)
+        cells[ink.pageID]?.appliedInkRevision = model.inkPageRevision(ink.pageID)
     }
 
 }
