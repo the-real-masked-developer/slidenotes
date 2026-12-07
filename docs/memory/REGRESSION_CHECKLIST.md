@@ -120,3 +120,5 @@
 - RG-83 : conserver l'intersection CGRect et les pages de saisie épinglées après indexation ; reconstruire les index avec les mutations de l'ordre et du layout. Tester limites du gap, orientations, zoom, anciens dessins et gestes ; invalidation globale conservatrice pour les mutations complexes ; ne pas présenter la CI comme un benchmark physique.
 
 - RG-83 complément : une chaîne de parents cyclique ne doit jamais bloquer le déplacement de dossier ; un trait d'une page ne change pas la révision de la voisine.
+
+- RG-84 : conserver les mêmes objets observables et sources d'état, attributs MainActor/Observation, ordre des modificateurs et gestes, signatures et formats ; ne pas remplacer PencilKit ni ajouter de couche de rendu. Tous les modules purs doivent être compilés par QualityChecks ; ne retirer aucune assertion. Vérifier la compilation Release et tous les groupes UI avant intégration.

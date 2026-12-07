@@ -860,3 +860,20 @@ require(!FolderHierarchy.canMove(rootFolder, to: cycleA, parent: { moveParents[$
 require(FolderHierarchy.canMove(childFolder, to: nil, parent: { moveParents[$0] }), "déplacement vers racine")
 require(FolderHierarchy.canMove(childFolder, to: rootFolder, parent: { moveParents[$0] }), "parent valide")
 print("PASS: RG-83 thumbnail revisions and cycle-safe folder move")
+
+ // RG-84 — les politiques de persistance et la géométrie restent composables après séparation des sources.
+var modularBatch = SaveBatch()
+var modularRevisions = BackupRevisions()
+let modularPage = UUID()
+modularBatch.record(at: 100)
+modularRevisions.markChanged(modularPage)
+let capturedRevision = modularRevisions.dirty[modularPage]
+modularBatch.record(at: 110)
+modularRevisions.markChanged(modularPage)
+require(modularBatch.delay(at: 110) == SaveBatch.maxDelay - 10, "RG-84 : délai initial conservé")
+require(!modularRevisions.markSaved(modularPage, revision: capturedRevision), "RG-84 : un nouveau changement reste à sauvegarder")
+require(modularRevisions.markSaved(modularPage, revision: modularRevisions.dirty[modularPage]), "RG-84 : génération courante confirmée")
+modularBatch.markSaved()
+require(!modularBatch.isDirty && modularRevisions.dirty.isEmpty, "RG-84 : fin du lot")
+require(PagePullMath.progress(armed: true, overscroll: 60, forward: 80, cross: 10, threshold: 120) == 0.5, "RG-84 : géométrie de tirage conservée")
+print("PASS: RG-84 independent quality modules")

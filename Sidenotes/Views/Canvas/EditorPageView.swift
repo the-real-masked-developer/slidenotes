@@ -1,0 +1,140 @@
+import SwiftUI
+import PencilKit
+
+/// Une page dans le carnet : contenu + zones de texte.
+struct EditorPageView: View {
+    let model: NotebookEditorModel
+    let pageID: UUID
+    let source: PageMarkerSource
+
+    private var isKeyboard: Bool { model.slide(pageID)?.isKeyboard ?? false }
+    private var typing: Bool { isKeyboard && model.tool == .text }
+
+    private var pageContent: PageContent {
+        var c = model.content(for: pageID)
+        if typing {
+            c.richText = nil                    // la zone d'écriture prend le relais
+            c.images = c.images.filter { $0.plane == 0 }; c.photos = [] // les objets médians sont dessinés au-dessus du UITextView
+        }
+        if model.tool == .text { c.editingTables = true }   // tableaux modifiables sur toutes les pages
+        c.hiddenCaption = model.captionEdit?.photo   // texte de diapo en cours de modification sur place
+        // Un PDF/une couverture participe à la fusion dans le même host
+        // uniquement si nécessaire. Hors composition les tuiles nettes restent.
+        c.pdfDrawnBelow = !source.needsComposite
+        c.coverDrawnBelow = !source.needsComposite && model.coverDocument(pageID) != nil
+        return c
+    }
+
+    @ViewBuilder var body: some View {
+        if source.needsComposite {
+            pageBody
+                .overlay(alignment: .topLeading) {
+                    ErasableInkLayer(erasure: source.erasure) {
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            if let ink = source.writingRaster { ink.view }
+                            if let preview = source.previewRaster { preview.view }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topLeading) {
+                    PageObjectsLayer(content: model.content(for: pageID), plane: 2)
+                }
+                .overlay {
+                    PageMarkerOverlay(paints: source.paints + source.active,
+                                      dark: pageContent.tone.isDark, erasure: source.erasure)
+                }
+                .compositingGroup()
+        } else {
+            pageBody
+        }
+    }
+
+    private var pageBody: some View {
+        let size = RichText.textSize(pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
+                                     pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
+                                     pageMargin: model.pageMargin(pageID))
+        return PageContentView(content: pageContent,
+                        textBoxes: (model.tool == .text || typing) ? [] : (model.textBoxes[pageID] ?? []),
+                        includeForegroundImages: false,
+                        lectureFilledSlots: typing ? Set((model.pagePhotos[pageID] ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
+            .overlay {
+                // Repères de marges (transparents) pendant le réglage.
+                if typing, model.marginPageID == pageID, let indent = model.marginGuide {
+                    GeometryReader { g in
+                        let m = PageMetrics.margin
+                        let left = m + indent, right = g.size.width - m - indent
+                        ZStack(alignment: .topLeading) {
+                            Rectangle().fill(Theme.lavender.opacity(0.25)).frame(width: left)
+                            Rectangle().fill(Theme.lavender.opacity(0.25)).frame(width: max(g.size.width - right, 0))
+                                .offset(x: right)
+                            Path { p in
+                                p.move(to: CGPoint(x: left, y: 0)); p.addLine(to: CGPoint(x: left, y: g.size.height))
+                                p.move(to: CGPoint(x: right, y: 0)); p.addLine(to: CGPoint(x: right, y: g.size.height))
+                            }
+                            .stroke(Theme.ink.opacity(0.55), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4]))
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .animation(Motion.snappy, value: model.marginGuide != nil)
+            .overlay(alignment: .topLeading) {
+                if typing {
+                    RichTextEditor(model: model, pageID: pageID)
+                        .frame(width: size.width, height: size.height)
+                        .padding(.horizontal, PageMetrics.margin + model.pageMargin(pageID))
+                        .padding(.vertical, PageMetrics.margin)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if typing {
+                    var c = model.content(for: pageID)
+                    let _ = { c.editingTables = true; c.hiddenCaption = model.captionEdit?.photo }()
+                    PageObjectsLayer(content: c, boxes: model.textBoxes[pageID] ?? [], plane: 1)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                // Texte reconnu modifié sur place (toucher le texte d'une diapo).
+                if let edit = model.captionEdit, edit.page == pageID, let photo = model.photo(edit.photo) {
+                    let top = photo.origin.y + photo.imageHeight + photo.spacing
+                    InlineCaptionEditor(model: model, photoID: photo.id,
+                                        tapPoint: CGPoint(x: edit.point.x - photo.origin.x, y: edit.point.y - top),
+                                        fontSize: photo.fontSize)
+                        .frame(width: photo.width)
+                        .offset(x: photo.origin.x, y: top)
+                        .id(edit.photo)
+                }
+            }
+            .overlay {
+                if model.tool == .text && !isKeyboard {
+                TextBoxesLayer(boxes: model.boxesBinding(pageID),
+                               selectedID: Binding(get: { model.selectedBoxID }, set: { model.selectedBoxID = $0 }),
+                               focusID: Binding(get: { model.focusBoxID }, set: { model.focusBoxID = $0 }),
+                               interactive: model.tool == .text && !isKeyboard,
+                               onAdd: { model.addBox(on: pageID, at: $0) },
+                               onFinish: { model.finishBox($0, on: pageID) },
+                               onDelete: { model.deleteBox($0, on: pageID) },
+                               onCommit: {
+                                   if let id = model.selectedBoxID { model.fitIntoPage(pageID, only: [id]) }
+                                   model.commit()
+                               },
+                               onDragging: { model.setObjectDrag($0) },
+                               pageWidth: model.slide(pageID)?.pageWidth ?? PageMetrics.width,
+                               pageHeight: model.slide(pageID)?.pageMinHeight ?? PageMetrics.minHeight,
+                               handleScale: 1 / max(model.viewZoom, 0.05))
+                    .allowsHitTesting(model.selection?.pageID != pageID)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
+                if model.tool == .text && model.selection?.pageID != pageID {
+                    TableEditorLayer(model: model, pageID: pageID)
+                }
+            }
+            .coordinateSpace(name: "tablepage")
+    }
+}
+

@@ -1,0 +1,132 @@
+import SwiftUI
+import PencilKit
+
+extension NotebookCanvas.Coordinator {
+    // MARK: Encre
+
+    func reloadInk() {
+        cancelErase()
+        for cell in cells.values { setInk(cell.ink) }
+    }
+
+    func setInk(_ ink: PageInkView) {
+        show(model.inks[ink.pageID] ?? PKDrawing(), on: ink)
+    }
+
+    /// Rendu enregistré : la source conserve le dessin complet, tandis que
+    /// PencilKit affiche l'encre seule sur les pages sans composition.
+    /// Sur une page composée la toile native reçoit uniquement un nouveau
+    /// trait Natif ; l'encre posée est déjà dans le host de composition.
+    func show(_ d: PKDrawing, on ink: PageInkView) {
+        guard let cell = cells[ink.pageID] else { return }
+        cell.markerSource.setDrawing(d)
+        let shown = cell.markerSource.needsComposite ? PKDrawing() : d
+        if !Self.sameInk(ink.drawing, shown) {
+            ink.drawing = shown
+        }
+        ink.strokeCount = ink.drawing.strokes.count
+        cell.refreshCompositionVisibility()
+    }
+
+    /// Même outil (type, couleur, épaisseur) : inutile de le réassigner.
+    static func sameTool(_ a: PKTool, _ b: PKTool) -> Bool {
+        switch (a, b) {
+        case let (x as PKInkingTool, y as PKInkingTool):
+            return x.inkType == y.inkType && x.width == y.width && x.color == y.color
+        case (is PKLassoTool, is PKLassoTool):
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Même encre (mêmes traits, mêmes emplacements) : comparaison rapide.
+    static func sameInk(_ a: PKDrawing, _ b: PKDrawing) -> Bool {
+        guard a.strokes.count == b.strokes.count else { return false }
+        for (x, y) in zip(a.strokes, b.strokes) {
+            guard x.renderBounds == y.renderBounds, x.path.count == y.path.count, x.ink.inkType == y.ink.inkType,
+                  x.ink.color == y.ink.color, x.transform == y.transform else { return false }
+            if x.mask != nil || y.mask != nil {
+                guard PKDrawing(strokes: [x]).dataRepresentation() == PKDrawing(strokes: [y]).dataRepresentation() else { return false }
+            }
+        }
+        return true
+    }
+
+    func inkView(under touch: UITouch) -> PKCanvasView? {
+        for cell in cells.values where cell.bounds.contains(touch.location(in: cell)) { return cell.ink }
+        return nil
+    }
+
+    /// Partie visible de la toile d'une page (l'aperçu du trait se limite à l'écran).
+    func visibleRect(in canvas: PKCanvasView) -> CGRect {
+        guard let scroll else { return canvas.bounds }
+        return scroll.convert(scroll.bounds, to: canvas).intersection(canvas.bounds)
+    }
+
+    /// Ne pas désactiver le recognizer pendant la transition objet → encre.
+    /// Le même geste Pencil peut ainsi commencer sur la toile qu'il vient de libérer.
+    func prepareInkContact(_ touch: UITouch) -> Bool {
+        guard !blocksInk, cells.values.contains(where: { $0.bounds.contains(touch.location(in: $0)) }) else { return false }
+        if toolOptionsOpen {
+            toolOptionsOpen = false
+            onDismissToolOptions?()
+            if touch.type != .pencil { return false }
+        }
+        if model.objectMode {
+            guard touch.type == .pencil else { return false }
+            model.dismissSelection()
+        }
+        return model.selection == nil && model.captionEdit == nil
+    }
+
+    func gpenConfig() -> GPenTEngine.Configuration? {
+        guard let ink = model.engineInk else { return nil }
+        let nib: GPenTMath.Nib
+        switch (model.tool, model.penStyle) {
+        case (.highlighter, _): nib = .marker
+        case (_, .ballpoint): nib = .ball
+        case (_, .fountain): nib = .fountain
+        case (_, .brush): nib = .brush
+        }
+        return .init(inkType: ink.type, nib: nib, color: ink.color, width: ink.width,
+                     smoothing: CGFloat(model.engineSmoothing), straight: model.engineStraight,
+                     shapes: model.shapeSnap, pressure: NotebookEditorModel.pressureOn,
+                     tilt: NotebookEditorModel.tiltOn, pressureCurve: model.pressureCurve)
+    }
+
+    func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
+        guard !baking, scroll?.isZooming != true, abs((scroll?.zoomScale ?? 1) - 1) < 0.0001 else { return nil }
+        for cell in cells.values where cell.bounds.contains(touch.preciseLocation(in: cell)) {
+            return .init(ink: cell.ink, coordinateView: cell.coordinateView, preview: cell.capture,
+                         zoom: max(zoom, 0.01), markerSource: cell.markerSource)
+        }
+        return nil
+    }
+
+    /// Trait du moteur maison terminé : gribouillage = effacer, pointillés, puis ajout à la page (un seul « annuler »).
+    func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView, isShape: Bool = false) {
+        guard let ink = canvas as? PageInkView else { return }
+        let current = model.inks[ink.pageID] ?? ink.drawing
+        if !isShape, model.tool == .pen, let erased = Scribble.erase(with: stroke, in: current) {
+            apply(erased, to: ink)                       // gribouiller sur un trait l'efface
+            model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
+            return
+        }
+        var strokes = [stroke]
+        if model.dashed, model.tool == .pen { strokes = DashMaker.dashes(from: strokes[0]) }
+        // Forme « enregistrée » du trait (PencilKit compresse les points) : identique en mémoire et sur le disque,
+        // la fusion avec l'autre appareil le reconnaît toujours.
+        if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
+        var d = current                                       // le modèle fait foi
+        d.strokes.append(contentsOf: strokes)
+        apply(d, to: ink)
+    }
+
+    /// Nouvelle encre complète de la page : affichée (écriture / surligneurs) et enregistrée.
+    func apply(_ d: PKDrawing, to ink: PageInkView) {
+        show(d, on: ink)
+        model.drawingChanged(d, page: ink.pageID)
+    }
+
+}

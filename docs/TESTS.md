@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-84 : découpage structurel des six fichiers centraux, compilation de tous les modules de calcul et contrôle des comportements conservés. |
 | 07/12/2026 | RG-83 : index de pages et fenêtre visible, retrait du chemin de saisie natif inaccessible, miniatures ciblées. |
 | 06/12/2026 | RG-77 : attendre la visibilité centrale et la stabilité du cadre de chaque option de création avant le toucher ; conserver les assertions de sélection et de persistance. |
 | 06/12/2026 | RG-75 : test de réouverture du cours renforcé (deux boutons distincts, touchables et sans chevauchement, ouverture des réglages puis persistance OFF). |
@@ -693,3 +694,5 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 - RG-83 (#61 optimisation 1–4) : QualityChecks compare recherche binaire, fenêtres candidates et ancien parcours exhaustif, dans les deux orientations, pour 0/1/10/100/500 pages, limites de l'espace entre pages, UUID absents et ordre inversé. Sur iPad : vérifier ouverture, déplacement, suppression, zoom, défilement horizontal/vertical, pages de frappe épinglées, Pencil/GPen T, gomme, lasso, ancien dessin, export et actualisation des miniatures (encre, texte, sélection, undo/redo et sync). Mesurer sur les mêmes carnets 10/100/500 pages avant/après ; aucune mesure physique revendiquée.
 
 RG-83 complément : QualityChecks vérifie une révision locale de miniature et l'invalidation globale, plus le refus des déplacements de dossiers vers soi-même, un descendant ou une chaîne déjà cyclique. Le chemin des dossiers conserve l'ordre des noms sans insertion au début du tableau.
+
+- RG-84 (#61 modularisation) : compiler les fichiers du répertoire Quality avec les tests existants sans en retirer ; le test composé des politiques de sauvegarde vérifie délai initial, révision obsolète, confirmation de la révision courante et géométrie de tirage. Exécuter tous les groupes UI et XCTest existants (navigation/outils, encre/rendu, clavier/collage, compagnon/couvertures) et compiler l'IPA Release. Sur appareil : vérifier ouverture, onglets, gestes, zoom, corbeille, import/export, Pencil et iCloud. Aucune mesure énergétique ou de vitesse déduite d'un découpage de fichiers.

@@ -1,0 +1,44 @@
+import UIKit
+import PDFKit
+import PencilKit
+import Observation
+import UniformTypeIdentifiers
+
+extension LibraryStore {
+    // MARK: Archive .sidenotes
+
+    func archiveData(_ docID: UUID) async throws -> Data {
+        guard !failedDocuments.contains(docID), pendingInk[docID]?.isEmpty != false else { throw CocoaError(.fileWriteUnknown) }
+        guard let doc = document(docID) else { throw CocoaError(.fileNoSuchFile) }
+        let present = Set(doc.slides.map(\.id))
+        guard bases[docID]?.meta.pageOrder.allSatisfy({ present.contains($0) }) != false else { throw CocoaError(.fileReadUnknown) }
+        return try await archiveData(of: doc)
+    }
+
+    func archiveData(of doc: ScanDocument) async throws -> Data {
+        guard !newerFormat.contains(doc.id) else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let p = paths
+        let urls = doc.slides.flatMap { p.files(doc.id, $0).map { ($0.key, $0.value) } }
+        let required = Set(doc.slides.flatMap { slide -> [URL] in
+            var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id), p.original(doc.id, slide.id)] : []
+            if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
+            if !(inkHashes[slide.id] ?? "").isEmpty { files.append(p.drawing(doc.id, slide.id)) }
+            files += slide.blocks.filter { $0.kind == .image }.map { p.blockImage(doc.id, $0.id) }
+            files += slide.images.map { p.pageImage(doc.id, $0.id) }
+            files += slide.photos.flatMap { [p.photoCropped(doc.id, $0.id), p.photoOriginal(doc.id, $0.id)] }
+            return files
+        }.map(\.lastPathComponent))
+        return try await Task.detached(priority: .utility) {
+            var files: [String: Data] = [:]
+            for (name, url) in urls {
+                if required.contains(name) || FileManager.default.fileExists(atPath: url.path) {
+                    let data = try Data(contentsOf: url)
+                    if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+                    files[name] = data
+                }
+            }
+            return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
+        }.value
+    }
+
+}

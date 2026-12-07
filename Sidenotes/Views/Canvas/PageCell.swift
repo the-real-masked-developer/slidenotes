@@ -1,0 +1,209 @@
+import SwiftUI
+import PencilKit
+
+/// Classification durable des annotations, indépendante de l'ordre de composition.
+enum InkOrder {
+    /// Les stylos Sidenotes sont opaques ; le surligneur GPen T utilise
+    /// une encre translucide. PencilKit peut convertir monoline en pen lors
+    /// d'un aller-retour PKDrawing (observé en CI sur iPad simulé).
+    /// Reconnaître les deux représentations sans réécrire les carnets.
+    static func isGPenMarker(_ s: PKStroke) -> Bool {
+        let type = s.ink.inkType
+        return (type == .monoline || type == .pen) && s.ink.color.cgColor.alpha < 0.9
+    }
+
+    /// Surligneur natif ou GPen T, avant comme après sérialisation.
+    static func isHighlight(_ s: PKStroke) -> Bool {
+        s.ink.inkType == .marker || isGPenMarker(s)
+    }
+}
+
+/// Une page affichée : contenu (SwiftUI) dessous, toile d'encre dessus.
+final class PageCell: UIView {
+    let host: UIHostingController<EditorPageView>
+    let frontHost: UIHostingController<PageFrontImagesView>
+    let chromeHost: UIHostingController<PageSelectionChrome>
+    let markerSource: PageMarkerSource
+    let ink = PageInkView()
+    let capture = PageInkView()
+    /// Repère de page unique, identique au contenu SwiftUI (origine logique, transformée par UIKit).
+    let coordinateView = UIView()
+
+    /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
+    private(set) var pdfView: PDFTileView?
+    private var pdfDocument: CGPDFDocument?
+    private var coverFallback: UIImageView?
+
+    /// Couverture : redessinée (en vectoriel) quand son titre, sa couleur, son style ou son étiquette changent.
+    private weak var model: NotebookEditorModel?
+    private let pageID: UUID
+    private let isCover: Bool
+
+    init(model: NotebookEditorModel, pageID: UUID) {
+        let source = PageMarkerSource()
+        markerSource = source
+        host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source))
+        frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID))
+        chromeHost = UIHostingController(rootView: PageSelectionChrome(model: model, pageID: pageID))
+        self.model = model
+        self.pageID = pageID
+        isCover = model.slide(pageID)?.isCover ?? false
+        pdfDocument = model.pdfDocument(pageID) ?? model.coverDocument(pageID)
+        super.init(frame: .zero)
+        host.view.backgroundColor = pdfDocument == nil ? .white : .clear
+        host.safeAreaRegions = []
+        addSubview(host.view)
+        frontHost.safeAreaRegions = []
+        frontHost.view.backgroundColor = .clear
+        frontHost.view.isOpaque = false
+        frontHost.view.isUserInteractionEnabled = false
+        frontHost.view.layer.zPosition = 12
+        addSubview(frontHost.view)
+        chromeHost.safeAreaRegions = []
+        chromeHost.view.backgroundColor = .clear
+        chromeHost.view.isOpaque = false
+        chromeHost.view.isUserInteractionEnabled = false
+        chromeHost.view.layer.zPosition = 20
+
+        ink.pageID = pageID
+        ink.backgroundColor = .clear
+        ink.isOpaque = false
+        ink.overrideUserInterfaceStyle = .light          // couleurs d'encre exactes sur papier blanc
+        ink.isScrollEnabled = false
+        ink.bounces = false
+        ink.showsVerticalScrollIndicator = false
+        ink.showsHorizontalScrollIndicator = false
+        ink.contentInsetAdjustmentBehavior = .never
+        ink.pinchGestureRecognizer?.isEnabled = false    // le zoom est celui du carnet
+        ink.clipsToBounds = true
+        addSubview(ink)
+
+        for v in [capture] {
+            v.pageID = pageID
+            v.isCapture = true
+            v.backgroundColor = .clear
+            v.isOpaque = false
+            v.overrideUserInterfaceStyle = .light
+            v.isScrollEnabled = false
+            v.bounces = false
+            v.showsVerticalScrollIndicator = false
+            v.showsHorizontalScrollIndicator = false
+            v.contentInsetAdjustmentBehavior = .never
+            v.pinchGestureRecognizer?.isEnabled = false
+            v.clipsToBounds = true
+            v.alpha = 1               // aperçu du moteur maison : visible pendant le geste
+            v.isHidden = true
+            addSubview(v)
+        }
+
+        // Fond et objets médians (0), encre (10), trait (11), images devant (12), commandes (20).
+        host.view.layer.zPosition = 0
+        ink.layer.zPosition = 10
+        capture.layer.zPosition = 11
+        coordinateView.isUserInteractionEnabled = false
+        coordinateView.backgroundColor = .clear
+        addSubview(coordinateView)
+        addSubview(chromeHost.view)
+        markerSource.onPresentationChanged = { [weak self] in self?.refreshCompositionVisibility() }
+
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.12
+        layer.shadowRadius = 8
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Sans composition, le rendu PencilKit natif reste le chemin rapide.
+    /// Avec des marques, le même host dessine contenu, encre, images et fusion.
+    func refreshCompositionVisibility() {
+        let composite = markerSource.needsComposite
+        frontHost.view.isHidden = composite
+        ink.isHidden = composite
+        capture.alpha = composite ? 0 : 1
+    }
+
+    /// Place la page à l'échelle `zoom` : le repère logique a la même transformation
+    /// que le contenu, et la toile native conserve sa résolution au zoom.
+    func place(frame f: CGRect, pageSize: CGSize, zoom: CGFloat) {
+        if frame != f {
+            frame = f
+            layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: f.size)).cgPath
+        }
+        let hosts: [UIView] = [host.view, frontHost.view, chromeHost.view, coordinateView]
+        for view in hosts {
+            if view.bounds.size != pageSize || view.transform.a != zoom {
+                view.transform = .identity
+                view.bounds = CGRect(origin: .zero, size: pageSize)
+                view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
+            }
+            view.center = CGPoint(x: f.width / 2, y: f.height / 2)
+        }
+        // Pendant le pincement, le conteneur entier est transformé : aucune
+        // nouvelle génération de tuiles. Ici seulement, à la taille consolidée,
+        // remplacer la vue si sa géométrie ou son document change. Une tâche
+        // de rendu ancienne ne peut alors plus peindre sur le nouveau calque.
+        if isCover, let doc = model?.coverDocument(pageID) {
+            pdfDocument = doc
+        } else if pdfDocument == nil {
+            pdfDocument = model?.pdfDocument(pageID)
+        }
+        // Couverture : géométrie logique stable, le zoom change seulement la transformation.
+        let tileSize = isCover ? pageSize : f.size
+        if let doc = pdfDocument, tileSize.width > 0, tileSize.height > 0,
+           pdfView?.matches(document: doc, size: tileSize) != true {
+            let next = PDFTileView(frame: CGRect(origin: .zero, size: tileSize), document: doc)
+            next.layer.zPosition = -1
+            let previous = pdfView
+            if isCover {
+                // Aperçu de secours généré une seule fois par document logique :
+                // aucun écran blanc lorsque CATiledLayer affine ses tuiles.
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let preview = UIGraphicsImageRenderer(size: tileSize, format: format).image {
+                    next.draw(next.layer, in: $0.cgContext)
+                }
+                let fallback = coverFallback ?? UIImageView(frame: bounds)
+                fallback.image = preview
+                fallback.contentMode = .scaleToFill
+                fallback.isUserInteractionEnabled = false
+                fallback.layer.zPosition = -1.5
+                if fallback.superview == nil { addSubview(fallback) }
+                coverFallback = fallback
+                next.backgroundColor = .clear
+                next.isOpaque = false
+            }
+            addSubview(next)
+            pdfView = next
+            host.view.backgroundColor = .clear
+            previous?.removeFromSuperview()
+            next.setNeedsDisplay()
+        }
+        if let coverFallback, coverFallback.frame != bounds { coverFallback.frame = bounds }
+        if isCover, let pdfView {
+            let transform = CGAffineTransform(scaleX: zoom, y: zoom)
+            if pdfView.transform != transform { pdfView.transform = transform }
+            pdfView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        markerSource.setDisplayScale(zoom * (window?.screen.scale ?? 2))
+        let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
+        // Toile d'aperçu du moteur : même géométrie que la toile de la page (zoom natif de PencilKit),
+        // pour un aperçu aussi net que le trait final, à tous les zooms.
+        if capture.transform != .identity { capture.transform = .identity }
+        for v in [ink, capture] {
+            if v.frame != bounds { v.frame = bounds }
+            if abs(v.zoomScale - zoom) > 0.0001 {
+                v.minimumZoomScale = min(zoom, v.zoomScale)
+                v.maximumZoomScale = max(zoom, v.zoomScale)
+                v.zoomScale = zoom
+            }
+            if v.minimumZoomScale != zoom { v.minimumZoomScale = zoom }
+            if v.maximumZoomScale != zoom { v.maximumZoomScale = zoom }
+            if v.contentSize != content { v.contentSize = content }
+            if v.contentInset != .zero { v.contentInset = .zero }
+            if v.contentOffset != .zero { v.contentOffset = .zero }
+        }
+    }
+}
+
+/// Un seul curseur réutilisé pour le carnet, sans capture des touchers,
