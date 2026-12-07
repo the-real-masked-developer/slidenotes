@@ -5,6 +5,54 @@ import PencilKit
 
 final class EditorRemainingDomainsTests: XCTestCase {
     @MainActor
+    func testRG93LectureFramesAlignOldPhotosAndKeepSourceAspect() throws {
+        var template = LectureTemplate()
+        template.count = 4
+        template.ratio = "4:3"
+        var page = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                         text: "", ocrText: "", createdAt: .now, version: 0)
+        page.lecture = template
+        let aspects: [CGFloat] = [1.3285859613, 1.2911611785, 1.3292929293, 1.3076923077]
+        for (index, aspect) in aspects.enumerated() {
+            let slot = template.frames.slots[index]
+            let old = LectureGrid.fit(aspect: aspect, in: slot)
+            var photo = SlidePhoto(origin: old.origin, width: old.width, aspect: aspect)
+            photo.slot = index
+            photo.showText = false
+            photo.showNotes = false
+            photo.text = "Diapo \(index)"
+            if index == 2 { photo.origin.x = 20 }
+            page.photos.append(photo)
+        }
+        let free = SlidePhoto(origin: CGPoint(x: 400, y: 100), width: 100, aspect: 1.5)
+        page.photos.append(free)
+        let oldData = try JSONEncoder().encode(page)
+        let decoded = try JSONDecoder().decode(Slide.self, from: oldData)
+        XCTAssertNil(decoded.photos[0].slotFrameAspect)
+        let aligned = decoded.aligningLecturePhotos()
+        for index in aspects.indices {
+            let photo = aligned.photos[index]
+            let slot = template.frames.slots[index]
+            XCTAssertEqual(photo.origin, slot.origin)
+            XCTAssertEqual(photo.width, slot.width, accuracy: 0.00001)
+            XCTAssertEqual(photo.imageHeight, slot.height, accuracy: 0.00001)
+            XCTAssertEqual(photo.aspect, aspects[index])
+            XCTAssertEqual(photo.id, page.photos[index].id)
+            XCTAssertEqual(photo.text, page.photos[index].text)
+        }
+        XCTAssertEqual(aligned.photos.last, free)
+        XCTAssertEqual(aligned.aligningLecturePhotos(), aligned)
+        var recropped = aligned.photos[0]
+        recropped.aspect = 0.75
+        recropped.alignInLectureFrame(template.frames.slots[0])
+        XCTAssertEqual(recropped.frame, aligned.photos[0].frame)
+        recropped.slot = nil
+        XCTAssertEqual(recropped.imageHeight, recropped.width / 0.75, accuracy: 0.00001)
+        let roundTrip = try JSONDecoder().decode(Slide.self, from: JSONEncoder().encode(aligned))
+        XCTAssertEqual(roundTrip, aligned)
+    }
+
+    @MainActor
     func testRG87InkControllerKeepsPageLocalDrawingAndSelectionSnapshot() {
         let ink = EditorInkController()
         let a = UUID(), b = UUID()

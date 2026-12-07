@@ -106,6 +106,20 @@ struct Slide: Codable, Identifiable, Equatable {
     }
     var isKeyboard: Bool { paper == PaperStyle.keyboard.rawValue }
 
+    /// Géométrie dérivée du modèle de cours, y compris pour les anciens carnets.
+    /// Les collisions historiques et les photos libres restent intactes.
+    func aligningLecturePhotos() -> Self {
+        guard let lecture else { return self }
+        let slots = lecture.frames.slots
+        let counts = Dictionary(grouping: photos.compactMap(\.slot), by: { $0 })
+        var result = self
+        for i in photos.indices {
+            guard let slot = photos[i].slot, slots.indices.contains(slot), counts[slot]?.count == 1 else { continue }
+            result.photos[i].alignInLectureFrame(slots[slot])
+        }
+        return result
+    }
+
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
     var allText: [String] {
         [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
@@ -142,10 +156,21 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var notesInBox: Bool?
     /// Cadre du mode cours occupé par la photo (page à cadres) ; nil = photo libre.
     var slot: Int?
+    /// Rapport du cadre, dérivé du template et recalculable à la lecture.
+    /// L'aspect de l'image source reste indépendant ; ancien format accepté.
+    var slotFrameAspect: CGFloat? = nil
+
+    mutating func alignInLectureFrame(_ rect: CGRect) {
+        guard slot != nil, rect.width > 0, rect.height > 0 else { return }
+        origin = rect.origin
+        width = rect.width
+        slotFrameAspect = rect.width / rect.height
+        rotation = nil
+    }
 
     static let baseWidth: CGFloat = PageMetrics.width - 2 * PageMetrics.margin
 
-    var imageHeight: CGFloat { width / max(aspect, 0.01) }
+    var imageHeight: CGFloat { width / max((slot != nil ? slotFrameAspect : nil) ?? aspect, 0.01) }
     var scale: CGFloat { width / Self.baseWidth }
     /// Taille de base du texte sous les photos, pour une photo pleine largeur (Réglages › Pages, 8 à 16 pt).
     static let captionSizeKey = "photo.captionSize"

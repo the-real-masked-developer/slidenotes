@@ -91,16 +91,13 @@ extension NotebookEditorModel {
         captureState.release(page: page, slot: slot)
     }
 
-    /// Ajuste la photo à son cadre (le plus grand possible, centrée), sans texte dessous : le cadre reste net.
+    /// Le cadre fixe la géométrie ; l'image est ajustée à l'intérieur sans déformation.
     func fitPhoto(_ photo: inout SlidePhoto, slot: Int, page: UUID) {
         guard let lt = slide(page)?.lecture else { return }
         let frames = lt.frames
         guard frames.slots.indices.contains(slot) else { return }
-        let r = LectureGrid.fit(aspect: photo.aspect, in: frames.slots[slot])
-        photo.origin = r.origin
-        photo.width = r.width
         photo.slot = slot
-        photo.rotation = nil
+        photo.alignInLectureFrame(frames.slots[slot])
         photo.showText = false
         photo.showNotes = false
     }

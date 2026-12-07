@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-93 : les diapos du mode cours gardent exactement les mêmes cadres, même après rognage ; les anciens cahiers s'alignent à l'ouverture sans modifier les photos. À vérifier sur iPad. |
 | 07/12/2026 | RG-92 : conserver le dessin effacé à la levée du Pencil, dans les deux modes de gomme ; attendre le rendu natif avant de le réafficher. |
 | 07/12/2026 | RG-91 : correction du rafraîchissement après effacements successifs en mode gomme normale (à vérifier sur iPad). |
 | 07/12/2026 | **#61 (candidat RG-82)** : une page photo ou IA n'est validée qu'après écriture de ses médias et confirmation de sauvegarde ; en cas d'erreur, l'éditeur reste ouvert, et Réessayer reprend la même page sans doublon. |
@@ -984,3 +985,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **Gomme normale — RG-91 :** un trait effacé doit disparaître immédiatement et rester invisible après la levée du Pencil, sans reprendre le stylo. La correction conserve le rendu de la page entre les effacements, puis remet la toile native à jour au changement d’outil. Vérification sur appareil nécessaire.
 
 **RG-92 — Gomme et plume :** après effacement, le dessin final reste affiché à la levée du Pencil, même lors du retour au stylo. Le retour à la toile native est conditionné à la fin de son rendu ; si elle n’est pas prête, la composition reste visible. À vérifier sur iPad avec le scénario signalé.
+
+**RG-93 — Diapos alignées :** le modèle du cours fixe la taille et la position des cadres ; une photo de proportions différentes est centrée sans étirement ni nouveau rognage. Les anciens cadres valides sont réalignés à l'ouverture, les photos libres et notes restent en place.

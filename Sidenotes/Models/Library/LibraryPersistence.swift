@@ -81,6 +81,13 @@ extension LibraryStore {
                 if let p = SyncIO.read(StoredPage.self, at: url) { pages[p.slide.id] = p }
             }
         }
+        // Normaliser en mémoire uniquement : les anciens fichiers ne sont pas réécrits à l'ouverture.
+        for id in Array(pages.keys) {
+            if var record = pages[id] {
+                record.slide = record.slide.aligningLecturePhotos()
+                pages[id] = record
+            }
+        }
         // Ordre : celui du carnet, puis les pages « orphelines » (ajoutées ailleurs) : aucune page n'est jamais perdue.
         var order = meta.pageOrder.filter { pages[$0] != nil }
         let orphans = pages.values.filter { !meta.pageOrder.contains($0.slide.id) }.sorted { $0.modified < $1.modified }

@@ -92,7 +92,9 @@ extension NotebookEditorModel {
             p.ocrText = review.ocrText
         }
         if let page = pageID(ofPhoto: id), let slot = photo(id)?.slot {
-            updatePhoto(id) { fitPhoto(&$0, slot: slot, page: page) }   // nouvelles proportions : réajustée au cadre
+            if let lecture = slide(page)?.lecture, lecture.frames.slots.indices.contains(slot) {
+                updatePhoto(id) { $0.alignInLectureFrame(lecture.frames.slots[slot]) }
+            }
         }
         commit()
         relayout()

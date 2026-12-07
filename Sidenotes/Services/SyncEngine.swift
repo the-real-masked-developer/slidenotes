@@ -188,9 +188,11 @@ enum Merge {
         r.version = max(ours.version, theirs.version) + (ours.version != base.version && theirs.version != base.version ? 1 : 0)
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
-        r.photos = list(base: base.photos, ours: ours.photos, theirs: theirs.photos)
+        // Comparer des géométries canoniques : ne pas confondre une ancienne position avec une édition.
+        r.photos = list(base: base.aligningLecturePhotos().photos, ours: ours.aligningLecturePhotos().photos,
+                        theirs: theirs.aligningLecturePhotos().photos)
         r.blocks = list(base: base.blocks, ours: ours.blocks, theirs: theirs.blocks)
-        return r
+        return r.aligningLecturePhotos()
     }
 
     static func meta(base: StoredNotebook, ours: StoredNotebook, theirs: StoredNotebook, deleted: Set<UUID>) -> StoredNotebook {

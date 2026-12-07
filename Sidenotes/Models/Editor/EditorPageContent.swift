@@ -78,6 +78,8 @@ extension NotebookEditorModel {
         if var list = pagePhotos[page] {
             for i in list.indices where wanted(list[i].id) {
                 var p = list[i]
+                // Le template garantit déjà la position et les marges des cadres.
+                if let slot = p.slot, let lecture = s.lecture, lecture.frames.slots.indices.contains(slot) { continue }
                 for _ in 0..<4 {                    // le texte sous la photo dépend de sa largeur : quelques passes
                     let f = p.frame.rotatedBounds(p.rotation)
                     let k = min(1, (W - 2 * m) / max(f.width, 1), (H - 2 * m) / max(f.height, 1))
