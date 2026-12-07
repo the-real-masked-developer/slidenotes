@@ -128,3 +128,5 @@
 - RG-86 : conserver les assertions RG-77 (trois positions stables, centre visible, toucher unique, sélection et persistance), budget explicite et borné. ANN-01 exige un carnet sans couverture, panneau fermé, stylo actif, un seul trait réel, puis undo/redo. Ne pas transformer une intermittence en succès sans preuve.
 
 - RG-87 : préserver l'encre sélectionnée dans les snapshots, le cache clavier sale après refresh, la confirmation des empreintes uniquement sur succès, l'absence de lecture distante pendant les interactions, les réservations indépendantes et la déduplication IA. Ne pas supprimer les assertions historiques ni déduire une validation iCloud/Pencil de la CI.
+
+- RG-88 : aucun propriétaire ne dépend directement d'un autre propriétaire ou de NotebookEditorModel/LibraryStore/BackupManager. Conserver les ports non échappants, ne pas rappeler reload pendant pagination, préserver intégralement le texte si création impossible ; annulation sync sans dernier poll ; confirmation disque conditionnelle ; rendu uniquement sur cache miss ; choix de saisie et migrations intacts. Tests physiques et CI complète obligatoires.

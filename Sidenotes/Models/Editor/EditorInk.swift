@@ -29,22 +29,8 @@ extension NotebookEditorModel {
         }
     }
 
-    /// Encre du moteur maison : bille (trait régulier), plume (pression et inclinaison),
-    /// surligneur à pointe ronde et transparente (comme GoodNotes).
     var engineInk: (type: PKInk.InkType, color: UIColor, width: CGFloat)? {
-        switch tool {
-        case .pen:
-            // Rendu final : encre « stylo » de PencilKit, avec l'épaisseur de chaque point calculée par le moteur
-            // (bille régulière, plume selon l'angle, pinceau selon l'appui).
-            return (usesGPenT && penStyle == .ballpoint ? .monoline : .pen, UIColor(Color(hex: penColors[penColorIndex])), activePenWidths[penWidthIndex])
-        case .highlighter:
-            // Surligneur affiché en mode « produit » : couleur bien vive sur le papier, l'encre dessous reste foncée
-            // (juste teintée) et parfaitement lisible.
-            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
-            return (.monoline, color, highlighterWidths[highlighterWidthIndex])
-        default:
-            return nil
-        }
+        toolPreferences.engineInk(for: tool)
     }
 
     /// Double-tap sur l'Apple Pencil.

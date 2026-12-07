@@ -70,9 +70,11 @@ extension NotebookEditorModel {
     }
 
     private func nextKeyboardPage(after id: UUID) -> UUID? {
-        guard let i = indexOfPage(id), pageIDs.indices.contains(i + 1) else { return nil }
-        let n = pageIDs[i + 1]
-        return slide(n)?.isKeyboard == true ? n : nil
+        guard let slides = document?.slides else { return nil }
+        let index = indexOfPage(id).flatMap { slides.indices.contains($0) && slides[$0].id == id ? $0 : nil }
+            ?? slides.firstIndex(where: { $0.id == id })
+        guard let i = index, slides.indices.contains(i + 1), slides[i + 1].isKeyboard else { return nil }
+        return slides[i + 1].id
     }
 
     /// Le texte d'une page clavier a changé : il « coule » de page en page. Le surplus passe à la page suivante
@@ -80,88 +82,38 @@ extension NotebookEditorModel {
     /// Renvoie le texte qui reste sur cette page.
     @discardableResult
     func richTextChanged(_ id: UUID, _ text: NSAttributedString, cursor: Int, followCursor: Bool = true) -> NSAttributedString {
-        var pageID = id
-        var current = text
-        var cursorPage = id, cursorLoc = cursor
-        var result = text
-        var created = false
-        var step = 0
-        while true {
-            let next = nextKeyboardPage(after: pageID)
-            let combined = NSMutableAttributedString(attributedString: current)
-            if let next { combined.append(richText(next)) }
-            let (fit, rest) = RichText.split(combined, size: richSize(pageID))
-            if step == 0 { result = fit }
-            let samePage = step > 0 && richText(pageID).isEqual(to: fit)
-            storeRich(pageID, fit)
-            if rest.length == 0 {
-                // Tout le texte de la page suivante est remonté : elle se vide, et la suite remonte à son tour.
-                guard let next else { break }
-                storeRich(next, NSAttributedString())
-                guard let after = nextKeyboardPage(after: next), richText(after).length > 0 else { break }
-                current = NSAttributedString()
-                pageID = next
-                step += 1
-                continue
-            }
-            var target = next
-            if target == nil {
-                // Ne pas sauvegarder une redistribution incomplète (le surplus est encore en mémoire).
-                target = store.addPage(to: docID, like: pageID, after: pageID)   // même page clavier (teinte, marge)
-                if let t = target { richState.initializeEmptyPage(t); created = true; reload(resetUndo: false) }
-            }
-            guard let t = target else {
-                // Si la création échoue, garder le surplus sur la page source plutôt que le perdre.
-                storeRich(pageID, combined)
-                if step == 0 { result = combined }
-                break
-            }
-            if cursorPage == pageID && cursorLoc > fit.length { cursorPage = t; cursorLoc -= fit.length }
-            if samePage && richText(t).isEqual(to: rest) { break }      // plus rien ne change plus loin
-            current = rest
-            pageID = t
-            step += 1
-        }
+        let result = richState.paginate(page: id, text: text, cursor: cursor,
+                                        nextPage: { nextKeyboardPage(after: $0) },
+                                        loadText: { RichText.decode(slide($0)?.richText) },
+                                        size: { richSize($0) },
+                                        createPage: { store.addPage(to: docID, like: $0, after: $0) })
+        if result.createdPage { reload(resetUndo: false) }
         richVersion += 1
         scheduleRichSave()
         // Annuler / rétablir pour le clavier : un pas d'historique par pause dans la frappe.
-        richCommitTask?.cancel()
-        if !typingPending { typingPending = true }
-        richCommitTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(0.6))
-            guard !Task.isCancelled else { return }
-            self?.richCommitTask = nil
-            self?.typingPending = false
-            self?.commit()
-        }
-        if followCursor, tool == .text, cursorPage != id, let i = indexOfPage(cursorPage) {
-            requestRichFocus(cursorPage, location: max(cursorLoc, 0))
+        richState.scheduleCommit { [weak self] in self?.commit() }
+        if followCursor, tool == .text, result.cursorPage != id, let i = indexOfPage(result.cursorPage) {
+            requestRichFocus(result.cursorPage, location: max(result.cursorLocation, 0))
             scrollTo(i)
         }
-        if created { invalidateThumbnails() }
-        return result
+        if result.createdPage { invalidateThumbnails() }
+        return result.text
     }
 
     /// Le texte brut de la zone est immédiatement sauvegardable ; la pagination attend une courte pause.
     func stageRichEdit(_ id: UUID, _ text: NSAttributedString) {
         storeRich(id, text)
-        richCommitTask?.cancel()
-        richCommitTask = nil
+        richState.cancelCommit()
         typingPending = true
         scheduleRichSave()
     }
 
     func scheduleRichSave() {
-        richSaveTask?.cancel()
-        richSaveTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            self?.flushRichText()
-        }
+        richState.scheduleSave { [weak self] in self?.flushRichText() }
     }
 
     func flushRichText() {
-        richSaveTask?.cancel()
+        richState.cancelSave()
         let changes = richState.encodedChanges(activePages: pageIDs)
         store.setRichTexts(changes, margins: marginDrafts, in: docID)
         richState.markFlushed()

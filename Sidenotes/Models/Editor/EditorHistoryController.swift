@@ -23,6 +23,13 @@ final class EditorHistoryController<State> {
         revision += 1
     }
 
+    @discardableResult
+    func recordIfChanged(matches: (State) -> Bool, snapshot: () -> State) -> Bool {
+        guard !matches(buffer.current) else { return false }
+        record(snapshot())
+        return true
+    }
+
     func undo() -> State? {
         guard let state = buffer.undo() else { return nil }
         revision += 1

@@ -66,4 +66,16 @@ final class EditorLayoutController {
         for id in pinned { if let i = self.index(of: id) { indices.insert(i) } }
         return indices.sorted()
     }
+    @discardableResult
+    func rebuild(horizontal: Bool, width: (UUID) -> CGFloat, height: (UUID) -> CGFloat) -> Bool {
+        let heights = pageIDs.map(height)
+        let widths = pageIDs.map(width)
+        return rebuild(widths: widths, heights: heights, horizontal: horizontal)
+    }
+
+    func displayHeight(for id: UUID, fallback: CGFloat) -> CGFloat {
+        guard let i = index(of: id), geometry.heights.indices.contains(i) else { return fallback }
+        return geometry.heights[i]
+    }
+
 }

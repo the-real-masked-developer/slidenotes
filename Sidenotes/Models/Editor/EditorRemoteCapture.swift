@@ -35,32 +35,21 @@ extension NotebookEditorModel {
 
     /// Après une synchro : demande à proposer (iPhone / iPad), ou photo reçue (Mac).
     func checkCaptureRequest() {
-        let current = document?.captureRequest
-        if let w = waitingCapture, current?.id != w.id {
-            waitingCapture = nil
-            receivedCaptureToken += 1
+        if let received = captureState.receive(current: document?.captureRequest, device: SyncIO.deviceID, now: .now) {
             toast = "Photo reçue ✓"
-            if let page = w.page, let i = indexOfPage(page) { scrollTo(i) }
-        }
-        if let r = current, CaptureRequestRules.shouldAnswer(requestDevice: r.device, myDevice: SyncIO.deviceID, requestDate: r.date,
-                                                               now: .now, alreadyHandled: handledRequests.contains(r.id)) {
-            if pendingCaptureRequest?.id != r.id { pendingCaptureRequest = r }
-        } else if pendingCaptureRequest != nil {
-            pendingCaptureRequest = nil
+            if let page = received.page, let i = indexOfPage(page) { scrollTo(i) }
         }
     }
 
     /// iPhone / iPad : « Plus tard » (le bandeau disparaît ; la demande reste pour un autre appareil).
     func declineCaptureRequest() {
-        if let r = pendingCaptureRequest { handledRequests.insert(r.id) }
-        pendingCaptureRequest = nil
+        captureState.declinePending()
     }
 
     /// iPhone / iPad : la photo demandée va sur la page affichée par l'appareil qui l'a demandée, puis la demande est close
     /// et tout est enregistré aussitôt (la photo part vers le Mac sans attendre).
     func answerCaptureRequest(_ r: CaptureRequest, data: Data, chosen: Quad?) {
-        handledRequests.insert(r.id)
-        pendingCaptureRequest = nil
+        captureState.markHandled(r.id)
         insertCapturedPhoto(data, chosen: chosen, onPage: r.page) { [weak self] in
             guard let self else { return }
             if self.document?.captureRequest?.id == r.id { self.store.setCaptureRequest(nil, for: self.docID) }

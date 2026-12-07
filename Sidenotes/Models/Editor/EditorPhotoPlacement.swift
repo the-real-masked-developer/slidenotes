@@ -8,20 +8,9 @@ extension NotebookEditorModel {
 
     /// Nouvelle diapo : le compagnon la retient et, de temps en temps seulement, propose une action dans une bulle.
     func nudgeCompanion(for id: UUID) {
-        companionPhoto = id
-        guard CompanionSettings.enabled, CompanionSettings.bubbles, let p = photo(id),
-              Date().timeIntervalSince(lastNudge) > CompanionSettings.bubbleCooldown else { return }
-        let describe = ["Tu veux décrire cette diapo ? :)", "Je t'explique cette diapo ? :)", "Des notes sur celle-ci ? :)"]
-        var message: String?
-        if p.notes.isEmpty, !pendingNotes.contains(id), !(autoAINotes && ReviewModel.aiAvailable) {
-            message = describe[nudgeCount % describe.count]
-        } else if !p.showText, !p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            message = "J'ai lu le texte de la diapo. Je l'affiche ? :)"
-        }
-        guard let message else { return }
-        lastNudge = .now
-        nudgeCount += 1
-        companionNudge = CompanionNudge(photo: id, message: message, token: nudgeCount)
+        captureState.nudge(for: id, photo: photo(id), enabled: CompanionSettings.enabled && CompanionSettings.bubbles,
+                           automaticNotes: autoAINotes && ReviewModel.aiAvailable,
+                           cooldown: CompanionSettings.bubbleCooldown, now: .now)
     }
 
     /// Va à la diapo et la sélectionne (cadre, poignées, mini-barre).
@@ -162,12 +151,12 @@ extension NotebookEditorModel {
     func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds) {
         guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
-        pendingNotes.insert(id)
+        guard captureState.beginNotes(photo: id) else { return }
         invalidateThumbnails()
         let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
         let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
         Task {
-            defer { pendingNotes.remove(id); invalidateThumbnails() }
+            defer { captureState.finishNotes(photo: id); invalidateThumbnails() }
             do {
                 let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
                                                   job: .sideNotes(slideText: p.text))

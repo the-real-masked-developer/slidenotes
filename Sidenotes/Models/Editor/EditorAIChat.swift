@@ -28,25 +28,16 @@ extension NotebookEditorModel {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !chatBusy.contains(page) else { return }
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages"; return }
+        guard captureState.beginChat(page: page) else { return }
         saveNow()
         store.appendChat(AIChatMessage(role: .user, text: q), page: page, in: docID)
-        _ = captureState.beginChat(page: page)
         let context = aiContext(page)
-        let history = chat(page).suffix(9).dropLast().map { ($0.role == .user ? "Étudiant : " : "Assistant : ") + $0.text }
-            .joined(separator: "\n")
+        let messages = chat(page)
         let image = (pagePhotos[page]?.first).flatMap { UIImage(contentsOfFile: store.paths.photoCropped(docID, $0.id).path) }
-        let prompt = "Contenu de la diapo :\n\(context.isEmpty ? "(pas de texte reconnu)" : context)\n\n"
-            + (history.isEmpty ? "" : "Conversation précédente :\n\(history)\n\n") + "Question : \(q)"
         Task {
-            defer { captureState.finishChat(page: page) }
-            do {
-                let r = try await AIText.complete(system: Self.chatSystem, prompt: prompt, image: image,
-                                                  job: .action(.question, slideText: context, question: q))
-                store.appendChat(AIChatMessage(role: .ai, text: r.text.trimmingCharacters(in: .whitespacesAndNewlines)),
-                                 page: page, in: docID)
-            } catch {
-                store.appendChat(AIChatMessage(role: .ai, text: "⚠️ " + error.localizedDescription), page: page, in: docID)
-            }
+            let response = await captureState.answerChat(page: page, question: q, context: context,
+                                                         messages: messages, image: image, system: Self.chatSystem)
+            store.appendChat(response, page: page, in: docID)
         }
     }
 
@@ -85,10 +76,7 @@ extension NotebookEditorModel {
 
     /// Lecture du texte d'une diapo en arrière-plan, puis notes en marge automatiques.
     func recognizeText(of id: UUID, image: UIImage) async {
-        guard let cg = image.cgImage else { pendingOCR.remove(id); return }
-        let text = await TextRecognizer.recognize(cg)
-        pendingOCR.remove(id)
-        guard photo(id) != nil else { return }
+        guard let text = await captureState.recognize(photo: id, image: image), photo(id) != nil else { return }
         // Le texte complet reste toujours enregistré (`ocrText` : recherche, IA, flashcards) ; le texte affiché peut
         // laisser de côté les étiquettes des schémas si on l'a choisi.
         let keep = keepSchemaText

@@ -47,10 +47,7 @@ final class NotebookEditorModel {
         get { captureState.pendingOCR }
         set { captureState.pendingOCR = newValue }
     }
-    var pendingNotes: Set<UUID> {
-        get { captureState.pendingNotes }
-        set { captureState.pendingNotes = newValue }
-    }
+    var pendingNotes: Set<UUID> { captureState.pendingNotes }
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 
@@ -78,7 +75,7 @@ final class NotebookEditorModel {
     }
 
     // Outils : le composant de préférences possède l'état et ses migrations.
-    let toolPreferences = EditorToolPreferences()
+    let toolPreferences = EditorToolPreferences(defaultFingerDrawing: UIDevice.current.userInterfaceIdiom == .phone || Platform.isMac)
 
     // Outils (préférences mémorisées)
     var tool: EditorTool = .pen {
@@ -152,8 +149,8 @@ final class NotebookEditorModel {
         set { toolPreferences.gpenWidths = newValue }
     }
     var activePenWidths: [CGFloat] {
-        get { gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle) }
-        set { gpenWidths[penStyle.rawValue] = newValue }
+        get { toolPreferences.activePenWidths }
+        set { toolPreferences.activePenWidths = newValue }
     }
     /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
     var penStraight: Bool {
@@ -170,14 +167,8 @@ final class NotebookEditorModel {
     }
 
     /// Lissage appliqué par le moteur maison (0 = aucun).
-    var engineSmoothing: Double {
-        switch tool {
-        case .highlighter: return highlighterStabilization
-        case .pen: return penStabilization
-        default: return 0
-        }
-    }
-    var engineStraight: Bool { tool == .highlighter ? highlighterStraight : penStraight }
+    var engineSmoothing: Double { toolPreferences.smoothing(for: tool) }
+    var engineStraight: Bool { toolPreferences.straight(for: tool) }
     var penColors: [String] {
         get { toolPreferences.penColors }
         set { toolPreferences.penColors = newValue }
@@ -240,31 +231,23 @@ final class NotebookEditorModel {
     }
     var dashed = false
     var fingerDrawing: Bool {
-        didSet {
-            UserDefaults.standard.set(fingerDrawing, forKey: "fingerDrawing")
+        get { toolPreferences.fingerDrawing }
+        set {
+            toolPreferences.fingerDrawing = newValue
             if tool == .hand && !showHandTool { tool = .pen }
         }
     }
-    /// Un Apple Pencil a déjà été utilisé sur cet appareil.
-    var pencilSeen = UserDefaults.standard.bool(forKey: "pencilSeen") {
-        didSet {
-            UserDefaults.standard.set(pencilSeen, forKey: "pencilSeen")
+    var pencilSeen: Bool {
+        get { toolPreferences.pencilSeen }
+        set {
+            toolPreferences.pencilSeen = newValue
             if tool == .hand && !showHandTool { tool = .pen }
         }
     }
-    /// ✋ Naviguer n'a de sens que si le doigt écrit et qu'aucun stylet n'est utilisé.
-    var showHandTool: Bool { fingerDrawing && !pencilSeen }
+    var showHandTool: Bool { toolPreferences.showHandTool }
 
     // Historique
-    struct Snapshot {
-        var inks: [UUID: PKDrawing]
-        var rich: [UUID: NSAttributedString] = [:]
-        var boxes: [UUID: [TextBox]]
-        var images: [UUID: [PageImage]]
-        var photos: [UUID: [SlidePhoto]]
-        var tables: [UUID: [PageTable]] = [:]
-        var margins: [UUID: CGFloat] = [:]
-    }
+    typealias Snapshot = EditorHistorySnapshot
     let history = EditorHistoryController(initial: Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:]))
     var historyVersion: Int { history.revision }
     var canUndo: Bool { history.canUndo || typingPending }
@@ -288,8 +271,6 @@ final class NotebookEditorModel {
     init(docID: UUID, store: LibraryStore) {
         self.docID = docID
         self.store = store
-        let d = UserDefaults.standard
-        fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone || Platform.isMac)   // Mac : la souris écrit
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
         if tool == .hand && !showHandTool { tool = .pen }
@@ -362,10 +343,6 @@ final class NotebookEditorModel {
     let richState = EditorRichTextController()
     var richCache: [UUID: NSAttributedString] { richState.cachedTexts }
     var richDirty: Set<UUID> { richState.dirtyPages }
-    var richSaveTask: Task<Void, Never>? {
-        get { richState.richSaveTask }
-        set { richState.richSaveTask = newValue }
-    }
     var activeTextView: UITextView? {
         get { richState.activeTextView }
         set { richState.activeTextView = newValue }
@@ -378,10 +355,6 @@ final class NotebookEditorModel {
     var richReloadToken: Int {
         get { richState.richReloadToken }
         set { richState.richReloadToken = newValue }
-    }
-    var richCommitTask: Task<Void, Never>? {
-        get { richState.richCommitTask }
-        set { richState.richCommitTask = newValue }
     }
     var activeRichPage: UUID? {
         get { richState.activeRichPage }
@@ -470,10 +443,6 @@ final class NotebookEditorModel {
         get { captureState.receivedCaptureToken }
         set { captureState.receivedCaptureToken = newValue }
     }
-    var handledRequests: Set<UUID> {
-        get { captureState.handledRequests }
-        set { captureState.handledRequests = newValue }
-    }
 
     enum LectureLayout: String, CaseIterable, Identifiable {
         case stack, side
@@ -497,10 +466,7 @@ final class NotebookEditorModel {
         let slot: Int
     }
 
-    var chatBusy: Set<UUID> {
-        get { captureState.chatBusy }
-        set { captureState.chatBusy = newValue }
-    }
+    var chatBusy: Set<UUID> { captureState.chatBusy }
 
     static let chatSystem = """
     Tu es l'assistant pédagogique de Sidenotes. Un étudiant suit un cours et te pose une question sur la diapo \
@@ -519,14 +485,6 @@ final class NotebookEditorModel {
     var companionPhoto: UUID? {
         get { captureState.companionPhoto }
         set { captureState.companionPhoto = newValue }
-    }
-    var lastNudge: Date {
-        get { captureState.lastNudge }
-        set { captureState.lastNudge = newValue }
-    }
-    var nudgeCount: Int {
-        get { captureState.nudgeCount }
-        set { captureState.nudgeCount = newValue }
     }
 
     /// Mise en page des diapos : « sur la page affichée » (défaut), « sous le contenu, sinon nouvelle page » ou « une par page ».

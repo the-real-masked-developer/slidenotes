@@ -9,18 +9,18 @@ struct EditorCompanionNudge: Equatable { var photo: UUID; var message: String; v
 @MainActor @Observable
 final class EditorCaptureController {
     var pendingOCR: Set<UUID> = []
-    var pendingNotes: Set<UUID> = []
+    private(set) var pendingNotes: Set<UUID> = []
     var pendingCaptureRequest: CaptureRequest?
     var waitingCapture: CaptureRequest?
     var receivedCaptureToken = 0
-    @ObservationIgnored var handledRequests: Set<UUID> = []
+    @ObservationIgnored private var handledRequests: Set<UUID> = []
     var newSlideBanner: Int?
     @ObservationIgnored private(set) var reservedSlots: [UUID: Set<Int>] = [:]
-    var chatBusy: Set<UUID> = []
+    private(set) var chatBusy: Set<UUID> = []
     var companionNudge: EditorCompanionNudge?
     var companionPhoto: UUID?
-    @ObservationIgnored var lastNudge: Date = .distantPast
-    @ObservationIgnored var nudgeCount = 0
+    @ObservationIgnored private var lastNudge: Date = .distantPast
+    @ObservationIgnored private var nudgeCount = 0
 
     func reserve(page: UUID, slot: Int) { reservedSlots[page, default: []].insert(slot) }
 
@@ -44,4 +44,72 @@ final class EditorCaptureController {
     /// Une demande IA en cours n'est pas réémise pour la même page.
     func beginChat(page: UUID) -> Bool { chatBusy.insert(page).inserted }
     func finishChat(page: UUID) { chatBusy.remove(page) }
+    func receive(current: CaptureRequest?, device: String, now: Date) -> CaptureRequest? {
+        var received: CaptureRequest?
+        if let w = waitingCapture, current?.id != w.id {
+            waitingCapture = nil
+            receivedCaptureToken += 1
+            received = w
+        }
+        if let r = current, CaptureRequestRules.shouldAnswer(requestDevice: r.device, myDevice: device, requestDate: r.date,
+                                                               now: now, alreadyHandled: handledRequests.contains(r.id)) {
+            if pendingCaptureRequest?.id != r.id { pendingCaptureRequest = r }
+        } else if pendingCaptureRequest != nil {
+            pendingCaptureRequest = nil
+        }
+        return received
+    }
+
+    func markHandled(_ id: UUID) {
+        handledRequests.insert(id)
+        pendingCaptureRequest = nil
+    }
+
+    func declinePending() {
+        if let request = pendingCaptureRequest { markHandled(request.id) }
+    }
+
+    func nudge(for id: UUID, photo: SlidePhoto?, enabled: Bool, automaticNotes: Bool, cooldown: TimeInterval, now: Date) {
+        companionPhoto = id
+        guard enabled, let p = photo,
+              now.timeIntervalSince(lastNudge) > cooldown else { return }
+        let describe = ["Tu veux décrire cette diapo ? :)", "Je t'explique cette diapo ? :)", "Des notes sur celle-ci ? :)"]
+        var message: String?
+        if p.notes.isEmpty, !pendingNotes.contains(id), !automaticNotes {
+            message = describe[nudgeCount % describe.count]
+        } else if !p.showText, !p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            message = "J'ai lu le texte de la diapo. Je l'affiche ? :)"
+        }
+        guard let message else { return }
+        lastNudge = now
+        nudgeCount += 1
+        companionNudge = EditorCompanionNudge(photo: id, message: message, token: nudgeCount)
+    }
+
+
+    func answerChat(page: UUID, question: String, context: String,
+                    messages: [AIChatMessage], image: UIImage?, system: String) async -> AIChatMessage {
+        defer { finishChat(page: page) }
+        let history = messages.suffix(9).dropLast().map { ($0.role == .user ? "Étudiant : " : "Assistant : ") + $0.text }
+            .joined(separator: "\n")
+        let prompt = "Contenu de la diapo :\n\(context.isEmpty ? "(pas de texte reconnu)" : context)\n\n"
+            + (history.isEmpty ? "" : "Conversation précédente :\n\(history)\n\n") + "Question : \(question)"
+        do {
+            let result = try await AIText.complete(system: system, prompt: prompt, image: image,
+                                                   job: .action(.question, slideText: context, question: question))
+            return AIChatMessage(role: .ai, text: result.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch {
+            return AIChatMessage(role: .ai, text: "⚠️ " + error.localizedDescription)
+        }
+    }
+
+    func recognize(photo id: UUID, image: UIImage) async -> String? {
+        defer { pendingOCR.remove(id) }
+        guard let cg = image.cgImage else { return nil }
+        return await TextRecognizer.recognize(cg)
+    }
+
+    func beginNotes(photo id: UUID) -> Bool { pendingNotes.insert(id).inserted }
+    func finishNotes(photo id: UUID) { pendingNotes.remove(id) }
+
 }

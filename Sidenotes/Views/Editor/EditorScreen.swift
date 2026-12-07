@@ -122,13 +122,7 @@ struct EditorScreen: View {
         .task {
             // Synchro avec l'autre appareil, économe en batterie : toutes les 4 s seulement quand le carnet est
             // aussi ouvert ailleurs ; sinon toutes les 15 s ; 30 s en mode Économie d'énergie ; rien en arrière-plan.
-            while !Task.isCancelled {
-                let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-                // Photo demandée à l'iPhone / l'iPad : on regarde plus souvent, le temps de la recevoir.
-                let wait = model.syncSession.interval(waitingForCapture: model.waitingCapture != nil, lowPower: lowPower)
-                try? await Task.sleep(for: .seconds(wait))
-                if scenePhase == .active { model.pollRemote() }
-            }
+            await model.runRemotePolling(isActive: { scenePhase == .active })
         }
     }
 

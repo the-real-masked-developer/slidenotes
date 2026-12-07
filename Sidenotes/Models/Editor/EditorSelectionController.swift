@@ -56,4 +56,114 @@ final class EditorSelectionController {
         }
         return sel
     }
+    static func frame(of box: TextBox, pageHeight: CGFloat = PageMetrics.minHeight) -> CGRect {
+        if let layout = box.lectureNoteLayout { return layout.bounds }
+        if box.autoFit == true || box.ai == true { return box.fitted(pageHeight: pageHeight).frame }
+        let charsPerLine = max(box.width / (box.fontSize * 0.52), 1)
+        let lines = box.text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { max(1, Int(ceil(CGFloat($0.count) / charsPerLine))) }.reduce(0, +)
+        let h = max(CGFloat(max(lines, 1)) * box.fontSize * 1.3 + 12, box.boxHeight ?? 0)
+        return CGRect(x: box.center.x - box.width / 2 - 6, y: box.center.y - h / 2, width: box.width + 12, height: h)
+    }
+
+    /// Cadre avant ajustement à la page : préserve la taille de police voulue lors du déplacement.
+    static func unfittedBoxFrame(_ b: TextBox) -> CGRect {
+        if let layout = b.lectureNoteLayout { return layout.bounds }
+        let natural = b.height(fontSize: b.fontSize)
+        if b.autoFit == true || b.ai == true {
+            return CGRect(x: b.center.x - b.width / 2 - 6, y: b.center.y - natural / 2,
+                          width: b.width + 12, height: max(natural, b.boxHeight ?? 0))
+        }
+        return frame(of: b)
+    }
+
+    static func bounds(of s: EditorSelection, pageHeight height: CGFloat) -> CGRect {
+        var r = CGRect.null
+        for st in s.strokes { r = r.union(st.renderBounds) }
+        for b in s.boxes { r = r.union(Self.frame(of: b, pageHeight: height).rotatedBounds(b.rotation)) }
+        for i in s.images { r = r.union(i.frame.rotatedBounds(i.rotation)) }
+        for p in s.photos { r = r.union(p.frame.rotatedBounds(p.rotation)) }
+        for t in s.tables { r = r.union(t.frame.rotatedBounds(t.rotation)) }
+        return r.isNull ? .zero : r.insetBy(dx: -4, dy: -4)
+    }
+
+    func transform(to rect: CGRect, pageHeight: CGFloat) {
+        guard var sel = selection, sel.bounds.width > 0, sel.bounds.height > 0 else { return }
+        let sx = rect.width / sel.bounds.width, sy = rect.height / sel.bounds.height
+        let moveOnly = abs(sx - 1) < 0.001 && abs(sy - 1) < 0.001
+        let o = sel.bounds.origin, n = rect.origin
+        func map(_ p: CGPoint) -> CGPoint { CGPoint(x: n.x + (p.x - o.x) * sx, y: n.y + (p.y - o.y) * sy) }
+
+        sel.strokes = sel.strokes.map { stroke in
+            if moveOnly || stroke.mask != nil {
+                // Simple déplacement (ou trait gommé partiellement) : on garde le tracé tel quel.
+                var c = stroke
+                c.transform = stroke.transform
+                    .concatenating(CGAffineTransform(translationX: -o.x, y: -o.y))
+                    .concatenating(CGAffineTransform(scaleX: sx, y: sy))
+                    .concatenating(CGAffineTransform(translationX: n.x, y: n.y))
+                return c
+            }
+            // Redimensionnement : on recalcule la position des points SANS toucher à leur épaisseur.
+            let pts = stroke.path.map { p in
+                PKStrokePoint(location: map(p.location.applying(stroke.transform)), timeOffset: p.timeOffset,
+                              size: p.size, opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude)
+            }
+            return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: pts, creationDate: stroke.path.creationDate),
+                            transform: .identity, mask: nil)
+        }
+        sel.boxes = sel.boxes.map { b in
+            guard !moveOnly else { var c = b; c.center = map(b.center); return c }
+            // La police garde sa taille : la zone change de largeur / hauteur et le texte se réorganise.
+            let f = Self.frame(of: b, pageHeight: pageHeight)
+            let topLeft = map(CGPoint(x: f.minX, y: f.minY))
+            var c = b
+            c.width = max(40, f.width * sx - 12)
+            let h = f.height * sy
+            if abs(sy - 1) > 0.001 { c.boxHeight = h > Self.textHeight(of: c) + 1 ? h : nil }
+            Self.place(&c, top: topLeft.y, midX: topLeft.x + (c.width + 12) / 2)
+            return c
+        }
+        sel.photos = sel.photos.map { p in
+            var c = p
+            c.origin = map(p.origin)
+            c.width = max(60, p.width * sx)
+            // Photo étirée (sauf une diapo dans son cadre : elle garde ses proportions et se réajuste au cadre).
+            if abs(sx - sy) > 0.001 && p.slot == nil { c.aspect = c.width / max(p.imageHeight * sy, 1) }
+            return c
+        }
+        sel.images = sel.images.map { i in
+            var c = i
+            c.center = map(i.center)
+            c.width = max(20, i.width * sx)
+            if abs(sx - sy) > 0.001 { c.aspect = c.width / max(i.height * sy, 1) }        // image étirée
+            return c
+        }
+        sel.tables = sel.tables.map { t in
+            var c = t
+            c.origin = map(t.origin)
+            if abs(sx - 1) > 0.001 { c.columnWidths = t.columnWidths.map { max(24, $0 * sx) } }   // la police garde sa taille
+            return c
+        }
+        sel.bounds = moveOnly ? rect : Self.bounds(of: sel, pageHeight: pageHeight)
+        selection = sel
+    }
+
+    /// Hauteur du texte seul d'une zone (sans la hauteur choisie à la main).
+    static func textHeight(of box: TextBox) -> CGFloat {
+        var b = box
+        b.boxHeight = nil
+        return frame(of: b).height
+    }
+
+    /// Place une zone de texte par son bord haut et son milieu horizontal.
+    static func place(_ box: inout TextBox, top: CGFloat, midX: CGFloat) {
+        if box.autoFit == true || box.ai == true {
+            box.center = CGPoint(x: midX, y: top + box.height(fontSize: box.fontSize) / 2)
+        } else {
+            box.center = CGPoint(x: midX, y: top + frame(of: box).height / 2)
+        }
+    }
+
+
 }

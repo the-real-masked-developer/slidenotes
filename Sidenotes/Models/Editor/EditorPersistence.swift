@@ -38,6 +38,12 @@ extension NotebookEditorModel {
         toast = ok ? "Carnet sauvegardé" : (manager.lastError ?? "Sauvegarde impossible.")
     }
 
+    func runRemotePolling(isActive: () -> Bool) async {
+        await syncSession.run(waitingForCapture: { waitingCapture != nil },
+                              lowPower: { ProcessInfo.processInfo.isLowPowerModeEnabled },
+                              isActive: isActive, poll: { pollRemote() })
+    }
+
     func pollRemote() {
         let busy = selection != nil || selectedBoxID != nil || activeRichPage != nil || inkGestureActive?() == true
         if syncSession.poll(now: .now, busy: busy, announce: { store.announcePresence(docID) },
@@ -78,19 +84,22 @@ extension NotebookEditorModel {
             for (page, list) in tableDrafts { store.setTables(list, page: page, in: docID) }
             tableDrafts = [:]
         }
+        let overlay = selection.map {
+            EditorPersistenceController.Overlay(pageID: $0.pageID, boxes: $0.boxes, images: $0.images, photos: $0.photos)
+        }
         let prepared = persistence.prepare(pages: pageIDs, drawings: splitDrawing(), boxes: textBoxes,
-                                           images: pageImages, photos: pagePhotos, selection: selection)
-        let merged = store.saveNotes(docID, prepared.notes)
-        if store.hasPendingWrites(for: docID) {
+                                           images: pageImages, photos: pagePhotos, selection: overlay)
+        let result = persistence.write(prepared, save: { store.saveNotes(docID, $0) },
+                                       hasPendingWrites: { store.hasPendingWrites(for: docID) })
+        if !result.confirmed {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
             scheduleSave()
         } else {
-            persistence.confirm(prepared)
             BackupManager.shared.editorSaved(docID)
         }
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.
-        if reloadOnMerge, !merged.isEmpty, selection == nil {
+        if reloadOnMerge, !result.merged.isEmpty, selection == nil {
             store.refresh(docID)
             reload(keepInk: false)
             toast = "Fusionné avec l'autre appareil"

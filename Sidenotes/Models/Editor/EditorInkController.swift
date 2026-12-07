@@ -24,19 +24,15 @@ final class EditorInkController {
         return result
     }
 
-    /// Empreinte rapide d'un dessin : nombre de traits, positions, couleurs, nombre de points.
-    static func fingerprint(_ d: PKDrawing) -> Int {
-        var h = Hasher()
-        h.combine(d.strokes.count)
-        for s in d.strokes {
-            let b = s.renderBounds
-            h.combine(b.minX); h.combine(b.minY); h.combine(b.width); h.combine(b.height)
-            h.combine(s.path.count)
-            h.combine(s.ink.color.hashValue)
-            h.combine(s.ink.inkType.rawValue)
-            InkMask.hash(s, into: &h)
+    static func fingerprint(_ drawing: PKDrawing) -> Int { EditorInkFingerprint.compute(drawing) }
+    func reload(pages: [UUID], retaining previous: Set<UUID>, load: (UUID) -> PKDrawing) {
+        var fresh: [UUID: PKDrawing] = [:]
+        fresh.reserveCapacity(pages.count)
+        for id in pages {
+            fresh[id] = previous.contains(id) ? (drawings[id] ?? PKDrawing()) : load(id)
         }
-        return h.finalize()
+        drawings = fresh
+        drawingRevision += 1
     }
 
 }

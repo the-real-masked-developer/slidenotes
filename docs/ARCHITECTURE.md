@@ -45,3 +45,22 @@ Ces composants n'ont pas de référence inverse vers NotebookEditorModel. Les op
 | Capture et IA | EditorCaptureController | Réservations, traitements en cours, pipeline commun de rognage et déduplication du chat |
 
 Chaque contrôleur ne possède aucune référence permanente à NotebookEditorModel. Les façades et commandes inter-domaines conservent les bindings et l'interface. L'éditeur reste l'orchestrateur des transactions, de la pagination, du placement et des appels réseau. Les services LibraryStore, BackupManager, SyncIO, OCR et AIText restent les autorités existantes ; ce lot ne rend pas les transactions iCloud atomiques. Pas de nouvelle tâche périodique ni de nouveau cache miroir. Le pipeline de capture remplace quatre blocs identiques et ne retourne plus un CGImage intermédiaire inutilisé. Les pages sales du texte sont indexées seulement si nécessaire ; le rythme de synchronisation reste 2/4/15/30 s selon le contexte et la présence à 45 s. Les empreintes d'encre restent calculées sur toutes les pages avant sauvegarde, à optimiser avec mesures et preuves. Certains setters de façade restent ouverts pour la compatibilité ; les changements incrémentaux futurs devront passer par les API de domaine. Les gains CPU/RAM/énergie ne sont pas mesurés sur appareil.
+
+## RG-88 : frontières de comportement
+
+Les dix propriétaires d'état n'importent ni un autre propriétaire ni la façade. Les types de données communs restent dans la même cible Swift ; `EditorInkFingerprint` est une fonction partagée sans état, et `EditorHistorySnapshot` une valeur d'échange. Aucun bus d'événements ni conteneur DI générique.
+
+| Domaine | Contrat déplacé vers le propriétaire |
+|---|---|
+| Layout | Mesurer via deux fonctions non échappantes ; géométrie et consultation par UUID |
+| History | Décider si un snapshot doit être construit ; comparaison d'état dans une valeur commune |
+| Media | Clé et cycle complet de cache hit/miss, rendu injecté et libération des ressources |
+| Preferences | Mode doigt/stylet, calcul des largeurs et de l'encre d'outil, clés existantes |
+| Ink | Recharger les pages depuis un lecteur injecté, conserver les pages présentes |
+| Selection | Géométrie, transformation, déplacement et redimensionnement sans lecture du carnet |
+| RichText | Pagination et tâches de frappe/sauvegarde, ports de lecture/création ; recharger une seule fois après le lot, jamais au milieu de l'algorithme |
+| Persistence | Valeur Overlay indépendante, écriture/confirmation par ports synchrones |
+| Sync | Boucle asynchrone existante, cadence et annulation avant tout poll supplémentaire |
+| Capture/IA | Transitions des demandes distantes, cooldown compagnon, exclusion des notes/chat et appel de question/OCR |
+
+La façade conserve les commandes inter-domaines et l'adaptation aux vues, en particulier la finalisation d'une sélection avant écriture, la persistance réelle, la création de page dans LibraryStore et le placement de médias. Aucun contrôleur ne possède une référence à la façade ou à un autre contrôleur. `scripts/test_editor_boundaries.py` garde cette règle dans les deux CI. Ce contrôle source ne constitue pas un système de modules Swift séparés ; les accès publics internes de compatibilité et le type de données commun restent accessibles. Les transactions iCloud, le suivi différentiel exact de toutes les pages et l'historique différentiel restent des travaux distincts. Aucune mesure énergétique revendiquée.

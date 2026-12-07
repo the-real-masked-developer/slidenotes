@@ -22,4 +22,16 @@ final class EditorMediaCache {
 
     func preview(page: UUID, key: String) -> UIImage? { previews.value(page: page, key: key) }
     func storePreview(_ image: UIImage?, page: UUID, key: String) { previews.store(image, page: page, key: key) }
+    func preview(page: UUID, key: String, render: () -> UIImage?) -> UIImage? {
+        if let cached = previews.value(page: page, key: key) { return cached }
+        let image = render()
+        previews.store(image, page: page, key: key)
+        resources.release(page)
+        return image
+    }
+
+    func thumbnailKey(page: UUID, contentVersion: Int, textVersion: Int, landscape: Bool, paper: String) -> String {
+        "\(page)-\(contentVersion)-\(revision(for: page))-\(textVersion)-\(landscape)-\(paper)"
+    }
+
 }

@@ -9,6 +9,13 @@ final class EditorPersistenceController {
     private var batch = SaveBatch()
     private var savedInkPrint: [UUID: Int] = [:]
 
+    struct Overlay {
+        let pageID: UUID
+        let boxes: [TextBox]
+        let images: [PageImage]
+        let photos: [SlidePhoto]
+    }
+
     struct Prepared {
         let notes: [UUID: PageNotes]
         fileprivate let inkPrints: [UUID: Int]
@@ -20,7 +27,7 @@ final class EditorPersistenceController {
 
     func prepare(pages: [UUID], drawings: [UUID: PKDrawing], boxes: [UUID: [TextBox]],
                  images: [UUID: [PageImage]], photos: [UUID: [SlidePhoto]],
-                 selection: EditorSelection?) -> Prepared {
+                 selection: Overlay?) -> Prepared {
         var notes: [UUID: PageNotes] = [:]
         var prints: [UUID: Int] = [:]
         notes.reserveCapacity(pages.count)
@@ -33,7 +40,7 @@ final class EditorPersistenceController {
                 p += selection.photos
             }
             let drawing = drawings[id] ?? PKDrawing()
-            let fingerprint = EditorInkController.fingerprint(drawing)
+            let fingerprint = EditorInkFingerprint.compute(drawing)
             notes[id] = PageNotes(drawing: drawing, boxes: b, images: i, photos: p,
                                   inkDirty: savedInkPrint[id] != fingerprint)
             prints[id] = fingerprint
@@ -45,4 +52,14 @@ final class EditorPersistenceController {
         savedInkPrint = prepared.inkPrints
         batch.markSaved()
     }
+    /// La confirmation appartient à la persistance, pas au coordinateur.
+    /// Les ports sont synchrones : aucun état intermédiaire n'est exposé.
+    func write(_ prepared: Prepared, save: ([UUID: PageNotes]) -> Set<UUID>,
+               hasPendingWrites: () -> Bool) -> (merged: Set<UUID>, confirmed: Bool) {
+        let merged = save(prepared.notes)
+        guard !hasPendingWrites() else { return (merged, false) }
+        confirm(prepared)
+        return (merged, true)
+    }
+
 }

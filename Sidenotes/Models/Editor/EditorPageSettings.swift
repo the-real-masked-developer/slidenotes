@@ -147,23 +147,23 @@ extension NotebookEditorModel {
 
     func thumbnailKey(for id: UUID) -> String {
         let s = slide(id)
-        return "\(id)-\(s?.version ?? 0)-\(mediaCache.revision(for: id))-\(richVersion)-\(s?.isLandscape ?? false)-\(s?.paper ?? "")"
+        return mediaCache.thumbnailKey(page: id, contentVersion: s?.version ?? 0,
+                                       textVersion: richVersion, landscape: s?.isLandscape ?? false, paper: s?.paper ?? "")
     }
 
     func thumbnail(for id: UUID) -> UIImage? {
         let key = thumbnailKey(for: id)
-        if let cached = mediaCache.preview(page: id, key: key) { return cached }
-        var drawing = inks[id] ?? PKDrawing()
-        if let sel = selection, sel.pageID == id { drawing.strokes.append(contentsOf: sel.strokes) }
-        let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
-                              drawing: drawing)
-        let renderer = ImageRenderer(content: PageRenderView(page: page))
-        renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
-        renderer.scale = 0.45
-        let img = renderer.uiImage
-        mediaCache.storePreview(img, page: id, key: key)
-        releaseImages(for: id)
-        return img
+        return mediaCache.preview(page: id, key: key) {
+            var drawing = inks[id] ?? PKDrawing()
+            if let sel = selection, sel.pageID == id { drawing.strokes.append(contentsOf: sel.strokes) }
+            let selectedBoxes = selection.flatMap { $0.pageID == id ? $0.boxes : nil } ?? []
+            let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + selectedBoxes,
+                                  drawing: drawing)
+            let renderer = ImageRenderer(content: PageRenderView(page: page))
+            renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
+            renderer.scale = 0.45
+            return renderer.uiImage
+        }
     }
 
 }

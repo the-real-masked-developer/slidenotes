@@ -1,4 +1,6 @@
 import SwiftUI
+import PencilKit
+import UIKit
 import Observation
 
 /// Préférences d'outil indépendantes du carnet. Les vues continuent à utiliser
@@ -50,8 +52,29 @@ final class EditorToolPreferences {
     var penPaletteID: UUID? { didSet { persist(penPaletteID?.uuidString, key: "tool.penPalette") } }
     var highlighterPaletteID: UUID? { didSet { persist(highlighterPaletteID?.uuidString, key: "tool.hlPalette") } }
 
-    init(defaults: UserDefaults = .standard) {
+    var fingerDrawing: Bool { didSet { persist(fingerDrawing, key: "fingerDrawing") } }
+    var pencilSeen: Bool { didSet { persist(pencilSeen, key: "pencilSeen") } }
+    var showHandTool: Bool { fingerDrawing && !pencilSeen }
+
+    var activePenWidths: [CGFloat] {
+        get { gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle) }
+        set { gpenWidths[penStyle.rawValue] = newValue }
+    }
+
+    func smoothing(for tool: EditorTool) -> Double {
+        switch tool {
+        case .highlighter: return highlighterStabilization
+        case .pen: return penStabilization
+        default: return 0
+        }
+    }
+
+    func straight(for tool: EditorTool) -> Bool { tool == .highlighter ? highlighterStraight : penStraight }
+
+    init(defaults: UserDefaults = .standard, defaultFingerDrawing: Bool = false) {
         self.defaults = defaults
+        self.fingerDrawing = defaults.object(forKey: "fingerDrawing") as? Bool ?? defaultFingerDrawing
+        self.pencilSeen = defaults.bool(forKey: "pencilSeen")
         load()
     }
 
@@ -178,5 +201,24 @@ final class EditorToolPreferences {
         if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
         shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
     }
+
+    /// Encre du moteur maison : bille (trait régulier), plume (pression et inclinaison),
+    /// surligneur à pointe ronde et transparente (comme GoodNotes).
+    func engineInk(for tool: EditorTool) -> (type: PKInk.InkType, color: UIColor, width: CGFloat)? {
+        switch tool {
+        case .pen:
+            // Rendu final : encre « stylo » de PencilKit, avec l'épaisseur de chaque point calculée par le moteur
+            // (bille régulière, plume selon l'angle, pinceau selon l'appui).
+            return (penStyle == .ballpoint ? .monoline : .pen, UIColor(Color(hex: penColors[penColorIndex])), activePenWidths[penWidthIndex])
+        case .highlighter:
+            // Surligneur affiché en mode « produit » : couleur bien vive sur le papier, l'encre dessous reste foncée
+            // (juste teintée) et parfaitement lisible.
+            let color = UIColor(Color(hex: highlighterColors[highlighterColorIndex])).withAlphaComponent(CGFloat(highlighterOpacity))
+            return (.monoline, color, highlighterWidths[highlighterWidthIndex])
+        default:
+            return nil
+        }
+    }
+
 
 }

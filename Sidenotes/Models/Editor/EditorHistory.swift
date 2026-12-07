@@ -13,13 +13,8 @@ extension NotebookEditorModel {
 
     func commit() {
         // Rien n'a changé depuis le dernier pas : pas de pas d'historique vide (sinon « Annuler » semble ne rien faire).
-        if isSameAsCurrent() {
-            // La comparaison d'historique est approximative ; ne pas
-            // supprimer une demande de persistance sur sa seule foi.
-            scheduleSave()
-            return
-        }
-        history.record(captureSnapshot())
+        history.recordIfChanged(matches: { isSameAsCurrent($0) }, snapshot: { captureSnapshot() })
+        // Même sans pas d'historique, la persistance doit être demandée.
         scheduleSave()
     }
 
@@ -28,23 +23,14 @@ extension NotebookEditorModel {
                  tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
     }
 
-    private func isSameAsCurrent() -> Bool {
-        let current = history.current
-        for id in pageIDs {
-            guard (current.boxes[id] ?? []) == (textBoxes[id] ?? []),
-                  (current.images[id] ?? []) == (pageImages[id] ?? []),
-                  (current.photos[id] ?? []) == (pagePhotos[id] ?? []),
-                  (current.tables[id] ?? []) == tables(id),
-                  current.margins[id] == explicitPageMargin(id),
-                  Self.inkPrint(current.inks[id] ?? PKDrawing()) == Self.inkPrint(inks[id] ?? PKDrawing()),
-                  (current.rich[id] ?? NSAttributedString()).isEqual(to: richCache[id] ?? NSAttributedString()) else { return false }
-        }
-        return true
+    private func isSameAsCurrent(_ current: Snapshot) -> Bool {
+        current.matches(pages: pageIDs, inks: inks, rich: richCache, boxes: textBoxes, images: pageImages,
+                        photos: pagePhotos, tables: { tables($0) }, margin: { explicitPageMargin($0) })
     }
 
     func undo() {
         flushPendingRichEdit?()
-        if richCommitTask != nil { richCommitTask?.cancel(); richCommitTask = nil; typingPending = false; commit() }   // frappe en cours
+        if richState.cancelCommit() { typingPending = false; commit() }   // frappe en cours
         finalizeSelection()
         guard let prev = history.undo() else { return }
         apply(prev)
