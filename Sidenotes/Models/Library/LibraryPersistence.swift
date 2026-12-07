@@ -246,7 +246,9 @@ extension LibraryStore {
     func hasRemoteChanges(_ docID: UUID) -> Bool {
         guard let base = bases[docID] else { return false }
         let dir = folder(docID)
-        SyncIO.resolveConflicts(in: dir)
+        // Une reprise locale peut déjà contenir une paire partiellement écrite.
+        // Ne pas faire évoluer cette paire sous un journal en attente.
+        if !hasPendingWrites(for: docID) { SyncIO.resolveConflicts(in: dir) }
         StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
         let now = seenDates(dir)
         for (name, date) in now where base.seen[name] != date {

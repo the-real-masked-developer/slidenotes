@@ -94,3 +94,5 @@ Le store utilise un index UUID borné à un carnet et vérifié par identité po
 - Consolidation RG-95 : journal binaire sans Base64, lecture du candidat JSON historique ; conflit de reprise en lecture seule, sans cacher le carnet. Une reprise réussie redemande une archive.
 
 - Consolidation RG-97 : les dates de modification proviennent du même accès coordonné que l'écriture ; les dates distantes non vérifiées ne sont pas acquittées. Une date manquante force la vérification suivante. Les autres écritures n'effectuent pas de lecture de date supplémentaire.
+
+- Consolidation RG-95 : une résolution de conflit iCloud de dessin doit recalculer l'empreinte et passer par le même journal de paire ; si le dessin courant ne correspond pas à la métadonnée, le conflit demeure. Sans base commune, l'union conservatrice ne prouve pas l'intention de suppression ; conserver les copies des versions. Aucun conflit de format futur résolu par ce client.

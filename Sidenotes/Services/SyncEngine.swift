@@ -453,6 +453,25 @@ enum SyncIO {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
+    /// Une fusion de dessins sans base commune conserve les traits des deux
+    /// versions, mais ne peut pas déduire une intention de suppression.
+    /// La paire résultante doit toujours annoncer l'empreinte du dessin écrit.
+    static func resolvedInkConflict(current: Data, other: Data, page: StoredPage) throws -> (drawing: Data, page: StoredPage) {
+        let a = try verifiedDrawing(current, expectedHash: page.inkHash)
+        // Un hash vide et des traits présents peuvent être une ancienne version
+        // ou un téléchargement incomplet : ne pas résoudre automatiquement.
+        guard !page.inkHash.isEmpty || a.strokes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let b = try verifiedDrawing(other, expectedHash: "")
+        let merged = Merge.ink(base: PKDrawing(), ours: b, theirs: a)
+        let bytes = merged.dataRepresentation()
+        var next = page
+        next.inkHash = merged.strokes.isEmpty ? "" : hash(bytes)
+        next.rev = newRev()
+        next.device = deviceID
+        next.modified = .now
+        return (bytes, next)
+    }
+
     /// Versions en conflit créées par iCloud (deux appareils hors ligne qui écrivent le même fichier) :
     /// on les fusionne toutes dans la version courante, puis on les marque résolues.
     static func resolveConflicts(in dir: URL) {
@@ -479,23 +498,34 @@ enum SyncIO {
                 var mergedSuccessfully = false
                 if url.lastPathComponent == "document.json",
                    let a = try? JSONDecoder().decode(StoredNotebook.self, from: mine),
-                   let b = try? JSONDecoder().decode(StoredNotebook.self, from: other) {
+                   let b = try? JSONDecoder().decode(StoredNotebook.self, from: other),
+                   NotebookFormat.canWrite(stored: a.format), NotebookFormat.canWrite(stored: b.format) {
                     var empty = a; empty.pageOrder = []; empty.decks = []
                     var m = Merge.meta(base: empty, ours: b, theirs: a, deleted: [])
                     m.rev = newRev()
                     mergedSuccessfully = write(m, to: url)
                 } else if url.pathExtension == "json",
                           let a = try? JSONDecoder().decode(StoredPage.self, from: mine),
-                          let b = try? JSONDecoder().decode(StoredPage.self, from: other) {
+                          let b = try? JSONDecoder().decode(StoredPage.self, from: other), a.slide.id == b.slide.id,
+                          let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format),
+                          readInk(at: dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk"), expectedHash: a.inkHash).issue == nil {
                     var empty = a.slide; empty.textBoxes = []; empty.images = []; empty.photos = []; empty.blocks = []
                     let merged = Merge.slide(base: empty, ours: b.slide, theirs: a.slide)
                     mergedSuccessfully = write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
-                } else if url.pathExtension == "pk",
-                          let a = try? PKDrawing(data: mine), let b = try? PKDrawing(data: other) {
+                } else if url.lastPathComponent.hasSuffix("-drawing.pk"),
+                          let id = UUID(uuidString: String(url.lastPathComponent.dropLast("-drawing.pk".count))),
+                          let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format) {
                     do {
-                        try writeData(Merge.ink(base: PKDrawing(), ours: b, theirs: a).dataRepresentation(), to: url)
+                        guard let pageBytes = try CoordinatedPairJournal.readExisting(pageURL(dir, id)) else {
+                            throw CocoaError(.fileReadNoSuchFile)
+                        }
+                        let current = try JSONDecoder().decode(StoredPage.self, from: pageBytes)
+                        guard current.slide.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                        let result = try resolvedInkConflict(current: mine, other: other, page: current)
+                        try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: mine, beforePage: pageBytes,
+                                                    afterInk: result.drawing, afterPage: result.page)
                         mergedSuccessfully = true
-                    } catch { /* laisser le conflit intact */ }
+                    } catch { /* conserver conflit et éventuel journal, ne jamais acquitter une paire incomplète */ }
                 }
                 if mergedSuccessfully { v.isResolved = true }
             }

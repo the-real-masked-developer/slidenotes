@@ -563,3 +563,5 @@ Toutes sont ✅ (compilation GitHub Actions verte) et **📱 à vérifier**. L'a
 - RG-95 consolidation : journal binaire (lecture tolérante de l'ancien candidat JSON), carnet conservé en lecture seule si reprise bloquée, sauvegarde automatique redemandée après récupération. XCTest du premier trait sans fichier préalable ajouté. CI et appareil non vérifiés.
 
 - RG-97 consolidation : dates d'écriture capturées sous coordination et acquittement ciblé dans le store ; pas de scan de dates à chaque sauvegarde ni acquittement de pages distantes non consultées. Une date manquante force la vérification suivante. CI et appareil non vérifiés.
+
+- RG-95/97 fin de consolidation : conflit de fichier d'encre iCloud validé contre la métadonnée actuelle puis fusionné avec empreinte recalculée et paire journalisée ; pas d'acquittement si format plus récent, octets ambigus, ou transaction échouée. Sans base commune, union conservatrice (suppression concurrente impossible à inférer). Confirmation de journal de mutations périmée force une nouvelle référence complète. Tests ajoutés ; validation CI exacte et physique requise.

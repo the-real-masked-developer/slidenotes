@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
 | 07/12/2026 | RG-97 : reçus d’écriture ciblés et suivi des modifications distantes. |
 | 07/12/2026 | RG-95 : journal de reprise binaire et protection en lecture seule. |
 | 07/12/2026 | RG-97 : persistance ciblée jusqu’au store et réconciliation d’ordre linéaire. |
@@ -1006,3 +1007,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-95 — Consolidation :** le journal local utilise un format binaire compact ; si une reprise exige une vérification, le carnet reste lisible mais protégé des modifications.
 
 **RG-97 — Synchronisation :** les dates des fichiers modifiés sont suivies lors de leur écriture, pour éviter de reparcourir tout le carnet à chaque enregistrement et préserver la détection des modifications distantes.
+
+**RG-95 — Conflit de synchronisation :** la fusion d'un dessin doit désormais confirmer à la fois son fichier et ses métadonnées ; si une version ne peut être vérifiée, le conflit reste conservé.

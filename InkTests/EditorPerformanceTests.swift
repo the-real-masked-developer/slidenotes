@@ -55,6 +55,24 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
     }
 
+    @MainActor
+    func testRG95InkConflictMaintainsMatchingPageHash() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 60, y: 30), 0.1, 3)]
+        let first = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date(timeIntervalSince1970: 1))
+        let second = GPenTEngine.makeStroke(type: .pen, color: .red, samples: samples, created: Date(timeIntervalSince1970: 2))
+        let current = PKDrawing(strokes: [first]).dataRepresentation()
+        let other = PKDrawing(strokes: [second]).dataRepresentation()
+        let slide = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
+                          text: "", ocrText: "", createdAt: .now, version: 0)
+        var page = StoredPage(slide: slide, inkHash: SyncIO.hash(current), rev: "old", device: "peer", modified: .now)
+        let result = try SyncIO.resolvedInkConflict(current: current, other: other, page: page)
+        XCTAssertEqual(result.page.inkHash, SyncIO.hash(result.drawing))
+        XCTAssertEqual(try SyncIO.verifiedDrawing(result.drawing, expectedHash: result.page.inkHash).strokes.count, 2)
+        XCTAssertEqual(result.page.slide.id, slide.id)
+        page.inkHash = ""
+        XCTAssertThrowsError(try SyncIO.resolvedInkConflict(current: current, other: other, page: page))
+    }
+
     func testRG95FirstDrawingAndBinaryJournal() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -121,6 +139,10 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertEqual(prepare().inspectedPages, 0)
         writer.markAllChanged()
         XCTAssertEqual(prepare().inspectedPages, 500)
+        let stale = prepare()
+        writer.markChanged(page)
+        writer.confirm(stale)
+        XCTAssertEqual(prepare().inspectedPages, 500, "Une confirmation périmée ne devient pas la référence")
     }
 
     @MainActor

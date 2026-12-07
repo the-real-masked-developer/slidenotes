@@ -33,7 +33,7 @@ final class EditorPersistenceController {
     /// Les objets passent encore par les dictionnaires historiques. Localiser la mutation à
     /// cette frontière (hors du chemin du stylo), sans conserver de deuxième état.
     func markChanges<Value: Equatable>(before: [UUID: Value], after: [UUID: Value]) {
-        guard !mutations.needsFullScan else { return }
+        guard !mutations.needsFullScan else { mutations.invalidate(); return }
         for (page, value) in before where after[page] != value { mutations.mark(page) }
         for page in after.keys where before[page] == nil { mutations.mark(page) }
     }
@@ -69,11 +69,17 @@ final class EditorPersistenceController {
     }
 
     func confirm(_ prepared: Prepared) {
+        // Un résultat ancien ne peut pas devenir la référence d'une version plus
+        // récente. Réconciliation complète si une mutation a traversé le ticket.
+        guard mutations.confirm(prepared.mutationTicket) else {
+            invalidateBaseline()
+            return
+        }
         if let active = prepared.activePages {
             for id in Array(saved.keys) where !active.contains(id) { saved[id] = nil }
         }
         for (id, note) in prepared.notes { saved[id] = note }
-        if mutations.confirm(prepared.mutationTicket) { batch.markSaved() }
+        batch.markSaved()
     }
 
     func write(_ prepared: Prepared, save: ([UUID: PageNotes]) -> Set<UUID>,

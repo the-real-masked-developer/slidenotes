@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
 | 07/12/2026 | RG-97 : reçus d’écriture ciblés et suivi des modifications distantes. |
 | 07/12/2026 | RG-95 : journal de reprise binaire et protection en lecture seule. |
 | 07/12/2026 | RG-97 : persistance ciblée jusqu’au store et réconciliation d’ordre linéaire. |
@@ -767,3 +768,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-95 complément : `testRG95FirstDrawingAndBinaryJournal` injecte une interruption lors du premier trait (fichier d'encre absent), vérifie le journal binaire et la reprise. Vérifier également lecture seule visible sur conflit et restauration après reconnexion.
 
 - RG-97 complément : sauvegarder la page A pendant une modification distante de B, puis vérifier que B reste détectable au sondage ; date indisponible = nouvelle vérification, aucun acquittement optimiste. Validation iCloud physique requise.
+
+- RG-95 complément : `testRG95InkConflictMaintainsMatchingPageHash` vérifie la cohérence du dessin fusionné et de son empreinte, conservation des deux traits et refus du hash vide ambigu. Le système NSFileVersion et les conflits réels nécessitent deux appareils. RG-94 : confirmation périmée réinitialise la référence plutôt que perdre une mutation.
