@@ -510,8 +510,9 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
-| 07/12/2026 | RG-103 : observation locale des objets par page. |
-| 07/12/2026 | RG-102 : index de bibliothèque et correction de reprise. |
+| 07/12/2026 | RG-104 : observation locale des objets par page. |
+| 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
+| 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
 | 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
 | 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
@@ -791,6 +792,8 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 
 - RG-100/101 : le test d'interruption vérifie également qu'une révision distante empêche la reprise sans écrasement ; le test de collecte vérifie le blocage en présence d'un journal de lot. Réessai via l'échéancier existant lors d'un geste.
 
-- RG-102 `testRG102CatalogPreservesFolderAndTrashSemantics` : regroupement, parent masqué, corbeille et identité. RG-100 : vérifier lecture du journal avec URL répertoire normalisée. CI/appareil requis.
+- RG-102 `testRG102JournalLocationIgnoresDirectoryMarkerButRejectsOtherNotebook`, `testRG100BatchReplaysUnwrittenPageAfterInterruption` : round-trip plist, URL de répertoire avec/sans slash, autre carnet refusé avec journal intact, conflit distant et reprise. ANN-01 : attente directe de l'état des boutons et assertion avant chacune des deux captures, mêmes délais et geste unique. Vérifier la suite encre-rendu et navigation ; l'origine du timeout screenshot n'est pas confirmée.
 
-- RG-103 `testRG103PageObjectsObserveOnlyTheirOwnPage` ; validation sur iPad et profilage requis.
+- RG-103 `testRG103CatalogPreservesFolderAndTrashSemantics` : regroupement, parent masqué, corbeille et identité. CI/appareil requis.
+
+- RG-104 `testRG104PageObjectsObserveOnlyTheirOwnPage` ; validation sur iPad et profilage requis.

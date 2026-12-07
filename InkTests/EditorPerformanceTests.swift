@@ -121,6 +121,30 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertNotEqual(second, state.saveGeneration)
     }
 
+    func testRG102JournalLocationIgnoresDirectoryMarkerButRejectsOtherNotebook() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let withoutSlash = URL(fileURLWithPath: root.path, isDirectory: false)
+        let withSlash = URL(fileURLWithPath: root.path, isDirectory: true)
+        let plan = AsyncInkCommitPlan(notebook: withoutSlash, baseMetaRevision: "base", metaJSON: Data(), pages: [])
+        let encoded = try PropertyListEncoder().encode(plan)
+        let decoded = try PropertyListDecoder().decode(AsyncInkCommitPlan.self, from: encoded)
+        XCTAssertTrue(AsyncInkCommitPlan.sameNotebookLocation(decoded.notebook, withSlash))
+        XCTAssertEqual(AsyncInkCommitPlan.journalURL(withoutSlash), AsyncInkCommitPlan.journalURL(withSlash))
+        XCTAssertFalse(AsyncInkCommitPlan.sameNotebookLocation(decoded.notebook, root.appendingPathComponent("other")))
+        XCTAssertFalse(AsyncInkCommitPlan.sameNotebookLocation(decoded.notebook, URL(string: "https://example.com/")!))
+        let target = AsyncInkCommitPlan.journalURL(withSlash)
+        let foreign = root.appendingPathComponent("other", isDirectory: true)
+        let foreignJournal = AsyncInkCommitPlan.journalURL(foreign)
+        let fm = FileManager.default
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: target); try? fm.removeItem(at: foreignJournal) }
+        try encoded.write(to: target, options: .atomic)
+        XCTAssertNotNil(try AsyncInkCommitPlan.pendingPlan(withSlash))
+        try encoded.write(to: foreignJournal, options: .atomic)
+        XCTAssertThrowsError(try AsyncInkCommitPlan.pendingPlan(foreign))
+        XCTAssertEqual(try Data(contentsOf: foreignJournal), encoded)
+    }
+
     @MainActor
     func testRG100BatchReplaysUnwrittenPageAfterInterruption() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -145,8 +169,11 @@ final class EditorPerformanceTests: XCTestCase {
             requests.append(.init(id: slide.id, baseRevision: "old", baseInkHash: "",
                                   baseSnapshotHash: nil, ink: nil, json: try encoder.encode(next)))
         }
-        let plan = AsyncInkCommitPlan(notebook: dir, baseMetaRevision: meta.rev,
-                                      metaJSON: try encoder.encode(nextMeta), pages: requests)
+        // Le plan a été préparé avec une URL sans indicateur de répertoire,
+        // puis repris après redémarrage avec une URL explicitement répertoire.
+        let plan = AsyncInkCommitPlan(notebook: URL(fileURLWithPath: dir.path, isDirectory: false),
+                                      baseMetaRevision: meta.rev, metaJSON: try encoder.encode(nextMeta), pages: requests)
+        let recoveryDirectory = URL(fileURLWithPath: dir.path, isDirectory: true)
         let receipt = plan.run { if $0 == slides[1].id { throw CocoaError(.fileWriteOutOfSpace) } }
         XCTAssertEqual(receipt.outcome, .interrupted)
         XCTAssertEqual(receipt.completed, [slides[0].id])
@@ -161,13 +188,14 @@ final class EditorPerformanceTests: XCTestCase {
         let peerBytes = try encoder.encode(peer)
         try peerBytes.write(to: secondURL, options: .atomic)
         // Le lot ne peut plus être rejoué sans décision de réconciliation.
-        XCTAssertThrowsError(try AsyncInkCommitPlan.recover(dir))
+        XCTAssertNotNil(try AsyncInkCommitPlan.pendingPlan(recoveryDirectory), "Le journal désigne le même carnet")
+        XCTAssertThrowsError(try AsyncInkCommitPlan.recover(recoveryDirectory))
         XCTAssertTrue(AsyncInkCommitPlan.hasPending(dir))
         XCTAssertEqual(try Data(contentsOf: secondURL), peerBytes)
         XCTAssertEqual(SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, slides[0].id))?.rev, "new")
         // Simuler le retour à la base reconnue (fixture de test uniquement).
         try before.write(to: secondURL, options: .atomic)
-        XCTAssertTrue(try AsyncInkCommitPlan.recover(dir))
+        XCTAssertTrue(try AsyncInkCommitPlan.recover(recoveryDirectory))
         XCTAssertFalse(AsyncInkCommitPlan.hasPending(dir))
         XCTAssertEqual(SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir))?.rev, "next-meta")
         for slide in slides { XCTAssertEqual(SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, slide.id))?.slide.richText, Data([1, 2, 3])) }
@@ -238,7 +266,7 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: another.url.path))
     }
 
-    func testRG102CatalogPreservesFolderAndTrashSemantics() {
+    func testRG103CatalogPreservesFolderAndTrashSemantics() {
         let parent = LibraryFolder(name: "Cours", parentID: nil)
         var hidden = LibraryFolder(name: "Corbeille", parentID: nil)
         hidden.deletedAt = .now
@@ -259,7 +287,7 @@ final class EditorPerformanceTests: XCTestCase {
     }
 
     @MainActor
-    func testRG103PageObjectsObserveOnlyTheirOwnPage() {
+    func testRG104PageObjectsObserveOnlyTheirOwnPage() {
         let objects = EditorPageObjects<[Int]>()
         let a = UUID(), b = UUID()
         objects.replace([a: [1], b: [2]])

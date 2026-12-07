@@ -812,8 +812,9 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
-| 07/12/2026 | RG-103 : observation locale des objets par page. |
-| 07/12/2026 | RG-102 : index de bibliothèque et correction de reprise. |
+| 07/12/2026 | RG-104 : observation locale des objets par page. |
+| 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |
+| 07/12/2026 | RG-102 : identité du carnet à la reprise et diagnostic du test Annuler/Rétablir. |
 | 07/12/2026 | RG-100/101 : réessai pendant un geste et tests de conflits de reprise. |
 | 07/12/2026 | RG-100/101 : consolidation de la reprise et des protections de maintenance. |
 | 07/12/2026 | RG-101 : rétention des anciennes révisions et éviction iCloud non destructive. |
@@ -1030,6 +1031,8 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 
 **RG-100/101 — Sécurité de reprise :** si un autre appareil a modifié une page après une interruption, le journal reste disponible et la page distante n'est pas remplacée automatiquement. Un enregistrement différé pendant un geste est reprogrammé.
 
-**RG-102 — Bibliothèque :** les tris et regroupements des carnets et dossiers sont réutilisés tant que la bibliothèque n'a pas changé. Aucun changement de présentation.
+**RG-102 — Reprise des sauvegardes :** une différence de représentation du même dossier ne doit plus empêcher la récupération d'un lot interrompu. Les vérifications d'intégrité et de conflit restent en place. À vérifier sur iPad.
 
-**RG-103 — Fluidité :** les objets d'une page disposent d'observations ciblées, sans modifier l'apparence ni le comportement des outils.
+**RG-103 — Bibliothèque :** les tris et regroupements des carnets et dossiers sont réutilisés tant que la bibliothèque n'a pas changé. Aucun changement de présentation.
+
+**RG-104 — Fluidité :** les objets d'une page disposent d'observations ciblées, sans modifier l'apparence ni le comportement des outils.

@@ -308,20 +308,30 @@ final class SidenotesUITests: XCTestCase {
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
         let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.6))
         a.press(forDuration: 0.05, thenDragTo: b)
-        // Un seul trait réel : aucun retry du geste ni injection de dessin.
-        // L'attente couvre aussi la lenteur des requêtes AX constatée dans les logs.
-        let didDraw = waitUntil(25) { undo.exists && undo.isEnabled }
-        shot("carnet-trait")
-        XCTAssertTrue(didDraw, "ANN-01 : le trait réel active Annuler")
+        // Un seul trait réel, aucun retry ni injection de dessin. Les boutons
+        // sont déjà localisés : un prédicat sur l'état évite les deux lectures
+        // AX synchrones (exists, isEnabled) par évaluation.
+        func waitEnabled(_ button: XCUIElement, _ enabled: Bool, timeout: TimeInterval) -> Bool {
+            let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == %@", NSNumber(value: enabled)), object: button)
+            return XCTWaiter.wait(for: [state], timeout: timeout) == .completed
+        }
+        // Vérifier le comportement avant d'appeler le service de capture du
+        // simulateur : un timeout de capture ne doit pas masquer l'assertion.
+        XCTAssertTrue(waitEnabled(undo, true, timeout: 25), "ANN-01 : le trait réel active Annuler")
+        XCTContext.runActivity(named: "ANN-01 — trait vérifié, capture") { _ in
+            shot("carnet-trait")
+        }
         undo.tap()
         let redo = app.buttons["editor.redo"]
-        waitUntil(5) { undo.exists && !undo.isEnabled && redo.exists && redo.isEnabled }
-        shot("carnet-apres-annuler")
-        XCTAssertFalse(undo.isEnabled, "ANN-01 : plus rien à annuler après avoir annulé le seul trait")
-        XCTAssertTrue(redo.isEnabled, "ANN-01 : « Rétablir » disponible après « Annuler »")
+        let undone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == NO"), object: undo)
+        let redoAvailable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == YES"), object: redo)
+        XCTAssertEqual(XCTWaiter.wait(for: [undone, redoAvailable], timeout: 5), .completed,
+                       "ANN-01 : plus rien à annuler et Rétablir disponible après le seul trait")
+        XCTContext.runActivity(named: "ANN-01 — annulation vérifiée, capture") { _ in
+            shot("carnet-apres-annuler")
+        }
         redo.tap()
-        waitUntil(5) { undo.exists && undo.isEnabled }
-        XCTAssertTrue(undo.isEnabled, "ANN-01 : le trait est revenu")
+        XCTAssertTrue(waitEnabled(undo, true, timeout: 5), "ANN-01 : le trait est revenu")
     }
 
     /// PAG-04, PAG-05, RG-17 : étiquette du titre de la couverture choisie avec aperçu, puis changée depuis le carnet.

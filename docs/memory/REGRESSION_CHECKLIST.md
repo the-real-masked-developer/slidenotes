@@ -168,6 +168,8 @@
 
 - RG-100/101 : réintégrer la référence récupérée sans écraser un changement plus récent ; empêcher déplacement de bibliothèque avec journal bloqué ; jamais de ramassage via symlink, fichier non PencilKit ou catalogue incomplet.
 
-- RG-102 : conserver l'ordre, les favoris, la corbeille et les dossiers masqués par ancêtre ; vérifier invalidation sur changement d'ordre, suppression et réouverture.
+- RG-102 : rejouer un lot créé avec URL sans marqueur de répertoire via URL de répertoire ; rejet d'un journal copié vers un autre carnet, octets conservés. ANN-01 : un seul trait, annulation et rétablissement vérifiés avant capture, timeout capture = échec CI conservé.
 
-- RG-103 : vérifier invalidation de la page mutée seulement, suppression de la dernière valeur, modification via indice, lasso, undo/redo et changement de structure. Aucune modification du rendu ou des gestes.
+- RG-103 : conserver l'ordre, les favoris, la corbeille et les dossiers masqués par ancêtre ; vérifier invalidation sur changement d'ordre, suppression et réouverture.
+
+- RG-104 : vérifier invalidation de la page mutée seulement, suppression de la dernière valeur, modification via indice, lasso, undo/redo et changement de structure. Aucune modification du rendu ou des gestes.
