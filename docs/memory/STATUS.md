@@ -601,3 +601,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - Validation P2.2 6e63191e78db0271aee1ba4962d2ab5d02a277d8 : IPA et intégrité réussies (47936985065) ; job 147042994330, 81/81 tests encre-rendu réussis, y compris RG-111/112/113/114/116 ; build-tests réussi. Autres suites en cours au relevé. Nouvelle tête consolidée à valider intégralement.
 
 - Consolidation eb162e7 : #81/#84 fusionnées, aucune PR ouverte ; workflow UI 47939662293 rejeté avant exécution à cause d'une ligne de vérification d'archive tronquée et de l'étape upload mal formée. Correction de la ligne/du nom d'étape, test de structure ajouté ; aucune assertion XCTest modifiée. Nouvelle campagne main requise.
+
+- da40dee : deuxième rejet UI avant exécution (bloc dupliqué après insertion). Reconstruction du workflow depuis le fichier P2 validé, insertion littérale et contrôle d'unicité des quatre jobs et du transfert ; couverture intégrale conservée. Nouvelle tête à valider.

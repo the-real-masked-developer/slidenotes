@@ -16,6 +16,9 @@ class GateTests(unittest.TestCase):
         self.assertIn("grep -E '^\\./Products/[^/]+\\.xctestrun$' test-package/archive-list.txt", workflow)
         self.assertIn("      - name: Transférer les binaires de test\n        uses: actions/upload-artifact@", workflow)
         self.assertIn("needs: [plan, build-tests, ui-tests]", workflow)
+        for line in ("  plan:", "  build-tests:", "  ui-tests:", "  validation:",
+                     "      - name: Transférer les binaires de test"):
+            self.assertEqual(workflow.splitlines().count(line), 1, line)
 
     def test_latest_run(self):
         self.assertEqual(state([self.run_data(), self.run_data(number=2, status="in_progress")], "a"), "pending")
