@@ -136,7 +136,8 @@ final class PageCell: UIView {
                 view.bounds = CGRect(origin: .zero, size: pageSize)
                 view.transform = CGAffineTransform(scaleX: zoom, y: zoom)
             }
-            view.center = CGPoint(x: f.width / 2, y: f.height / 2)
+            let center = CGPoint(x: f.width / 2, y: f.height / 2)
+            if view.center != center { view.center = center }
         }
         // Pendant le pincement, le conteneur entier est transformé : aucune
         // nouvelle génération de tuiles. Ici seulement, à la taille consolidée,
@@ -183,7 +184,8 @@ final class PageCell: UIView {
         if isCover, let pdfView {
             let transform = CGAffineTransform(scaleX: zoom, y: zoom)
             if pdfView.transform != transform { pdfView.transform = transform }
-            pdfView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            if pdfView.center != center { pdfView.center = center }
         }
         markerSource.setDisplayScale(zoom * (window?.screen.scale ?? 2))
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)

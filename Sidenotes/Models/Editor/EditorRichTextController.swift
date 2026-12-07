@@ -10,6 +10,7 @@ struct EditorRichFocus: Equatable { var page: UUID; var location: Int; var token
 final class EditorRichTextController {
     @ObservationIgnored private(set) var cachedTexts: [UUID: NSAttributedString] = [:]
     @ObservationIgnored private(set) var dirtyPages: Set<UUID> = []
+    @ObservationIgnored private let pageRevisions = PageObservationRevisions()
     @ObservationIgnored private var richSaveTask: Task<Void, Never>?
     @ObservationIgnored weak var activeTextView: UITextView?
     var richVersion = 0
@@ -32,6 +33,7 @@ final class EditorRichTextController {
     }
 
     func text(for page: UUID, load: () -> NSAttributedString) -> NSAttributedString {
+        _ = pageRevisions.key(for: page)
         if let text = cachedTexts[page] { return text }
         let text = load()
         cachedTexts[page] = text
@@ -39,19 +41,24 @@ final class EditorRichTextController {
     }
 
     func stage(_ text: NSAttributedString, page: UUID) {
-        cachedTexts[page] = NSAttributedString(attributedString: text)
+        if cachedTexts[page]?.isEqual(to: text) != true {
+            cachedTexts[page] = NSAttributedString(attributedString: text)
+            pageRevisions.invalidate(page)
+        }
         dirtyPages.insert(page)
     }
 
-    func initializeEmptyPage(_ page: UUID) { cachedTexts[page] = NSAttributedString() }
+    func initializeEmptyPage(_ page: UUID) { cachedTexts[page] = NSAttributedString(); pageRevisions.invalidate(page) }
 
     func resetPage(_ page: UUID) {
         cachedTexts[page] = NSAttributedString()
         dirtyPages.remove(page)
+        pageRevisions.invalidate(page)
     }
 
     func discardCleanCache() {
         cachedTexts = cachedTexts.filter { dirtyPages.contains($0.key) }
+        pageRevisions.invalidateAll()
     }
 
     func encodedChanges(activePages: [UUID]) -> [UUID: Data] {
@@ -162,5 +169,9 @@ final class EditorRichTextController {
         richSaveTask?.cancel()
         richSaveTask = nil
     }
+
+    func pageVersion(_ page: UUID) -> Int { pageRevisions.localVersion(for: page) }
+    func pageKey(_ page: UUID) -> String { pageRevisions.key(for: page) }
+    func retainPages(_ pages: Set<UUID>) { pageRevisions.retainPages(pages) }
 
 }

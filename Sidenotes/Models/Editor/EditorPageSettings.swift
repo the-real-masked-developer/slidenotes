@@ -148,7 +148,7 @@ extension NotebookEditorModel {
     func thumbnailKey(for id: UUID) -> String {
         let s = slide(id)
         return mediaCache.thumbnailKey(page: id, contentVersion: s?.version ?? 0,
-                                       textVersion: richVersion, landscape: s?.isLandscape ?? false, paper: s?.paper ?? "")
+                                       textVersion: richState.pageVersion(id), landscape: s?.isLandscape ?? false, paper: s?.paper ?? "")
     }
 
     func thumbnail(for id: UUID) -> UIImage? {

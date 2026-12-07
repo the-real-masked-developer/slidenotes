@@ -248,7 +248,8 @@ final class NotebookEditorModel {
 
     // Historique
     typealias Snapshot = EditorHistorySnapshot
-    let history = EditorHistoryController(initial: Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:]))
+    let history = EditorHistoryController(initial: Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:]),
+                                          makeStep: EditorHistorySnapshot.step)
     var historyVersion: Int { history.revision }
     var canUndo: Bool { history.canUndo || typingPending }
     /// Frappe au clavier pas encore entrée dans l'historique (annulable quand même).
@@ -342,6 +343,7 @@ final class NotebookEditorModel {
     typealias RichFocus = EditorRichFocus
     let richState = EditorRichTextController()
     var richCache: [UUID: NSAttributedString] { richState.cachedTexts }
+    func richPageRevision(_ id: UUID) -> String { richState.pageKey(id) }
     var richDirty: Set<UUID> { richState.dirtyPages }
     var activeTextView: UITextView? {
         get { richState.activeTextView }

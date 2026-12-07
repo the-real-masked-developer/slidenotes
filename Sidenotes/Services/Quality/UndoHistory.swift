@@ -1,15 +1,25 @@
 import Foundation
 
-/// Historique borné indépendant du type d'état et de toute interface.
+/// Historique borné : le mode différentiel retient des opérations inverses,
+/// pas des snapshots complets. Le mode générique historique reste disponible.
 struct UndoHistory<State> {
-    private var past: [State] = []
-    private var future: [State] = []
+    struct Step {
+        let undo: (inout State) -> Void
+        let redo: (inout State) -> Void
+    }
+
+    private var past: [Step] = []
+    private var future: [Step] = []
     private let limit: Int
+    private let makeStep: (State, State) -> Step
     private(set) var current: State
 
-    init(initial: State, limit: Int = 100) {
+    init(initial: State, limit: Int = 100, makeStep: ((State, State) -> Step)? = nil) {
         self.current = initial
         self.limit = max(0, limit)
+        self.makeStep = makeStep ?? { before, after in
+            Step(undo: { $0 = before }, redo: { $0 = after })
+        }
     }
 
     var canUndo: Bool { !past.isEmpty }
@@ -23,23 +33,25 @@ struct UndoHistory<State> {
     }
 
     mutating func record(_ state: State) {
-        past.append(current)
-        if past.count > limit { past.removeFirst(past.count - limit) }
+        if limit > 0 {
+            past.append(makeStep(current, state))
+            if past.count > limit { past.removeFirst(past.count - limit) }
+        }
         future.removeAll(keepingCapacity: true)
         current = state
     }
 
     mutating func undo() -> State? {
-        guard let previous = past.popLast() else { return nil }
-        future.append(current)
-        current = previous
-        return previous
+        guard let step = past.popLast() else { return nil }
+        step.undo(&current)
+        future.append(step)
+        return current
     }
 
     mutating func redo() -> State? {
-        guard let next = future.popLast() else { return nil }
-        past.append(current)
-        current = next
-        return next
+        guard let step = future.popLast() else { return nil }
+        step.redo(&current)
+        past.append(step)
+        return current
     }
 }

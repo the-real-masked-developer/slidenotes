@@ -940,3 +940,34 @@ if let isolatedPreferences = UserDefaults(suiteName: preferenceSuite) {
     require(false, "RG-85 suite de préférences indisponible")
 }
 print("PASS: RG-85 idempotent preference writes")
+
+ // RG-89 — historique réellement différentiel ; le nombre d'entrées
+ // retenues dépend des clés modifiées, pas du nombre de pages du carnet.
+let deltaBefore = Dictionary(uniqueKeysWithValues: (0..<500).map { ($0, $0) })
+var deltaAfter = deltaBefore
+deltaAfter[42] = 900
+deltaAfter[43] = nil
+deltaAfter[500] = 100
+let sparseDelta = DictionaryDelta(before: deltaBefore, after: deltaAfter)
+require(sparseDelta.count == 3, "RG-89 trois entrées modifiées sur 500")
+var deltaRoundTrip = deltaBefore
+sparseDelta.apply(to: &deltaRoundTrip, forward: true)
+require(deltaRoundTrip == deltaAfter, "RG-89 delta avant")
+sparseDelta.apply(to: &deltaRoundTrip, forward: false)
+require(deltaRoundTrip == deltaBefore, "RG-89 delta inverse, suppression et ajout")
+var sparseHistory = UndoHistory(initial: deltaBefore, limit: 3, makeStep: { before, after in
+    let patch = DictionaryDelta(before: before, after: after)
+    return .init(undo: { patch.apply(to: &$0, forward: false) },
+                 redo: { patch.apply(to: &$0, forward: true) })
+})
+sparseHistory.record(deltaAfter)
+require(sparseHistory.undo() == deltaBefore, "RG-89 undo différentiel")
+require(sparseHistory.redo() == deltaAfter, "RG-89 redo différentiel")
+_ = sparseHistory.undo()
+var branched = deltaBefore
+branched[0] = -1
+sparseHistory.record(branched)
+require(!sparseHistory.canRedo && sparseHistory.undo() == deltaBefore, "RG-89 branche historique")
+for i in 1...5 { var next = deltaBefore; next[0] = -i; sparseHistory.record(next) }
+require(sparseHistory.undoCount == 3, "RG-89 historique différentiel borné")
+print("PASS: RG-89 sparse reversible history (500 pages)")

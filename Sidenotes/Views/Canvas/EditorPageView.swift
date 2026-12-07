@@ -42,8 +42,8 @@ struct EditorPageView: View {
                     PageObjectsLayer(content: model.content(for: pageID), plane: 2)
                 }
                 .overlay {
-                    PageMarkerOverlay(paints: source.paints + source.active,
-                                      dark: pageContent.tone.isDark, erasure: source.erasure)
+                    PageMarkerOverlay(paints: source.paints, dark: pageContent.tone.isDark,
+                                      erasure: source.erasure, activePaints: source.active)
                 }
                 .compositingGroup()
         } else {

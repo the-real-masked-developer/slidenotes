@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | **#61 (candidat RG-89)** : historique des seules modifications, sauvegarde ciblée, mises à jour locales du texte et des miniatures, moins d'allocations du rendu. Aucun changement de format ou de design. |
 | 07/12/2026 | **#61 (candidat RG-88)** : règles de pagination, transformations, caches, réglages, sauvegarde et synchronisation confiées aux composants dédiés ; une seule reconstruction après création de plusieurs pages clavier. |
 | 07/12/2026 | **#61 (candidat RG-87)** : état de l’encre, sélection, texte, sauvegarde, présence et traitements photo/IA isolés ; pipeline de rognage commun, aucune modification volontaire de l'interface ni des formats. |
 | 07/12/2026 | **#61 (candidat RG-86)** : fiabilisation des tests de création de carnet et de dessin sur simulateur chargé ; aucun changement volontaire de l'interface ni des données. |

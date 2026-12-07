@@ -25,14 +25,20 @@ enum GPenMarkerRenderer {
     }
 
     static func geometry(_ stroke: PKStroke) -> [CGPath] {
-        let pts = Array(stroke.path)
-        guard !pts.isEmpty else { return [] }
+        var points: [CGPoint] = []
+        points.reserveCapacity(stroke.path.count)
+        var widths: CGFloat = 0
+        for point in stroke.path {
+            points.append(point.location)
+            widths += point.size.width
+        }
+        guard !points.isEmpty else { return [] }
         let ratio = InkCalibration.ratio(.monoline)
-        let width = max(0.05, pts.map { $0.size.width }.reduce(0, +) / CGFloat(pts.count) * ratio)
+        let width = max(0.05, widths / CGFloat(points.count) * ratio)
         var transform = stroke.transform
         // Une seule couverture par geste, même si le chemin repasse sur lui-même.
         // Deux PKStroke distincts gardent chacun leur couverture et leur opacité.
-        let coverage = roundPath(pts.map(\.location), width: width)
+        let coverage = roundPath(points, width: width)
         // Les masques de gomme sont locaux au trait, avant transformation.
         let visible = InkMask.visible(stroke).map { coverage.intersection($0, using: .winding) } ?? coverage
         guard !visible.isEmpty, let path = visible.copy(using: &transform) else { return [] }
@@ -132,8 +138,8 @@ final class PageMarkerSource {
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
     @ObservationIgnored private var writing = PKDrawing()
-    @ObservationIgnored private var writingData: Data?
-    @ObservationIgnored private var markerData: Data?
+    @ObservationIgnored private var lastDrawing: PKDrawing?
+    @ObservationIgnored private var markers: PKDrawing?
     @ObservationIgnored private var rasterScale: CGFloat = 2
     @ObservationIgnored var onPresentationChanged: (() -> Void)?
 
@@ -164,18 +170,23 @@ final class PageMarkerSource {
     }
 
     func setDrawing(_ drawing: PKDrawing) {
+        // Même dessin : aucun partitionnement, aucune sérialisation ni nouveau raster.
+        guard lastDrawing != drawing else { return }
         let before = needsComposite
-        let marks = drawing.strokes.filter(InkOrder.isHighlight)
-        let ink = PKDrawing(strokes: drawing.strokes.filter { !InkOrder.isHighlight($0) })
-        let nextMarks = PKDrawing(strokes: marks).dataRepresentation()
-        if markerData != nextMarks {
-            markerData = nextMarks
+        lastDrawing = drawing
+        var marks: [PKStroke] = [], opaque: [PKStroke] = []
+        for stroke in drawing.strokes {
+            if InkOrder.isHighlight(stroke) { marks.append(stroke) }
+            else { opaque.append(stroke) }
+        }
+        let nextMarkers = PKDrawing(strokes: marks)
+        if markers != nextMarkers {
+            markers = nextMarkers
             paints = Self.prepare(marks)
             committedCount = marks.count
         }
-        let nextWriting = ink.dataRepresentation()
-        if writingData != nextWriting {
-            writingData = nextWriting
+        let ink = PKDrawing(strokes: opaque)
+        if writing != ink {
             writing = ink
             writingRaster = nil
         }
@@ -247,20 +258,25 @@ struct PageMarkerOverlay: View {
     let paints: [PageMarkerSource.Paint]
     let dark: Bool
     var erasure: CGPath? = nil
+    var activePaints: [PageMarkerSource.Paint] = []
 
     var body: some View {
-        if !paints.isEmpty {
+        if !paints.isEmpty || !activePaints.isEmpty {
             ErasableInkLayer(erasure: erasure) {
                 Canvas(opaque: true, colorMode: .nonLinear) { context, size in
                     var cg = context
                     cg.fill(Path(CGRect(origin: .zero, size: size)), with: .color(dark ? .black : .white))
                     cg.blendMode = dark ? .screen : .multiply
-                    for paint in paints {
-                        switch paint {
-                        case let .vector(path, color):
-                            cg.fill(Path(path), with: .color(Color(cgColor: color)))
-                        case let .raster(image, rect):
-                            cg.draw(Image(uiImage: image), in: rect)
+                    // Deux séquences dans le même Canvas : même ordre et fusion,
+                    // aucune concaténation de tous les anciens gestes à chaque aperçu.
+                    for sequence in [paints, activePaints] {
+                        for paint in sequence {
+                            switch paint {
+                            case let .vector(path, color):
+                                cg.fill(Path(path), with: .color(Color(cgColor: color)))
+                            case let .raster(image, rect):
+                                cg.draw(Image(uiImage: image), in: rect)
+                            }
                         }
                     }
                 }

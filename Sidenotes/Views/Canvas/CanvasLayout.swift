@@ -75,6 +75,7 @@ extension NotebookCanvas.Coordinator {
             let cell: PageCell
             if let existing = cells[id] {
                 cell = existing
+                if placeCells { cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom) }
             } else {
                 cell = PageCell(model: model, pageID: id)
                 configure(cell, draw: drawMode, live: liveMode)
@@ -83,7 +84,6 @@ extension NotebookCanvas.Coordinator {
                 cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom)
                 setInk(cell.ink)
             }
-            if placeCells { cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom) }
         }
         for (id, cell) in cells where !visible.contains(id) {
             if erasing?.page == id { cancelErase() }

@@ -6,7 +6,7 @@ import Observation
 final class EditorMediaCache {
     @ObservationIgnored private var resources = PageResourceCache<UIImage>()
     @ObservationIgnored private var previews = PagePreviewCache<UIImage>()
-    private var revisions = PageThumbnailRevisions()
+    @ObservationIgnored private let revisions = PageObservationRevisions()
 
     func image(page: UUID, version: Int, url: URL) -> UIImage? {
         resources.value(page: page, version: version, key: url.lastPathComponent) {
@@ -18,6 +18,7 @@ final class EditorMediaCache {
     func revision(for page: UUID) -> String { revisions.key(for: page) }
     func invalidate(_ page: UUID) { revisions.invalidate(page) }
     func invalidateAll() { revisions.invalidateAll() }
+    func retainPages(_ pages: Set<UUID>) { revisions.retainPages(pages) }
     func clearPreviews() { previews.removeAll() }
 
     func preview(page: UUID, key: String) -> UIImage? { previews.value(page: page, key: key) }

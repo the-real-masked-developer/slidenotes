@@ -82,7 +82,7 @@ struct RichTextEditor: UIViewRepresentable {
         tv.typingAttributes = model.typingStyle.attributes
         tv.delegate = context.coordinator
         tv.accessibilityIdentifier = "keyboard.editor"          // tests automatiques
-        context.coordinator.version = model.richVersion
+        context.coordinator.version = model.richPageRevision(pageID)
         context.coordinator.reloadToken = model.richReloadToken
         return tv
     }
@@ -95,11 +95,12 @@ struct RichTextEditor: UIViewRepresentable {
 
     func updateUIView(_ tv: UITextView, context: Context) {
         let c = context.coordinator
-        if c.version != model.richVersion {
-            c.version = model.richVersion
+        let version = model.richPageRevision(pageID)
+        let forced = c.reloadToken != model.richReloadToken
+        if c.version != version || forced {
+            c.version = version
             let t = model.richText(pageID)
             // Annuler / rétablir : le texte est remis même pendant la frappe.
-            let forced = c.reloadToken != model.richReloadToken
             c.reloadToken = model.richReloadToken
             if (forced || !tv.isFirstResponder), !tv.attributedText.isEqual(to: t) || forced {
                 let sel = tv.selectedRange
@@ -125,7 +126,7 @@ struct RichTextEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         let model: NotebookEditorModel
         let pageID: UUID
-        var version = 0
+        var version = ""
         var reloadToken = 0
         var focusToken = -1
         private var pending: Task<Void, Never>?
@@ -199,7 +200,7 @@ struct RichTextEditor: UIViewRepresentable {
             let full = tv.attributedText ?? NSAttributedString()
             let style = tv.typingAttributes
             let kept = model.richTextChanged(pageID, full, cursor: sel.location, followCursor: followCursor && tv.isFirstResponder)
-            version = model.richVersion
+            version = model.richPageRevision(pageID)
             if !kept.isEqual(to: full) {
                 tv.attributedText = kept
                 let location = min(sel.location, kept.length)

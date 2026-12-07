@@ -2,12 +2,12 @@ import SwiftUI
 import PencilKit
 import Observation
 
-/// Préparation et confirmation de sauvegarde. Le stockage reste l'autorité
-/// pour la réussite de l'écriture ; les empreintes ne changent qu'après confirmation.
+/// Référence des dernières pages confirmées ; aucune empreinte approximative
+/// ne peut empêcher une écriture. Les dessins restent des valeurs PencilKit.
 @MainActor
 final class EditorPersistenceController {
     private var batch = SaveBatch()
-    private var savedInkPrint: [UUID: Int] = [:]
+    private var saved: [UUID: PageNotes] = [:]
 
     struct Overlay {
         let pageID: UUID
@@ -18,20 +18,19 @@ final class EditorPersistenceController {
 
     struct Prepared {
         let notes: [UUID: PageNotes]
-        fileprivate let inkPrints: [UUID: Int]
+        fileprivate let activePages: Set<UUID>
     }
 
     var isDirty: Bool { batch.isDirty }
     func record(at time: TimeInterval) { batch.record(at: time) }
-    func invalidateBaseline() { savedInkPrint.removeAll() }
+    func invalidateBaseline() { saved.removeAll() }
 
+    /// En cas de panne ou de reprise, onlyChanged=false conserve le chemin
+    /// complet et fournit notamment les pages avec une écriture d'encre en attente.
     func prepare(pages: [UUID], drawings: [UUID: PKDrawing], boxes: [UUID: [TextBox]],
                  images: [UUID: [PageImage]], photos: [UUID: [SlidePhoto]],
-                 selection: Overlay?) -> Prepared {
+                 selection: Overlay?, onlyChanged: Bool = false) -> Prepared {
         var notes: [UUID: PageNotes] = [:]
-        var prints: [UUID: Int] = [:]
-        notes.reserveCapacity(pages.count)
-        prints.reserveCapacity(pages.count)
         for id in pages {
             var b = boxes[id] ?? [], i = images[id] ?? [], p = photos[id] ?? []
             if let selection, selection.pageID == id {
@@ -40,26 +39,28 @@ final class EditorPersistenceController {
                 p += selection.photos
             }
             let drawing = drawings[id] ?? PKDrawing()
-            let fingerprint = EditorInkFingerprint.compute(drawing)
-            notes[id] = PageNotes(drawing: drawing, boxes: b, images: i, photos: p,
-                                  inkDirty: savedInkPrint[id] != fingerprint)
-            prints[id] = fingerprint
+            let old = saved[id]
+            let inkDirty = old.map { $0.drawing != drawing } ?? true
+            let changed = inkDirty || old?.boxes != b || old?.images != i || old?.photos != p
+            if !onlyChanged || changed {
+                notes[id] = PageNotes(drawing: drawing, boxes: b, images: i, photos: p, inkDirty: inkDirty)
+            }
         }
-        return Prepared(notes: notes, inkPrints: prints)
+        return Prepared(notes: notes, activePages: Set(pages))
     }
 
     func confirm(_ prepared: Prepared) {
-        savedInkPrint = prepared.inkPrints
+        for id in Array(saved.keys) where !prepared.activePages.contains(id) { saved[id] = nil }
+        for (id, note) in prepared.notes { saved[id] = note }
         batch.markSaved()
     }
-    /// La confirmation appartient à la persistance, pas au coordinateur.
-    /// Les ports sont synchrones : aucun état intermédiaire n'est exposé.
+
     func write(_ prepared: Prepared, save: ([UUID: PageNotes]) -> Set<UUID>,
                hasPendingWrites: () -> Bool) -> (merged: Set<UUID>, confirmed: Bool) {
-        let merged = save(prepared.notes)
+        // Aucun appel disque pour un lot vide sain. Ne jamais ignorer une reprise.
+        let merged = prepared.notes.isEmpty && !hasPendingWrites() ? [] : save(prepared.notes)
         guard !hasPendingWrites() else { return (merged, false) }
         confirm(prepared)
         return (merged, true)
     }
-
 }

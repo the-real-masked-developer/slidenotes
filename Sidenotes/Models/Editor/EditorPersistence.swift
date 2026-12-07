@@ -88,7 +88,8 @@ extension NotebookEditorModel {
             EditorPersistenceController.Overlay(pageID: $0.pageID, boxes: $0.boxes, images: $0.images, photos: $0.photos)
         }
         let prepared = persistence.prepare(pages: pageIDs, drawings: splitDrawing(), boxes: textBoxes,
-                                           images: pageImages, photos: pagePhotos, selection: overlay)
+                                           images: pageImages, photos: pagePhotos, selection: overlay,
+                                           onlyChanged: !store.hasPendingWrites(for: docID))
         let result = persistence.write(prepared, save: { store.saveNotes(docID, $0) },
                                        hasPendingWrites: { store.hasPendingWrites(for: docID) })
         if !result.confirmed {

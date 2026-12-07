@@ -1,0 +1,140 @@
+import XCTest
+import UIKit
+import PencilKit
+import Observation
+@testable import Sidenotes
+
+final class EditorPerformanceTests: XCTestCase {
+    @MainActor
+    func testRG89SnapshotDeltaPreservesAllCollectionsAndDeletedKeys() {
+        let a = UUID(), b = UUID()
+        let box = TextBox(text: "Note", center: CGPoint(x: 20, y: 30), width: 60, fontSize: 12, colorHex: "#000000")
+        let first = EditorHistorySnapshot(inks: [a: PKDrawing()], rich: [a: NSAttributedString(string: "Avant")],
+                                          boxes: [a: [box]], images: [:], photos: [:], margins: [a: 20])
+        var second = first
+        second.inks[a] = nil
+        second.inks[b] = PKDrawing()
+        second.rich[a] = NSAttributedString(string: "Après")
+        second.boxes[a] = []
+        second.margins[a] = nil
+        let delta = EditorHistorySnapshot.Delta(before: first, after: second)
+        XCTAssertEqual(delta.changedEntries, 5)
+        let history = EditorHistoryController(initial: first, makeStep: EditorHistorySnapshot.step)
+        history.record(second)
+        let restored = history.undo()
+        XCTAssertNotNil(restored?.inks[a])
+        XCTAssertNil(restored?.inks[b])
+        XCTAssertEqual(restored?.rich[a]?.string, "Avant")
+        XCTAssertEqual(restored?.boxes[a], [box])
+        XCTAssertEqual(restored?.margins[a], 20)
+        let redone = history.redo()
+        XCTAssertNil(redone?.inks[a])
+        XCTAssertNotNil(redone?.inks[b])
+        XCTAssertEqual(redone?.rich[a]?.string, "Après")
+        XCTAssertEqual(redone?.boxes[a], [])
+        XCTAssertNil(redone?.margins[a])
+    }
+
+    @MainActor
+    func testRG89DifferentialSaveAndFailureRecovery() {
+        let writer = EditorPersistenceController()
+        let a = UUID(), b = UUID()
+        let box = TextBox(text: "Note", center: .zero, width: 60, fontSize: 12, colorHex: "#000000")
+        let pages = [a, b]
+        func prepare(boxes: [UUID: [TextBox]] = [:], onlyChanged: Bool = true) -> EditorPersistenceController.Prepared {
+            writer.prepare(pages: pages, drawings: [:], boxes: boxes, images: [:], photos: [:], selection: nil,
+                           onlyChanged: onlyChanged)
+        }
+        let initial = prepare()
+        XCTAssertEqual(Set(initial.notes.keys), Set(pages))
+        writer.confirm(initial)
+        var writes = 0
+        let empty = writer.write(prepare(), save: { _ in writes += 1; return [] }, hasPendingWrites: { false })
+        XCTAssertTrue(empty.confirmed)
+        XCTAssertEqual(writes, 0)
+        writer.record(at: 1)
+        let changed = prepare(boxes: [a: [box]])
+        XCTAssertEqual(Set(changed.notes.keys), [a])
+        XCTAssertEqual(changed.notes[a]?.inkDirty, false)
+        XCTAssertFalse(writer.write(changed, save: { _ in [] }, hasPendingWrites: { true }).confirmed)
+        XCTAssertTrue(writer.isDirty)
+        XCTAssertEqual(Set(prepare(boxes: [a: [box]]).notes.keys), [a])
+        let retry = prepare(boxes: [a: [box]], onlyChanged: false)
+        XCTAssertEqual(Set(retry.notes.keys), Set(pages))
+        XCTAssertTrue(writer.write(retry, save: { _ in [] }, hasPendingWrites: { false }).confirmed)
+        XCTAssertTrue(prepare(boxes: [a: [box]]).notes.isEmpty)
+        XCTAssertEqual(Set(prepare().notes.keys), [a]) // effacement réel, pas une absence de changement
+        writer.invalidateBaseline()
+        XCTAssertEqual(Set(prepare().notes.keys), Set(pages))
+    }
+
+    @MainActor
+    func testRG89SelectedObjectsAreIncludedInDifferentialSave() {
+        let writer = EditorPersistenceController()
+        let a = UUID()
+        let box = TextBox(text: "Sélection", center: .zero, width: 60, fontSize: 12, colorHex: "#000000")
+        let original = writer.prepare(pages: [a], drawings: [:], boxes: [a: [box]], images: [:], photos: [:], selection: nil)
+        writer.confirm(original)
+        let overlay = EditorPersistenceController.Overlay(pageID: a, boxes: [box], images: [], photos: [])
+        let lifted = writer.prepare(pages: [a], drawings: [:], boxes: [:], images: [:], photos: [:], selection: overlay, onlyChanged: true)
+        XCTAssertTrue(lifted.notes.isEmpty, "Un objet sélectionné ne doit pas être enregistré comme supprimé")
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        func increment() { lock.lock(); value += 1; lock.unlock() }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    }
+
+    @MainActor
+    func testRG89ObservationInvalidatesOnlyTargetPageAndGlobalEpoch() {
+        let revisions = PageObservationRevisions()
+        let a = UUID(), b = UUID()
+        let observedA = Counter(), observedB = Counter()
+        withObservationTracking { _ = revisions.key(for: a) } onChange: { observedA.increment() }
+        withObservationTracking { _ = revisions.key(for: b) } onChange: { observedB.increment() }
+        revisions.invalidate(a)
+        XCTAssertEqual(observedA.count, 1)
+        XCTAssertEqual(observedB.count, 0)
+        revisions.invalidateAll()
+        XCTAssertEqual(observedB.count, 1)
+    }
+
+    @MainActor
+    func testRG89TextChangeDoesNotInvalidateNeighbour() {
+        let controller = EditorRichTextController()
+        let a = UUID(), b = UUID()
+        let oldA = controller.pageKey(a), oldB = controller.pageKey(b)
+        controller.stage(NSAttributedString(string: "Texte"), page: a)
+        XCTAssertNotEqual(controller.pageKey(a), oldA)
+        XCTAssertEqual(controller.pageKey(b), oldB)
+        let changed = controller.pageKey(a)
+        controller.stage(NSAttributedString(string: "Texte"), page: a)
+        XCTAssertEqual(controller.pageKey(a), changed)
+        controller.discardCleanCache()
+        XCTAssertNotEqual(controller.pageKey(b), oldB)
+        XCTAssertEqual(controller.cachedTexts[a]?.string, "Texte")
+    }
+
+    @MainActor
+    func testRG89MarkerRasterReusedForIdenticalDrawing() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 80, y: 30), 0.1, 3)]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        let marker = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                            samples: samples, created: Date())
+        let source = PageMarkerSource()
+        let drawing = PKDrawing(strokes: [pen, marker])
+        source.setDrawing(drawing)
+        let first = try XCTUnwrap(source.writingRaster?.image)
+        source.setDrawing(drawing)
+        XCTAssertTrue(source.writingRaster?.image === first)
+        XCTAssertEqual(source.committedCount, 1)
+        source.setDrawing(PKDrawing(strokes: [marker]))
+        XCTAssertNil(source.writingRaster)
+        XCTAssertEqual(source.committedCount, 1)
+        source.setDrawing(PKDrawing(strokes: [pen]))
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertEqual(source.committedCount, 0)
+    }
+}

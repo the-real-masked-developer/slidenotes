@@ -7,7 +7,9 @@ final class EditorHistoryController<State> {
     @ObservationIgnored private var buffer: UndoHistory<State>
     private(set) var revision = 0
 
-    init(initial: State) { buffer = UndoHistory(initial: initial) }
+    init(initial: State, makeStep: ((State, State) -> UndoHistory<State>.Step)? = nil) {
+        buffer = UndoHistory(initial: initial, makeStep: makeStep)
+    }
 
     var current: State { buffer.current }
     var canUndo: Bool { _ = revision; return buffer.canUndo }

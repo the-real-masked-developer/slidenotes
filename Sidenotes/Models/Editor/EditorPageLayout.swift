@@ -17,6 +17,9 @@ extension NotebookEditorModel {
         let oldIDs = Set(pageIDs)
         layout.replaceOrder(slides.map(\.id))
         let activeIDs = Set(pageIDs)
+        if oldIDs != activeIDs { persistence.invalidateBaseline() }
+        mediaCache.retainPages(activeIDs)
+        richState.retainPages(activeIDs)
 
         finalizeSelection(commitHistory: false)
         for s in slides where !oldIDs.contains(s.id) || !keepInk {
