@@ -281,6 +281,14 @@ final class NotebookEditorModel {
     }
 
     var document: ScanDocument? { store.document(docID) }
+    var inkReadBlocked: Bool { store.hasInkReadIssue(for: docID) }
+
+    func retryInkRead() {
+        guard inkReadBlocked, !store.hasPendingWrites(for: docID) else { return }
+        store.prepare(docID)
+        store.refresh(docID)
+        reload(keepInk: false)
+    }
     func slide(_ id: UUID) -> Slide? {
         guard let slides = document?.slides else { return nil }
         if let i = layout.index(of: id), slides.indices.contains(i), slides[i].id == id { return slides[i] }
@@ -428,6 +436,11 @@ final class NotebookEditorModel {
         var photos: [SlidePhoto] = []
         var tables: [PageTable] = []
         var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
+        func validateMedia() throws {
+            let required = images.map { "\($0.id.uuidString)-img" }
+                + photos.flatMap { ["\($0.id.uuidString)-photo", "\($0.id.uuidString)-photo-original"] }
+            try SyncIO.validateClipMedia(files, required: required)
+        }
     }
     static let clipType = "com.monnom.sidenotes.clip"
     /// Sur l'iPhone / l'iPad : demande d'un autre appareil (bandeau « Prendre la photo »).

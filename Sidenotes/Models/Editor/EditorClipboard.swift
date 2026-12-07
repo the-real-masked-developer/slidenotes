@@ -9,8 +9,11 @@ extension NotebookEditorModel {
     static var pasteTypes: [UTType] { [UTType(exportedAs: clipType), .image, .plainText] }
 
     /// Copie la sélection : pour Sidenotes (tout le contenu), et pour les autres apps (image + texte).
-    func copySelection() {
-        guard let sel = selection else { return }
+    func copySelection() { _ = copySelectionToPasteboard() }
+
+    /// Le couper-coller ne supprime la sélection qu'après une copie complète.
+    private func copySelectionToPasteboard() -> Bool {
+        guard let sel = selection else { return false }
         var clip = ClipPayload(bounds: sel.bounds)
         if !sel.strokes.isEmpty { clip.drawing = PKDrawing(strokes: sel.strokes).dataRepresentation() }
         clip.boxes = sel.boxes
@@ -18,13 +21,22 @@ extension NotebookEditorModel {
         clip.photos = sel.photos
         clip.tables = sel.tables
         let p = store.paths
-        for img in sel.images { clip.files["\(img.id.uuidString)-img"] = try? Data(contentsOf: store.pageImageURL(docID, img.id)) }
-        for ph in sel.photos {
-            clip.files["\(ph.id.uuidString)-photo"] = try? Data(contentsOf: p.photoCropped(docID, ph.id))
-            clip.files["\(ph.id.uuidString)-photo-original"] = try? Data(contentsOf: p.photoOriginal(docID, ph.id))
+        let encoded: Data
+        do {
+            for img in sel.images {
+                clip.files["\(img.id.uuidString)-img"] = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
+            }
+            for ph in sel.photos {
+                clip.files["\(ph.id.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, ph.id))
+                clip.files["\(ph.id.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, ph.id))
+            }
+            try clip.validateMedia()
+            encoded = try JSONEncoder().encode(clip)
+        } catch {
+            toast = "Copie impossible : un média est indisponible. Réessaie après synchronisation."
+            return false
         }
-        var item: [String: Any] = [:]
-        if let data = try? JSONEncoder().encode(clip) { item[Self.clipType] = data }
+        var item: [String: Any] = [Self.clipType: encoded]
         if let png = sel.preview?.pngData() { item[UTType.png.identifier] = png }
         let texts = sel.boxes.map(\.plainText) + sel.photos.map(\.displayedText)
             + sel.tables.map { $0.cells.map { $0.joined(separator: "\t") }.joined(separator: "\n") }
@@ -32,11 +44,12 @@ extension NotebookEditorModel {
         if !text.isEmpty { item[UTType.utf8PlainText.identifier] = text }
         UIPasteboard.general.setItems([item], options: [:])
         toast = "Copié"
+        return true
     }
 
     func cutSelection() {
-        guard selection != nil else { return }
-        copySelection()
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              selection != nil, copySelectionToPasteboard() else { return }
         deleteSelection()
         toast = "Coupé"
     }

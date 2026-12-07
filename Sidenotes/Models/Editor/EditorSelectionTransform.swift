@@ -200,35 +200,43 @@ extension NotebookEditorModel {
 
     /// Duplique : l'original reste en place, la copie (sélectionnée) est décalée.
     func duplicateSelection() {
-        guard let sel = selection, let pi = indexOfPage(sel.pageID) else { return }
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              let sel = selection, pageIDs.contains(sel.pageID) else { return }
+        var copy = sel
+        copy.originalObjectOrder = nil
+        copy.lectureSourcePage = nil
+        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
+        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
+        do {
+            // Les nouveaux fichiers sont préparés avant de toucher à la sélection ou à l'original.
+            copy.photos = try sel.photos.map { ph in
+                var c = ph
+                c.id = UUID()
+                c.layerOrder = nil
+                c.slot = nil
+                let paths = store.paths
+                let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, ph.id))
+                let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, ph.id))
+                try writeNewPhoto(original, cropped: cropped, id: c.id)
+                return c
+            }
+            copy.images = try sel.images.map { img in
+                var c = img
+                c.id = UUID()
+                let bytes = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
+                try SyncIO.writeMedia(bytes, to: store.pageImageURL(docID, c.id))
+                return c
+            }
+        } catch {
+            toast = "Duplication impossible : la sélection originale est conservée."
+            return
+        }
         inks[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
         textBoxes[sel.pageID, default: []] += sel.boxes
         pageImages[sel.pageID, default: []] += sel.images
         pagePhotos[sel.pageID, default: []] += sel.photos
         if !sel.tables.isEmpty { setTables(tables(sel.pageID) + sel.tables, on: sel.pageID) }
         drawingRevision += 1
-        var copy = sel
-        copy.originalObjectOrder = nil
-        copy.lectureSourcePage = nil
-        copy.tables = sel.tables.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
-        copy.photos = sel.photos.map { ph in
-            var c = ph
-            c.id = UUID()
-            c.layerOrder = nil
-            c.slot = nil                                     // la copie d'une diapo encadrée est libre
-            for (a, b) in [(store.paths.photoCropped(docID, ph.id), store.paths.photoCropped(docID, c.id)),
-                           (store.paths.photoOriginal(docID, ph.id), store.paths.photoOriginal(docID, c.id))] {
-                try? FileManager.default.copyItem(at: a, to: b)
-            }
-            return c
-        }
-        copy.boxes = sel.boxes.map { var c = $0; c.id = UUID(); c.layerOrder = nil; return c }
-        copy.images = sel.images.map { img in
-            var c = img
-            c.id = UUID()
-            try? FileManager.default.copyItem(at: store.pageImageURL(docID, img.id), to: store.pageImageURL(docID, c.id))
-            return c
-        }
         selection = copy
         commit()
         transformSelection(to: sel.bounds.offsetBy(dx: 24, dy: 24))

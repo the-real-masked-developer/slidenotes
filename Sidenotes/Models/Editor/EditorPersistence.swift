@@ -7,10 +7,11 @@ extension NotebookEditorModel {
     // MARK: Enregistrement
 
     func scheduleSave() {
+        guard !inkReadBlocked else { return }
         persistence.record(at: ProcessInfo.processInfo.systemUptime)
         BackupManager.shared.scheduleEditor(docID) { [weak self] in
             guard let self else { return true }
-            guard self.inkGestureActive?() != true, !self.objectDragging else { return false }
+            guard !self.inkReadBlocked, self.inkGestureActive?() != true, !self.objectDragging else { return false }
             self.flushPendingRichEdit?()
             self.saveNow()
             return !self.store.hasPendingWrites(for: self.docID)
@@ -18,6 +19,7 @@ extension NotebookEditorModel {
     }
 
     func flushForSceneChange() {
+        guard !inkReadBlocked else { return }
         flushPendingRichEdit?()
         if persistence.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
             !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) {
@@ -49,6 +51,7 @@ extension NotebookEditorModel {
     }
 
     func pollRemote() {
+        guard !inkReadBlocked else { return }
         let busy = selection != nil || selectedBoxID != nil || activeRichPage != nil || inkGestureActive?() == true
         if syncSession.poll(now: .now, busy: busy, announce: { store.announcePresence(docID) },
                             peers: { store.othersEditing(docID) }, hasChanges: { store.hasRemoteChanges(docID) }) {
@@ -81,6 +84,7 @@ extension NotebookEditorModel {
     static func inkPrint(_ drawing: PKDrawing) -> Int { EditorInkController.fingerprint(drawing) }
 
     func saveNow(reloadOnMerge: Bool) {
+        guard !inkReadBlocked else { return }
         // Un tableau soulevé ne doit jamais être enregistré comme supprimé.
         if directDragPreview != nil, selection?.tables.isEmpty == false { finishDirectMediaDrag(cancelled: true) }
         flushRichText()
@@ -96,7 +100,7 @@ extension NotebookEditorModel {
                                            images: pageImages, photos: pagePhotos, selection: overlay,
                                            onlyChanged: !store.hasPendingWrites(for: docID))
         let result = persistence.write(prepared, save: { store.saveNotes(docID, $0) },
-                                       hasPendingWrites: { store.hasPendingWrites(for: docID) })
+                                       hasPendingWrites: { inkReadBlocked || store.hasPendingWrites(for: docID) })
         if !result.confirmed {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.

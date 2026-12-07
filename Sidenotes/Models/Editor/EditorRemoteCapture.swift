@@ -59,7 +59,7 @@ extension NotebookEditorModel {
     }
 
     /// Écrit les fichiers d'une nouvelle photo avant toute référence au modèle.
-    private func writeNewPhoto(_ original: Data, cropped: Data?, id: UUID) throws {
+    func writeNewPhoto(_ original: Data, cropped: Data?, id: UUID) throws {
         guard !inkReadBlocked, !store.newerFormat.contains(docID),
               document != nil else { throw CocoaError(.fileWriteNoPermission) }
         let paths = store.paths
@@ -88,11 +88,13 @@ extension NotebookEditorModel {
             guard let r = result else { toast = "Photo illisible"; return }
             let quad = r.0, cropped = r.1
 
+            guard slide(current) != nil else { toast = "Page indisponible : photo non ajoutée."; return }
             let id = UUID()
-            let paths = store.paths
-            try? FileManager.default.createDirectory(at: paths.folder(docID), withIntermediateDirectories: true)
-            try? data.write(to: paths.photoOriginal(docID, id), options: .atomic)
-            try? cropped.jpegData(compressionQuality: 0.88)?.write(to: paths.photoCropped(docID, id), options: .atomic)
+            do { try writeNewPhoto(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
+            catch {
+                toast = "Photo non ajoutée : écriture impossible. Réessaie."
+                return
+            }
 
             let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
             var photo = SlidePhoto(id: id, origin: .zero, width: Self.fittedPhotoWidth(aspect: aspect),
