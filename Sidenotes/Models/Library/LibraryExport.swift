@@ -19,6 +19,7 @@ extension LibraryStore {
             doc.slides = doc.slides.filter { selected.contains($0.id) }
         }
         guard !doc.slides.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        guard !hasPendingWrites(for: docID), !hasInkReadIssue(for: docID) else { throw CocoaError(.fileReadUnknown) }
         return try await exportFiles(doc, as: format)
     }
 
@@ -36,7 +37,7 @@ extension LibraryStore {
 
         case .pdf:
             let url = dir.appendingPathComponent("\(name).pdf")
-            let pages = await renderPages(doc)
+            let pages = try await renderPages(doc)
             try PageExporter.pdf(title: doc.title, pages: pages, to: url)
             return [url]
 
@@ -48,7 +49,7 @@ extension LibraryStore {
             return [url]
 
         case .png:
-            let pages = await renderPages(doc)
+            let pages = try await renderPages(doc)
             var urls: [URL] = []
             for (n, page) in pages.enumerated() {
                 guard let png = PageExporter.image(page, title: doc.title, number: n + 1)?.pngData() else { throw CocoaError(.fileWriteUnknown) }
@@ -64,16 +65,10 @@ extension LibraryStore {
     /// media or unreadable drawings. All source files stay untouched.
     private func renderGoodnotesPages(_ doc: ScanDocument) async throws -> [ExportPage] {
         let p = paths
+        let refs = inkExportReferences(doc)
         return try await Task.detached(priority: .userInitiated) {
             try doc.slides.map { slide in
-                let url = p.drawing(doc.id, slide.id)
-                let drawing: PKDrawing
-                do {
-                    drawing = try PKDrawing(data: Data(contentsOf: url))
-                } catch let error as NSError where error.domain == NSCocoaErrorDomain
-                    && (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) {
-                    drawing = PKDrawing() // A page never written on has no drawing file.
-                }
+                let drawing = try Self.exportDrawing(at: p.drawing(doc.id, slide.id), reference: refs[slide.id])
                 let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
                 guard (!slide.hasPhoto || content.cropped != nil),
                       (!slide.isPDF || content.pdfPage != nil),
@@ -86,11 +81,29 @@ extension LibraryStore {
         }.value
     }
 
-    private func renderPages(_ doc: ScanDocument) async -> [ExportPage] {
+    private struct InkExportReference: Sendable { let legacy: String; let snapshot: String? }
+
+    private func inkExportReferences(_ doc: ScanDocument) -> [UUID: InkExportReference] {
+        Dictionary(doc.slides.map { slide in
+            (slide.id, InkExportReference(legacy: inkHashes[slide.id] ?? "",
+                                          snapshot: bases[doc.id]?.pages[slide.id]?.inkSnapshotHash))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    nonisolated private static func exportDrawing(at url: URL, reference: InkExportReference?) throws -> PKDrawing {
+        switch SyncIO.readInk(at: url, expectedHash: reference?.legacy ?? "", snapshotHash: reference?.snapshot) {
+        case .blank: return PKDrawing()
+        case .loaded(let drawing): return drawing
+        case .unavailable, .corrupt: throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    private func renderPages(_ doc: ScanDocument) async throws -> [ExportPage] {
         let p = paths
-        return await Task.detached(priority: .userInitiated) {
-            doc.slides.map { slide in
-                let drawing = (try? Data(contentsOf: p.drawing(doc.id, slide.id))).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        let refs = inkExportReferences(doc)
+        return try await Task.detached(priority: .userInitiated) {
+            try doc.slides.map { slide in
+                let drawing = try Self.exportDrawing(at: p.drawing(doc.id, slide.id), reference: refs[slide.id])
                 let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
                 return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
             }

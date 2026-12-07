@@ -139,6 +139,8 @@ struct StoredPage: Codable, Equatable {
     var rev: String
     var device: String
     var modified: Date
+    /// Pointeur optionnel ; les anciens clients continuent de lire le miroir .pk.
+    var inkSnapshotHash: String? = nil
 }
 
 // MARK: - Fusion à 3 voies
@@ -331,7 +333,14 @@ enum SyncIO {
         return FileManager.default.fileExists(atPath: placeholder.path)
     }
 
-    static func readInk(at url: URL, expectedHash: String) -> InkReadResult {
+    static func readInk(at url: URL, expectedHash: String, snapshotHash: String? = nil) -> InkReadResult {
+        if let snapshotHash {
+            do {
+                return .loaded(try InkRevisionStore.committed(mirror: url, legacyHash: expectedHash, snapshotHash: snapshotHash).drawing)
+            } catch {
+                return (error as? CocoaError)?.code == .fileReadCorruptFile ? .corrupt : .unavailable
+            }
+        }
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -457,7 +466,7 @@ enum SyncIO {
     /// versions, mais ne peut pas déduire une intention de suppression.
     /// La paire résultante doit toujours annoncer l'empreinte du dessin écrit.
     static func resolvedInkConflict(current: Data, other: Data, page: StoredPage) throws -> (drawing: Data, page: StoredPage) {
-        let a = try verifiedDrawing(current, expectedHash: page.inkHash)
+        let a = try InkRevisionStore.verifyMirror(current, page: page)
         // Un hash vide et des traits présents peuvent être une ancienne version
         // ou un téléchargement incomplet : ne pas résoudre automatiquement.
         guard !page.inkHash.isEmpty || a.strokes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
@@ -466,6 +475,7 @@ enum SyncIO {
         let bytes = merged.dataRepresentation()
         var next = page
         next.inkHash = merged.strokes.isEmpty ? "" : hash(bytes)
+        next.inkSnapshotHash = InkRevisionStore.digest(bytes)
         next.rev = newRev()
         next.device = deviceID
         next.modified = .now
@@ -508,10 +518,32 @@ enum SyncIO {
                           let a = try? JSONDecoder().decode(StoredPage.self, from: mine),
                           let b = try? JSONDecoder().decode(StoredPage.self, from: other), a.slide.id == b.slide.id,
                           let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format),
-                          readInk(at: dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk"), expectedHash: a.inkHash).issue == nil {
+                          readInk(at: dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk"), expectedHash: a.inkHash, snapshotHash: a.inkSnapshotHash).issue == nil {
                     var empty = a.slide; empty.textBoxes = []; empty.images = []; empty.photos = []; empty.blocks = []
                     let merged = Merge.slide(base: empty, ours: b.slide, theirs: a.slide)
-                    mergedSuccessfully = write(StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now), to: url)
+                    if a.inkHash == b.inkHash, a.inkSnapshotHash == b.inkSnapshotHash {
+                        var record = StoredPage(slide: merged, inkHash: a.inkHash, rev: newRev(), device: deviceID, modified: .now)
+                        record.inkSnapshotHash = a.inkSnapshotHash
+                        mergedSuccessfully = write(record, to: url)
+                    } else if let otherHash = b.inkSnapshotHash {
+                        // La métadonnée concurrente désigne sa propre encre ;
+                        // ne jamais acquitter ce conflit en ne fusionnant que le texte.
+                        do {
+                            let mirror = dir.appendingPathComponent(a.slide.id.uuidString + "-drawing.pk")
+                            let currentInk = try CoordinatedPairJournal.readExisting(mirror)
+                            let currentDrawing = try InkRevisionStore.verifyMirror(currentInk, page: a)
+                            let otherDrawing = try InkRevisionStore.committed(mirror: mirror, legacyHash: b.inkHash,
+                                                                              snapshotHash: otherHash).drawing
+                            let drawing = Merge.ink(base: PKDrawing(), ours: otherDrawing, theirs: currentDrawing)
+                            let bytes = drawing.dataRepresentation()
+                            var record = StoredPage(slide: merged, inkHash: drawing.strokes.isEmpty ? "" : hash(bytes),
+                                                    rev: newRev(), device: deviceID, modified: .now)
+                            record.inkSnapshotHash = InkRevisionStore.digest(bytes)
+                            try PageWriteJournal.commit(notebook: dir, page: a.slide.id, beforeInk: currentInk,
+                                                        beforePage: mine, afterInk: bytes, afterPage: record)
+                            mergedSuccessfully = true
+                        } catch { /* attendre la révision, conserver les deux versions */ }
+                    }
                 } else if url.lastPathComponent.hasSuffix("-drawing.pk"),
                           let id = UUID(uuidString: String(url.lastPathComponent.dropLast("-drawing.pk".count))),
                           let meta = read(StoredNotebook.self, at: metaURL(dir)), NotebookFormat.canWrite(stored: meta.format) {

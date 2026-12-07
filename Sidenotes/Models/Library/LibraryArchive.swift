@@ -24,10 +24,16 @@ extension LibraryStore {
         let expectedInk = Dictionary(doc.slides.map {
             (p.drawing(doc.id, $0.id).lastPathComponent, inkHashes[$0.id] ?? "")
         }, uniquingKeysWith: { first, _ in first })
+        let snapshots = Dictionary(doc.slides.compactMap { slide -> (String, String)? in
+            guard let hash = bases[doc.id]?.pages[slide.id]?.inkSnapshotHash else { return nil }
+            return (p.drawing(doc.id, slide.id).lastPathComponent, hash)
+        }, uniquingKeysWith: { first, _ in first })
         let required = Set(doc.slides.flatMap { slide -> [URL] in
             var files = slide.hasPhoto ? [p.cropped(doc.id, slide.id), p.original(doc.id, slide.id)] : []
             if slide.isPDF { files.append(p.pdfPage(doc.id, slide.id)) }
-            if !(inkHashes[slide.id] ?? "").isEmpty { files.append(p.drawing(doc.id, slide.id)) }
+            if !(inkHashes[slide.id] ?? "").isEmpty || bases[doc.id]?.pages[slide.id]?.inkSnapshotHash != nil {
+                files.append(p.drawing(doc.id, slide.id))
+            }
             files += slide.blocks.filter { $0.kind == .image }.map { p.blockImage(doc.id, $0.id) }
             files += slide.images.map { p.pageImage(doc.id, $0.id) }
             files += slide.photos.flatMap { [p.photoCropped(doc.id, $0.id), p.photoOriginal(doc.id, $0.id)] }
@@ -37,7 +43,10 @@ extension LibraryStore {
             var files: [String: Data] = [:]
             for (name, url) in urls {
                 if required.contains(name) || FileManager.default.fileExists(atPath: url.path) || SyncIO.hasDownloadPlaceholder(at: url) {
-                    let data = try Data(contentsOf: url)
+                    let data: Data
+                    if let snapshot = snapshots[name], let expected = expectedInk[name] {
+                        data = try InkRevisionStore.committed(mirror: url, legacyHash: expected, snapshotHash: snapshot).bytes
+                    } else { data = try Data(contentsOf: url) }
                     if required.contains(name), data.isEmpty { throw CocoaError(.fileReadCorruptFile) }
                     if let expectedHash = expectedInk[name] {
                         _ = try SyncIO.verifiedDrawing(data, expectedHash: expectedHash)

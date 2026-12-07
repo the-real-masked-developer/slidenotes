@@ -162,10 +162,14 @@ extension LibraryStore {
             let hash = inkHashes[slide.id] ?? b?.inkHash ?? ""
             if let b, b.slide == slide, b.inkHash == hash { continue }
             var record = StoredPage(slide: slide, inkHash: hash, rev: SyncIO.newRev(), device: SyncIO.deviceID, modified: .now)
+            if let b, hash == b.inkHash { record.inkSnapshotHash = b.inkSnapshotHash }
             let url = SyncIO.pageURL(dir, slide.id)
             if let b, let disk = SyncIO.read(StoredPage.self, at: url), disk.rev != b.rev {
                 record.slide = Merge.slide(base: b.slide, ours: slide, theirs: disk.slide)
-                if hash == b.inkHash { record.inkHash = disk.inkHash }
+                if hash == b.inkHash {
+                    record.inkHash = disk.inkHash
+                    record.inkSnapshotHash = disk.inkSnapshotHash
+                }
             }
             let receipt = SyncIO.writeStamped(record, to: url)
             guard receipt.written else {
@@ -274,7 +278,8 @@ extension LibraryStore {
     func loadInk(_ docID: UUID, _ slideID: UUID) -> PKDrawing {
         if let drawing = pendingInk[docID]?[slideID] { return drawing }
         let expected = bases[docID]?.pages[slideID]?.inkHash ?? inkHashes[slideID] ?? ""
-        let result = SyncIO.readInk(at: drawingURL(docID, slideID), expectedHash: expected)
+        let result = SyncIO.readInk(at: drawingURL(docID, slideID), expectedHash: expected,
+                                    snapshotHash: bases[docID]?.pages[slideID]?.inkSnapshotHash)
         if let issue = result.issue {
             inkReadIssues[docID, default: [:]][slideID] = issue
             // Ne jamais mémoriser le substitut d'affichage comme une base de fusion.

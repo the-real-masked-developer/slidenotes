@@ -108,6 +108,10 @@ enum PageWriteJournal {
     static func commit(notebook: URL, page: UUID, beforeInk: Data?, beforePage: Data,
                        afterInk: Data, afterPage: StoredPage) throws -> Date? {
         guard afterPage.slide.id == page else { throw CocoaError(.fileWriteUnknown) }
+        if let snapshot = afterPage.inkSnapshotHash {
+            _ = try InkRevisionStore.decode(afterInk, legacyHash: afterPage.inkHash, snapshotHash: snapshot)
+            try InkRevisionStore.publish(afterInk, notebook: notebook, hash: snapshot)
+        }
         let record = CoordinatedPairJournal.Record(beforeInk: beforeInk, beforePage: beforePage,
             afterInk: afterInk, afterPage: try JSONEncoder().encode(afterPage))
         return try CoordinatedPairJournal.commit(record, ink: inkURL(notebook, page),
@@ -129,6 +133,10 @@ enum PageWriteJournal {
         guard before.slide.id == page, after.slide.id == page else { throw CocoaError(.fileReadCorruptFile) }
         let drawing = try SyncIO.verifiedDrawing(record.afterInk, expectedHash: after.inkHash)
         guard !after.inkHash.isEmpty || drawing.strokes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        if let snapshot = after.inkSnapshotHash {
+            _ = try InkRevisionStore.decode(record.afterInk, legacyHash: after.inkHash, snapshotHash: snapshot)
+            try InkRevisionStore.publish(record.afterInk, notebook: notebook, hash: snapshot)
+        }
         try CoordinatedPairJournal.recover(record, ink: inkURL(notebook, page),
             page: SyncIO.pageURL(notebook, page), journal: url)
         return true

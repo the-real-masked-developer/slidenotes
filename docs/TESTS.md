@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-98 : révisions immuables d’encre et cohérence des exports. |
 | 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
 | 07/12/2026 | RG-97 : reçus d’écriture ciblés et suivi des modifications distantes. |
 | 07/12/2026 | RG-95 : journal de reprise binaire et protection en lecture seule. |
@@ -770,3 +771,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-97 complément : sauvegarder la page A pendant une modification distante de B, puis vérifier que B reste détectable au sondage ; date indisponible = nouvelle vérification, aucun acquittement optimiste. Validation iCloud physique requise.
 
 - RG-95 complément : `testRG95InkConflictMaintainsMatchingPageHash` vérifie la cohérence du dessin fusionné et de son empreinte, conservation des deux traits et refus du hash vide ambigu. Le système NSFileVersion et les conflits réels nécessitent deux appareils. RG-94 : confirmation périmée réinitialise la référence plutôt que perdre une mutation.
+
+- RG-98 `testRG98ImmutableInkRevisionWithOutOfOrderDelivery` : pointeur de dessin vide reçu avant le miroir, révision manquante refusée, révision valide lue sans modifier le miroir, ordre inverse, empreinte incorrecte et chemin invalide. Essais de deux appareils requis.

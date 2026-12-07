@@ -309,16 +309,10 @@ extension LibraryStore {
                     let disk = try JSONDecoder().decode(StoredPage.self, from: pageBytes)
                     guard disk.slide.id == id else { throw CocoaError(.fileReadCorruptFile) }
                     let oldInk = try CoordinatedPairJournal.readExisting(url)
-                    let remote: PKDrawing
-                    if let oldInk {
-                        remote = try SyncIO.verifiedDrawing(oldInk, expectedHash: disk.inkHash)
-                        // Une empreinte vidée peut être arrivée avant l'encre iCloud.
-                        if disk.inkHash.isEmpty, !baseHash.isEmpty, !remote.strokes.isEmpty {
-                            throw CocoaError(.fileReadCorruptFile)
-                        }
-                    } else {
-                        guard disk.inkHash.isEmpty else { throw CocoaError(.fileReadNoSuchFile) }
-                        remote = PKDrawing()
+                    let remote = try InkRevisionStore.verifyMirror(oldInk, page: disk)
+                    // Ancien client : une empreinte vidée peut précéder le dessin iCloud.
+                    if disk.inkSnapshotHash == nil, disk.inkHash.isEmpty, !baseHash.isEmpty, !remote.strokes.isEmpty {
+                        throw CocoaError(.fileReadCorruptFile)
                     }
                     var final = n.drawing
                     let baseDrawing = bases[docID]?.baseInk[id] ?? PKDrawing()
@@ -336,8 +330,9 @@ extension LibraryStore {
                         next = Merge.slide(base: base.slide, ours: next, theirs: disk.slide)
                         merged.insert(id)
                     }
-                    let record = StoredPage(slide: next, inkHash: hash, rev: SyncIO.newRev(),
+                    var record = StoredPage(slide: next, inkHash: hash, rev: SyncIO.newRev(),
                                             device: SyncIO.deviceID, modified: .now)
+                    record.inkSnapshotHash = InkRevisionStore.digest(bytes)
                     let receipt = try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: oldInk,
                                                                beforePage: pageBytes, afterInk: bytes, afterPage: record)
                     // La paire a été confirmée : seulement maintenant publier la nouvelle base.

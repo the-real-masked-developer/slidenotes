@@ -73,6 +73,31 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertThrowsError(try SyncIO.resolvedInkConflict(current: current, other: other, page: page))
     }
 
+    @MainActor
+    func testRG98ImmutableInkRevisionWithOutOfOrderDelivery() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mirror = dir.appendingPathComponent("page-drawing.pk")
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 10), 0, 3), (CGPoint(x: 60, y: 30), 0.1, 3)]
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date(timeIntervalSince1970: 1))
+        let old = PKDrawing(strokes: [stroke]).dataRepresentation()
+        let blank = PKDrawing().dataRepresentation()
+        let oldHash = InkRevisionStore.digest(old), blankHash = InkRevisionStore.digest(blank)
+        try old.write(to: mirror)
+        XCTAssertThrowsError(try InkRevisionStore.committed(mirror: mirror, legacyHash: "", snapshotHash: blankHash))
+        try InkRevisionStore.publish(blank, notebook: dir, hash: blankHash)
+        let read = try InkRevisionStore.committed(mirror: mirror, legacyHash: "", snapshotHash: blankHash)
+        XCTAssertTrue(read.drawing.strokes.isEmpty)
+        XCTAssertEqual(read.bytes, blank)
+        XCTAssertEqual(try Data(contentsOf: mirror), old)
+        try InkRevisionStore.publish(old, notebook: dir, hash: oldHash)
+        try blank.write(to: mirror)
+        XCTAssertEqual(try InkRevisionStore.committed(mirror: mirror, legacyHash: SyncIO.hash(old), snapshotHash: oldHash).drawing.strokes.count, 1)
+        XCTAssertThrowsError(try InkRevisionStore.publish(blank, notebook: dir, hash: oldHash))
+        XCTAssertThrowsError(try InkRevisionStore.url(notebook: dir, hash: "../escape"))
+    }
+
     func testRG95FirstDrawingAndBinaryJournal() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
