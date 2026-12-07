@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-95 : journal local de reprise de l’encre et des métadonnées de page. |
 | 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
 | 07/12/2026 | RG-93 : correction Codable du ratio optionnel de cadre ; test aller-retour JSON conservé et cas invalide/libre ajoutés. |
 | 07/12/2026 | RG-93 : cadres de diapos fixes, ratios source conservés, anciens carnets et exports. |
@@ -752,3 +753,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-93 correctif CI : job 146642191134, échec du test existant à l'aller-retour JSON. `SlidePhoto` implémente Codable manuellement : ajouter `slotFrameAspect` aux clés, lecture tolérante et écriture optionnelle uniquement pour un cadre. Conserver l'égalité intégrale du round-trip, ajouter assertions sur cadre/ratio, donnée invalide et photo détachée. Aucun test retiré.
 
 - RG-94 : `testRG94JournalVisitsOnlyChangedPageAndRetainsFailedWrites` vérifie 500 pages initiales, zéro page sans mutation, une page modifiée, échec et reprise, repli complet. QualityChecks : tickets anciens, déduplication et invalidation. Sur appareil : stylo/gomme, lasso inter-pages, annuler/rétablir, rognage, ajout/suppression, reprise iCloud et réouverture.
+
+- RG-95 : `testRG95InterruptedPairRecoversAndRejectsConcurrentBytes`, `testRG95PairRejectsStalePreparationBeforeWriting` : interruption après encre, octets concurrents conservés, reprise et nettoyage seulement après succès, préparation périmée sans publication. Sur deux appareils : iCloud hors ligne, réouverture, arrêt forcé après journal, gomme dernier trait, annulation et copie archive. Ne pas présenter la reprise locale comme transaction distribuée.

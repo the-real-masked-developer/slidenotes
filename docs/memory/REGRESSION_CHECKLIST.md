@@ -157,3 +157,5 @@
 - RG-93 : les cadres valides suivent exclusivement le template, sans translation générique, aspect source inchangé, centrage sans rognage, anciens fichiers sans nouveau champ lisibles, collisions conservées, photos libres inchangées ; vérifier recadrage, échange, réouverture, synchronisation et exports sur iPad.
 
 - RG-93 : aller-retour JSON exact du carnet aligné ; ancien JSON sans champ, champ invalide et photo libre doivent rester lisibles. Le ratio source et l'UUID restent inchangés.
+
+- RG-94/95 : suivre mutations par UUID/génération, repli complet sur structure ou reprise, journal avant écriture de la paire encre/JSON, comparaison exacte, refus de conflits et conservation des octets. Vérifier arrêt forcé, iCloud, réouverture, suppression du dernier trait, annuler/rétablir et archives. Aucun gain physique ou atomicité distribuée présumés.

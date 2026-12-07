@@ -287,7 +287,6 @@ extension LibraryStore {
             reportError("Encre indisponible : aucune modification d'encre n'a été enregistrée. Réessaie la lecture.")
             return []
         }
-        let fm = FileManager.default
         let dir = folder(docID)
         var changed = false
         var merged = Set<UUID>()
@@ -296,45 +295,62 @@ extension LibraryStore {
             guard let n = notes[id] else { continue }
             let url = drawingURL(docID, id)
             let dirty = n.inkDirty || pendingInk[docID]?[id] != nil
-            let oursHash = !dirty ? "" : (n.drawing.strokes.isEmpty ? "" : SyncIO.hash(n.drawing.dataRepresentation()))
+            let oursData = dirty ? n.drawing.dataRepresentation() : nil
+            let oursHash = n.drawing.strokes.isEmpty ? "" : (oursData.map(SyncIO.hash) ?? "")
             let baseHash = bases[docID]?.pages[id]?.inkHash ?? ""
             if dirty, oursHash != (inkHashes[id] ?? baseHash) || pendingInk[docID]?[id] != nil {
-                var final = n.drawing
-                // L'autre appareil a aussi écrit sur cette page ? On fusionne les traits.
-                if let disk = SyncIO.read(StoredPage.self, at: SyncIO.pageURL(dir, id)),
-                   disk.inkHash != baseHash, disk.rev != bases[docID]?.pages[id]?.rev {
-                    if disk.inkHash.isEmpty {
-                        final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: PKDrawing())
-                        merged.insert(id)
-                    } else if let data = try? Data(contentsOf: url),
-                              let theirs = try? SyncIO.verifiedDrawing(data, expectedHash: disk.inkHash) {
-                        final = Merge.ink(base: bases[docID]?.baseInk[id] ?? PKDrawing(), ours: n.drawing, theirs: theirs)
-                        merged.insert(id)
-                    } else {
-                        pendingInk[docID, default: [:]][id] = n.drawing
-                        failedDocuments.insert(docID)
-                        reportError("L'encre de l'autre appareil n'est pas disponible. Ton tracé reste en mémoire.")
-                        continue
-                    }
-                }
                 do {
-                    if final.strokes.isEmpty {
-                        // Écrire un dessin vide de manière atomique : une panne ne doit pas effacer l'ancien fichier.
-                        try SyncIO.writeData(final.dataRepresentation(), to: url)
-                        inkHashes[id] = ""
+                    try PageWriteJournal.recover(notebook: dir, page: id)
+                    guard let base = bases[docID]?.pages[id],
+                          let pageBytes = try CoordinatedPairJournal.readExisting(SyncIO.pageURL(dir, id))
+                    else { throw CocoaError(.fileReadNoSuchFile) }
+                    let disk = try JSONDecoder().decode(StoredPage.self, from: pageBytes)
+                    guard disk.slide.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                    let oldInk = try CoordinatedPairJournal.readExisting(url)
+                    let remote: PKDrawing
+                    if let oldInk {
+                        remote = try SyncIO.verifiedDrawing(oldInk, expectedHash: disk.inkHash)
+                        // Une empreinte vidée peut être arrivée avant l'encre iCloud.
+                        if disk.inkHash.isEmpty, !baseHash.isEmpty, !remote.strokes.isEmpty {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
                     } else {
-                        let data = final.dataRepresentation()
-                        try SyncIO.writeData(data, to: url)
-                        inkHashes[id] = SyncIO.hash(data)
+                        guard disk.inkHash.isEmpty else { throw CocoaError(.fileReadNoSuchFile) }
+                        remote = PKDrawing()
                     }
+                    var final = n.drawing
+                    let baseDrawing = bases[docID]?.baseInk[id] ?? PKDrawing()
+                    if disk.rev != base.rev, !EditorInkEquality.same(baseDrawing, remote) {
+                        final = Merge.ink(base: baseDrawing, ours: n.drawing, theirs: remote)
+                        merged.insert(id)
+                    }
+                    let bytes = final.dataRepresentation()
+                    let hash = final.strokes.isEmpty ? "" : SyncIO.hash(bytes)
+                    var next = documents[i].slides[j]
+                    next.textBoxes = n.boxes
+                    next.photos = n.photos
+                    next.images = n.images
+                    if disk.rev != base.rev {
+                        next = Merge.slide(base: base.slide, ours: next, theirs: disk.slide)
+                        merged.insert(id)
+                    }
+                    let record = StoredPage(slide: next, inkHash: hash, rev: SyncIO.newRev(),
+                                            device: SyncIO.deviceID, modified: .now)
+                    try PageWriteJournal.commit(notebook: dir, page: id, beforeInk: oldInk,
+                                                beforePage: pageBytes, afterInk: bytes, afterPage: record)
+                    // La paire a été confirmée : seulement maintenant publier la nouvelle base.
+                    documents[i].slides[j] = next
+                    bases[docID]?.pages[id] = record
+                    inkHashes[id] = hash
+                    bases[docID]?.baseInk[id] = final
                     pendingInk[docID]?[id] = nil
                     if pendingInk[docID]?.isEmpty == true { pendingInk[docID] = nil }
-                    bases[docID]?.baseInk[id] = final
                     changed = true
+                    continue
                 } catch {
                     pendingInk[docID, default: [:]][id] = n.drawing
                     failedDocuments.insert(docID)
-                    reportError("Enregistrement de l'encre impossible. Ton tracé reste en mémoire ; réessaie avant de fermer l'app.")
+                    reportError("Enregistrement de l'encre interrompu. Le tracé reste en mémoire ; la reprise du journal sera vérifiée avant toute nouvelle écriture.")
                 }
             }
             if documents[i].slides[j].textBoxes != n.boxes {

@@ -52,6 +52,15 @@ extension LibraryStore {
     // MARK: Lecture / écriture synchronisées
 
     private func readNotebook(_ dir: URL) -> (ScanDocument, DocBase)? {
+        // Rejouer uniquement les transactions de cet appareil et d'un format modifiable.
+        if let stored = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)),
+           NotebookFormat.canWrite(stored: stored.format) {
+            do { try PageWriteJournal.recoverNotebook(dir) }
+            catch {
+                reportError("Un enregistrement interrompu nécessite une reprise. Le journal et les fichiers sont conservés sans écrasement.")
+                return nil
+            }
+        }
         SyncIO.resolveConflicts(in: dir)
         StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
         guard var meta = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)) else { return nil }

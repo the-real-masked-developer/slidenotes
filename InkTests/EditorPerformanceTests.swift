@@ -5,6 +5,53 @@ import Observation
 @testable import Sidenotes
 
 final class EditorPerformanceTests: XCTestCase {
+    func testRG95InterruptedPairRecoversAndRejectsConcurrentBytes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ink = dir.appendingPathComponent("ink")
+        let page = dir.appendingPathComponent("page")
+        let journal = dir.appendingPathComponent("journal")
+        let oldInk = Data([1]), oldPage = Data([2]), newInk = Data([3]), newPage = Data([4])
+        try oldInk.write(to: ink)
+        try oldPage.write(to: page)
+        let record = CoordinatedPairJournal.Record(beforeInk: oldInk, beforePage: oldPage, afterInk: newInk, afterPage: newPage)
+        XCTAssertThrowsError(try CoordinatedPairJournal.commit(record, ink: ink, page: page, journal: journal) {
+            throw CocoaError(.fileWriteOutOfSpace)
+        })
+        XCTAssertEqual(try Data(contentsOf: ink), newInk)
+        XCTAssertEqual(try Data(contentsOf: page), oldPage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path))
+        let staged = try JSONDecoder().decode(CoordinatedPairJournal.Record.self, from: Data(contentsOf: journal))
+        let remote = Data([9])
+        try remote.write(to: page)
+        XCTAssertThrowsError(try CoordinatedPairJournal.recover(staged, ink: ink, page: page, journal: journal))
+        XCTAssertEqual(try Data(contentsOf: page), remote)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path))
+        try oldPage.write(to: page)
+        try CoordinatedPairJournal.recover(staged, ink: ink, page: page, journal: journal)
+        XCTAssertEqual(try Data(contentsOf: ink), newInk)
+        XCTAssertEqual(try Data(contentsOf: page), newPage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+    }
+
+    func testRG95PairRejectsStalePreparationBeforeWriting() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ink = dir.appendingPathComponent("ink")
+        let page = dir.appendingPathComponent("page")
+        let journal = dir.appendingPathComponent("journal")
+        let remote = Data([7])
+        try remote.write(to: page)
+        let record = CoordinatedPairJournal.Record(beforeInk: nil, beforePage: Data([2]),
+                                                    afterInk: Data([3]), afterPage: Data([4]))
+        XCTAssertThrowsError(try CoordinatedPairJournal.commit(record, ink: ink, page: page, journal: journal))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ink.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+        XCTAssertEqual(try Data(contentsOf: page), remote)
+    }
+
     @MainActor
     func testRG94JournalVisitsOnlyChangedPageAndRetainsFailedWrites() {
         let writer = EditorPersistenceController()
