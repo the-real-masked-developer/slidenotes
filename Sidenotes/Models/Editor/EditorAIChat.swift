@@ -30,7 +30,7 @@ extension NotebookEditorModel {
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages"; return }
         saveNow()
         store.appendChat(AIChatMessage(role: .user, text: q), page: page, in: docID)
-        chatBusy.insert(page)
+        _ = captureState.beginChat(page: page)
         let context = aiContext(page)
         let history = chat(page).suffix(9).dropLast().map { ($0.role == .user ? "Étudiant : " : "Assistant : ") + $0.text }
             .joined(separator: "\n")
@@ -38,7 +38,7 @@ extension NotebookEditorModel {
         let prompt = "Contenu de la diapo :\n\(context.isEmpty ? "(pas de texte reconnu)" : context)\n\n"
             + (history.isEmpty ? "" : "Conversation précédente :\n\(history)\n\n") + "Question : \(q)"
         Task {
-            defer { chatBusy.remove(page) }
+            defer { captureState.finishChat(page: page) }
             do {
                 let r = try await AIText.complete(system: Self.chatSystem, prompt: prompt, image: image,
                                                   job: .action(.question, slideText: context, question: q))

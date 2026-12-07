@@ -77,26 +77,16 @@ extension NotebookEditorModel {
         if lectureTemplate != nil, target == nil || slide(current)?.lecture != nil,
            let reserved = reserveLectureSlot(preferring: target == nil ? nil : current) {
             Task {
-                let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
-                    guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-                    let quad = chosen ?? QuadDetector.detect(in: cg) ?? .full
-                    guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
-                    return (quad, crop)
-                }.value
+                let result = await EditorCaptureController.prepare(data: data, chosen: chosen, enhance: enhance)
                 guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; return }
                 await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, afterPlaced: afterPlaced)
             }
             return
         }
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (CGImage, Quad, UIImage)? in
-                guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-                let quad = chosen ?? QuadDetector.detect(in: cg) ?? .full
-                guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
-                return (cg, quad, crop)
-            }.value
+            let result = await EditorCaptureController.prepare(data: data, chosen: chosen, enhance: enhance)
             guard let r = result else { toast = "Photo illisible"; return }
-            let quad = r.1, cropped = r.2
+            let quad = r.0, cropped = r.1
 
             let id = UUID()
             let paths = store.paths

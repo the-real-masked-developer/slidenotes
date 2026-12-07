@@ -25,12 +25,7 @@ extension NotebookEditorModel {
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
-                let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
-                    guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-                    let quad = autoCrop ? (QuadDetector.detect(in: cg) ?? .full) : .full
-                    guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
-                    return (quad, crop)
-                }.value
+                let result = await EditorCaptureController.prepare(data: data, autoCrop: autoCrop, enhance: enhance)
                 guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; onInserted?(nil); return }
                 await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, onInserted: onInserted)
             }
@@ -44,12 +39,7 @@ extension NotebookEditorModel {
         if let i = indexOfPage(page) { scrollTo(i) }
         let enhance = SettingsKeys.enhanceByDefault
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
-                guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-                let quad = autoCrop ? (QuadDetector.detect(in: cg) ?? .full) : .full
-                guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
-                return (quad, crop)
-            }.value
+            let result = await EditorCaptureController.prepare(data: data, autoCrop: autoCrop, enhance: enhance)
             guard let r = result, let slide = slide(page) else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
             let id = UUID()

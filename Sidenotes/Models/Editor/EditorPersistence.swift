@@ -7,7 +7,7 @@ extension NotebookEditorModel {
     // MARK: Enregistrement
 
     func scheduleSave() {
-        saveBatch.record(at: ProcessInfo.processInfo.systemUptime)
+        persistence.record(at: ProcessInfo.processInfo.systemUptime)
         BackupManager.shared.scheduleEditor(docID) { [weak self] in
             guard let self else { return true }
             guard self.inkGestureActive?() != true, !self.objectDragging else { return false }
@@ -19,7 +19,7 @@ extension NotebookEditorModel {
 
     func flushForSceneChange() {
         flushPendingRichEdit?()
-        if saveBatch.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
+        if persistence.isDirty || !richDirty.isEmpty || !marginDrafts.isEmpty ||
             !tableDrafts.isEmpty || store.hasPendingWrites(for: docID) {
             saveNow()
         }
@@ -39,16 +39,11 @@ extension NotebookEditorModel {
     }
 
     func pollRemote() {
-        // La présence (« aussi ouvert sur l'iPad ») est un fichier iCloud : on ne la réécrit que toutes les 45 s.
-        if Date().timeIntervalSince(lastPresence) > 45 {
-            store.announcePresence(docID)
-            lastPresence = Date()
+        let busy = selection != nil || selectedBoxID != nil || activeRichPage != nil || inkGestureActive?() == true
+        if syncSession.poll(now: .now, busy: busy, announce: { store.announcePresence(docID) },
+                            peers: { store.othersEditing(docID) }, hasChanges: { store.hasRemoteChanges(docID) }) {
+            integrateRemote()
         }
-        let others = store.othersEditing(docID)
-        if others != othersEditing { othersEditing = others }
-        guard selection == nil, selectedBoxID == nil, activeRichPage == nil,
-              inkGestureActive?() != true else { return }     // jamais pendant une manipulation, une saisie ou un geste d'encre
-        if store.hasRemoteChanges(docID) { integrateRemote() }
     }
 
     private func integrateRemote() {
@@ -72,20 +67,7 @@ extension NotebookEditorModel {
 
     func saveNow() { saveNow(reloadOnMerge: true) }
 
-    /// Empreinte rapide d'un dessin : nombre de traits, positions, couleurs, nombre de points.
-    static func inkPrint(_ d: PKDrawing) -> Int {
-        var h = Hasher()
-        h.combine(d.strokes.count)
-        for s in d.strokes {
-            let b = s.renderBounds
-            h.combine(b.minX); h.combine(b.minY); h.combine(b.width); h.combine(b.height)
-            h.combine(s.path.count)
-            h.combine(s.ink.color.hashValue)
-            h.combine(s.ink.inkType.rawValue)
-            InkMask.hash(s, into: &h)
-        }
-        return h.finalize()
-    }
+    static func inkPrint(_ drawing: PKDrawing) -> Int { EditorInkController.fingerprint(drawing) }
 
     func saveNow(reloadOnMerge: Bool) {
         // Un tableau soulevé ne doit jamais être enregistré comme supprimé.
@@ -96,33 +78,15 @@ extension NotebookEditorModel {
             for (page, list) in tableDrafts { store.setTables(list, page: page, in: docID) }
             tableDrafts = [:]
         }
-        let ink = splitDrawing()
-        var notes: [UUID: PageNotes] = [:]
-        var nextInkPrint: [UUID: Int] = [:]
-        for id in pageIDs {
-            var boxes = textBoxes[id] ?? []
-            var images = pageImages[id] ?? []
-            var photos = pagePhotos[id] ?? []
-            if let sel = selection, sel.pageID == id {        // la sélection en cours est enregistrée aussi
-                boxes += sel.boxes
-                images += sel.images
-                photos += sel.photos
-            }
-            // Empreinte légère de l'encre : seules les pages modifiées sont sérialisées (pas d'à-coup en écrivant).
-            let drawingPage = ink[id] ?? PKDrawing()
-            let print = Self.inkPrint(drawingPage)
-            let dirty = savedInkPrint[id] != print
-            notes[id] = PageNotes(drawing: drawingPage, boxes: boxes, images: images, photos: photos, inkDirty: dirty)
-            nextInkPrint[id] = print
-        }
-        let merged = store.saveNotes(docID, notes)
+        let prepared = persistence.prepare(pages: pageIDs, drawings: splitDrawing(), boxes: textBoxes,
+                                           images: pageImages, photos: pagePhotos, selection: selection)
+        let merged = store.saveNotes(docID, prepared.notes)
         if store.hasPendingWrites(for: docID) {
             // Les données et les empreintes antérieures restent disponibles.
             // Pas de boucle de réessai agressive en cas de stockage indisponible.
             scheduleSave()
         } else {
-            savedInkPrint = nextInkPrint
-            saveBatch.markSaved()
+            persistence.confirm(prepared)
             BackupManager.shared.editorSaved(docID)
         }
         // L'encre d'une page a été fusionnée avec l'autre appareil : on affiche le résultat.

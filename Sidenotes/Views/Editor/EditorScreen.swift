@@ -125,7 +125,7 @@ struct EditorScreen: View {
             while !Task.isCancelled {
                 let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
                 // Photo demandée à l'iPhone / l'iPad : on regarde plus souvent, le temps de la recevoir.
-                let wait: Double = model.waitingCapture != nil ? 2 : (lowPower ? 30 : (model.othersEditing.isEmpty ? 15 : 4))
+                let wait = model.syncSession.interval(waitingForCapture: model.waitingCapture != nil, lowPower: lowPower)
                 try? await Task.sleep(for: .seconds(wait))
                 if scenePhase == .active { model.pollRemote() }
             }

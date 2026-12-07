@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-87 : six contrôleurs de domaine, six XCTest de caractérisation et régression. |
 | 07/12/2026 | RG-86 : échantillonnage explicite des cadres AX, préparation contrôlée du dessin, assertions historiques conservées. |
 | 07/12/2026 | RG-85 : composants autonomes, cache par page et écritures de préférences idempotentes. |
 | 07/12/2026 | RG-84 : découpage structurel des six fichiers centraux, compilation de tous les modules de calcul et contrôle des comportements conservés. |
@@ -704,3 +705,5 @@ RG-83 complément : QualityChecks vérifie une révision locale de miniature et 
 RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ordre/révision/scroll/layout et pages épinglées, révisions de médias, migration des anciens 5 préréglages sur une suite UserDefaults isolée, absence d'écrasement d'une clé modifiée par un second éditeur). La partition encre-rendu découvre automatiquement les tests dans InkTests.
 
 - RG-86 : #68 (47727584488), #69 (47730100437) et #70 (47731790091, groupe compagnon-couvertures) échouent sur la stabilité des options à des endroits variables ; les journaux montrent des lectures AX de plusieurs secondes. Préserver trois échantillons stables, centre dans la zone utile, un seul toucher, sélection confirmée, création réelle et vérification de chaque réglage persisté. Budget monotone borné 45 s et 12 défilements, un cadre lu par échantillon, ne pas défiler si le centre est déjà visible ; capture diagnostique si échec. ANN-01 (#69) : vérifier absence de couverture, fermeture réelle du panneau et stylo actif avant l'unique trait ; attendre l'état Annuler avec budget adapté aux lectures AX (25 s), conserver Annuler/Rétablir et leurs assertions. Cause applicative de l'échec ANN-01 non démontrée ; ne pas présenter cette correction du protocole de test comme correction prouvée du moteur d'encre. Exécuter tous les groupes sans réduire la partition.
+
+- RG-87 : EditorRemainingDomainsTests couvre les six contrôleurs : encre et sélection sans mutation de l'original, rotation et notification de geste sans doublon, cache texte et conservation du texte sale/focus, préparation et confirmation de sauvegarde avec échec simulé, cadence sync/absence de lecture distante durant l'interaction, réservation de cadres et exclusion des questions IA concurrentes par page, image invalide. Tous les XCTest historiques et groupes UI conservés. Appareil : encre PencilKit, lasso/rotation, pagination/clavier, sauvegarde interrompue, sync iCloud, photo libre/cours/distante et IA. Vérifier CPU/RSS/énergie sur 10/100/500 pages avec protocole identique ; pas de benchmark physique revendiqué.

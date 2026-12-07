@@ -32,3 +32,16 @@ Compiler l'IPA et tous les groupes UI/XCTest. QualityChecks compile `QualitySupp
 - `EditorToolPreferences` possède l'état, les migrations et les clés de UserDefaults. Les propriétés de façade restent compatibles avec les Binding existants ; une modification d'outil écrit seulement sa clé, si différente. Au chargement, les migrations et la sauvegarde de compatibilité restent en place, avec suppression des écritures identiques.
 
 Ces composants n'ont pas de référence inverse vers NotebookEditorModel. Les opérations sensibles de persistance, sélection, capture et IA restent dans la façade ; pas de nouvelle couche I/O, timer ou acteur de fond. Les composants sont isolés logiquement dans la même cible, pas dans des frameworks séparés.
+
+## RG-87 : six propriétaires d'état supplémentaires
+
+| Domaine | Composant | Responsabilité |
+|---|---|---|
+| Encre | EditorInkController | Dessins par UUID, révisions, empreinte et snapshot avec sélection |
+| Sélection | EditorSelectionController | Sélection transitoire, état du geste, rotation indépendante |
+| Texte enrichi | EditorRichTextController | Cache, pages sales, style, focus et tâches existantes |
+| Persistance | EditorPersistenceController | Préparation des notes, lot et empreintes confirmées après écriture |
+| Sync | EditorSyncController | Présence, cadence et décision de lire les changements selon l'interaction |
+| Capture et IA | EditorCaptureController | Réservations, traitements en cours, pipeline commun de rognage et déduplication du chat |
+
+Chaque contrôleur ne possède aucune référence permanente à NotebookEditorModel. Les façades et commandes inter-domaines conservent les bindings et l'interface. L'éditeur reste l'orchestrateur des transactions, de la pagination, du placement et des appels réseau. Les services LibraryStore, BackupManager, SyncIO, OCR et AIText restent les autorités existantes ; ce lot ne rend pas les transactions iCloud atomiques. Pas de nouvelle tâche périodique ni de nouveau cache miroir. Le pipeline de capture remplace quatre blocs identiques et ne retourne plus un CGImage intermédiaire inutilisé. Les pages sales du texte sont indexées seulement si nécessaire ; le rythme de synchronisation reste 2/4/15/30 s selon le contexte et la présence à 45 s. Les empreintes d'encre restent calculées sur toutes les pages avant sauvegarde, à optimiser avec mesures et preuves. Certains setters de façade restent ouverts pour la compatibilité ; les changements incrémentaux futurs devront passer par les API de domaine. Les gains CPU/RAM/énergie ne sont pas mesurés sur appareil.

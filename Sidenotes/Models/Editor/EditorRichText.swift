@@ -17,8 +17,7 @@ extension NotebookEditorModel {
         store.setNotebookTypography(font: font, size: size, for: docID)
     }
     private func requestRichFocus(_ page: UUID, location: Int) {
-        richFocusSequence += 1
-        richFocus = RichFocus(page: page, location: location, token: richFocusSequence)
+        richState.requestFocus(page: page, location: location)
     }
     var textEditing: Bool { activeRichPage != nil }
     var marginPageID: UUID? { activeRichPage ?? currentPageID }
@@ -58,10 +57,7 @@ extension NotebookEditorModel {
     var currentIsKeyboard: Bool { currentPageID.flatMap(slide)?.isKeyboard ?? false }
 
     func richText(_ id: UUID) -> NSAttributedString {
-        if let r = richCache[id] { return r }
-        let r = RichText.decode(slide(id)?.richText)
-        richCache[id] = r
-        return r
+        richState.text(for: id) { RichText.decode(slide(id)?.richText) }
     }
 
     private func richSize(_ id: UUID) -> CGSize {
@@ -70,8 +66,7 @@ extension NotebookEditorModel {
     }
 
     func storeRich(_ id: UUID, _ text: NSAttributedString) {
-        richCache[id] = NSAttributedString(attributedString: text)
-        richDirty.insert(id)
+        richState.stage(text, page: id)
     }
 
     private func nextKeyboardPage(after id: UUID) -> UUID? {
@@ -113,7 +108,7 @@ extension NotebookEditorModel {
             if target == nil {
                 // Ne pas sauvegarder une redistribution incomplète (le surplus est encore en mémoire).
                 target = store.addPage(to: docID, like: pageID, after: pageID)   // même page clavier (teinte, marge)
-                if let t = target { richCache[t] = NSAttributedString(); created = true; reload(resetUndo: false) }
+                if let t = target { richState.initializeEmptyPage(t); created = true; reload(resetUndo: false) }
             }
             guard let t = target else {
                 // Si la création échoue, garder le surplus sur la page source plutôt que le perdre.
@@ -167,13 +162,9 @@ extension NotebookEditorModel {
 
     func flushRichText() {
         richSaveTask?.cancel()
-        var changes: [UUID: Data] = [:]
-        for id in richDirty {
-            if let t = richCache[id], pageIDs.contains(id) { changes[id] = RichText.encode(t) }
-        }
+        let changes = richState.encodedChanges(activePages: pageIDs)
         store.setRichTexts(changes, margins: marginDrafts, in: docID)
-        richDirty = []
-        marginDrafts = [:]
+        richState.markFlushed()
     }
 
     /// Mise en forme depuis la barre clavier : sur la sélection, ou pour la suite de la frappe.

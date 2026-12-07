@@ -27,14 +27,30 @@ final class NotebookEditorModel {
 
     // Encre et zones de texte
     /// Encre de chaque page, en coordonnées de page (une toile PencilKit par page).
-    var inks: [UUID: PKDrawing] = [:]
-    var drawingRevision = 0     // pousse l'encre vers les toiles (annuler, sélection, synchro…)
-    var inkVersion = 0          // change à chaque tracé (miniatures)
+    let inkState = EditorInkController()
+    var inks: [UUID: PKDrawing] {
+        get { inkState.drawings }
+        set { inkState.replaceAll(newValue) }
+    }
+    var drawingRevision: Int {
+        get { inkState.drawingRevision }
+        set { inkState.drawingRevision = newValue }
+    }
+    var inkVersion: Int {
+        get { inkState.inkVersion }
+        set { inkState.inkVersion = newValue }
+    }
     var textBoxes: [UUID: [TextBox]] = [:]
     var pageImages: [UUID: [PageImage]] = [:]
     var pagePhotos: [UUID: [SlidePhoto]] = [:]
-    var pendingOCR: Set<UUID> = []
-    var pendingNotes: Set<UUID> = []
+    var pendingOCR: Set<UUID> {
+        get { captureState.pendingOCR }
+        set { captureState.pendingOCR = newValue }
+    }
+    var pendingNotes: Set<UUID> {
+        get { captureState.pendingNotes }
+        set { captureState.pendingNotes = newValue }
+    }
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 
@@ -48,9 +64,18 @@ final class NotebookEditorModel {
             }
         }
     }
-    var selection: Selection?
-    var selectedBoxID: UUID?
-    var focusBoxID: UUID?
+    var selection: Selection? {
+        get { selectionState.selection }
+        set { selectionState.selection = newValue }
+    }
+    var selectedBoxID: UUID? {
+        get { selectionState.selectedBoxID }
+        set { selectionState.selectedBoxID = newValue }
+    }
+    var focusBoxID: UUID? {
+        get { selectionState.focusBoxID }
+        set { selectionState.focusBoxID = newValue }
+    }
 
     // Outils : le composant de préférences possède l'état et ses migrations.
     let toolPreferences = EditorToolPreferences()
@@ -96,8 +121,14 @@ final class NotebookEditorModel {
         get { toolPreferences.lassoShape }
         set { toolPreferences.lassoShape = newValue }
     }
-    var lassoPath: [CGPoint] = []
-    var lassoPageID: UUID?
+    var lassoPath: [CGPoint] {
+        get { selectionState.lassoPath }
+        set { selectionState.lassoPath = newValue }
+    }
+    var lassoPageID: UUID? {
+        get { selectionState.lassoPageID }
+        set { selectionState.lassoPageID = newValue }
+    }
     var keyboardFingerLasso: Bool {
         get { document?.keyboardFingerLasso ?? false }
         set { store.setKeyboardFingerLasso(newValue, for: docID) }
@@ -238,7 +269,10 @@ final class NotebookEditorModel {
     var historyVersion: Int { history.revision }
     var canUndo: Bool { history.canUndo || typingPending }
     /// Frappe au clavier pas encore entrée dans l'historique (annulable quand même).
-    var typingPending = false
+    var typingPending: Bool {
+        get { richState.typingPending }
+        set { richState.typingPending = newValue }
+    }
     var canRedo: Bool { history.canRedo }
 
     // Caches détenus par un composant indépendant ; aucune copie de l'état du carnet.
@@ -248,7 +282,7 @@ final class NotebookEditorModel {
         inkVersion += 1
         mediaCache.invalidateAll()
     }
-    @ObservationIgnored var saveBatch = SaveBatch()
+    let persistence = EditorPersistenceController()
     @ObservationIgnored var inkGestureActive: (() -> Bool)?
 
     init(docID: UUID, store: LibraryStore) {
@@ -293,8 +327,14 @@ final class NotebookEditorModel {
 
     // MARK: État des domaines (identité observable conservée)
     /// Doigt posé sur un objet sélectionné (le déplacer, le redimensionner) : le carnet ne défile pas pendant ce temps.
-    @ObservationIgnored var objectDragging = false
-    @ObservationIgnored var onObjectDrag: ((Bool) -> Void)?
+    var objectDragging: Bool {
+        get { selectionState.objectDragging }
+        set { selectionState.objectDragging = newValue }
+    }
+    var onObjectDrag: ((Bool) -> Void)? {
+        get { selectionState.onObjectDrag }
+        set { selectionState.onObjectDrag = newValue }
+    }
     struct CaptionEdit: Equatable { var photo: UUID; var page: UUID; var point: CGPoint }
     /// Texte reconnu en cours de modification, directement sur la page (pas de fenêtre).
     var captionEdit: CaptionEdit?
@@ -318,27 +358,66 @@ final class NotebookEditorModel {
         set { toolPreferences.highlighterPaletteID = newValue }
     }
 
-    struct RichFocus: Equatable { var page: UUID; var location: Int; var token: Int }
-    @ObservationIgnored var richCache: [UUID: NSAttributedString] = [:]
-    @ObservationIgnored var richDirty: Set<UUID> = []
-    @ObservationIgnored var richSaveTask: Task<Void, Never>?
-    @ObservationIgnored weak var activeTextView: UITextView?
-    var richVersion = 0
+    typealias RichFocus = EditorRichFocus
+    let richState = EditorRichTextController()
+    var richCache: [UUID: NSAttributedString] { richState.cachedTexts }
+    var richDirty: Set<UUID> { richState.dirtyPages }
+    var richSaveTask: Task<Void, Never>? {
+        get { richState.richSaveTask }
+        set { richState.richSaveTask = newValue }
+    }
+    var activeTextView: UITextView? {
+        get { richState.activeTextView }
+        set { richState.activeTextView = newValue }
+    }
+    var richVersion: Int {
+        get { richState.richVersion }
+        set { richState.richVersion = newValue }
+    }
     /// Change quand annuler / rétablir remplace le texte clavier (même pendant la frappe).
-    var richReloadToken = 0
-    @ObservationIgnored var richCommitTask: Task<Void, Never>?
-    var activeRichPage: UUID?                  // page clavier en cours d'écriture
-    var typingStyle = RichText.defaultStyle    // style affiché dans la barre clavier
-    @ObservationIgnored var insertionStyle: RichStyle?
-    @ObservationIgnored var applyingTypingStyle = false
+    var richReloadToken: Int {
+        get { richState.richReloadToken }
+        set { richState.richReloadToken = newValue }
+    }
+    var richCommitTask: Task<Void, Never>? {
+        get { richState.richCommitTask }
+        set { richState.richCommitTask = newValue }
+    }
+    var activeRichPage: UUID? {
+        get { richState.activeRichPage }
+        set { richState.activeRichPage = newValue }
+    }
+    var typingStyle: RichStyle {
+        get { richState.typingStyle }
+        set { richState.typingStyle = newValue }
+    }
+    var insertionStyle: RichStyle? {
+        get { richState.insertionStyle }
+        set { richState.insertionStyle = newValue }
+    }
+    var applyingTypingStyle: Bool {
+        get { richState.applyingTypingStyle }
+        set { richState.applyingTypingStyle = newValue }
+    }
 
-    var richFocus: RichFocus?                  // demande consommée une fois le curseur placé
-    @ObservationIgnored var richFocusSequence = 0
-    @ObservationIgnored var flushPendingRichEdit: (() -> Void)?
+    var richFocus: RichFocus? {
+        get { richState.richFocus }
+        set { richState.richFocus = newValue }
+    }
+    var flushPendingRichEdit: (() -> Void)? {
+        get { richState.flushPendingRichEdit }
+        set { richState.flushPendingRichEdit = newValue }
+    }
 
     /// Retrait affiché momentanément en transparence pendant le réglage des marges.
-    var marginGuide: CGFloat?
-    var marginDrafts: [UUID: CGFloat?] = [:]
+    var marginGuide: CGFloat? {
+        get { richState.marginGuide }
+        set { richState.marginGuide = newValue }
+    }
+    var marginDrafts: [UUID: CGFloat?] {
+        get { richState.marginDrafts }
+        set { richState.marginDrafts = newValue }
+    }
 
     /// Échelle d'affichage des pages (les pastilles d'épaisseur montrent la vraie taille du trait).
     var viewZoom: CGFloat = 1
@@ -346,31 +425,23 @@ final class NotebookEditorModel {
     enum TOCKind { case simple, detailed, numbered }
 
     /// Autres appareils ayant ce carnet ouvert en ce moment.
-    var othersEditing: [String] = []
+    let syncSession = EditorSyncController()
+    var othersEditing: [String] { syncSession.othersEditing }
 
     /// Vérifie régulièrement les changements faits sur l'autre appareil et les intègre en direct.
-    @ObservationIgnored var lastPresence: Date = .distantPast
 
-    @ObservationIgnored var savedInkPrint: [UUID: Int] = [:]
 
     var tapUndo: Bool = NotebookEditorModel.tapUndoEnabled { didSet { Self.tapUndoEnabled = tapUndo } }
 
-    struct Selection {
-        var pageID: UUID
-        var strokes: [PKStroke]            // coordonnées de page, retirés de la toile pendant la sélection
-        var boxes: [TextBox]
-        var images: [PageImage]
-        var photos: [SlidePhoto] = []
-        var tables: [PageTable] = []
-        var originalObjectOrder: [UUID]? = nil
-        var lectureSourcePage: UUID? = nil  // emplacement initial, même après passage sur une autre page
-        var bounds: CGRect
-        var preview: UIImage?
-    }
+    typealias Selection = EditorSelection
+    let selectionState = EditorSelectionController()
 
     /// Le cadre d'aperçu seul bouge pendant le maintien. L'objet et ses métadonnées
     /// ne sont transformés qu'au relâchement, via la sélection existante.
-    var directDragPreview: CGRect? = nil
+    var directDragPreview: CGRect? {
+        get { selectionState.directDragPreview }
+        set { selectionState.directDragPreview = newValue }
+    }
 
     /// Contenu copié : tout ce qu'il faut pour le recoller ailleurs (autre page, autre carnet), fichiers compris.
     struct ClipPayload: Codable {
@@ -385,12 +456,24 @@ final class NotebookEditorModel {
     }
     static let clipType = "com.monnom.sidenotes.clip"
     /// Sur l'iPhone / l'iPad : demande d'un autre appareil (bandeau « Prendre la photo »).
-    var pendingCaptureRequest: CaptureRequest?
+    var pendingCaptureRequest: CaptureRequest? {
+        get { captureState.pendingCaptureRequest }
+        set { captureState.pendingCaptureRequest = newValue }
+    }
     /// Sur le Mac : demande envoyée, en attente de la photo.
-    var waitingCapture: CaptureRequest?
+    var waitingCapture: CaptureRequest? {
+        get { captureState.waitingCapture }
+        set { captureState.waitingCapture = newValue }
+    }
     /// Sur le Mac : la photo demandée vient d'arriver (la fenêtre d'attente se ferme).
-    var receivedCaptureToken = 0
-    @ObservationIgnored var handledRequests: Set<UUID> = []
+    var receivedCaptureToken: Int {
+        get { captureState.receivedCaptureToken }
+        set { captureState.receivedCaptureToken = newValue }
+    }
+    var handledRequests: Set<UUID> {
+        get { captureState.handledRequests }
+        set { captureState.handledRequests = newValue }
+    }
 
     enum LectureLayout: String, CaseIterable, Identifiable {
         case stack, side
@@ -399,10 +482,14 @@ final class NotebookEditorModel {
     }
 
     /// Une diapo vient d'arriver de l'autre appareil (mode cours) : indice de sa page, pour « Voir ».
-    var newSlideBanner: Int?
+    var newSlideBanner: Int? {
+        get { captureState.newSlideBanner }
+        set { captureState.newSlideBanner = newValue }
+    }
 
     /// Cadres réservés par une photo en cours de traitement : deux photos rapprochées ne visent jamais le même cadre.
-    @ObservationIgnored var reservedSlots: [UUID: Set<Int>] = [:]
+    let captureState = EditorCaptureController()
+    var reservedSlots: [UUID: Set<Int>] { captureState.reservedSlots }
 
     /// Emplacements en ordre de lecture, indépendants des objets de notes.
     struct LectureSlotAddress: Equatable {
@@ -410,7 +497,10 @@ final class NotebookEditorModel {
         let slot: Int
     }
 
-    var chatBusy: Set<UUID> = []
+    var chatBusy: Set<UUID> {
+        get { captureState.chatBusy }
+        set { captureState.chatBusy = newValue }
+    }
 
     static let chatSystem = """
     Tu es l'assistant pédagogique de Sidenotes. Un étudiant suit un cours et te pose une question sur la diapo \
@@ -419,13 +509,25 @@ final class NotebookEditorModel {
     Si la diapo ne permet pas de répondre, dis-le puis réponds avec tes connaissances.
     """
 
-    struct CompanionNudge: Equatable { var photo: UUID; var message: String; var token: Int }
+    typealias CompanionNudge = EditorCompanionNudge
     /// Bulle du compagnon (nil : pas de bulle).
-    var companionNudge: CompanionNudge?
+    var companionNudge: CompanionNudge? {
+        get { captureState.companionNudge }
+        set { captureState.companionNudge = newValue }
+    }
     /// Dernière diapo ajoutée (prise, lue depuis la galerie, reçue de l'autre appareil) : ses options sont chez le compagnon.
-    var companionPhoto: UUID?
-    @ObservationIgnored var lastNudge: Date = .distantPast
-    @ObservationIgnored var nudgeCount = 0
+    var companionPhoto: UUID? {
+        get { captureState.companionPhoto }
+        set { captureState.companionPhoto = newValue }
+    }
+    var lastNudge: Date {
+        get { captureState.lastNudge }
+        set { captureState.lastNudge = newValue }
+    }
+    var nudgeCount: Int {
+        get { captureState.nudgeCount }
+        set { captureState.nudgeCount = newValue }
+    }
 
     /// Mise en page des diapos : « sur la page affichée » (défaut), « sous le contenu, sinon nouvelle page » ou « une par page ».
     static let layoutKey = "slideLayout"

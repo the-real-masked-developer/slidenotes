@@ -83,8 +83,7 @@ extension NotebookEditorModel {
         pageImages[id] = []
         pagePhotos[id] = []
         tableDrafts[id] = nil
-        richCache[id] = NSAttributedString()
-        richDirty.remove(id)
+        richState.resetPage(id)
         drawingRevision += 1
         commit()
         saveNow()

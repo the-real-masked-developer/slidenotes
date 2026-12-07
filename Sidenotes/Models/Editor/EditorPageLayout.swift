@@ -10,8 +10,8 @@ extension NotebookEditorModel {
     /// L'encre en cours est d'abord redécoupée par page pour suivre ses pages.
     func reload(keepInk: Bool = true, resetUndo: Bool = true) {
         if !keepInk {
-            richCache = richCache.filter { richDirty.contains($0.key) }   // version de l'autre appareil
-            savedInkPrint = [:]                                             // tout revérifier au prochain enregistrement
+            richState.discardCleanCache()   // version de l'autre appareil
+            persistence.invalidateBaseline()                              // tout revérifier au prochain enregistrement
         }
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
@@ -57,9 +57,7 @@ extension NotebookEditorModel {
     }
 
     func setObjectDrag(_ on: Bool) {
-        guard objectDragging != on else { return }
-        objectDragging = on
-        onObjectDrag?(on)
+        selectionState.setDragging(on)
     }
 
     func pageFrame(_ i: Int) -> CGRect? { layout.geometry.frame(i) }
@@ -77,10 +75,7 @@ extension NotebookEditorModel {
 
     /// Encre de chaque page, sélection en cours comprise (coordonnées de page).
     func splitDrawing() -> [UUID: PKDrawing] {
-        guard let sel = selection, !sel.strokes.isEmpty else { return inks }
-        var r = inks
-        r[sel.pageID, default: PKDrawing()].strokes.append(contentsOf: sel.strokes)
-        return r
+        inkState.snapshot(including: selection?.strokes ?? [], page: selection?.pageID)
     }
 
 }

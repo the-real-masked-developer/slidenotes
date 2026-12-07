@@ -126,3 +126,5 @@
 - RG-85 : aucune mutation des piles d'historique hors du contrôleur ; conserver 100 pas, branche redo et persistance après undo/redo. Les dimensions et l'index du layout doivent rester cohérents ; préserver les pages clavier épinglées. Libérer un cache par UUID sans toucher les autres ; ne pas mémoriser les médias indisponibles. Préserver toutes les clés et migrations de réglages, tester plusieurs onglets et réouverture.
 
 - RG-86 : conserver les assertions RG-77 (trois positions stables, centre visible, toucher unique, sélection et persistance), budget explicite et borné. ANN-01 exige un carnet sans couverture, panneau fermé, stylo actif, un seul trait réel, puis undo/redo. Ne pas transformer une intermittence en succès sans preuve.
+
+- RG-87 : préserver l'encre sélectionnée dans les snapshots, le cache clavier sale après refresh, la confirmation des empreintes uniquement sur succès, l'absence de lecture distante pendant les interactions, les réservations indépendantes et la déduplication IA. Ne pas supprimer les assertions historiques ni déduire une validation iCloud/Pencil de la CI.

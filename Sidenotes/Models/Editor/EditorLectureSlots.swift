@@ -75,7 +75,7 @@ extension NotebookEditorModel {
         let candidates = [target, pageIDs.last(where: { slide($0)?.lecture != nil })].compactMap { $0 }
         for page in candidates {
             if let lt = slide(page)?.lecture, let slot = LectureGrid.nextSlot(filled: filledSlots(page), count: lt.count) {
-                reservedSlots[page, default: []].insert(slot)
+                captureState.reserve(page: page, slot: slot)
                 return (page, slot)
             }
         }
@@ -83,13 +83,12 @@ extension NotebookEditorModel {
         let after = pageIDs.last(where: { slide($0)?.lecture != nil }) ?? pageIDs.last
         guard let page = store.addLecturePage(to: docID, after: after, template: template, paper: lecturePaper) else { return nil }
         reload()
-        reservedSlots[page, default: []].insert(0)
+        captureState.reserve(page: page, slot: 0)
         return (page, 0)
     }
 
     func releaseSlot(_ slot: Int, on page: UUID) {
-        reservedSlots[page]?.remove(slot)
-        if reservedSlots[page]?.isEmpty == true { reservedSlots[page] = nil }
+        captureState.release(page: page, slot: slot)
     }
 
     /// Ajuste la photo à son cadre (le plus grand possible, centrée), sans texte dessous : le cadre reste net.

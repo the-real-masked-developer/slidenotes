@@ -8,8 +8,7 @@ extension NotebookEditorModel {
 
     /// Un trait a été ajouté ou effacé sur la toile d'une page.
     func drawingChanged(_ d: PKDrawing, page: UUID) {
-        inks[page] = d
-        inkVersion += 1
+        inkState.record(d, page: page)
         mediaCache.invalidate(page)
         commit()
     }
