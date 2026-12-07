@@ -17,11 +17,12 @@ extension NotebookCanvas.Coordinator {
     /// PencilKit affiche l'encre seule sur les pages sans composition.
     /// Sur une page composée la toile native reçoit uniquement un nouveau
     /// trait Natif ; l'encre posée est déjà dans le host de composition.
-    func show(_ d: PKDrawing, on ink: PageInkView) {
+    func show(_ d: PKDrawing, on ink: PageInkView, holdingObjectErase: Bool = false, forceNative: Bool = false) {
         guard let cell = cells[ink.pageID] else { return }
-        cell.markerSource.setDrawing(d)
-        let shown = cell.markerSource.needsComposite ? PKDrawing() : d
-        if !Self.sameInk(ink.drawing, shown) {
+        cell.markerSource.setDrawing(d, holdingObjectErase: holdingObjectErase)
+        let composite = cell.markerSource.needsComposite
+        let shown = composite ? PKDrawing() : d
+        if (forceNative && !composite) || !Self.sameInk(ink.drawing, shown) {
             ink.drawing = shown
         }
         ink.strokeCount = ink.drawing.strokes.count

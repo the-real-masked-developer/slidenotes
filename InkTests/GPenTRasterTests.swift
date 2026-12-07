@@ -5,6 +5,77 @@ import PencilKit
 @testable import Sidenotes
 
 final class GPenTRasterTests: XCTestCase {
+
+    /// RG-91 : plusieurs traits effacés l'un après l'autre, sans quitter la gomme.
+    /// La composition ne doit jamais redonner la main à une toile native périmée.
+    @MainActor
+    func testRG91ObjectEraserKeepsCorrectPresentationBetweenGestures() throws {
+        let rows: [CGFloat] = [30, 60, 90]
+        let strokes = rows.map { y in
+            GPenTEngine.makeStroke(type: .pen, color: .black,
+                samples: (0...20).map { (CGPoint(x: 20 + $0 * 3, y: y), Double($0) * 0.01, CGFloat(4)) },
+                created: Date())
+        }
+        let original = PKDrawing(strokes: strokes)
+        let source = PageMarkerSource()
+        source.setDrawing(original)
+        XCTAssertFalse(source.needsComposite)
+        var transitions = 0
+        source.onPresentationChanged = { transitions += 1 }
+        var working = original
+        for (index, y) in rows.enumerated() {
+            let result = InkEraser.erase(working, coverage: InkEraser.coverage([CGPoint(x: 50, y: y)], width: 10), partial: false)
+            XCTAssertTrue(result.changed)
+            working = result.drawing
+            XCTAssertEqual(working.strokes.count, 2 - index)
+            source.setDrawing(working, holdingObjectErase: true)
+            XCTAssertTrue(source.holdsObjectErasePresentation)
+            XCTAssertTrue(source.needsComposite)
+            XCTAssertNil(source.erasure)
+            if let raster = source.writingRaster {
+                XCTAssertEqual(raster.rect, working.bounds.insetBy(dx: -4, dy: -4))
+                XCTAssertFalse(raster.rect.contains(CGPoint(x: 50, y: y)), "Le trait supprimé n'est plus dans le raster")
+            } else {
+                XCTAssertTrue(working.strokes.isEmpty, "Un trait restant doit être visible")
+            }
+            // Levée du stylet : actualisation du dessin final et masque nul.
+            source.setErasure(nil)
+            source.setDrawing(working)
+            XCTAssertTrue(source.needsComposite, "Aucune réapparition de toile native entre effacements")
+            XCTAssertEqual(transitions, 1)
+        }
+        XCTAssertNil(source.writingRaster)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertEqual(transitions, 2)
+        source.setDrawing(original) // Annuler / rétablir restaure le modèle, pas le cache.
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertFalse(source.holdsObjectErasePresentation)
+    }
+
+    @MainActor
+    func testRG91ErasingLastMarkerDoesNotRevealNativeInkEarly() {
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [(CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 80, y: 30), 0.1, 4)]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let marker = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                            samples: points, created: Date())
+        let source = PageMarkerSource()
+        source.setDrawing(PKDrawing(strokes: [pen, marker]))
+        XCTAssertTrue(source.needsComposite)
+        var transitions = 0
+        source.onPresentationChanged = { transitions += 1 }
+        let final = PKDrawing(strokes: [pen])
+        source.setDrawing(final, holdingObjectErase: true)
+        XCTAssertEqual(source.committedCount, 0)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertNotNil(source.writingRaster)
+        XCTAssertEqual(transitions, 0)
+        source.setDrawing(final)
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertEqual(transitions, 1)
+    }
+
     @MainActor
     func testInkWidthAndSerialization() throws {
         for nib in [GPenTMath.Nib.ball, .fountain, .brush] {

@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-91 : effacements successifs, maintien de la composition jusqu’au changement d’outil. |
 | 07/12/2026 | RG-82 : préparation des médias de l'ancien éditeur, publication après écriture, confirmation et reprise sur le même UUID. |
 | 06/12/2026 | RG-81 : validation des fichiers des clips, copie complète avant coupe, duplication/collage préparés avant mutation. |
 | 06/12/2026 | RG-80 : validation des deux médias d'une capture, échec du second fichier, conservation de la source, contrôle du cadre réservé et du rognage. |
@@ -737,3 +738,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-82 (#61 lot 2f) : testReviewMediaCommitPreflightAndPublicationBoundary vérifie données manquantes, destination dupliquée, panne réelle du deuxième fichier, ancien rognage inchangé si une écriture antérieure échoue, publication appelée une seule fois après succès, refus d'une confirmation de métadonnées sur un chemin impossible. Sur copie de carnet : injection d'échec média, puis échec document.json, vérifier éditeur ouvert, encre existante intacte, reprise du même UUID, pas de fermeture sur échec ni de doublon après relance. Vérifier récupération iCloud, réouverture et export ; la transaction globale et les pannes après remplacement d'un rognage restent à traiter.
 
 - RG-90 : intégrer et exécuter sans suppression les tests des deux chaînes, y compris les protections d'encre, médias, presse-papiers, confirmation de persistance et les tests de performance différentielle. Vérifier compilation IPA, groupes UI/XCTest, Pencil et iCloud physique. Les résultats des branches séparées ne valident pas le candidat intégré.
+
+- RG-91 (retour utilisateur) : testRG91ObjectEraserKeepsCorrectPresentationBetweenGestures et testRG91ErasingLastMarkerDoesNotRevealNativeInkEarly. Trois traits séparés, suppression un par un, contrôle du dessin/raster et absence de transition native à chaque levée ; dernier surligneur supprimé ; sortie explicite de la composition. Sur iPad : reproduire au stylet, au doigt, avec/sans surligneur, page PDF, zoom, annulation/rétablissement et gomme partielle, contrôler que chaque trait disparaît avant de reprendre le stylo. Les XCTest vérifient l’état et le raster, pas la réapparition effective des tuiles GPU sur appareil.

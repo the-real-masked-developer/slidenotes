@@ -282,3 +282,5 @@
 - **07/12/2026 — #61 RG-82** : préparation sans mutation, écriture coordonnée, publication en dernier pour l'ancien éditeur. Une erreur laisse l'éditeur ouvert ; l'UUID de page en attente reste stable. Ne pas supprimer de fichiers en compensation sur un stockage partagé. Appliquer la fusion des métadonnées du carnet après confirmation de l'écriture. Les écritures atomiques individuelles ne constituent pas une transaction distribuée : journal/reprise et tests iCloud restent à réaliser.
 
 - RG-90 : intégrer les protections de stockage dans la structure modulaire, plutôt que réintroduire les anciens monolithes ; conserver le garde de confirmation des sauvegardes et toutes les assertions des deux branches.
+
+- RG-91 : stabiliser le mode de présentation de la gomme objet entre gestes, sans timer, sans changement du dessin ni du stockage ; ne rasteriser les pages concernées que sur modifications et relâcher la composition au changement d’outil. Conserver gomme partielle et fusion des surligneurs.

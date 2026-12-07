@@ -149,3 +149,5 @@
 - RG-82 : ne pas publier de nouvelle référence si un média obligatoire est absent ou si une écriture échoue. Ne jamais supprimer l'encre existante via l'ancien éditeur. Conserver l'UUID lors d'un réessai, ne fermer qu'après confirmation de la sauvegarde, ne pas appliquer prématurément une fusion de métadonnées. Les fichiers écrits avant une panne restent récupérables ; aucun rollback destructif.
 
 - RG-90 : vérifier les deux suites réunies, garder le blocage de lecture d’encre et le chemin de récupération, vérifier le couper-coller avec médias indisponibles et la confirmation de sauvegarde différentielle. Aucun test physique présumé.
+
+- RG-91 : après plusieurs traits, gomme normale un par un, aucun trait supprimé ne reste visible entre deux gestes ; vérifier dernier trait et dernier marqueur, annulation, changement d’outil et zoom, sans attendre une nouvelle écriture. Validation physique obligatoire.

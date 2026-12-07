@@ -137,13 +137,14 @@ final class PageMarkerSource {
     private(set) var previewRaster: PageInkRaster?
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
+    private(set) var holdsObjectErasePresentation = false
     @ObservationIgnored private var writing = PKDrawing()
     @ObservationIgnored private var lastDrawing: PKDrawing?
     @ObservationIgnored private var markers: PKDrawing?
     @ObservationIgnored private var rasterScale: CGFloat = 2
     @ObservationIgnored var onPresentationChanged: (() -> Void)?
 
-    var needsComposite: Bool { committedCount > 0 || !active.isEmpty || erasure != nil }
+    var needsComposite: Bool { committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {
         strokes.flatMap { stroke -> [Paint] in
@@ -169,10 +170,15 @@ final class PageMarkerSource {
         if before != needsComposite { onPresentationChanged?() }
     }
 
-    func setDrawing(_ drawing: PKDrawing) {
-        // Même dessin : aucun partitionnement ni nouveau raster ; comparaison rapide en priorité.
-        if let lastDrawing, EditorInkEquality.same(lastDrawing, drawing) { return }
+    func setDrawing(_ drawing: PKDrawing, holdingObjectErase: Bool = false) {
         let before = needsComposite
+        if holdingObjectErase && !holdsObjectErasePresentation { holdsObjectErasePresentation = true }
+        // Un dessin identique ne requiert pas de nouveau raster, sauf lors
+        // de l'entrée en composition. Ne pas perdre cette transition.
+        if let lastDrawing, EditorInkEquality.same(lastDrawing, drawing) {
+            if before != needsComposite { refresh(before) }
+            return
+        }
         lastDrawing = drawing
         var marks: [PKStroke] = [], opaque: [PKStroke] = []
         for stroke in drawing.strokes {
@@ -206,7 +212,17 @@ final class PageMarkerSource {
         }
     }
 
+    /// La gomme objet garde le résultat composé entre les gestes. La toile
+    /// native masquée ne peut pas réafficher un ancien dessin à chaque levée.
+    func releaseObjectErasePresentation() {
+        guard holdsObjectErasePresentation else { return }
+        let before = needsComposite
+        holdsObjectErasePresentation = false
+        refresh(before)
+    }
+
     func setErasure(_ path: CGPath?) {
+        if path == nil && erasure == nil { return }
         let before = needsComposite
         erasure = path
         refresh(before)

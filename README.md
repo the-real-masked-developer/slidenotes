@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-91 : correction du rafraîchissement après effacements successifs en mode gomme normale (à vérifier sur iPad). |
 | 07/12/2026 | **#61 (candidat RG-82)** : une page photo ou IA n'est validée qu'après écriture de ses médias et confirmation de sauvegarde ; en cas d'erreur, l'éditeur reste ouvert, et Réessayer reprend la même page sans doublon. |
 | 06/12/2026 | **#61 (candidat RG-81)** : copier, couper, coller et dupliquer une sélection avec images ou diapos exigent tous les fichiers nécessaires ; si un fichier manque ou ne peut être écrit, le contenu d'origine reste intact. |
 | 06/12/2026 | **#61 (candidat RG-80)** : captures et conversions en diapos vérifient les deux fichiers avant d'ajouter la photo ; un rognage échoué ne modifie pas les réglages de la photo. L'image source d'une conversion est conservée pour l'annulation. |
@@ -978,3 +979,5 @@ Sauvegarde manuelle de la bibliothèque : dossier complet horodaté, réglages e
 
 ### Candidat d’intégration RG-90
 Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encre indisponible bloque l’édition, les médias sont écrits avant publication de leurs références, et l’historique et la sauvegarde restent différentiels. Validation conjointe en CI et sur appareil nécessaire avant publication stable.
+
+**Gomme normale — RG-91 :** un trait effacé doit disparaître immédiatement et rester invisible après la levée du Pencil, sans reprendre le stylo. La correction conserve le rendu de la page entre les effacements, puis remet la toile native à jour au changement d’outil. Vérification sur appareil nécessaire.
