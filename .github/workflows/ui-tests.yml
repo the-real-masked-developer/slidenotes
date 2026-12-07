@@ -68,7 +68,32 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: Empreinte exacte de compilation (simulateur)
+        id: simulator-key
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          key=$({
+            git ls-tree -r HEAD -- Sidenotes UITests InkTests project.yml scripts/render_app_icons.swift docs/design/approved/knowledge-flow-palettes.json .github/workflows/ui-tests.yml
+            xcodebuild -version
+            xcrun --sdk iphonesimulator --show-sdk-build-version
+            xcrun swiftc --version
+            xcodegen --version
+            uname -m
+            sw_vers
+            printf '%s\n' "$ImageOS" "$ImageVersion"
+          } | shasum -a 256 | cut -d ' ' -f 1)
+          test "${#key}" -eq 64
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Cache exact des produits XCTest (branches)
+        id: simulator-cache
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: simulator-tests.tar.gz
+          key: sidenotes-simulator-products-v1-${{ steps.simulator-key.outputs.key }}
       - name: Compiler une seule fois
+        if: steps.simulator-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           xcodebuild build-for-testing \
@@ -81,6 +106,167 @@ jobs:
           # tar conserve les permissions et liens symboliques des bundles.
           mv build-tests/Build/Products test-package/Products
           tar -czf simulator-tests.tar.gz -C test-package .
+      - name: Vérifier les produits, même depuis le cache
+        env:
+          CACHE_HIT: ${{ steps.simulator-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          test -s simulator-tests.tar.gz
+          mkdir -p test-package/verification
+          tar -xzf simulator-tests.tar.gz -C test-package/verification ./xcode-app.txt ./xcode-version.txt ./architecture.txt
+          for name in xcode-app.txt xcode-version.txt architecture.txt; do
+            diff "test-package/$name" "test-package/verification/$name"
+          done
+          tar -tzf simulator-tests.tar.gz | grep -E '^./Products/[^/]+\.xctestrun
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-test-products
+          path: simulator-tests.tar.gz
+          retention-days: 14
+          overwrite: true
+          compression-level: 0
+          if-no-files-found: error
+      - name: Conserver le journal de compilation
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-build-log-${{ github.run_attempt }}
+          path: build-tests.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui-tests:
+    needs: [plan, build-tests]
+    name: Tests / ${{ matrix.group }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simulator-test-products
+          digest-mismatch: error
+      - name: Vérifier la compatibilité des binaires
+        run: |
+          set -euo pipefail
+          mkdir -p test-package results
+          tar -xzf simulator-tests.tar.gz -C test-package
+          XCODE="/Applications/$(cat test-package/xcode-app.txt)"
+          test -d "$XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version | diff - test-package/xcode-version.txt
+          uname -m | diff - test-package/architecture.txt
+      - name: Choisir un iPad simulé
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, re, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          best = None
+          for runtime, devices in data["devices"].items():
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if not m:
+                  continue
+              version = (int(m.group(1)), int(m.group(2)))
+              for d in devices:
+                  if not d["name"].startswith("iPad"):
+                      continue
+                  score = (version, "Pro 11" in d["name"], "Air" in d["name"])
+                  if best is None or score > best[0]:
+                      best = (score, d["udid"], d["name"])
+          if best is None:
+              raise SystemExit("Aucun iPad simulé disponible")
+          print(f"SIM_UDID={best[1]}")
+          print(f"SIM_NAME={best[2]}")
+          PY
+          cat "$GITHUB_ENV"
+
+      - name: Exécuter le groupe sans recompiler
+        env:
+          FILTERS: ${{ toJSON(matrix.filters) }}
+          EXPECTED: ${{ toJSON(matrix.expected) }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          XCTESTRUN=$(find test-package/Products -maxdepth 1 -name '*.xctestrun' -print -quit)
+          test -n "$XCTESTRUN"
+          python3 -c 'import json,os; print("\n".join("-only-testing:"+s for s in json.loads(os.environ["FILTERS"])))' > filters.txt
+          args=()
+          while IFS= read -r filter; do args+=("$filter"); done < filters.txt
+          xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
+            -destination "id=$SIM_UDID" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath results/tests.xcresult \
+            "${args[@]}" 2>&1 | tee results/tests.log
+          xcrun xcresulttool get test-results summary --path results/tests.xcresult > results/summary.json
+          python3 scripts/ui_test_shards.py verify --expected "$EXPECTED" \
+            --summary results/summary.json --log results/tests.log
+          cat results/summary.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Extraire les captures d'écran
+        if: always()
+        run: |
+          mkdir -p results/captures small
+          if [ ! -d results/tests.xcresult ]; then exit 0; fi
+          xcrun xcresulttool export attachments --path results/tests.xcresult --output-path results/captures || true
+          ls -la results/captures | head -60
+          # Copie réduite de chaque capture, écrite dans le journal (lisible même sans télécharger l'artefact).
+          python3 - <<'PY'
+          import json, os, subprocess
+          manifest = os.path.join("results/captures", "manifest.json")
+          names = {}
+          if os.path.exists(manifest):
+              for test in json.load(open(manifest)):
+                  for att in test.get("attachments", []):
+                      names[att.get("exportedFileName")] = att.get("suggestedHumanReadableName") or att.get("exportedFileName")
+          for f in sorted(os.listdir("results/captures")):
+              if not f.lower().endswith((".png", ".jpg", ".jpeg", ".heic")):
+                  continue
+              out = os.path.join("small", f.rsplit(".", 1)[0] + ".jpg")
+              subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "55",
+                              os.path.join("results/captures", f), "--out", out], capture_output=True)
+              if not os.path.exists(out):
+                  continue
+              data = subprocess.check_output(["base64", "-i", out]).decode().replace("\n", "")
+              print(f"CAPTURE-BEGIN {names.get(f, f)}")
+              for i in range(0, len(data), 900):
+                  print("B64 " + data[i:i + 900])
+              print("CAPTURE-END")
+          PY
+
+      - name: Garder les résultats de ce groupe
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-interface-${{ matrix.group }}-${{ github.run_attempt }}
+          path: results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  validation:
+    name: ${{ github.ref == 'refs/heads/chatgpt/notebook-creation-hotfix' && 'Validation ciblée création carnet' || 'Validation globale iPad' }}
+    if: always()
+    needs: [plan, build-tests, ui-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Exiger la réussite de tous les groupes
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build-tests.result }}
+          TESTS: ${{ needs.ui-tests.result }}
+        run: |
+          echo "Partition: $PLAN / Compilation: $BUILD / Groupes: $TESTS"
+          test "$PLAN" = success && test "$BUILD" = success && test "$TESTS" = success
+
+          echo "Produits XCTest : cache exact=${CACHE_HIT:-false} (les tests seront tous rejoués)." >> "$GITHUB_STEP_SUMMARY"
       - name: Transférer les binaires de test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -35,6 +35,7 @@ SYN-01, SYN-02, SYN-05, PDF-01, COURS-01, COURS-05, RG-01 à RG-08, RG-13 à RG-
 ### CI modulaire (pilote, CI-M01)
 - `python3 -m unittest discover -s scripts -p 'test_ci_modules.py'` : fermeture transitive, chemins inconnus (plan complet), documentation seule, union d'impacts, renommages, clés exactes et invalidation indépendante.
 - CI-M02 : chaque contrôle Swift autonome sélectionné compile si cache absent ; exécuter tous ses tests à chaque fois, cache chaud compris. Changer une source ou le SDK invalide sa clé ; changer les vecteurs invalide ShareChecks seulement. Comparer les temps du journal, sans annoncer de gain non mesuré.
+- CI-M03 : archive XCTest réutilisable uniquement avec empreinte exacte (sources, tests, configuration, outil, SDK, image runner) ; contrôler ses métadonnées et le xctestrun puis rejouer les groupes existants. Main/manuel recompilent. Vérifier un hit et un miss sur branche avant généralisation.
 - Aucune modification du plan XCTest obligatoire ni du build IPA. Voir [CI_MODULES.md](CI_MODULES.md). Validation macOS du pilote à confirmer.
 
 

@@ -4,7 +4,7 @@
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 ## CI modulaire — 07/12/2026 (ChatGPT, `chatgpt/ci-module-feedback`)
 - Demande confirmée : audit, graphe, isolation de contrôles, sélection par impact et cache. Base main `46ad3f55`; refonte #61 en PR, branches existantes intactes. Pilote uniquement, aucune fusion ni livraison demandée.
-- Audit et mesures Actions, graphe, scripts de planification et tests, contrôles Swift autonomes et caches exacts : [CI_MODULES.md](../CI_MODULES.md). Les cibles métier restent dans Sidenotes ; IPA/XCTest/PC/Mac actuels conservés. CI et mesures froid/chaud à vérifier avant extension.
+- Audit et mesures Actions, graphe, scripts de planification et tests, contrôles Swift autonomes et caches exacts : [CI_MODULES.md](../CI_MODULES.md). Les cibles métier restent dans Sidenotes ; IPA/XCTest/PC/Mac actuels conservés. Cache exact des produits XCTest sur push de branches, sans suppression des tests ; main et manuel recompilent. CI et mesures froid/chaud à vérifier avant extension.
 
 
 

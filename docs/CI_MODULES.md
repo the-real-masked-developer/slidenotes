@@ -35,7 +35,7 @@ les contrôles Swift compilent leurs propres sources et ne sont pas des framewor
 L'encre, le rendu GPU, l'historique, le document, les médias, la persistance et SwiftUI
 partagent encore la cible Sidenotes dans project.yml. La refonte en cours découple les fichiers
 et contrats, mais ne prouve pas une séparation de cibles Xcode. Ne pas traiter des dossiers
-comme des modules compilables. Les sources communes et une modification inconnue entraînent
+comme des modules compilables. Les sources communes affectent toutes les cibles de l'application ; une modification inconnue entraîne
 un plan intégral. Les chemins supprimés ou renommés sont traités aussi. Le diff de branche
 est calculé depuis le merge-base de main ; main et exécution manuelle planifient tout.
 Les scripts de planification et leurs tests sont vérifiés sur Linux à chaque exécution.
@@ -56,14 +56,29 @@ Les scripts de planification et leurs tests sont vérifiés sur Linux à chaque 
   Sources : https://github.com/actions/cache/releases/tag/v6.1.0 ;
   https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching.
 
+## Cache de compilation XCTest (branche pilote)
+
+Le workflow UI existant conserve ses quatre groupes et son transfert d'artefact.
+Sur push d'une branche uniquement, il peut restaurer l'archive `simulator-tests.tar.gz`
+issue d'une compilation antérieure strictement compatible : empreinte Git des sources,
+tests, projet XcodeGen, générateur d'icônes, palette et workflow, puis versions de Xcode,
+SDK simulateur, Swift, XcodeGen, système et image runner. Aucun préfixe de restauration.
+Vérifier l'archive, les trois métadonnées de compatibilité et le fichier xctestrun avant
+transfert ; tous les XCTest sélectionnés par le plan existant restent exécutés.
+Main et lancement manuel compilent toujours à froid (pas de réutilisation de cette archive).
+Ce cache évite de répéter une compilation à entrées identiques ; il ne rend pas encore
+incrémentale une compilation après modification Swift. Mesurer la restauration et la
+compression par rapport aux 5 min 35 s de référence. Les erreurs d'archive restent bloquantes.
+
 ## Garde-fous et limites
 
 Le plan signale les validations IPA, simulateur, Mac et PC nécessaires ; il ne remplace pas
-ni ne déclenche ces workflows, qui gardent leurs propres conditions existantes. Aucun test
+ni ne déclenche ces workflows, qui gardent leurs propres conditions existantes. Seul le cache
+exact des produits XCTest est ajouté au workflow UI ; ses tests et conditions restent inchangés. Aucun test
 supprimé, aucune réduction des tests obligatoires, aucune modification de publication.
 Le pilote peut ajouter du travail en parallèle : il optimise le délai du premier retour,
 pas encore la consommation totale de runners. Ne pas fusionner automatiquement.
-L'isolation physique des cibles métier iOS et le cache incrémental Xcode entre révisions sont
+L'isolation physique des cibles métier iOS et le cache incrémental Xcode entre révisions différentes sont
 reportés à une étape suivant l'intégration #61, après audit des interfaces et mesures.
 Avant généralisation : CI du pilote verte, comparaison répétée à froid/chaud et mesure du
 coût du cache ; vérifier les deux cibles seules et un cas inconnu. Si le cache est plus lent,
