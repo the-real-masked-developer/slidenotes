@@ -16,7 +16,10 @@ final class LibraryStore {
     var newerFormat: Set<UUID> = []
     @ObservationIgnored var pendingInk: [UUID: [UUID: PKDrawing]] = [:]
     var inkReadIssues: [UUID: [UUID: InkReadIssue]] = [:]
-    func hasInkReadIssue(for docID: UUID) -> Bool { inkReadIssues[docID]?.isEmpty == false }
+    var journalBlocked: Set<UUID> = []
+    func hasInkReadIssue(for docID: UUID) -> Bool {
+        journalBlocked.contains(docID) || inkReadIssues[docID]?.isEmpty == false
+    }
     @ObservationIgnored var foldersDirty = false
     var hasPendingWrites: Bool { !failedDocuments.isEmpty || !pendingInk.isEmpty || foldersDirty }
     func hasPendingWrites(for docID: UUID) -> Bool {

@@ -90,3 +90,5 @@ Le journal retient les UUID modifiés, pas les états complets. Le geste d’enc
 
 ## RG-97 : persistance ciblée jusqu'au store
 Le store utilise un index UUID borné à un carnet et vérifié par identité pour les commandes notes, texte enrichi et tableaux. La persistance n'examine que les pages concernées dans le cas sain ; base inconnue, doublon, suppression ou échec antérieur imposent le parcours complet. La réconciliation de l'ordre remplace les recherches répétées par un ensemble d'UUID ; les métadonnées globales restent sérialisées. Les dates ciblées sont revalidées lors du prochain sondage et les pages distantes non lues ne sont pas déclarées vues.
+
+- Consolidation RG-95 : journal binaire sans Base64, lecture du candidat JSON historique ; conflit de reprise en lecture seule, sans cacher le carnet. Une reprise réussie redemande une archive.

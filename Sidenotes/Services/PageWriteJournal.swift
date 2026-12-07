@@ -24,6 +24,11 @@ enum CoordinatedPairJournal {
         }
     }
 
+    static func decode(_ data: Data) throws -> Record {
+        if let value = try? PropertyListDecoder().decode(Record.self, from: data) { return value }
+        return try JSONDecoder().decode(Record.self, from: data)
+    }
+
     static func commit(_ record: Record, ink: URL, page: URL, journal: URL,
                        afterInkWrite: () throws -> Void = {}) throws {
         guard try readExisting(journal) == nil else { throw CocoaError(.fileWriteUnknown) }
@@ -56,7 +61,9 @@ enum CoordinatedPairJournal {
 
                 if stage {
                     try fm.createDirectory(at: journal.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try JSONEncoder().encode(record).write(to: journal, options: .atomic)
+                    let encoder = PropertyListEncoder()
+                    encoder.outputFormat = .binary // pas de Base64 pour les octets d'encre
+                    try encoder.encode(record).write(to: journal, options: .atomic)
                 }
                 // Le journal existe avant de toucher l'encre. Une interruption
                 // entre les deux fichiers laisse une paire réparable.
@@ -85,7 +92,7 @@ enum PageWriteJournal {
     }
 
     private static func location(_ notebook: URL, _ page: UUID) -> URL {
-        directory(notebook).appendingPathComponent(page.uuidString + ".json")
+        directory(notebook).appendingPathComponent(page.uuidString + ".journal")
     }
 
     private static func inkURL(_ notebook: URL, _ page: UUID) -> URL {
@@ -101,10 +108,16 @@ enum PageWriteJournal {
             page: SyncIO.pageURL(notebook, page), journal: location(notebook, page))
     }
 
-    static func recover(notebook: URL, page: UUID) throws {
-        let url = location(notebook, page)
-        guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return }
-        let record = try JSONDecoder().decode(CoordinatedPairJournal.Record.self, from: bytes)
+    @discardableResult
+    static func recover(notebook: URL, page: UUID) throws -> Bool {
+        let modern = location(notebook, page)
+        let legacy = directory(notebook).appendingPathComponent(page.uuidString + ".json")
+        let current = try CoordinatedPairJournal.readExisting(modern)
+        let old = try CoordinatedPairJournal.readExisting(legacy)
+        guard current == nil || old == nil else { throw CocoaError(.fileReadCorruptFile) }
+        guard let bytes = current ?? old else { return false }
+        let url = current != nil ? modern : legacy
+        let record = try CoordinatedPairJournal.decode(bytes)
         let before = try JSONDecoder().decode(StoredPage.self, from: record.beforePage)
         let after = try JSONDecoder().decode(StoredPage.self, from: record.afterPage)
         guard before.slide.id == page, after.slide.id == page else { throw CocoaError(.fileReadCorruptFile) }
@@ -112,22 +125,30 @@ enum PageWriteJournal {
         guard !after.inkHash.isEmpty || drawing.strokes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         try CoordinatedPairJournal.recover(record, ink: inkURL(notebook, page),
             page: SyncIO.pageURL(notebook, page), journal: url)
+        return true
     }
 
-    static func recoverNotebook(_ notebook: URL) throws {
+    static func hasDirectory(_ notebook: URL) -> Bool {
+        FileManager.default.fileExists(atPath: directory(notebook).path)
+    }
+
+    @discardableResult
+    static func recoverNotebook(_ notebook: URL) throws -> Bool {
         let dir = directory(notebook)
         let files: [URL]
         do { files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) }
         catch {
             let code = (error as? CocoaError)?.code
-            if code == .fileReadNoSuchFile || code == .fileNoSuchFile { return }
+            if code == .fileReadNoSuchFile || code == .fileNoSuchFile { return false }
             throw error
         }
-        for file in files where file.pathExtension == "json" {
+        var recovered = false
+        for file in files where ["journal", "json"].contains(file.pathExtension) {
             guard let page = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            try recover(notebook: notebook, page: page)
+            if try recover(notebook: notebook, page: page) { recovered = true }
         }
+        return recovered
     }
 }

@@ -53,20 +53,27 @@ extension LibraryStore {
 
     private func readNotebook(_ dir: URL) -> (ScanDocument, DocBase)? {
         // Rejouer uniquement les transactions de cet appareil et d'un format modifiable.
-        if let stored = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)),
+        // Un conflit ne fait pas disparaître le carnet : lecture seule jusqu'à reprise.
+        if PageWriteJournal.hasDirectory(dir),
+           let stored = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)),
            NotebookFormat.canWrite(stored: stored.format) {
-            do { try PageWriteJournal.recoverNotebook(dir) }
-            catch {
-                reportError("Un enregistrement interrompu nécessite une reprise. Le journal et les fichiers sont conservés sans écrasement.")
-                return nil
+            do {
+                let recovered = try PageWriteJournal.recoverNotebook(dir)
+                journalBlocked.remove(stored.id)
+                if recovered { BackupManager.shared.schedule(stored.id) }
+            } catch {
+                journalBlocked.insert(stored.id)
+                reportError("Un enregistrement interrompu nécessite une reprise. Le carnet reste en lecture seule ; le journal et les fichiers sont conservés.")
             }
         }
-        SyncIO.resolveConflicts(in: dir)
+        let identifier = UUID(uuidString: dir.lastPathComponent)
+        if identifier.map({ !journalBlocked.contains($0) }) ?? true { SyncIO.resolveConflicts(in: dir) }
         StorageManager.requestDownloads(in: SyncIO.pagesDir(dir))
         guard var meta = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)) else { return nil }
         if NotebookFormat.canWrite(stored: meta.format) { newerFormat.remove(meta.id) } else { newerFormat.insert(meta.id) }
         var pages: [UUID: StoredPage] = [:]
         if let legacy = meta.slides {
+            guard !journalBlocked.contains(meta.id) else { return nil }
             // Ancien format (tout dans document.json) → une page = un fichier.
             for s in legacy {
                 let ink = (try? Data(contentsOf: dir.appendingPathComponent("\(s.id.uuidString)-drawing.pk"))).map(SyncIO.hash) ?? ""
@@ -130,6 +137,10 @@ extension LibraryStore {
     func persist(_ i: Int, changedPages: Set<UUID>? = nil) {
         guard !newerFormat.contains(documents[i].id) else { return }   // version plus récente : lecture seule
         let id = documents[i].id
+        guard !journalBlocked.contains(id) else {
+            reportError("Reprise du journal nécessaire avant toute modification du carnet.")
+            return
+        }
         // Un lot antérieurement non confirmé, une suppression ou une base absente
         // peuvent contenir d'autres modifications : ne jamais les exclure.
         let scoped = !hasPendingWrites(for: id) && bases[id]?.deleted.isEmpty == true

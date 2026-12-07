@@ -42,7 +42,7 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: ink), newInk)
         XCTAssertEqual(try Data(contentsOf: page), oldPage)
         XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path))
-        let staged = try JSONDecoder().decode(CoordinatedPairJournal.Record.self, from: Data(contentsOf: journal))
+        let staged = try CoordinatedPairJournal.decode(Data(contentsOf: journal))
         let remote = Data([9])
         try remote.write(to: page)
         XCTAssertThrowsError(try CoordinatedPairJournal.recover(staged, ink: ink, page: page, journal: journal))
@@ -53,6 +53,28 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: ink), newInk)
         XCTAssertEqual(try Data(contentsOf: page), newPage)
         XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+    }
+
+    func testRG95FirstDrawingAndBinaryJournal() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ink = dir.appendingPathComponent("ink")
+        let page = dir.appendingPathComponent("page")
+        let journal = dir.appendingPathComponent("journal")
+        let oldPage = Data([2]), newInk = Data([3]), newPage = Data([4])
+        try oldPage.write(to: page)
+        let record = CoordinatedPairJournal.Record(beforeInk: nil, beforePage: oldPage, afterInk: newInk, afterPage: newPage)
+        XCTAssertThrowsError(try CoordinatedPairJournal.commit(record, ink: ink, page: page, journal: journal) {
+            throw CocoaError(.fileWriteOutOfSpace)
+        })
+        let bytes = try Data(contentsOf: journal)
+        XCTAssertEqual(bytes.prefix(8), Data("bplist00".utf8))
+        let staged = try CoordinatedPairJournal.decode(bytes)
+        XCTAssertNil(staged.beforeInk)
+        try CoordinatedPairJournal.recover(staged, ink: ink, page: page, journal: journal)
+        XCTAssertEqual(try Data(contentsOf: ink), newInk)
+        XCTAssertEqual(try Data(contentsOf: page), newPage)
     }
 
     func testRG95PairRejectsStalePreparationBeforeWriting() throws {
