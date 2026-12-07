@@ -161,3 +161,5 @@
 - RG-94/95 : suivre mutations par UUID/génération, repli complet sur structure ou reprise, journal avant écriture de la paire encre/JSON, comparaison exacte, refus de conflits et conservation des octets. Vérifier arrêt forcé, iCloud, réouverture, suppression du dernier trait, annuler/rétablir et archives. Aucun gain physique ou atomicité distribuée présumés.
 
 - RG-98 : vérifier ordre de livraison miroir/pointeur/révision, gomme du dernier trait, fichiers manquants/corrompus, anciens clients, conflits simultanés et exports. Aucun nettoyage de révision sans protocole sûr.
+
+- RG-100 : interruption au milieu d'un lot, reprise sans écraser une révision distante, texte redistribué et sauvegarde pendant une nouvelle frappe ; ne jamais confirmer un ticket périmé.

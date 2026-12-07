@@ -24,7 +24,10 @@ final class EditorRichTextController {
     @ObservationIgnored private var focusSequence = 0
     @ObservationIgnored var flushPendingRichEdit: (() -> Void)?
     var marginGuide: CGFloat?
-    var marginDrafts: [UUID: CGFloat?] = [:]
+    @ObservationIgnored private(set) var saveGeneration: UInt64 = 0
+    var marginDrafts: [UUID: CGFloat?] = [:] {
+        didSet { if oldValue != marginDrafts { saveGeneration &+= 1 } }
+    }
     var typingPending = false
 
     func requestFocus(page: UUID, location: Int) {
@@ -41,6 +44,7 @@ final class EditorRichTextController {
     }
 
     func stage(_ text: NSAttributedString, page: UUID) {
+        saveGeneration &+= 1
         if cachedTexts[page]?.isEqual(to: text) != true {
             cachedTexts[page] = NSAttributedString(attributedString: text)
             pageRevisions.invalidate(page)
@@ -51,6 +55,7 @@ final class EditorRichTextController {
     func initializeEmptyPage(_ page: UUID) { cachedTexts[page] = NSAttributedString(); pageRevisions.invalidate(page) }
 
     func resetPage(_ page: UUID) {
+        saveGeneration &+= 1
         cachedTexts[page] = NSAttributedString()
         dirtyPages.remove(page)
         pageRevisions.invalidate(page)
@@ -72,6 +77,7 @@ final class EditorRichTextController {
     }
 
     func markFlushed() {
+        saveGeneration &+= 1
         dirtyPages.removeAll()
         marginDrafts = [:]
     }
@@ -155,13 +161,13 @@ final class EditorRichTextController {
         return true
     }
 
-    func scheduleSave(_ action: @escaping @MainActor () -> Void) {
+    func scheduleSave(_ action: @escaping @MainActor () async -> Void) {
         richSaveTask?.cancel()
         richSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, let self else { return }
             self.richSaveTask = nil
-            action()
+            await action()
         }
     }
 

@@ -37,72 +37,142 @@ final class StorageWriteJob<Value: Sendable>: @unchecked Sendable {
     }
 }
 
-/// Plan immuable, sans UIKit, PencilKit ou modèle observable transmis entre acteurs.
-struct AsyncInkCommitPlan: Sendable {
+/// Plan durable d'un lot de pages déjà existantes. Aucune référence UIKit ou
+/// PencilKit ne traverse la frontière ; chaque page reçoit son propre reçu.
+struct AsyncInkCommitPlan: Codable, Sendable {
+    struct Page: Codable, Sendable {
+        let id: UUID
+        let baseRevision: String
+        let baseInkHash: String
+        let baseSnapshotHash: String?
+        let ink: Data?
+        let json: Data
+    }
+
     let notebook: URL
-    let page: UUID
-    let basePageRevision: String
     let baseMetaRevision: String
-    let baseInkHash: String
-    let baseSnapshotHash: String?
-    let ink: Data
-    let pageJSON: Data
     let metaJSON: Data
+    let pages: [Page]
 
-    enum Outcome: Sendable { case notStarted, interrupted, pageOnly, committed }
-
+    enum Outcome: Sendable { case notStarted, interrupted, committed }
     struct Receipt: Sendable {
         let outcome: Outcome
-        let pageDate: Date?
+        let pageDates: [UUID: Date]
+        let completed: Set<UUID>
         let metaDate: Date?
     }
 
-    func run() -> Receipt {
-        let metaURL = SyncIO.metaURL(notebook)
-        let pageURL = SyncIO.pageURL(notebook, page)
-        let mirror = notebook.appendingPathComponent(page.uuidString + "-drawing.pk")
-        let rejected = Receipt(outcome: .notStarted, pageDate: nil, metaDate: nil)
-        let oldPageBytes: Data
-        let oldMetaBytes: Data
+    private struct PreparedPage {
+        let plan: Page
+        let before: Data
+        let candidate: StoredPage
         let oldInk: Data?
-        let next: StoredPage
-        do {
-            guard !PageWriteJournal.hasPending(notebook: notebook, page: page),
-                  let pageBytes = try CoordinatedPairJournal.readExisting(pageURL),
-                  let metaBytes = try CoordinatedPairJournal.readExisting(metaURL) else { return rejected }
-            let old = try JSONDecoder().decode(StoredPage.self, from: pageBytes)
-            let meta = try JSONDecoder().decode(StoredNotebook.self, from: metaBytes)
-            let candidate = try JSONDecoder().decode(StoredPage.self, from: pageJSON)
-            let newMeta = try JSONDecoder().decode(StoredNotebook.self, from: metaJSON)
-            guard old.rev == basePageRevision, old.slide.id == page,
-                  old.inkHash == baseInkHash, old.inkSnapshotHash == baseSnapshotHash,
-                  meta.rev == baseMetaRevision, NotebookFormat.canWrite(stored: meta.format),
-                  meta.id == newMeta.id, meta.pageOrder == newMeta.pageOrder,
-                  meta.slides == nil, newMeta.slides == nil,
-                  old.slide.aligningLecturePhotos() == candidate.slide,
-                  candidate.slide.id == page, meta.pageOrder.contains(page),
-                  candidate.inkSnapshotHash != nil else { return rejected }
-            let currentInk = try CoordinatedPairJournal.readExisting(mirror)
-            let drawing = try InkRevisionStore.verifyMirror(currentInk, page: old)
-            if old.inkHash.isEmpty, old.inkSnapshotHash == nil, !drawing.strokes.isEmpty { return rejected }
-            oldPageBytes = pageBytes
-            oldMetaBytes = metaBytes
-            oldInk = currentInk
-            next = candidate
-        } catch { return rejected }
+        let alreadyCommitted: Bool
+    }
 
-        let pageDate: Date?
-        do {
-            pageDate = try PageWriteJournal.commit(notebook: notebook, page: page, beforeInk: oldInk,
-                                                    beforePage: oldPageBytes, afterInk: ink, afterPage: next)
-        } catch {
-            return Receipt(outcome: .interrupted, pageDate: nil, metaDate: nil)
+    private static func journalURL(_ notebook: URL) -> URL {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return root.appendingPathComponent("PendingPageBatches", isDirectory: true)
+            .appendingPathComponent(SyncIO.hash(Data(notebook.standardizedFileURL.path.utf8)) + ".batch")
+    }
+
+    static func hasPending(_ notebook: URL) -> Bool {
+        FileManager.default.fileExists(atPath: journalURL(notebook).path)
+    }
+
+    /// Ne jamais laisser un lot partiel disparaître après interruption : le
+    /// plan complet est enregistré avant toute modification d'une page.
+    static func recover(_ notebook: URL) throws -> Bool {
+        let url = journalURL(notebook)
+        guard let bytes = try CoordinatedPairJournal.readExisting(url) else { return false }
+        let plan = try PropertyListDecoder().decode(Self.self, from: bytes)
+        guard plan.notebook.standardizedFileURL == notebook.standardizedFileURL else {
+            throw CocoaError(.fileReadCorruptFile)
         }
+        let receipt = plan.execute(recovering: true)
+        guard receipt.outcome == .committed else { throw CocoaError(.fileWriteUnknown) }
+        return true
+    }
+
+    func run() -> Receipt { execute(recovering: false) }
+
+    private func execute(recovering: Bool) -> Receipt {
+        let journal = Self.journalURL(notebook)
+        let metaURL = SyncIO.metaURL(notebook)
+        var completed = Set<UUID>(), dates: [UUID: Date] = [:]
+        var staged = recovering
         do {
-            let metaDate = try Self.compareAndPublish(metaJSON, expected: oldMetaBytes, at: metaURL)
-            return Receipt(outcome: .committed, pageDate: pageDate, metaDate: metaDate)
+            guard !pages.isEmpty, Set(pages.map(\.id)).count == pages.count,
+                  recovering || !Self.hasPending(notebook),
+                  let metaBytes = try CoordinatedPairJournal.readExisting(metaURL) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let oldMeta = try JSONDecoder().decode(StoredNotebook.self, from: metaBytes)
+            let nextMeta = try JSONDecoder().decode(StoredNotebook.self, from: metaJSON)
+            let metaDone = recovering && oldMeta == nextMeta
+            guard (oldMeta.rev == baseMetaRevision || metaDone),
+                  NotebookFormat.canWrite(stored: oldMeta.format),
+                  oldMeta.id == nextMeta.id, oldMeta.pageOrder == nextMeta.pageOrder,
+                  oldMeta.slides == nil, nextMeta.slides == nil else { throw CocoaError(.fileWriteUnknown) }
+            // Prévalidation complète avant de publier la première page.
+            var prepared: [PreparedPage] = []
+            for item in pages {
+                let url = SyncIO.pageURL(notebook, item.id)
+                let mirror = notebook.appendingPathComponent(item.id.uuidString + "-drawing.pk")
+                if recovering { try PageWriteJournal.recover(notebook: notebook, page: item.id) }
+                guard !PageWriteJournal.hasPending(notebook: notebook, page: item.id),
+                      oldMeta.pageOrder.contains(item.id),
+                      let before = try CoordinatedPairJournal.readExisting(url) else { throw CocoaError(.fileReadNoSuchFile) }
+                let old = try JSONDecoder().decode(StoredPage.self, from: before)
+                let next = try JSONDecoder().decode(StoredPage.self, from: item.json)
+                guard old.slide.id == item.id, next.slide.id == item.id else { throw CocoaError(.fileReadCorruptFile) }
+                let done = recovering && old == next
+                guard done || (old.rev == item.baseRevision && old.inkHash == item.baseInkHash
+                               && old.inkSnapshotHash == item.baseSnapshotHash) else { throw CocoaError(.fileWriteUnknown) }
+                guard NSFileVersion.unresolvedConflictVersionsOfItem(at: url)?.isEmpty != false,
+                      NSFileVersion.unresolvedConflictVersionsOfItem(at: mirror)?.isEmpty != false else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                var previousInk: Data?
+                if let ink = item.ink {
+                    guard let hash = next.inkSnapshotHash else { throw CocoaError(.fileReadCorruptFile) }
+                    _ = try InkRevisionStore.decode(ink, legacyHash: next.inkHash, snapshotHash: hash)
+                    previousInk = try CoordinatedPairJournal.readExisting(mirror)
+                    let drawing = try InkRevisionStore.verifyMirror(previousInk, page: old)
+                    if old.inkHash.isEmpty, old.inkSnapshotHash == nil, !drawing.strokes.isEmpty {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                } else {
+                    guard next.inkHash == old.inkHash, next.inkSnapshotHash == old.inkSnapshotHash else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                }
+                prepared.append(PreparedPage(plan: item, before: before, candidate: next, oldInk: previousInk, alreadyCommitted: done))
+            }
+            if !recovering {
+                let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+                try FileManager.default.createDirectory(at: journal.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try encoder.encode(self).write(to: journal, options: .atomic)
+                staged = true
+            }
+            for item in prepared {
+                let id = item.plan.id
+                if !item.alreadyCommitted {
+                    if let ink = item.plan.ink {
+                        dates[id] = try PageWriteJournal.commit(notebook: notebook, page: id,
+                            beforeInk: item.oldInk, beforePage: item.before, afterInk: ink, afterPage: item.candidate)
+                    } else {
+                        dates[id] = try Self.compareAndPublish(item.plan.json, expected: item.before, at: SyncIO.pageURL(notebook, id))
+                    }
+                }
+                completed.insert(id)
+            }
+            let date = metaDone ? nil : try Self.compareAndPublish(metaJSON, expected: metaBytes, at: metaURL)
+            try FileManager.default.removeItem(at: journal)
+            return Receipt(outcome: .committed, pageDates: dates, completed: completed, metaDate: date)
         } catch {
-            return Receipt(outcome: .pageOnly, pageDate: pageDate, metaDate: nil)
+            return Receipt(outcome: staged ? .interrupted : .notStarted,
+                           pageDates: dates, completed: completed, metaDate: nil)
         }
     }
 

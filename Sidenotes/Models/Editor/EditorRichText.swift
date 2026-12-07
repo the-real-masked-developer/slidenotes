@@ -109,7 +109,10 @@ extension NotebookEditorModel {
     }
 
     func scheduleRichSave() {
-        richState.scheduleSave { [weak self] in self?.flushRichText() }
+        richState.scheduleSave { [weak self] in
+            guard let self else { return }
+            _ = await self.saveNowOffMain()
+        }
     }
 
     func flushRichText() {

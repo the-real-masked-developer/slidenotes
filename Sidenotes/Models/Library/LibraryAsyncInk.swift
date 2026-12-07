@@ -2,60 +2,84 @@ import Foundation
 import PencilKit
 
 extension LibraryStore {
+    struct PendingPageValue {
+        let before: Slide
+        let page: StoredPage
+        let drawing: PKDrawing?
+    }
     struct ActiveInkWrite {
         let token: UUID
         let docID: UUID
         let root: URL
-        let page: StoredPage
+        let pages: [PendingPageValue]
         let meta: StoredNotebook
-        let drawing: PKDrawing
         let job: StorageWriteJob<AsyncInkCommitPlan.Receipt>
     }
-
     enum AsyncSaveResult { case committed, fallback, retry }
 
-    /// Chemin courant : un seul dessin modifié, sans mutation de structure
-    /// ni d'objets. Les autres commandes gardent le comportement de sécurité.
-    func saveInkOffMain(_ docID: UUID, notes: [UUID: PageNotes]) async -> AsyncSaveResult {
-        guard activeInkWrite == nil, !hasPendingWrites(for: docID), !hasInkReadIssue(for: docID),
-              !newerFormat.contains(docID), notes.count == 1, let (id, note) = notes.first,
-              note.inkDirty, let i = index(docID),
-              let j = scopedPagePositions([id], in: i)?.first,
+    /// Une commande couvre le lot de notes, de texte et de tableaux. Un
+    /// changement de structure ou un conflit distant retourne au chemin de fusion.
+    func saveInkOffMain(_ docID: UUID, notes: [UUID: PageNotes],
+                        rich: [UUID: Data] = [:], margins: [UUID: CGFloat?] = [:],
+                        tables: [UUID: [PageTable]] = [:]) async -> AsyncSaveResult {
+        let ids = Set(notes.keys).union(rich.keys).union(margins.keys).union(tables.keys)
+        guard !ids.isEmpty, activeInkWrite == nil, !hasPendingWrites(for: docID),
+              !hasInkReadIssue(for: docID), !newerFormat.contains(docID),
+              let i = index(docID), let positions = scopedPagePositions(ids, in: i),
               let base = bases[docID], base.deleted.isEmpty, !base.meta.rev.isEmpty,
-              base.meta.slides == nil, let old = base.pages[id],
-              base.meta.pageOrder == documents[i].slides.map(\.id),
-              documents[i].deletedAt == nil else { return .fallback }
-        let slide = documents[i].slides[j]
-        guard slide == old.slide, slide.textBoxes == note.boxes,
-              slide.photos == note.photos, slide.images == note.images else { return .fallback }
-        let bytes = note.drawing.dataRepresentation()
-        let digest = InkRevisionStore.digest(bytes)
-        let hash = note.drawing.strokes.isEmpty ? "" : String(digest.prefix(24))
-        guard hash != old.inkHash || (old.inkSnapshotHash != nil && old.inkSnapshotHash != digest) else { return .fallback }
+              base.meta.slides == nil, documents[i].deletedAt == nil else { return .fallback }
+        var actualMeta = StoredNotebook(documents[i], rev: base.meta.rev)
+        actualMeta.updatedAt = base.meta.updatedAt
+        actualMeta.device = base.meta.device
+        actualMeta.format = base.meta.format
+        guard actualMeta == base.meta else { return .fallback }
         let now = Date.now
-        var page = StoredPage(slide: slide, inkHash: hash, rev: SyncIO.newRev(), device: SyncIO.deviceID, modified: now)
-        page.inkSnapshotHash = digest
+        var values: [PendingPageValue] = [], requests: [AsyncInkCommitPlan.Page] = []
+        let encoder = JSONEncoder()
+        for j in positions {
+            let slide = documents[i].slides[j], id = slide.id
+            guard let old = base.pages[id], slide == old.slide else { return .fallback }
+            var next = slide
+            if let note = notes[id] {
+                next.textBoxes = note.boxes; next.photos = note.photos; next.images = note.images
+            }
+            if let value = rich[id] { next.richText = value }
+            if let value = margins[id] { next.keyboardMargin = value }
+            if let value = tables[id] { next.tables = value.isEmpty ? nil : value }
+            var page = StoredPage(slide: next, inkHash: old.inkHash, rev: SyncIO.newRev(),
+                                  device: SyncIO.deviceID, modified: now)
+            page.inkSnapshotHash = old.inkSnapshotHash
+            var ink: Data?, drawing: PKDrawing?
+            if let note = notes[id], note.inkDirty {
+                let bytes = note.drawing.dataRepresentation()
+                let digest = InkRevisionStore.digest(bytes)
+                let hash = note.drawing.strokes.isEmpty ? "" : String(digest.prefix(24))
+                if hash != old.inkHash || (old.inkSnapshotHash != nil && old.inkSnapshotHash != digest) {
+                    ink = bytes; drawing = note.drawing
+                    page.inkHash = hash; page.inkSnapshotHash = digest
+                }
+            }
+            guard next != slide || ink != nil else { continue }
+            guard let json = try? encoder.encode(page) else { return .fallback }
+            requests.append(.init(id: id, baseRevision: old.rev, baseInkHash: old.inkHash,
+                                  baseSnapshotHash: old.inkSnapshotHash, ink: ink, json: json))
+            values.append(.init(before: slide, page: page, drawing: drawing))
+        }
+        guard !requests.isEmpty else { return .committed }
         var meta = base.meta
-        meta.rev = SyncIO.newRev()
-        meta.device = SyncIO.deviceID
-        meta.updatedAt = now
-        guard let pageJSON = try? JSONEncoder().encode(page),
-              let metaJSON = try? JSONEncoder().encode(meta) else { return .fallback }
-        let capturedRoot = root
-        let plan = AsyncInkCommitPlan(notebook: folder(docID), page: id,
-            basePageRevision: old.rev, baseMetaRevision: base.meta.rev, baseInkHash: old.inkHash,
-            baseSnapshotHash: old.inkSnapshotHash, ink: bytes, pageJSON: pageJSON, metaJSON: metaJSON)
+        meta.rev = SyncIO.newRev(); meta.device = SyncIO.deviceID; meta.updatedAt = now
+        guard let metaJSON = try? encoder.encode(meta) else { return .fallback }
+        let plan = AsyncInkCommitPlan(notebook: folder(docID), baseMetaRevision: base.meta.rev,
+                                      metaJSON: metaJSON, pages: requests)
         let token = UUID()
         let job = StorageIOWorker.submit { plan.run() }
-        activeInkWrite = ActiveInkWrite(token: token, docID: docID, root: capturedRoot,
-            page: page, meta: meta, drawing: note.drawing, job: job)
+        activeInkWrite = ActiveInkWrite(token: token, docID: docID, root: root,
+                                        pages: values, meta: meta, job: job)
         let receipt = await job.value()
         guard activeInkWrite?.token == token else { return .fallback }
         return settleInkWrite(receipt)
     }
 
-    /// Barrière pour les commandes synchrones déjà existantes. Aucun appel de
-    /// retour vers MainActor depuis le worker, donc pas de cycle de dépendance.
     func finishAsyncInkWrite() {
         guard let active = activeInkWrite else { return }
         _ = settleInkWrite(active.job.wait())
@@ -65,35 +89,56 @@ extension LibraryStore {
     private func settleInkWrite(_ receipt: AsyncInkCommitPlan.Receipt) -> AsyncSaveResult {
         guard let active = activeInkWrite else { return .fallback }
         activeInkWrite = nil
-        let docID = active.docID, pageID = active.page.slide.id
+        let docID = active.docID
         guard root == active.root, let i = index(docID), bases[docID] != nil else {
-            reportError("Emplacement du carnet modifié pendant l'enregistrement. Le reçu n'est pas appliqué à une autre bibliothèque.")
+            reportError("Emplacement du carnet modifié pendant l'enregistrement.")
             return .retry
         }
-        switch receipt.outcome {
-        case .notStarted: return .fallback
-        case .interrupted:
-            pendingInk[docID, default: [:]][pageID] = active.drawing
-            failedDocuments.insert(docID)
-            reportError("Enregistrement interrompu : le dessin reste disponible pour la reprise.")
-            return .retry
-        case .pageOnly, .committed:
-            // Ne pas remplacer le Slide ni le carnet : une commande utilisateur
-            // peut avoir déjà modifié leurs valeurs sur MainActor.
-            bases[docID]?.pages[pageID] = active.page
-            bases[docID]?.baseInk[pageID] = active.drawing
-            bases[docID]?.seen[pageID.uuidString + ".json"] = receipt.pageDate
-            inkHashes[pageID] = active.page.inkHash
-            if receipt.outcome == .pageOnly {
-                failedDocuments.insert(docID)
-                reportError("L'encre est enregistrée ; les métadonnées doivent être réconciliées.")
-                return .retry
+        if receipt.outcome == .notStarted { return .fallback }
+        for item in active.pages {
+            let id = item.page.slide.id
+            guard receipt.completed.contains(id) else { continue }
+            bases[docID]?.pages[id] = item.page
+            bases[docID]?.seen[id.uuidString + ".json"] = receipt.pageDates[id]
+            inkHashes[id] = item.page.inkHash
+            if let drawing = item.drawing { bases[docID]?.baseInk[id] = drawing }
+            if let j = scopedPagePositions([id], in: i)?.first {
+                let current = documents[i].slides[j]
+                // Une commande synchrone a pu modifier la page avant la
+                // barrière : préserver sa mutation plus récente.
+                documents[i].slides[j] = current == item.before ? item.page.slide :
+                    Merge.slide(base: item.before, ours: current, theirs: item.page.slide)
             }
-            bases[docID]?.meta = active.meta
-            bases[docID]?.seen["document.json"] = receipt.metaDate
-            documents[i].updatedAt = max(documents[i].updatedAt, active.meta.updatedAt)
-            BackupManager.shared.schedule(docID)
-            return .committed
+        }
+        guard receipt.outcome == .committed else {
+            failedDocuments.insert(docID)
+            reportError("Enregistrement interrompu : le lot complet est conservé dans le journal.")
+            return .retry
+        }
+        bases[docID]?.meta = active.meta
+        bases[docID]?.seen["document.json"] = receipt.metaDate
+        documents[i].updatedAt = max(documents[i].updatedAt, active.meta.updatedAt)
+        BackupManager.shared.schedule(docID)
+        return .committed
+    }
+
+    /// Reprise avant une commande synchrone. Ne jamais écraser un lot
+    /// non récupéré ; le journal garde l'intégralité des pages préparées.
+    func recoverPendingBatch(_ docID: UUID) -> Bool {
+        let dir = folder(docID)
+        guard AsyncInkCommitPlan.hasPending(dir) else { return true }
+        do {
+            if try AsyncInkCommitPlan.recover(dir) {
+                // Invalider les dates sans remplacer les mutations utilisateur
+                // déjà en mémoire. La fusion historique relira le disque.
+                bases[docID]?.seen = [:]
+                BackupManager.shared.schedule(docID)
+            }
+            return true
+        } catch {
+            failedDocuments.insert(docID)
+            reportError("Un lot interrompu doit être récupéré avant tout nouvel enregistrement.")
+            return false
         }
     }
 }

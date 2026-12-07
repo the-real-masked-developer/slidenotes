@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-100 : lots de sauvegarde asynchrones et reprise locale. |
 | 07/12/2026 | RG-99 : sauvegarde d’encre asynchrone et reçus de publication. |
 | 07/12/2026 | RG-98 : révisions immuables d’encre et cohérence des exports. |
 | 07/12/2026 | RG-95 : cohérence de l’empreinte lors des conflits d’encre iCloud. |
@@ -776,3 +777,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-98 `testRG98ImmutableInkRevisionWithOutOfOrderDelivery` : pointeur de dessin vide reçu avant le miroir, révision manquante refusée, révision valide lue sans modifier le miroir, ordre inverse, empreinte incorrecte et chemin invalide. Essais de deux appareils requis.
 
 - RG-99 `testRG99WriteReceiptSurvivesCancellationAndCanBeJoined`, `testRG99MetadataCompareAndPublishRejectsStaleBytes`. Tester sur iPad trait pendant autosave, annulation de tâche, fermeture/ajout/suppression, reprise après échec des métadonnées, conflit iCloud et sauvegarde manuelle ; mesurer la latence du chemin courant et des barrières.
+
+- RG-100 `testRG100RichGenerationRejectsStaleAcknowledgement` : génération clavier/marge. Vérifier lots de pages, objets, tableaux, redistribution de texte, interruption et reprise, fermeture durant une écriture. Tests d'intégration du lot à compléter.

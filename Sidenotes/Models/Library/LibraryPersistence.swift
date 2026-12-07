@@ -54,13 +54,14 @@ extension LibraryStore {
     private func readNotebook(_ dir: URL) -> (ScanDocument, DocBase)? {
         // Rejouer uniquement les transactions de cet appareil et d'un format modifiable.
         // Un conflit ne fait pas disparaître le carnet : lecture seule jusqu'à reprise.
-        if PageWriteJournal.hasDirectory(dir),
+        if (PageWriteJournal.hasDirectory(dir) || AsyncInkCommitPlan.hasPending(dir)),
            let stored = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)),
            NotebookFormat.canWrite(stored: stored.format) {
             do {
+                let batchRecovered = try AsyncInkCommitPlan.recover(dir)
                 let recovered = try PageWriteJournal.recoverNotebook(dir)
                 journalBlocked.remove(stored.id)
-                if recovered { BackupManager.shared.schedule(stored.id) }
+                if recovered || batchRecovered { BackupManager.shared.schedule(stored.id) }
             } catch {
                 journalBlocked.insert(stored.id)
                 reportError("Un enregistrement interrompu nécessite une reprise. Le carnet reste en lecture seule ; le journal et les fichiers sont conservés.")
@@ -136,6 +137,7 @@ extension LibraryStore {
     /// entre-temps, les deux versions sont fusionnées (rien n'est écrasé).
     func persist(_ i: Int, changedPages: Set<UUID>? = nil) {
         finishAsyncInkWrite()
+        guard recoverPendingBatch(documents[i].id) else { return }
         guard !newerFormat.contains(documents[i].id) else { return }   // version plus récente : lecture seule
         let id = documents[i].id
         guard !journalBlocked.contains(id) else {

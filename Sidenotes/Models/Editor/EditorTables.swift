@@ -14,7 +14,8 @@ extension NotebookEditorModel {
         tableSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.8))
             guard !Task.isCancelled else { return }
-            self?.flushTables()
+            guard let self, self.directDragPreview == nil || self.selection?.tables.isEmpty != false else { return }
+            _ = await self.saveNowOffMain()
         }
     }
 

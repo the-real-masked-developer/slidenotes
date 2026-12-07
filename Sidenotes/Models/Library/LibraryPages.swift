@@ -285,6 +285,7 @@ extension LibraryStore {
     @discardableResult
     func saveNotes(_ docID: UUID, _ notes: [UUID: PageNotes]) -> Set<UUID> {
         finishAsyncInkWrite()
+        guard recoverPendingBatch(docID) else { return [] }
         guard let i = index(docID), !newerFormat.contains(docID) else { return [] }
         guard !hasInkReadIssue(for: docID) else {
             reportError("Encre indisponible : aucune modification d'encre n'a été enregistrée. Réessaie la lecture.")

@@ -100,23 +100,26 @@ extension NotebookEditorModel {
 
     /// La sauvegarde planifiée ou manuelle peut suspendre le coordinateur
     /// sans suspendre le Pencil. Les commandes historiques restent explicites.
-    private func saveNowOffMain() async -> Bool {
+    func saveNowOffMain() async -> Bool {
         guard !inkReadBlocked, !store.newerFormat.contains(docID),
               inkGestureActive?() != true, !objectDragging else { return false }
-        if selection != nil || !richDirty.isEmpty || !marginDrafts.isEmpty || !tableDrafts.isEmpty
-            || store.hasPendingWrites(for: docID) {
+        if selection != nil || store.hasPendingWrites(for: docID) {
             saveNow()
             return !inkReadBlocked && !store.hasPendingWrites(for: docID)
         }
         let prepared = persistence.prepare(pages: pageIDs, drawings: inks, boxes: textBoxes,
                                            images: pageImages, photos: pagePhotos, selection: nil,
                                            onlyChanged: true, useJournal: true)
-        if prepared.notes.isEmpty {
+        let richTicket = richState.saveGeneration
+        let changes = richState.encodedChanges(activePages: pageIDs)
+        let margins = marginDrafts, tables = tableDrafts
+        if prepared.notes.isEmpty && changes.isEmpty && margins.isEmpty && tables.isEmpty {
             persistence.confirm(prepared)
             BackupManager.shared.editorSaved(docID)
             return true
         }
-        let result = await store.saveInkOffMain(docID, notes: prepared.notes)
+        let result = await store.saveInkOffMain(docID, notes: prepared.notes, rich: changes,
+                                               margins: margins, tables: tables)
         // Un trait, un undo ou une commande pendant l'attente invalide le ticket.
         guard persistence.isCurrent(prepared), !inkReadBlocked,
               inkGestureActive?() != true, !objectDragging, selection == nil else {
@@ -127,6 +130,11 @@ extension NotebookEditorModel {
         case .committed:
             guard !store.hasPendingWrites(for: docID) else { scheduleSave(); return false }
             persistence.confirm(prepared)
+            if richState.saveGeneration == richTicket { richState.markFlushed() }
+            for (id, value) in tables where tableDrafts[id] == value { tableDrafts[id] = nil }
+            guard richDirty.isEmpty, marginDrafts.isEmpty, tableDrafts.isEmpty else {
+                scheduleSave(); return false
+            }
             BackupManager.shared.editorSaved(docID)
             return true
         case .fallback:

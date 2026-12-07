@@ -108,6 +108,19 @@ final class EditorPerformanceTests: XCTestCase {
         XCTAssertTrue(job.wait())
     }
 
+    @MainActor
+    func testRG100RichGenerationRejectsStaleAcknowledgement() {
+        let state = EditorRichTextController(), page = UUID()
+        state.stage(NSAttributedString(string: "A"), page: page)
+        let first = state.saveGeneration
+        state.stage(NSAttributedString(string: "AB"), page: page)
+        XCTAssertNotEqual(first, state.saveGeneration)
+        XCTAssertTrue(state.dirtyPages.contains(page))
+        let second = state.saveGeneration
+        state.marginDrafts[page] = 30
+        XCTAssertNotEqual(second, state.saveGeneration)
+    }
+
     func testRG99MetadataCompareAndPublishRejectsStaleBytes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
