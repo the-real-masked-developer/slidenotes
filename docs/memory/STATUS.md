@@ -1,5 +1,11 @@
 # État du projet
 
+## Relais et consolidation Git — 07/12/2026 (ChatGPT)
+- Demande utilisateur confirmée : reprise de la maintenance par ChatGPT ; anciennes branches Claude supprimables uniquement si intégrées. Règle durable dans `AGENTS.md` (commit 7af24b8 sur #81, non encore fusionné).
+- 22 PR ouvertes au départ ; #60, #62–#77, #79–#80 fermées comme remplacées après preuve Git que leurs 19 têtes sont ancêtres de #82 d50b9e5. #78 fermée après comparaison de son correctif RG-93 avec #82 (version modulaire, sérialisation corrigée) ; branche isolée conservée. Deux PR ouvertes : #82 candidat P1, #81 CI modulaire indépendante. Aucune fusion ni publication effectuée lors de cette consolidation.
+- 33 branches distantes `claude/*` contrôlées : leurs têtes étaient toutes ancêtres de main 46ad3f5. Aucun effacement de branche effectué : l'accès GitHub utilisé ne permet pas de supprimer les refs. Recontrôler têtes et PR ouvertes juste avant effacement.
+- #82 d50b9e5 : campagne 47904063567, plan et compilation XCTest réussis, suites en cours/attente ; IPA 47904063538 en cours au dernier relevé. Ne pas modifier le candidat pendant les contrôles. #81 ancien SHA 8d10ec8 : pilote modulaire vert ; UI rouge sur `testKeyboardFastTypingNoRollback` (éditeur introuvable avant saisie, job 146702455609), cause non démontrée. Réconcilier #81 après P1, conserver assertions et couverture, tester à nouveau ; ne pas multiplier les campagnes concurrentes. Vérification sur appareil toujours requise.
+
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 ## CI modulaire — 07/12/2026 (ChatGPT, `chatgpt/ci-module-feedback`)
