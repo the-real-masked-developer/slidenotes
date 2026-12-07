@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class PageObservationRevisions {
     @MainActor @Observable
-    private final class Cell {
+    final class Cell {
         var value = 0
     }
 
