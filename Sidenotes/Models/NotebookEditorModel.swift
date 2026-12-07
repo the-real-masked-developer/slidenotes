@@ -12,21 +12,18 @@ final class NotebookEditorModel {
     @ObservationIgnored let store: LibraryStore
     static let gap: CGFloat = 28
 
-    // Mise en page
-    var pageIDs: [UUID] = []
-    @ObservationIgnored var pageIDIndex = PageIDIndex()
-    @ObservationIgnored var pageLayoutIndex = PageLayoutIndex()
-    var origins: [CGPoint] = []      // coin haut-gauche de chaque page (coordonnées carnet)
-    var widths: [CGFloat] = []
-    var heights: [CGFloat] = []
-    var totalSize = CGSize(width: PageMetrics.width, height: PageMetrics.minHeight)
-    /// Sens de défilement utilisé par la mise en page actuelle (pages à la suite vers le bas, ou côte à côte).
-    var layoutHorizontal = false
-    /// Tirer au-delà de la dernière page : progression (0…1) avant la création d'une nouvelle page.
+    // Mise en page : seule la façade de lecture est exposée au reste de l'éditeur.
+    let layout = EditorLayoutController(gap: NotebookEditorModel.gap, minimumSize: CGSize(width: PageMetrics.width, height: PageMetrics.minHeight))
+    var pageIDs: [UUID] { layout.pageIDs }
+    var origins: [CGPoint] { layout.geometry.origins }
+    var widths: [CGFloat] { layout.geometry.widths }
+    var heights: [CGFloat] { layout.geometry.heights }
+    var totalSize: CGSize { layout.geometry.totalSize }
+    var layoutHorizontal: Bool { layout.geometry.horizontal }
     var pullProgress: CGFloat = 0
-    var layoutRevision = 0
-    var currentPage = 0
-    var scrollRequest: (index: Int, token: Int)?
+    var layoutRevision: Int { layout.revision }
+    var currentPage: Int { layout.currentPage }
+    var scrollRequest: (index: Int, token: Int)? { layout.scrollRequest }
 
     // Encre et zones de texte
     /// Encre de chaque page, en coordonnées de page (une toile PencilKit par page).
@@ -55,6 +52,9 @@ final class NotebookEditorModel {
     var selectedBoxID: UUID?
     var focusBoxID: UUID?
 
+    // Outils : le composant de préférences possède l'état et ses migrations.
+    let toolPreferences = EditorToolPreferences()
+
     // Outils (préférences mémorisées)
     var tool: EditorTool = .pen {
         didSet {
@@ -71,13 +71,31 @@ final class NotebookEditorModel {
         }
     }
     @ObservationIgnored var previousTool: EditorTool = .pen
-    var penStyle: PenStyle = .ballpoint { didSet { savePrefs() } }
+    var penStyle: PenStyle {
+        get { toolPreferences.penStyle }
+        set { toolPreferences.penStyle = newValue }
+    }
     /// Stabilisation du trait (0 = brut, 1 = très lissé).
-    var penStabilization: Double = 0.45 { didSet { savePrefs() } }
-    var highlighterStabilization: Double = 0.5 { didSet { savePrefs() } }
-    var highlighterStraight = false { didSet { savePrefs() } }
-    var highlighterOpacity: Double = 0.4 { didSet { savePrefs() } }
-    var lassoShape: LassoShape = .freehand { didSet { savePrefs() } }
+    var penStabilization: Double {
+        get { toolPreferences.penStabilization }
+        set { toolPreferences.penStabilization = newValue }
+    }
+    var highlighterStabilization: Double {
+        get { toolPreferences.highlighterStabilization }
+        set { toolPreferences.highlighterStabilization = newValue }
+    }
+    var highlighterStraight: Bool {
+        get { toolPreferences.highlighterStraight }
+        set { toolPreferences.highlighterStraight = newValue }
+    }
+    var highlighterOpacity: Double {
+        get { toolPreferences.highlighterOpacity }
+        set { toolPreferences.highlighterOpacity = newValue }
+    }
+    var lassoShape: LassoShape {
+        get { toolPreferences.lassoShape }
+        set { toolPreferences.lassoShape = newValue }
+    }
     var lassoPath: [CGPoint] = []
     var lassoPageID: UUID?
     var keyboardFingerLasso: Bool {
@@ -96,27 +114,21 @@ final class NotebookEditorModel {
     var usesGPenT: Bool { tool == .pen || tool == .highlighter }
     var liveStabilization: Bool { usesGPenT }
     // Les quatre mines GPen T sont indépendantes pour chaque type de plume.
-    static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
-        switch style {
-        case .ballpoint: return GPenTMath.nominalRange(.ball)
-        case .fountain: return GPenTMath.nominalRange(.fountain)
-        case .brush: return GPenTMath.nominalRange(.brush)
-        }
+    static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> { EditorToolPreferences.gpenRange(style) }
+    static func gpenDefaults(_ style: PenStyle) -> [CGFloat] { EditorToolPreferences.gpenDefaults(style) }
+    var gpenWidths: [String: [CGFloat]] {
+        get { toolPreferences.gpenWidths }
+        set { toolPreferences.gpenWidths = newValue }
     }
-    static func gpenDefaults(_ style: PenStyle) -> [CGFloat] {
-        switch style {
-        case .ballpoint: return [0.6, 1.2, 2.2, 4]
-        case .fountain: return [0.6, 1.5, 3, 5]
-        case .brush: return [0.6, 2.5, 5, 9]
-        }
-    }
-    var gpenWidths: [String: [CGFloat]] = [:] { didSet { savePrefs() } }
     var activePenWidths: [CGFloat] {
         get { gpenWidths[penStyle.rawValue] ?? Self.gpenDefaults(penStyle) }
         set { gpenWidths[penStyle.rawValue] = newValue }
     }
     /// « Lignes droites » pour les stylos (le surligneur a son propre interrupteur).
-    var penStraight = false { didSet { savePrefs() } }
+    var penStraight: Bool {
+        get { toolPreferences.penStraight }
+        set { toolPreferences.penStraight = newValue }
+    }
     /// Réglages (Réglages › Pages › Écriture au stylet).
     static var pressureOn: Bool { UserDefaults.standard.object(forKey: "ink.pressure") as? Bool ?? true }
     static var tiltOn: Bool { UserDefaults.standard.object(forKey: "ink.tilt") as? Bool ?? true }
@@ -135,20 +147,50 @@ final class NotebookEditorModel {
         }
     }
     var engineStraight: Bool { tool == .highlighter ? highlighterStraight : penStraight }
-    var penColors = Swatches.penDefaults { didSet { savePrefs() } }
-    var penColorIndex = 0 { didSet { savePrefs() } }
+    var penColors: [String] {
+        get { toolPreferences.penColors }
+        set { toolPreferences.penColors = newValue }
+    }
+    var penColorIndex: Int {
+        get { toolPreferences.penColorIndex }
+        set { toolPreferences.penColorIndex = newValue }
+    }
     /// Échelle commune à tous les stylos : épaisseur visible du trait, en points de page.
     /// 1,2 pt = écriture standard (stylo 0,5 mm) ; les pastilles vont de fin à très épais.
-    static let standardPenWidths: [CGFloat] = [0.5, 1.2, 2, 3.5]
-    static let standardHighlighterWidths: [CGFloat] = [5, 14, 20, 30]
-    var penWidths: [CGFloat] = NotebookEditorModel.standardPenWidths { didSet { savePrefs() } }
-    var penWidthIndex = 1 { didSet { savePrefs() } }
-    var highlighterColors = Swatches.highlighterDefaults { didSet { savePrefs() } }
-    var highlighterColorIndex = 0 { didSet { savePrefs() } }
-    var highlighterWidths: [CGFloat] = NotebookEditorModel.standardHighlighterWidths { didSet { savePrefs() } }
-    var highlighterWidthIndex = 1 { didSet { savePrefs() } }
-    var eraserPartial = true { didSet { savePrefs() } }
-    var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { savePrefs() } }
+    static var standardPenWidths: [CGFloat] { EditorToolPreferences.standardPenWidths }
+    static var standardHighlighterWidths: [CGFloat] { EditorToolPreferences.standardHighlighterWidths }
+    var penWidths: [CGFloat] {
+        get { toolPreferences.penWidths }
+        set { toolPreferences.penWidths = newValue }
+    }
+    var penWidthIndex: Int {
+        get { toolPreferences.penWidthIndex }
+        set { toolPreferences.penWidthIndex = newValue }
+    }
+    var highlighterColors: [String] {
+        get { toolPreferences.highlighterColors }
+        set { toolPreferences.highlighterColors = newValue }
+    }
+    var highlighterColorIndex: Int {
+        get { toolPreferences.highlighterColorIndex }
+        set { toolPreferences.highlighterColorIndex = newValue }
+    }
+    var highlighterWidths: [CGFloat] {
+        get { toolPreferences.highlighterWidths }
+        set { toolPreferences.highlighterWidths = newValue }
+    }
+    var highlighterWidthIndex: Int {
+        get { toolPreferences.highlighterWidthIndex }
+        set { toolPreferences.highlighterWidthIndex = newValue }
+    }
+    var eraserPartial: Bool {
+        get { toolPreferences.eraserPartial }
+        set { toolPreferences.eraserPartial = newValue }
+    }
+    var eraserWidths: [CGFloat] {
+        get { toolPreferences.eraserWidths }
+        set { toolPreferences.eraserWidths = newValue }
+    }
 
     /// Plage du curseur d'épaisseur pour chaque outil.
     var penWidthRange: ClosedRange<CGFloat> {
@@ -157,8 +199,14 @@ final class NotebookEditorModel {
     }
     static let highlighterWidthRange: ClosedRange<CGFloat> = 1...80
     static let eraserWidthRange: ClosedRange<CGFloat> = 4...80
-    var eraserWidthIndex = 1 { didSet { savePrefs() } }
-    var shapeSnap = true { didSet { savePrefs() } }
+    var eraserWidthIndex: Int {
+        get { toolPreferences.eraserWidthIndex }
+        set { toolPreferences.eraserWidthIndex = newValue }
+    }
+    var shapeSnap: Bool {
+        get { toolPreferences.shapeSnap }
+        set { toolPreferences.shapeSnap = newValue }
+    }
     var dashed = false
     var fingerDrawing: Bool {
         didSet {
@@ -186,36 +234,28 @@ final class NotebookEditorModel {
         var tables: [UUID: [PageTable]] = [:]
         var margins: [UUID: CGFloat] = [:]
     }
-    @ObservationIgnored var undoStack: [Snapshot] = []
-    @ObservationIgnored var redoStack: [Snapshot] = []
-    @ObservationIgnored var current = Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:])
-    var historyVersion = 0
-    var canUndo: Bool { _ = historyVersion; return !undoStack.isEmpty || typingPending }
+    let history = EditorHistoryController(initial: Snapshot(inks: [:], rich: [:], boxes: [:], images: [:], photos: [:]))
+    var historyVersion: Int { history.revision }
+    var canUndo: Bool { history.canUndo || typingPending }
     /// Frappe au clavier pas encore entrée dans l'historique (annulable quand même).
     var typingPending = false
-    var canRedo: Bool { _ = historyVersion; return !redoStack.isEmpty }
+    var canRedo: Bool { history.canRedo }
 
-    // Caches
-    @ObservationIgnored var images: [String: UIImage] = [:]
-    @ObservationIgnored var thumbnails: [UUID: (key: String, image: UIImage)] = [:]
-    var thumbnailRevisions = PageThumbnailRevisions()
+    // Caches détenus par un composant indépendant ; aucune copie de l'état du carnet.
+    let mediaCache = EditorMediaCache()
 
-    /// Les opérations qui touchent plusieurs pages gardent une invalidation
-    /// conservatrice. Le trait courant, lui, ne relance que sa propre miniature.
     func invalidateThumbnails() {
         inkVersion += 1
-        thumbnailRevisions.invalidateAll()
+        mediaCache.invalidateAll()
     }
     @ObservationIgnored var saveBatch = SaveBatch()
     @ObservationIgnored var inkGestureActive: (() -> Bool)?
-    @ObservationIgnored var scrollToken = 0
 
     init(docID: UUID, store: LibraryStore) {
         self.docID = docID
         self.store = store
         let d = UserDefaults.standard
         fingerDrawing = d.object(forKey: "fingerDrawing") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .phone || Platform.isMac)   // Mac : la souris écrit
-        loadPrefs()
         // Sur iPhone, le doigt écrit : on ouvre le carnet en mode « Naviguer » pour pouvoir défiler sans gribouiller.
         if UIDevice.current.userInterfaceIdiom == .phone && showHandTool { tool = .hand }
         if tool == .hand && !showHandTool { tool = .pen }
@@ -227,15 +267,12 @@ final class NotebookEditorModel {
     var document: ScanDocument? { store.document(docID) }
     func slide(_ id: UUID) -> Slide? {
         guard let slides = document?.slides else { return nil }
-        if let i = pageIDIndex[id], slides.indices.contains(i), slides[i].id == id { return slides[i] }
+        if let i = layout.index(of: id), slides.indices.contains(i), slides[i].id == id { return slides[i] }
         // Un ajout ou un déplacement dans le store peut précéder reload().
         return slides.first { $0.id == id }
     }
 
-    func indexOfPage(_ id: UUID) -> Int? {
-        _ = pageIDs // l'ordre reste une dépendance observée des vues
-        return pageIDIndex[id]
-    }
+    func indexOfPage(_ id: UUID) -> Int? { layout.index(of: id) }
     /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
     /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
     func coverDocument(_ id: UUID) -> CGPDFDocument? {
@@ -272,8 +309,14 @@ final class NotebookEditorModel {
     static var pageClipboard: (doc: UUID, page: UUID)?
 
     /// Palette d'origine des couleurs rapides (intégrée ou personnelle).
-    var penPaletteID: UUID? { didSet { savePrefs() } }
-    var highlighterPaletteID: UUID? { didSet { savePrefs() } }
+    var penPaletteID: UUID? {
+        get { toolPreferences.penPaletteID }
+        set { toolPreferences.penPaletteID = newValue }
+    }
+    var highlighterPaletteID: UUID? {
+        get { toolPreferences.highlighterPaletteID }
+        set { toolPreferences.highlighterPaletteID = newValue }
+    }
 
     struct RichFocus: Equatable { var page: UUID; var location: Int; var token: Int }
     @ObservationIgnored var richCache: [UUID: NSAttributedString] = [:]
@@ -386,6 +429,5 @@ final class NotebookEditorModel {
 
     /// Mise en page des diapos : « sur la page affichée » (défaut), « sous le contenu, sinon nouvelle page » ou « une par page ».
     static let layoutKey = "slideLayout"
-    @ObservationIgnored var loadingToolPrefs = false
 
 }

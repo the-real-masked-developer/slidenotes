@@ -877,3 +877,66 @@ modularBatch.markSaved()
 require(!modularBatch.isDirty && modularRevisions.dirty.isEmpty, "RG-84 : fin du lot")
 require(PagePullMath.progress(armed: true, overscroll: 60, forward: 80, cross: 10, threshold: 120) == 0.5, "RG-84 : géométrie de tirage conservée")
 print("PASS: RG-84 independent quality modules")
+
+ // RG-85 — composants autonomes : historique, géométrie et caches.
+var autonomousHistory = UndoHistory(initial: 0, limit: 3)
+for i in 1...5 { autonomousHistory.record(i) }
+require(autonomousHistory.undoCount == 3 && autonomousHistory.current == 5, "RG-85 historique borné")
+require(autonomousHistory.undo() == 4 && autonomousHistory.undo() == 3 && autonomousHistory.undo() == 2, "RG-85 ordre undo")
+require(autonomousHistory.undo() == nil && autonomousHistory.current == 2, "RG-85 limite undo")
+require(autonomousHistory.redo() == 3 && autonomousHistory.redo() == 4, "RG-85 ordre redo")
+autonomousHistory.record(9)
+require(!autonomousHistory.canRedo && autonomousHistory.undo() == 4, "RG-85 nouvelle branche efface redo")
+autonomousHistory.reset(to: 20)
+require(!autonomousHistory.canUndo && !autonomousHistory.canRedo && autonomousHistory.current == 20, "RG-85 reset")
+
+let minNotebook = CGSize(width: 100, height: 150)
+let verticalNotebook = NotebookLayoutGeometry(widths: [100, 200], heights: [150, 300],
+                                              horizontal: false, gap: 28, minimumSize: minNotebook)
+require(verticalNotebook.frame(0) == CGRect(x: 50, y: 0, width: 100, height: 150), "RG-85 centrage vertical")
+require(verticalNotebook.frame(1) == CGRect(x: 0, y: 178, width: 200, height: 300), "RG-85 origine verticale")
+require(verticalNotebook.totalSize == CGSize(width: 200, height: 478), "RG-85 taille verticale")
+require(verticalNotebook.page(at: CGPoint(x: 0, y: 164)) == 1, "RG-85 milieu du gap")
+let horizontalNotebook = NotebookLayoutGeometry(widths: [100, 200], heights: [150, 300],
+                                                horizontal: true, gap: 28, minimumSize: minNotebook)
+require(horizontalNotebook.frame(1) == CGRect(x: 128, y: 0, width: 200, height: 300), "RG-85 origine horizontale")
+require(horizontalNotebook.totalSize == CGSize(width: 328, height: 300), "RG-85 taille horizontale")
+require(Array(horizontalNotebook.candidates(in: CGRect(x: 140, y: 0, width: 10, height: 50))) == [1], "RG-85 visibilité")
+require(!horizontalNotebook.matches(widths: [100, 200], heights: [150, 301], horizontal: true), "RG-85 changement de taille")
+require(horizontalNotebook.frame(9) == nil, "RG-85 cadre absent")
+
+let mediaPageA = UUID(), mediaPageB = UUID()
+var mediaResources = PageResourceCache<Int>()
+var mediaLoads = 0
+func nextMedia() -> Int? { mediaLoads += 1; return mediaLoads }
+require(mediaResources.value(page: mediaPageA, version: 1, key: "image", load: nextMedia) == 1, "RG-85 chargement initial")
+require(mediaResources.value(page: mediaPageA, version: 1, key: "image", load: nextMedia) == 1 && mediaLoads == 1, "RG-85 cache hit")
+require(mediaResources.value(page: mediaPageB, version: 1, key: "image", load: nextMedia) == 2, "RG-85 pages indépendantes")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "image", load: nextMedia) == 3, "RG-85 nouvelle génération")
+mediaResources.release(mediaPageA)
+require(mediaResources.value(page: mediaPageB, version: 1, key: "image", load: nextMedia) == 2 && mediaLoads == 3, "RG-85 libération locale")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "absent", load: { nil }) == nil, "RG-85 absence non cachée")
+require(mediaResources.value(page: mediaPageA, version: 2, key: "absent", load: nextMedia) == 4, "RG-85 retry média")
+var mediaPreviews = PagePreviewCache<Int>(limit: 1)
+mediaPreviews.store(1, page: mediaPageA, key: "v1")
+require(mediaPreviews.value(page: mediaPageA, key: "v2") == nil, "RG-85 miniature obsolète")
+mediaPreviews.store(2, page: mediaPageB, key: "v1")
+require(mediaPreviews.count == 1 && mediaPreviews.value(page: mediaPageA, key: "v1") == nil, "RG-85 miniature bornée")
+print("PASS: RG-85 independent history, layout and media caches")
+
+ // RG-85 — écritures de préférences idempotentes, isolées du domaine réel.
+let preferenceSuite = "Sidenotes.RG85." + UUID().uuidString
+if let isolatedPreferences = UserDefaults(suiteName: preferenceSuite) {
+    defer { isolatedPreferences.removePersistentDomain(forName: preferenceSuite) }
+    require(PreferenceWriter.setIfChanged(1, key: "width", in: isolatedPreferences), "RG-85 première écriture")
+    require(!PreferenceWriter.setIfChanged(1, key: "width", in: isolatedPreferences), "RG-85 valeur identique ignorée")
+    require(PreferenceWriter.setIfChanged(["pen": [1.0, 2.0]], key: "presets", in: isolatedPreferences), "RG-85 dictionnaire")
+    require(!PreferenceWriter.setIfChanged(["pen": [1.0, 2.0]], key: "presets", in: isolatedPreferences), "RG-85 dictionnaire identique ignoré")
+    require(PreferenceWriter.setIfChanged(2, key: "width", in: isolatedPreferences), "RG-85 valeur modifiée")
+    require(isolatedPreferences.dictionary(forKey: "presets") != nil, "RG-85 autre clé préservée")
+    require(PreferenceWriter.setIfChanged(nil, key: "width", in: isolatedPreferences), "RG-85 suppression optionnelle")
+    require(!PreferenceWriter.setIfChanged(nil, key: "width", in: isolatedPreferences), "RG-85 suppression idempotente")
+} else {
+    require(false, "RG-85 suite de préférences indisponible")
+}
+print("PASS: RG-85 idempotent preference writes")

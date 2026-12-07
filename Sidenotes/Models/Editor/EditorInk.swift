@@ -10,7 +10,7 @@ extension NotebookEditorModel {
     func drawingChanged(_ d: PKDrawing, page: UUID) {
         inks[page] = d
         inkVersion += 1
-        thumbnailRevisions.invalidate(page)
+        mediaCache.invalidate(page)
         commit()
     }
 

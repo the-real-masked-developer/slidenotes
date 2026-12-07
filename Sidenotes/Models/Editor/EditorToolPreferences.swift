@@ -1,45 +1,99 @@
 import SwiftUI
-import PencilKit
-import UniformTypeIdentifiers
 import Observation
 
-extension NotebookEditorModel {
-    // MARK: Préférences d'outils
+/// Préférences d'outil indépendantes du carnet. Les vues continuent à utiliser
+/// les propriétés de façade de NotebookEditorModel, mais les clés et migrations
+/// appartiennent exclusivement à ce composant.
+@MainActor @Observable
+final class EditorToolPreferences {
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var loadingToolPrefs = false
 
-    func savePrefs() {
-        guard !loadingToolPrefs else { return }
-        let d = UserDefaults.standard
-        d.set(penStyle.rawValue, forKey: "tool.penStyle")
-        d.set(penColors, forKey: "tool.penColors")
-        d.set(penColorIndex, forKey: "tool.penColorIndex")
-        d.set(penWidthIndex, forKey: "tool.penWidthIndex")
-        d.set(highlighterColors, forKey: "tool.hlColors")
-        d.set(highlighterColorIndex, forKey: "tool.hlColorIndex")
-        d.set(highlighterWidthIndex, forKey: "tool.hlWidthIndex")
-        d.set(eraserPartial, forKey: "tool.eraserPartial")
-        d.set(eraserWidthIndex, forKey: "tool.eraserWidthIndex")
-        d.set(shapeSnap, forKey: "tool.shapeSnap")
-        d.set(penStabilization, forKey: "tool.penStab")
-        d.set(penEngineOn, forKey: "tool.penEngine")
-        d.set(penEngine.rawValue, forKey: "tool.penEngineChoice")
-        d.set(gpenWidths.mapValues { $0.map(Double.init) }, forKey: "tool.gpenWidths")
-        d.set(penStraight, forKey: "tool.penStraight")
-        d.set(highlighterStabilization, forKey: "tool.hlStab")
-        d.set(highlighterStraight, forKey: "tool.hlStraight")
-        d.set(highlighterOpacity, forKey: "tool.hlOpacity")
-        d.set(lassoShape.rawValue, forKey: "tool.lassoShape")
-        d.set(true, forKey: "tool.v2")
-        d.set(penPaletteID?.uuidString, forKey: "tool.penPalette")
-        d.set(highlighterPaletteID?.uuidString, forKey: "tool.hlPalette")
-        d.set(penWidths.map(Double.init), forKey: "tool.penWidths")
-        d.set(highlighterWidths.map(Double.init), forKey: "tool.hlWidths")
-        d.set(eraserWidths.map(Double.init), forKey: "tool.eraserWidths")
+    static let standardPenWidths: [CGFloat] = [0.5, 1.2, 2, 3.5]
+    static let standardHighlighterWidths: [CGFloat] = [5, 14, 20, 30]
+
+    static func gpenRange(_ style: PenStyle) -> ClosedRange<CGFloat> {
+        switch style {
+        case .ballpoint: return GPenTMath.nominalRange(.ball)
+        case .fountain: return GPenTMath.nominalRange(.fountain)
+        case .brush: return GPenTMath.nominalRange(.brush)
+        }
+    }
+    static func gpenDefaults(_ style: PenStyle) -> [CGFloat] {
+        switch style {
+        case .ballpoint: return [0.6, 1.2, 2.2, 4]
+        case .fountain: return [0.6, 1.5, 3, 5]
+        case .brush: return [0.6, 2.5, 5, 9]
+        }
     }
 
-    func loadPrefs() {
+    var penStyle: PenStyle = .ballpoint { didSet { persist(penStyle.rawValue, key: "tool.penStyle") } }
+    var penStabilization: Double = 0.45 { didSet { persist(penStabilization, key: "tool.penStab") } }
+    var highlighterStabilization: Double = 0.5 { didSet { persist(highlighterStabilization, key: "tool.hlStab") } }
+    var highlighterStraight = false { didSet { persist(highlighterStraight, key: "tool.hlStraight") } }
+    var highlighterOpacity: Double = 0.4 { didSet { persist(highlighterOpacity, key: "tool.hlOpacity") } }
+    var lassoShape: LassoShape = .freehand { didSet { persist(lassoShape.rawValue, key: "tool.lassoShape") } }
+    var gpenWidths: [String: [CGFloat]] = [:] { didSet { persist(gpenWidths.mapValues { $0.map(Double.init) }, key: "tool.gpenWidths") } }
+    var penStraight = false { didSet { persist(penStraight, key: "tool.penStraight") } }
+    var penColors = Swatches.penDefaults { didSet { persist(penColors, key: "tool.penColors") } }
+    var penColorIndex = 0 { didSet { persist(penColorIndex, key: "tool.penColorIndex") } }
+    var penWidths: [CGFloat] = EditorToolPreferences.standardPenWidths { didSet { persist(penWidths.map(Double.init), key: "tool.penWidths") } }
+    var penWidthIndex = 1 { didSet { persist(penWidthIndex, key: "tool.penWidthIndex") } }
+    var highlighterColors = Swatches.highlighterDefaults { didSet { persist(highlighterColors, key: "tool.hlColors") } }
+    var highlighterColorIndex = 0 { didSet { persist(highlighterColorIndex, key: "tool.hlColorIndex") } }
+    var highlighterWidths: [CGFloat] = EditorToolPreferences.standardHighlighterWidths { didSet { persist(highlighterWidths.map(Double.init), key: "tool.hlWidths") } }
+    var highlighterWidthIndex = 1 { didSet { persist(highlighterWidthIndex, key: "tool.hlWidthIndex") } }
+    var eraserPartial = true { didSet { persist(eraserPartial, key: "tool.eraserPartial") } }
+    var eraserWidths: [CGFloat] = [8, 20, 40] { didSet { persist(eraserWidths.map(Double.init), key: "tool.eraserWidths") } }
+    var eraserWidthIndex = 1 { didSet { persist(eraserWidthIndex, key: "tool.eraserWidthIndex") } }
+    var shapeSnap = true { didSet { persist(shapeSnap, key: "tool.shapeSnap") } }
+    var penPaletteID: UUID? { didSet { persist(penPaletteID?.uuidString, key: "tool.penPalette") } }
+    var highlighterPaletteID: UUID? { didSet { persist(highlighterPaletteID?.uuidString, key: "tool.hlPalette") } }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        load()
+    }
+
+    private func persist(_ value: Any?, key: String) {
+        guard !loadingToolPrefs else { return }
+        PreferenceWriter.setIfChanged(value, key: key, in: defaults)
+    }
+
+    private func saveAllAfterMigration() {
+        guard !loadingToolPrefs else { return }
+        let d = defaults
+        PreferenceWriter.setIfChanged(penStyle.rawValue, key: "tool.penStyle", in: d)
+        PreferenceWriter.setIfChanged(penColors, key: "tool.penColors", in: d)
+        PreferenceWriter.setIfChanged(penColorIndex, key: "tool.penColorIndex", in: d)
+        PreferenceWriter.setIfChanged(penWidthIndex, key: "tool.penWidthIndex", in: d)
+        PreferenceWriter.setIfChanged(highlighterColors, key: "tool.hlColors", in: d)
+        PreferenceWriter.setIfChanged(highlighterColorIndex, key: "tool.hlColorIndex", in: d)
+        PreferenceWriter.setIfChanged(highlighterWidthIndex, key: "tool.hlWidthIndex", in: d)
+        PreferenceWriter.setIfChanged(eraserPartial, key: "tool.eraserPartial", in: d)
+        PreferenceWriter.setIfChanged(eraserWidthIndex, key: "tool.eraserWidthIndex", in: d)
+        PreferenceWriter.setIfChanged(shapeSnap, key: "tool.shapeSnap", in: d)
+        PreferenceWriter.setIfChanged(penStabilization, key: "tool.penStab", in: d)
+        PreferenceWriter.setIfChanged(true, key: "tool.penEngine", in: d)
+        PreferenceWriter.setIfChanged(PenEngineChoice.gpenT.rawValue, key: "tool.penEngineChoice", in: d)
+        PreferenceWriter.setIfChanged(gpenWidths.mapValues { $0.map(Double.init) }, key: "tool.gpenWidths", in: d)
+        PreferenceWriter.setIfChanged(penStraight, key: "tool.penStraight", in: d)
+        PreferenceWriter.setIfChanged(highlighterStabilization, key: "tool.hlStab", in: d)
+        PreferenceWriter.setIfChanged(highlighterStraight, key: "tool.hlStraight", in: d)
+        PreferenceWriter.setIfChanged(highlighterOpacity, key: "tool.hlOpacity", in: d)
+        PreferenceWriter.setIfChanged(lassoShape.rawValue, key: "tool.lassoShape", in: d)
+        PreferenceWriter.setIfChanged(true, key: "tool.v2", in: d)
+        PreferenceWriter.setIfChanged(penPaletteID?.uuidString, key: "tool.penPalette", in: d)
+        PreferenceWriter.setIfChanged(highlighterPaletteID?.uuidString, key: "tool.hlPalette", in: d)
+        PreferenceWriter.setIfChanged(penWidths.map(Double.init), key: "tool.penWidths", in: d)
+        PreferenceWriter.setIfChanged(highlighterWidths.map(Double.init), key: "tool.hlWidths", in: d)
+        PreferenceWriter.setIfChanged(eraserWidths.map(Double.init), key: "tool.eraserWidths", in: d)
+    }
+
+    private func load() {
         loadingToolPrefs = true
-        defer { loadingToolPrefs = false; savePrefs() }
-        let d = UserDefaults.standard
+        defer { loadingToolPrefs = false; saveAllAfterMigration() }
+        let d = defaults
         let rawGPen = d.dictionary(forKey: "tool.gpenWidths") as? [String: [Double]] ?? [:]
         let wasFive = !d.bool(forKey: "tool.widths4")
         let oldPenIndex = max(0, min(4, d.integer(forKey: "tool.penWidthIndex") + (d.bool(forKey: "tool.widths5") ? 0 : 1)))
@@ -48,9 +102,9 @@ extension NotebookEditorModel {
         let removeHL = GPenTMath.removedPresetIndex(active: oldHLIndex)
         if wasFive {
             // Les anciennes préférences personnalisées restent récupérables.
-            d.set(rawGPen, forKey: "tool.backup5.gpenWidths")
-            if let a = d.array(forKey: "tool.penWidths") { d.set(a, forKey: "tool.backup5.penWidths") }
-            if let a = d.array(forKey: "tool.hlWidths") { d.set(a, forKey: "tool.backup5.hlWidths") }
+            PreferenceWriter.setIfChanged(rawGPen, key: "tool.backup5.gpenWidths", in: d)
+            if let a = d.array(forKey: "tool.penWidths") { PreferenceWriter.setIfChanged(a, key: "tool.backup5.penWidths", in: d) }
+            if let a = d.array(forKey: "tool.hlWidths") { PreferenceWriter.setIfChanged(a, key: "tool.backup5.hlWidths", in: d) }
         }
         var storedGPenWidths: [String: [CGFloat]] = [:]
         for style in PenStyle.allCases {
@@ -82,7 +136,7 @@ extension NotebookEditorModel {
         }
         if !d.bool(forKey: "tool.hlFluo59") {
             // v1.0.59 : surligneurs fluo, une fois (les pastels restent dans la palette « Surligneurs doux »).
-            d.set(true, forKey: "tool.hlFluo59")
+            PreferenceWriter.setIfChanged(true, key: "tool.hlFluo59", in: d)
             highlighterColors = Swatches.highlighterDefaults
             highlighterPaletteID = nil
         } else if let c = d.stringArray(forKey: "tool.hlColors"), !c.isEmpty, c != ["#FFE45C", "#8CE07A", "#7CCBFF"] {
@@ -109,7 +163,7 @@ extension NotebookEditorModel {
         highlighterColorIndex = min(d.integer(forKey: "tool.hlColorIndex"), highlighterColors.count - 1)
         if !newScale {
             penWidthIndex = 1; highlighterWidthIndex = 1
-            d.set(true, forKey: "tool.widthScale59")
+            PreferenceWriter.setIfChanged(true, key: "tool.widthScale59", in: d)
         } else if d.object(forKey: "tool.penWidthIndex") != nil {
             let i = d.integer(forKey: "tool.penWidthIndex")
             penWidthIndex = max(0, min(wasFive ? oldPenIndex - (oldPenIndex > removePen ? 1 : 0) : i, penWidths.count - 1))
@@ -118,10 +172,11 @@ extension NotebookEditorModel {
             let i = d.integer(forKey: "tool.hlWidthIndex")
             highlighterWidthIndex = max(0, min(wasFive ? oldHLIndex - (oldHLIndex > removeHL ? 1 : 0) : i, highlighterWidths.count - 1))
         }
-        d.set(true, forKey: "tool.widths5")
-        d.set(true, forKey: "tool.widths4")
+        PreferenceWriter.setIfChanged(true, key: "tool.widths5", in: d)
+        PreferenceWriter.setIfChanged(true, key: "tool.widths4", in: d)
         if v2 { eraserPartial = d.object(forKey: "tool.eraserPartial") as? Bool ?? true }
         if d.object(forKey: "tool.eraserWidthIndex") != nil { eraserWidthIndex = min(d.integer(forKey: "tool.eraserWidthIndex"), 2) }
         shapeSnap = d.object(forKey: "tool.shapeSnap") as? Bool ?? true
     }
+
 }

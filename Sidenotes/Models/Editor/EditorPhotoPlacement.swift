@@ -135,11 +135,7 @@ extension NotebookEditorModel {
 
     /// Recalcule la hauteur des pages (une photo agrandie peut allonger sa page).
     func relayout() {
-        heights = pageIDs.map(measure)
-        let old = origins, oldSize = totalSize
-        computeOrigins()
-        guard old != origins || oldSize != totalSize else { return }
-        layoutRevision += 1                      // l'encre est par page : rien à déplacer
+        if rebuildPageGeometry() { layout.markChanged() } // l'encre reste par page
     }
 
     /// Modifie une photo, qu'elle soit posée sur la page ou dans la sélection.

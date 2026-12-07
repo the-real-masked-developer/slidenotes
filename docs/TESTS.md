@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-85 : composants autonomes, cache par page et écritures de préférences idempotentes. |
 | 07/12/2026 | RG-84 : découpage structurel des six fichiers centraux, compilation de tous les modules de calcul et contrôle des comportements conservés. |
 | 07/12/2026 | RG-83 : index de pages et fenêtre visible, retrait du chemin de saisie natif inaccessible, miniatures ciblées. |
 | 06/12/2026 | RG-77 : attendre la visibilité centrale et la stabilité du cadre de chaque option de création avant le toucher ; conserver les assertions de sélection et de persistance. |
@@ -696,3 +697,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 RG-83 complément : QualityChecks vérifie une révision locale de miniature et l'invalidation globale, plus le refus des déplacements de dossiers vers soi-même, un descendant ou une chaîne déjà cyclique. Le chemin des dossiers conserve l'ordre des noms sans insertion au début du tableau.
 
 - RG-84 (#61 modularisation) : compiler les fichiers du répertoire Quality avec les tests existants sans en retirer ; le test composé des politiques de sauvegarde vérifie délai initial, révision obsolète, confirmation de la révision courante et géométrie de tirage. Exécuter tous les groupes UI et XCTest existants (navigation/outils, encre/rendu, clavier/collage, compagnon/couvertures) et compiler l'IPA Release. Sur appareil : vérifier ouverture, onglets, gestes, zoom, corbeille, import/export, Pencil et iCloud. Aucune mesure énergétique ou de vitesse déduite d'un découpage de fichiers.
+
+- RG-85 (#61 autonomie) : QualityChecks couvre historique borné et branche redo, reset, géométrie verticale/horizontale et gap, recherche de visibilité, cache hit, générations et libération par page, échec média retentable, miniatures bornées, écritures idempotentes UserDefaults isolées (tableau/dictionnaire et valeur optionnelle). Sur iPad : vérifier 100 pas undo/redo, frappe et sélection, changement d'orientation, pages épinglées, ouverture/capture/export d'ancien carnet, réglages d'outils sur plusieurs onglets et réouverture après migration. Mesurer cache, CPU, RSS et énergie sur les mêmes carnets 10/100/500 pages ; pas de mesure physique revendiquée.
+
+RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ordre/révision/scroll/layout et pages épinglées, révisions de médias, migration des anciens 5 préréglages sur une suite UserDefaults isolée, absence d'écrasement d'une clé modifiée par un second éditeur). La partition encre-rendu découvre automatiquement les tests dans InkTests.

@@ -7,12 +7,8 @@ extension NotebookEditorModel {
     // MARK: Annuler / rétablir
 
     func resetHistory() {
-        undoStack.removeAll()
-        redoStack.removeAll()
         for id in pageIDs where slide(id)?.isKeyboard == true { _ = richText(id) }
-        current = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                           tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
-        historyVersion += 1
+        history.reset(to: captureSnapshot())
     }
 
     func commit() {
@@ -23,17 +19,17 @@ extension NotebookEditorModel {
             scheduleSave()
             return
         }
-        undoStack.append(current)
-        if undoStack.count > 100 { undoStack.removeFirst() }
-        redoStack.removeAll()
-        let next = Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
-                            tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
-        current = next
-        historyVersion += 1
+        history.record(captureSnapshot())
         scheduleSave()
     }
 
+    private func captureSnapshot() -> Snapshot {
+        Snapshot(inks: inks, rich: richCache, boxes: textBoxes, images: pageImages, photos: pagePhotos,
+                 tables: Dictionary(uniqueKeysWithValues: pageIDs.map { ($0, tables($0)) }), margins: snapshotMargins)
+    }
+
     private func isSameAsCurrent() -> Bool {
+        let current = history.current
         for id in pageIDs {
             guard (current.boxes[id] ?? []) == (textBoxes[id] ?? []),
                   (current.images[id] ?? []) == (pageImages[id] ?? []),
@@ -50,15 +46,13 @@ extension NotebookEditorModel {
         flushPendingRichEdit?()
         if richCommitTask != nil { richCommitTask?.cancel(); richCommitTask = nil; typingPending = false; commit() }   // frappe en cours
         finalizeSelection()
-        guard let prev = undoStack.popLast() else { return }
-        redoStack.append(current)
+        guard let prev = history.undo() else { return }
         apply(prev)
     }
 
     func redo() {
         finalizeSelection()
-        guard let next = redoStack.popLast() else { return }
-        undoStack.append(current)
+        guard let next = history.redo() else { return }
         apply(next)
     }
 
@@ -77,11 +71,9 @@ extension NotebookEditorModel {
         pageImages = s.images
         pagePhotos = s.photos
         for id in pageIDs where tables(id) != (s.tables[id] ?? []) { setTables(s.tables[id] ?? [], on: id) }
-        current = s
         selectedBoxID = nil
         drawingRevision += 1
         invalidateThumbnails()
-        historyVersion += 1
         scheduleSave()
     }
 

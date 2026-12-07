@@ -23,3 +23,12 @@ Ce découpage conserve les façades et leurs identités observables. Les fichier
 ## Vérification
 
 Compiler l'IPA et tous les groupes UI/XCTest. QualityChecks compile `QualitySupport.swift`, `Services/Quality/*.swift` et `PageLayoutIndex.swift`. Aucun test historique supprimé. Voir docs/TESTS.md RG-84. Intégration avec les PR de stockage et essais physiques Pencil/iCloud restent requis.
+
+## RG-85 : autonomie réelle de quatre domaines
+
+- `EditorLayoutController` possède l'ordre, les index, la géométrie et la navigation. `NotebookLayoutGeometry` est une valeur cohérente, calculée hors de toute vue ; une géométrie inchangée n'est pas reconstruite. La mesure du contenu reste une responsabilité de l'éditeur.
+- `EditorHistoryController<State>` possède le journal borné (100 pas) via `UndoHistory<State>`. L'éditeur capture et applique les snapshots ; il ne manipule plus les piles. Pas de changement volontaire de comparaison ni de format d'historique.
+- `EditorMediaCache` possède les caches et révisions. `PageResourceCache` regroupe les images par page et génération, libère directement le compartiment et ne conserve pas les anciens médias de la page après changement de génération. Le cache de miniatures reste borné à 48. Les erreurs de lecture ne sont pas mémorisées.
+- `EditorToolPreferences` possède l'état, les migrations et les clés de UserDefaults. Les propriétés de façade restent compatibles avec les Binding existants ; une modification d'outil écrit seulement sa clé, si différente. Au chargement, les migrations et la sauvegarde de compatibilité restent en place, avec suppression des écritures identiques.
+
+Ces composants n'ont pas de référence inverse vers NotebookEditorModel. Les opérations sensibles de persistance, sélection, capture et IA restent dans la façade ; pas de nouvelle couche I/O, timer ou acteur de fond. Les composants sont isolés logiquement dans la même cible, pas dans des frameworks séparés.

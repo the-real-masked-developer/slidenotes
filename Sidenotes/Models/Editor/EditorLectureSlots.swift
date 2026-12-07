@@ -11,7 +11,7 @@ extension NotebookEditorModel {
         set {
             saveNow()
             store.setLectureNoteAppearance(newValue, for: docID)
-            thumbnails.removeAll()
+            mediaCache.clearPreviews()
             invalidateThumbnails()
         }
     }
@@ -27,7 +27,7 @@ extension NotebookEditorModel {
     func setNoteOverride(_ value: LectureNoteOverride?, on page: UUID, region: Int) {
         saveNow()
         store.setLectureNoteOverride(value, region: region, page: page, in: docID)
-        thumbnails.removeAll()
+        mediaCache.clearPreviews()
         invalidateThumbnails()
     }
 

@@ -15,8 +15,7 @@ extension NotebookEditorModel {
         }
         let slides = document?.slides ?? []
         let oldIDs = Set(pageIDs)
-        pageIDs = slides.map(\.id)
-        pageIDIndex = PageIDIndex(pageIDs)
+        layout.replaceOrder(slides.map(\.id))
         let activeIDs = Set(pageIDs)
 
         finalizeSelection(commitHistory: false)
@@ -29,8 +28,7 @@ extension NotebookEditorModel {
         pageImages = pageImages.filter { activeIDs.contains($0.key) }
         pagePhotos = pagePhotos.filter { activeIDs.contains($0.key) }
 
-        heights = pageIDs.map(measure)
-        computeOrigins()
+        rebuildPageGeometry()
 
         var fresh: [UUID: PKDrawing] = [:]
         for id in pageIDs {
@@ -39,27 +37,16 @@ extension NotebookEditorModel {
         inks = fresh
         drawingRevision += 1
         invalidateThumbnails()
-        layoutRevision += 1
+        layout.markChanged()
         if resetUndo { resetHistory() }
-        if currentPage >= pageIDs.count { currentPage = max(pageIDs.count - 1, 0) }
+        layout.clampCurrentPage()
     }
 
-    /// Place les pages : à la suite vers le bas (centrées), ou côte à côte (défilement horizontal).
-    func computeOrigins() {
-        layoutHorizontal = document?.horizontal ?? false
-        widths = pageIDs.map { slide($0)?.pageWidth ?? PageMetrics.width }
-        let maxW = widths.max() ?? PageMetrics.width
-        var p: CGFloat = 0
-        if layoutHorizontal {
-            origins = widths.map { w in defer { p += w + Self.gap }; return CGPoint(x: p, y: 0) }
-            totalSize = CGSize(width: max(p - Self.gap, PageMetrics.width), height: max(heights.max() ?? 0, PageMetrics.minHeight))
-        } else {
-            origins = zip(widths, heights).map { w, h in defer { p += h + Self.gap }; return CGPoint(x: (maxW - w) / 2, y: p) }
-            totalSize = CGSize(width: maxW, height: max(p - Self.gap, PageMetrics.minHeight))
-        }
-        pageLayoutIndex = PageLayoutIndex(origins: origins,
-                                          lengths: layoutHorizontal ? widths : heights,
-                                          horizontal: layoutHorizontal)
+    @discardableResult
+    func rebuildPageGeometry() -> Bool {
+        let heights = pageIDs.map(measure)
+        let widths = pageIDs.map { slide($0)?.pageWidth ?? PageMetrics.width }
+        return layout.rebuild(widths: widths, heights: heights, horizontal: document?.horizontal ?? false)
     }
 
     /// Taille affichée d'une page (largeur, hauteur).
@@ -75,39 +62,18 @@ extension NotebookEditorModel {
         onObjectDrag?(on)
     }
 
-    func pageFrame(_ i: Int) -> CGRect? {
-        guard origins.indices.contains(i), widths.indices.contains(i), heights.indices.contains(i) else { return nil }
-        return CGRect(origin: origins[i], size: CGSize(width: widths[i], height: heights[i]))
-    }
+    func pageFrame(_ i: Int) -> CGRect? { layout.geometry.frame(i) }
 
-    func pageIndex(at pt: CGPoint) -> Int {
-        pageLayoutIndex.page(at: layoutHorizontal ? pt.x : pt.y, gap: Self.gap)
-    }
+    func pageIndex(at pt: CGPoint) -> Int { layout.geometry.page(at: pt) }
 
-    /// Seules les pages dans la fenêtre et les pages de saisie épinglées
-    /// doivent être visitées par le coordinateur lors d'un défilement.
     func visiblePageIndices(in rect: CGRect) -> [Int] {
-        let range = pageLayoutIndex.candidates(minimum: layoutHorizontal ? rect.minX : rect.minY,
-                                               maximum: layoutHorizontal ? rect.maxX : rect.maxY)
-        var indices = Set(range)
-        if tool == .text {
-            if let id = activeRichPage, let i = pageIDIndex[id] { indices.insert(i) }
-            if let id = richFocus?.page, let i = pageIDIndex[id] { indices.insert(i) }
-        }
-        return indices.sorted()
+        let pinned = tool == .text ? [activeRichPage, richFocus?.page].compactMap { $0 } : []
+        return layout.visibleIndices(in: rect, pinned: pinned)
     }
 
-    func updateCurrentPage(center: CGPoint) {
-        let i = pageIndex(at: center)
-        if i != currentPage { currentPage = i }
-    }
+    func updateCurrentPage(center: CGPoint) { layout.updateCurrentPage(center: center) }
 
-    func scrollTo(_ index: Int) {
-        guard pageIDs.indices.contains(index) else { return }
-        scrollToken += 1
-        scrollRequest = (index, scrollToken)
-        currentPage = index
-    }
+    func scrollTo(_ index: Int) { layout.scroll(to: index) }
 
     /// Encre de chaque page, sélection en cours comprise (coordonnées de page).
     func splitDrawing() -> [UUID: PKDrawing] {

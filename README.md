@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | **#61 (candidat RG-85)** : layout, historique, caches et préférences isolés ; libération ciblée des images et écriture des seuls réglages modifiés. |
 | 07/12/2026 | **#61 (candidat RG-84)** : réorganisation interne de l'éditeur, de la bibliothèque, du rendu et des calculs par responsabilités ; aucun changement volontaire de l'interface ni des formats des carnets. |
 | 07/12/2026 | **#61 (candidat RG-83)** : le défilement ne parcourt plus toutes les pages du carnet et un trait ne relance que sa miniature ; ancien chemin de saisie natif retiré, anciennes encres toujours prises en charge. |
 | 06/12/2026 | **#59 (validation RG-77)** : test de choix du papier et de la couverture plus précis pendant le défilement du formulaire ; aucune modification de l’application ni des choix proposés. |

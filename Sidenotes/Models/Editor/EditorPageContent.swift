@@ -16,7 +16,7 @@ extension NotebookEditorModel {
         live.photos = pagePhotos[id] ?? slide.photos
         let versions = live.photos.reduce(slide.version) { $0 &+ $1.version }
         let load: (URL) -> UIImage? = { url in
-            self.image(url, key: "\(id.uuidString)|\(url.lastPathComponent)|\(versions)")
+            self.mediaCache.image(page: id, version: versions, url: url)
         }
         var c = store.paths.content(live, in: doc, load: load)
         if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
@@ -27,18 +27,8 @@ extension NotebookEditorModel {
         return c
     }
 
-    /// UIImage(contentsOfFile:) ne décode qu'à l'affichage : mesurer la page ne coûte presque rien.
-    func image(_ url: URL, key: String) -> UIImage? {
-        if let img = images[key] { return img }
-        let img = UIImage(contentsOfFile: url.path)
-        images[key] = img
-        return img
-    }
-
-    /// Libère les images des pages qui ne sont plus visibles.
-    func releaseImages(for id: UUID) {
-        images = images.filter { !$0.key.hasPrefix(id.uuidString) }
-    }
+    /// Libère seulement le compartiment de la page sortie de l'écran.
+    func releaseImages(for id: UUID) { mediaCache.releaseImages(for: id) }
 
     /// Hauteur d'une page : FIXE (format de la page). Ce sont les objets qui s'adaptent à la page
     /// (`fitIntoPage`, `keepSelectionInPage`). Pour ne jamais rien cacher, une page reste plus longue seulement si

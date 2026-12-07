@@ -147,12 +147,12 @@ extension NotebookEditorModel {
 
     func thumbnailKey(for id: UUID) -> String {
         let s = slide(id)
-        return "\(id)-\(s?.version ?? 0)-\(thumbnailRevisions.key(for: id))-\(richVersion)-\(s?.isLandscape ?? false)-\(s?.paper ?? "")"
+        return "\(id)-\(s?.version ?? 0)-\(mediaCache.revision(for: id))-\(richVersion)-\(s?.isLandscape ?? false)-\(s?.paper ?? "")"
     }
 
     func thumbnail(for id: UUID) -> UIImage? {
         let key = thumbnailKey(for: id)
-        if let t = thumbnails[id], t.key == key { return t.image }
+        if let cached = mediaCache.preview(page: id, key: key) { return cached }
         var drawing = inks[id] ?? PKDrawing()
         if let sel = selection, sel.pageID == id { drawing.strokes.append(contentsOf: sel.strokes) }
         let page = ExportPage(content: content(for: id), textBoxes: (textBoxes[id] ?? []) + (selection?.pageID == id ? selection!.boxes : []),
@@ -161,13 +161,7 @@ extension NotebookEditorModel {
         renderer.proposedSize = ProposedViewSize(width: page.content.width, height: nil)
         renderer.scale = 0.45
         let img = renderer.uiImage
-        if let img {
-            // Cache borné, sans parcours de toutes les clés à chaque rendu.
-            if thumbnails[id] == nil, thumbnails.count >= 48, let victim = thumbnails.keys.first {
-                thumbnails.removeValue(forKey: victim)
-            }
-            thumbnails[id] = (key, img)
-        } else { thumbnails[id] = nil }
+        mediaCache.storePreview(img, page: id, key: key)
         releaseImages(for: id)
         return img
     }
