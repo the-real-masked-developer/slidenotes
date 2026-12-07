@@ -142,3 +142,23 @@ struct PageMutationJournal {
         return true
     }
 }
+
+/// Même sémantique que l'ordre historique, avec appartenance en O(1) en moyenne.
+/// Le cas courant (aucune page distante manquante) est linéaire.
+enum PageOrderReconciliation {
+    static func preservingMissing(ours: [UUID], base: [UUID], deleted: Set<UUID>) -> [UUID] {
+        var result = ours
+        var present = Set(ours)
+        var previous: UUID?
+        for id in base {
+            if present.contains(id) { previous = id; continue }
+            guard !deleted.contains(id) else { continue }
+            if let previous, let position = result.firstIndex(of: previous) {
+                result.insert(id, at: position + 1)
+            } else { result.insert(id, at: 0) }
+            present.insert(id)
+            previous = id
+        }
+        return result
+    }
+}

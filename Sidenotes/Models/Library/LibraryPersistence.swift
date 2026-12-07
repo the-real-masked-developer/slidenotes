@@ -127,8 +127,13 @@ extension LibraryStore {
 
     /// Écrit le carnet : seules les pages modifiées sont réécrites. Si l'autre appareil a modifié la même chose
     /// entre-temps, les deux versions sont fusionnées (rien n'est écrasé).
-    func persist(_ i: Int) {
+    func persist(_ i: Int, changedPages: Set<UUID>? = nil) {
         guard !newerFormat.contains(documents[i].id) else { return }   // version plus récente : lecture seule
+        let id = documents[i].id
+        // Un lot antérieurement non confirmé, une suppression ou une base absente
+        // peuvent contenir d'autres modifications : ne jamais les exclure.
+        let scoped = !hasPendingWrites(for: id) && bases[id]?.deleted.isEmpty == true
+            ? changedPages.flatMap { scopedPagePositions($0, in: i) } : nil
         documents[i].updatedAt = .now
         let doc = documents[i]
         failedDocuments.insert(doc.id)
@@ -140,7 +145,8 @@ extension LibraryStore {
         var base = bases[doc.id] ?? DocBase(meta: StoredNotebook(doc, rev: ""), pages: [:])
 
         // 1) Pages modifiées
-        for (j, slide) in doc.slides.enumerated() {
+        for j in scoped ?? Array(doc.slides.indices) {
+            let slide = doc.slides[j]
             let b = base.pages[slide.id]
             let hash = inkHashes[slide.id] ?? b?.inkHash ?? ""
             if let b, b.slide == slide, b.inkHash == hash { continue }
@@ -204,7 +210,14 @@ extension LibraryStore {
         documents[i] = candidate
         base.deleted = []
         base.meta = meta
-        base.seen = seenDates(dir)
+        if let scoped {
+            // Ne pas déclarer vues les pages distantes non consultées. Les dates
+            // des pages ciblées restent à confirmer par le prochain sondage.
+            for j in scoped { base.seen[doc.slides[j].id.uuidString + ".json"] = nil }
+            base.seen["document.json"] = nil
+        } else {
+            base.seen = seenDates(dir)
+        }
         bases[doc.id] = base
         failedDocuments.remove(doc.id)
         if !hasPendingWrites { persistenceError = nil }
@@ -213,12 +226,7 @@ extension LibraryStore {
 
     /// Mon ordre de pages, en gardant à leur place les pages connues mais pas encore téléchargées.
     private static func order(ours: [UUID], base: [UUID], deleted: Set<UUID>) -> [UUID] {
-        var result = ours
-        for (k, id) in base.enumerated() where !result.contains(id) && !deleted.contains(id) {
-            let prev = base[..<k].last { result.contains($0) }
-            if let prev, let j = result.firstIndex(of: prev) { result.insert(id, at: j + 1) } else { result.insert(id, at: 0) }
-        }
-        return result
+        PageOrderReconciliation.preservingMissing(ours: ours, base: base, deleted: deleted)
     }
 
     // MARK: Synchronisation pendant l'édition

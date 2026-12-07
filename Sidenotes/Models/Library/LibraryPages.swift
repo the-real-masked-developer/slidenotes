@@ -288,9 +288,11 @@ extension LibraryStore {
             return []
         }
         let dir = folder(docID)
-        var changed = false
+        let previouslyPending = hasPendingWrites(for: docID)
+        let positions = scopedPagePositions(Set(notes.keys), in: i) ?? Array(documents[i].slides.indices)
+        var changed = Set<UUID>()
         var merged = Set<UUID>()
-        for j in documents[i].slides.indices {
+        for j in positions {
             let id = documents[i].slides[j].id
             guard let n = notes[id] else { continue }
             let url = drawingURL(docID, id)
@@ -345,7 +347,7 @@ extension LibraryStore {
                     bases[docID]?.baseInk[id] = final
                     pendingInk[docID]?[id] = nil
                     if pendingInk[docID]?.isEmpty == true { pendingInk[docID] = nil }
-                    changed = true
+                    changed.insert(id)
                     continue
                 } catch {
                     pendingInk[docID, default: [:]][id] = n.drawing
@@ -355,19 +357,21 @@ extension LibraryStore {
             }
             if documents[i].slides[j].textBoxes != n.boxes {
                 documents[i].slides[j].textBoxes = n.boxes
-                changed = true
+                changed.insert(id)
             }
             if documents[i].slides[j].photos != n.photos {
                 // Un média peut être déplacé sur une autre page ou restauré par Annuler.
                 documents[i].slides[j].photos = n.photos
-                changed = true
+                changed.insert(id)
             }
             if documents[i].slides[j].images != n.images {
                 documents[i].slides[j].images = n.images
-                changed = true
+                changed.insert(id)
             }
         }
-        if changed || failedDocuments.contains(docID) { persist(i) }
+        if !changed.isEmpty || failedDocuments.contains(docID) {
+            persist(i, changedPages: previouslyPending ? nil : changed)
+        }
         return failedDocuments.contains(docID) ? [] : merged
     }
 

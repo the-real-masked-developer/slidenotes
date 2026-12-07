@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 07/12/2026 | RG-97 : persistance ciblée jusqu’au store et réconciliation d’ordre linéaire. |
 | 07/12/2026 | RG-96 : I/O série des captures et sondage de synchronisation hors fil principal. |
 | 07/12/2026 | RG-95 : journal local de reprise de l’encre et des métadonnées de page. |
 | 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
@@ -997,3 +998,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-95 — Reprise d’enregistrement :** un journal local protège l’encre et les informations associées d’une interruption entre leurs écritures. Une divergence inattendue est conservée et signalée, sans remplacement automatique. À vérifier sur appareil.
 
 **RG-96 — Réactivité :** les écritures des nouvelles photos de cours et la consultation périodique de la synchronisation utilisent une file d’E/S dédiée ; le placement est vérifié après enregistrement. À vérifier sur iPad.
+
+**RG-97 — Sauvegarde ciblée jusqu’au stockage :** les pages concernées sont retrouvées par UUID et seules leurs données sont examinées en régime courant. À vérifier sur iPad.

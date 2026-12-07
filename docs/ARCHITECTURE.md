@@ -87,3 +87,6 @@ Le journal retient les UUID modifiés, pas les états complets. Le geste d’enc
 
 ## RG-96 : I/O série hors acteur principal
 `StorageIOWorker` utilise une seule file utilitaire à la demande ; aucune minuterie ni nouvelle dépendance. Les captures déjà asynchrones transmettent seulement Data/URL à la file et revalident la destination après suspension. Le sondage de présence, dates et conflits est en lecture seule, sans transport du modèle ; une incertitude ou un changement de référence impose la réconciliation existante. Les commandes de persistance et fusions synchrones restent sur l'acteur principal ; il serait dangereux de les détacher sans protocole d'ordonnancement global et de confirmation des mutations concurrentes. Aucune mesure énergétique revendiquée.
+
+## RG-97 : persistance ciblée jusqu'au store
+Le store utilise un index UUID borné à un carnet et vérifié par identité pour les commandes notes, texte enrichi et tableaux. La persistance n'examine que les pages concernées dans le cas sain ; base inconnue, doublon, suppression ou échec antérieur imposent le parcours complet. La réconciliation de l'ordre remplace les recherches répétées par un ensemble d'UUID ; les métadonnées globales restent sérialisées. Les dates ciblées sont revalidées lors du prochain sondage et les pages distantes non lues ne sont pas déclarées vues.

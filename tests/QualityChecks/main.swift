@@ -999,3 +999,16 @@ func pageMutationJournalChecks() {
     require(journal.capture().pages == nil, "RG-94 : repli structurel")
 }
 pageMutationJournalChecks()
+
+// RG-97 : conserver exactement l'ancienne politique d'ordre, même avec pages distantes non téléchargées.
+func scopedPageOrderChecks() {
+    let ids = (0..<500).map { _ in UUID() }
+    let base = ids
+    require(PageOrderReconciliation.preservingMissing(ours: ids, base: base, deleted: []) == ids, "RG-97 : ordre intact")
+    let ours = [ids[4], ids[0], ids[2]]
+    let deleted: Set<UUID> = [ids[3]]
+    let prefix = Array(ids.prefix(6))
+    let actual = PageOrderReconciliation.preservingMissing(ours: ours, base: prefix, deleted: deleted)
+    require(actual == [ids[4], ids[5], ids[0], ids[1], ids[2]], "RG-97 : insertion des pages distantes au bon endroit")
+}
+scopedPageOrderChecks()

@@ -210,10 +210,11 @@ extension LibraryStore {
     }
 
     func setTables(_ tables: [PageTable], page slideID: UUID, in docID: UUID) {
-        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }),
+        guard let i = index(docID),
+              let j = scopedPagePositions([slideID], in: i)?.first ?? documents[i].slides.firstIndex(where: { $0.id == slideID }),
               (documents[i].slides[j].tables ?? []) != tables else { return }
         documents[i].slides[j].tables = tables.isEmpty ? nil : tables
-        persist(i)
+        persist(i, changedPages: [slideID])
     }
 
     /// Vide une page (encre, textes, images, photos, tableaux, texte clavier) en gardant son papier.
@@ -235,19 +236,21 @@ extension LibraryStore {
     /// Enregistrer toutes les pages touchées par une redistribution dans le même document.
     func setRichTexts(_ changes: [UUID: Data], margins: [UUID: CGFloat?] = [:], in docID: UUID) {
         guard !changes.isEmpty || !margins.isEmpty, let i = index(docID) else { return }
-        var changed = false
-        for j in documents[i].slides.indices {
+        let ids = Set(changes.keys).union(margins.keys)
+        let indices = scopedPagePositions(ids, in: i) ?? Array(documents[i].slides.indices)
+        var changed = Set<UUID>()
+        for j in indices {
             let id = documents[i].slides[j].id
             if let data = changes[id], documents[i].slides[j].richText != data {
                 documents[i].slides[j].richText = data
-                changed = true
+                changed.insert(id)
             }
             if let margin = margins[id], documents[i].slides[j].keyboardMargin != margin {
                 documents[i].slides[j].keyboardMargin = margin
-                changed = true
+                changed.insert(id)
             }
         }
-        if changed { persist(i) }
+        if !changed.isEmpty { persist(i, changedPages: changed) }
     }
 
     func deleteSlides(_ ids: [UUID], in docID: UUID) {

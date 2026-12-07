@@ -36,6 +36,30 @@ final class LibraryStore {
     }
     @ObservationIgnored var bases: [UUID: DocBase] = [:]
     @ObservationIgnored var inkHashes: [UUID: String] = [:]
+    @ObservationIgnored private var positionDocument: UUID?
+    @ObservationIgnored private var positions = PageIDIndex()
+    @ObservationIgnored private var positionCount = -1
+    @ObservationIgnored private var duplicatePageIDs = false
+
+    /// Cache d'un seul carnet, vérifié contre l'identité réelle avant chaque usage.
+    /// En cas de doublon historique ou d'index invalide, conserver le parcours complet.
+    func scopedPagePositions(_ ids: Set<UUID>, in i: Int) -> [Int]? {
+        let doc = documents[i]
+        if positionDocument != doc.id || positionCount != doc.slides.count || ids.contains(where: { id in
+            guard let j = positions[id], doc.slides.indices.contains(j) else { return true }
+            return doc.slides[j].id != id
+        }) {
+            let ordered = doc.slides.map(\.id)
+            positions = PageIDIndex(ordered)
+            positionDocument = doc.id
+            positionCount = ordered.count
+            duplicatePageIDs = Set(ordered).count != ordered.count
+        }
+        guard !duplicatePageIDs else { return nil }
+        let result = ids.compactMap { positions[$0] }
+        guard result.count == ids.count else { return nil }
+        return result.sorted()
+    }
     let exportsURL = FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true)
     static let trashDays = 30
 

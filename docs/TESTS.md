@@ -510,6 +510,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 07/12/2026 | RG-97 : persistance ciblée jusqu’au store et réconciliation d’ordre linéaire. |
 | 07/12/2026 | RG-96 : I/O série des captures et sondage de synchronisation hors fil principal. |
 | 07/12/2026 | RG-95 : journal local de reprise de l’encre et des métadonnées de page. |
 | 07/12/2026 | RG-94 : journal de mutations par page, confirmation par génération et repli complet. |
@@ -758,3 +759,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-95 : `testRG95InterruptedPairRecoversAndRejectsConcurrentBytes`, `testRG95PairRejectsStalePreparationBeforeWriting` : interruption après encre, octets concurrents conservés, reprise et nettoyage seulement après succès, préparation périmée sans publication. Sur deux appareils : iCloud hors ligne, réouverture, arrêt forcé après journal, gomme dernier trait, annulation et copie archive. Ne pas présenter la reprise locale comme transaction distribuée.
 
 - RG-96 : `testRG96StorageWorkerRunsOffMainAndPropagatesFailures`, `testRG96RemoteProbeConservativelyReconcilesMissingDirectory` ; vérifier captures libres/cours/galerie, réservation annulée pendant I/O, fermeture ou changement de stockage, iCloud indisponible, présence et conflit, aucun changement de cadence. JPEG et rendu inchangés. Profilage de l'écriture restante sur iPad.
+
+- RG-97 : QualityChecks ordre de 500 pages, pages distantes non téléchargées, suppressions et ordre utilisateur ; vérifier sauvegarde d'une page, texte multi-pages, tableaux, reprise, déplacement/suppression, ancien carnet et fusion iCloud. Aucun gain chiffré sans profilage.
