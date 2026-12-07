@@ -797,3 +797,8 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-103 `testRG103CatalogPreservesFolderAndTrashSemantics` : regroupement, parent masqué, corbeille et identité. CI/appareil requis.
 
 - RG-104 `testRG104PageObjectsObserveOnlyTheirOwnPage` ; validation sur iPad et profilage requis.
+
+- RG-105 : `testRG105StoredNotebookAndPageObservation` — modification, réordre, suppression/recréation, isolation carnet, couverture et papier.
+- RG-106 : `testRG106CaptureMembershipIsLocal` — OCR/IA, début/fin et absence d'invalidation voisine.
+- RG-107 : `testRG107CatalogKeysIgnoreOnlyIrrelevantChanges` — métadonnées sans effet sur tri, identité, ordre, date, dossier et corbeille.
+- RG-108 : `testRG108ObservationAndCatalogBenchmark` — 10/100/500 pages/carnets, fan-out 1, p50/p95 des opérations, 30 mesures après chauffe, sans seuil temporel fragile ; vérifier les logs `P2-BENCH` et effectuer les mesures physiques décrites dans `docs/PERFORMANCE_P2.md`.

@@ -1036,3 +1036,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 **RG-103 — Bibliothèque :** les tris et regroupements des carnets et dossiers sont réutilisés tant que la bibliothèque n'a pas changé. Aucun changement de présentation.
 
 **RG-104 — Fluidité :** les objets d'une page disposent d'observations ciblées, sans modifier l'apparence ni le comportement des outils.
+
+- P2 (candidat) : observations locales des pages et des traitements photo, catalogue à invalidations ciblées ; tests et protocole de performance RG-105–108. Aucun changement d'interface ni de format.

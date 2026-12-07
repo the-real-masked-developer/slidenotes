@@ -6,21 +6,41 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class LibraryStore {
-    var documents: [ScanDocument] = [] {
-        didSet {
-            catalogCache = nil
-            // Détecter un changement d'ordre/identité sans conserver les pages.
-            if oldValue.count != documents.count { documentPositions = [:] }
+    @ObservationIgnored private var documentStorage: [ScanDocument] = []
+    @ObservationIgnored private let notebookObservation = LibraryNotebookObservation()
+
+    /// Les écrans historiques observent toujours la collection. Les lectures
+    /// ciblées ci-dessous utilisent le même stockage sans abonnement global.
+    var documents: [ScanDocument] {
+        get { access(keyPath: \.documents); return documentStorage }
+        set {
+            withMutation(keyPath: \.documents) {
+                if documentStorage.count != newValue.count ||
+                    !zip(documentStorage, newValue).allSatisfy({ $0.0.id == $0.1.id }) {
+                    documentPositions = [:]
+                }
+                documentStorage = newValue
+                if let cache = catalogCache, !cache.matchesDocuments(newValue) { catalogCache = nil }
+                notebookObservation.refresh { self.unobservedDocument($0) }
+            }
         }
     }
-    var folderRecords: [LibraryFolder] = [] { didSet { catalogCache = nil } }
+    var folderRecords: [LibraryFolder] = [] {
+        didSet {
+            if let cache = folderIndexCache, !cache.matches(folderRecords) {
+                folderIndexCache = nil
+                catalogCache = nil
+            }
+        }
+    }
     @ObservationIgnored private var catalogCache: LibraryCatalogIndex?
+    @ObservationIgnored private var folderIndexCache: LibraryFolderIndex?
     var catalog: LibraryCatalogIndex {
-        // Lecture observée même si le cache est chaud ; les mutations des deux
-        // collections invalident le cache, y compris les mutations par indice.
         let docs = documents, records = folderRecords
         if let catalogCache { return catalogCache }
-        let value = LibraryCatalogIndex(documents: docs, records: records)
+        let folderIndex = folderIndexCache ?? LibraryFolderIndex(records: records)
+        folderIndexCache = folderIndex
+        let value = LibraryCatalogIndex(documents: docs, records: records, folderIndex: folderIndex)
         catalogCache = value
         return value
     }
@@ -106,10 +126,31 @@ final class LibraryStore {
     var trashedDocuments: [ScanDocument] { catalog.trash.map { documents[$0] } }
     // Les accès de l'éditeur n'ont pas besoin de reconstruire les tris.
     @ObservationIgnored private var documentPositions: [UUID: Int] = [:]
-    func document(_ id: UUID) -> ScanDocument? { index(id).map { documents[$0] } }
+    private func unobservedDocument(_ id: UUID) -> ScanDocument? {
+        unobservedIndex(id).map { documentStorage[$0] }
+    }
+
+    func document(_ id: UUID) -> ScanDocument? {
+        notebookObservation.document(id, current: unobservedDocument(id))
+    }
+
+    func pagePresentation(_ id: UUID, cover: Bool) -> ScanDocument? {
+        notebookObservation.presentation(id, current: unobservedDocument(id), cover: cover)
+    }
+
+    func slide(_ page: UUID, in id: UUID, hint: Int?) -> Slide? {
+        notebookObservation.slide(page, in: id, current: unobservedDocument(id), hint: hint)
+    }
+
     func index(_ id: UUID) -> Int? {
-        if let i = documentPositions[id], documents.indices.contains(i), documents[i].id == id { return i }
-        documentPositions = Dictionary(documents.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        access(keyPath: \.documents)
+        return unobservedIndex(id)
+    }
+
+    private func unobservedIndex(_ id: UUID) -> Int? {
+        if let i = documentPositions[id], documentStorage.indices.contains(i), documentStorage[i].id == id { return i }
+        documentPositions = Dictionary(documentStorage.enumerated().map { ($0.element.id, $0.offset) },
+                                       uniquingKeysWith: { first, _ in first })
         return documentPositions[id]
     }
 

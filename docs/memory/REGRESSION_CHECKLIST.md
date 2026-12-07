@@ -173,3 +173,5 @@
 - RG-103 : conserver l'ordre, les favoris, la corbeille et les dossiers masqués par ancêtre ; vérifier invalidation sur changement d'ordre, suppression et réouverture.
 
 - RG-104 : vérifier invalidation de la page mutée seulement, suppression de la dernière valeur, modification via indice, lasso, undo/redo et changement de structure. Aucune modification du rendu ou des gestes.
+
+- RG-105–108 : modifier, supprimer, restaurer, réordonner une page/carnet, undo/redo et reload distant ; vérifier couverture, papier, OCR/IA sur pages voisines, dossiers/corbeille et clavier. Exécuter le benchmark et le protocole physique P2 ; aucune assertion affaiblie.

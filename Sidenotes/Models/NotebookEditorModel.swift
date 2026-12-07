@@ -327,17 +327,15 @@ final class NotebookEditorModel {
         reload(keepInk: false)
     }
     func slide(_ id: UUID) -> Slide? {
-        guard let slides = document?.slides else { return nil }
-        if let i = layout.index(of: id), slides.indices.contains(i), slides[i].id == id { return slides[i] }
-        // Un ajout ou un déplacement dans le store peut précéder reload().
-        return slides.first { $0.id == id }
+        store.slide(id, in: docID, hint: layout.index(of: id))
     }
 
     func indexOfPage(_ id: UUID) -> Int? { layout.index(of: id) }
     /// Fichier PDF d'une page importée d'un PDF (une page), ouvert une fois (cache).
     /// Couverture en PDF vectoriel (dessinée en tuiles nettes, comme une page PDF importée).
     func coverDocument(_ id: UUID) -> CGPDFDocument? {
-        guard let doc = document, let s = slide(id), s.isCover else { return nil }
+        guard let s = slide(id), s.isCover,
+              let doc = store.pagePresentation(docID, cover: true) else { return nil }
         var info = CoverInfo(title: doc.title, colorHex: doc.coverHex ?? "#5856D6", date: doc.createdAt)
         info.font = doc.coverFont
         info.style = doc.coverStyle
@@ -346,8 +344,8 @@ final class NotebookEditorModel {
     }
 
     func pdfDocument(_ id: UUID) -> CGPDFDocument? {
-        guard let doc = document, let s = slide(id), s.isPDF else { return nil }
-        return PDFPageCache.document(store.paths.pdfPage(doc.id, s.id))
+        guard let s = slide(id), s.isPDF else { return nil }
+        return PDFPageCache.document(store.paths.pdfPage(docID, s.id))
     }
     var currentPageID: UUID? { pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil }
 

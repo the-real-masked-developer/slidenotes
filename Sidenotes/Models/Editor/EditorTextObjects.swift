@@ -7,7 +7,7 @@ extension NotebookEditorModel {
     // MARK: Zones de texte
 
     func boxesBinding(_ page: UUID) -> Binding<[TextBox]> {
-        Binding(get: { self.textBoxes[page] ?? [] },
+        Binding(get: { self.boxesOnPage(page) ?? [] },
                 set: { boxes in
                     let previous = self.textBoxes[page] ?? []
                     self.textBoxes[page] = boxes

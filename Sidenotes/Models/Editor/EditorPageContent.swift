@@ -7,7 +7,7 @@ extension NotebookEditorModel {
     // MARK: Contenu des pages
 
     func content(for id: UUID) -> PageContent {
-        guard let doc = document, let slide = slide(id) else {
+        guard let slide = slide(id), let doc = store.pagePresentation(docID, cover: slide.isCover) else {
             return PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
         }
         var live = slide
@@ -21,8 +21,9 @@ extension NotebookEditorModel {
         var c = store.paths.content(live, in: doc, load: load)
         if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
         if let t = draftTablesOnPage(id) { c.tables = t }
-        c.pendingOCR = pendingOCR
-        c.pendingNotes = pendingNotes
+        let photoIDs = live.photos.map(\.id)
+        c.pendingOCR = Set(photoIDs.filter { captureState.isRecognizing($0) })
+        c.pendingNotes = Set(photoIDs.filter { captureState.isWritingNotes($0) })
         c.lectureHints = c.lecture != nil
         return c
     }
