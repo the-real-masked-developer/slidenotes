@@ -153,7 +153,7 @@ extension FolderContentView {
             store.setFavorite(!(doc.favorite ?? false), for: doc.id)
         }
         if !Platform.isMac, doc.lectureTemplate != nil {
-            Button("Mode photo sur ce cours", systemImage: "camera") { PhotoMode.shared.start(doc.id) }
+            Button("Photographier dans ce carnet", systemImage: "camera") { PhotoMode.shared.start(doc.id) }
         }
         Button("Renommer", systemImage: "pencil") { renameText = doc.title; renameID = doc.id }
         Button("Personnaliser la couverture…", systemImage: "paintpalette") { coverEditing = CoverEditTarget(id: doc.id) }

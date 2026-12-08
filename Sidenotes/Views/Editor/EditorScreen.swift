@@ -140,6 +140,21 @@ struct EditorScreen: View {
             saveIfBatteryCritical()
             store.openNotebookID = model.docID
             if let doc = model.document { PhotoMode.shared.remember(doc) }
+            if let (id, role) = PhotoMode.shared.pendingCreatedLecture, id == model.docID {
+                PhotoMode.shared.pendingCreatedLecture = nil
+                if !model.inkReadBlocked && !store.newerFormat.contains(id) && model.lectureTemplate != nil {
+                    if model.lectureTemplate?.keyboardNotes == true { model.tool = .text }
+                    if role == .notes {
+                        #if DEBUG
+                        if !ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") {
+                            DirectCaptureService.shared.startReceiving(model)
+                        }
+                        #else
+                        DirectCaptureService.shared.startReceiving(model)
+                        #endif
+                    }
+                }
+            }
             if PhotoMode.shared.pendingCamera == model.docID, !Platform.isMac {
                 PhotoMode.shared.pendingCamera = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

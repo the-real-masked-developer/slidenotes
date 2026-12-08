@@ -57,9 +57,9 @@ targets:
             LSItemContentTypes: [com.monnom.sidenotes.notebook]
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: photoMode
-            UIApplicationShortcutItemTitle: Mode photo
+            UIApplicationShortcutItemTitle: Caméra déportée
             UIApplicationShortcutItemSubtitle: Photographier les diapos du cours
-            UIApplicationShortcutItemIconSymbolName: camera
+            UIApplicationShortcutItemIconSymbolName: iphone.radiowaves.left.and.right
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
   SidenotesUITests:

@@ -249,7 +249,7 @@ struct MorePanel: View {
                 }
 
                 PanelSection(title: "Carnet") {
-                    PanelRow(icon: "graduationcap", title: "Mode cours…") { action(.lecture) }
+                    PanelRow(icon: "doc.text.image", title: "Diapos et notes…") { action(.lecture) }
                     PanelRow(icon: "rectangle.on.rectangle.angled", title: "Flashcards") { action(.flashcards) }
                     if compact { PanelRow(icon: "magnifyingglass", title: "Rechercher") { action(.search) } }
                     PanelRow(icon: "plus.rectangle.on.rectangle", title: "Ouvrir un autre carnet") { action(.newTab) }

@@ -13,7 +13,8 @@ extension LibraryStore {
                         paper: PaperStyle = .defaultStyle, tone: PaperTone = .defaultTone,
                         folderID: UUID? = nil, coverFont: String? = nil, landscape: Bool = false,
                         horizontal: Bool = false, coverStyle: String? = nil, coverLabel: String? = nil,
-                        lectureTemplate: LectureTemplate? = nil, lectureAppearance: LectureNoteAppearance? = nil) -> ScanDocument {
+                        lectureTemplate: LectureTemplate? = nil, lectureAppearance: LectureNoteAppearance? = nil,
+                        lectureAI: Bool? = nil) -> ScanDocument {
         let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var doc = ScanDocument(id: UUID(),
                                title: t.isEmpty ? "Cours du " + Date.now.formatted(.dateTime.day().month(.wide).year()) : t,
@@ -27,6 +28,7 @@ extension LibraryStore {
         doc.lectureTemplate = lectureTemplate
         if lectureTemplate != nil {
             doc.lectureNoteAppearance = lectureAppearance ?? LectureTemplate.legacyNoteAppearance
+            if let lectureAI { doc.aiNotes = lectureAI; doc.aiInPanel = lectureAI }
         }
         doc.pressureCurve = PressureCurve.storedDefault.values
         if landscape { doc.landscape = true }

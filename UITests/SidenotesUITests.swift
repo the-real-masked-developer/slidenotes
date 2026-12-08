@@ -498,10 +498,10 @@ final class SidenotesUITests: XCTestCase {
     func testLectureModeAndAIPanel() {
         XCTAssertTrue(createNotebook(unique("Cours")))
         openMore()
-        let lecture = app.buttons["Mode cours…"]
+        let lecture = app.buttons["Diapos et notes…"]
         XCTAssertTrue(lecture.waitForExistence(timeout: 5))
         lecture.tap()
-        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8) || app.staticTexts["Mode cours"].exists)
+        XCTAssertTrue(app.navigationBars["Diapos et notes"].waitForExistence(timeout: 8) || app.staticTexts["Diapos et notes"].exists)
         let notesRole = app.buttons["lecture.role.notes"].firstMatch
         XCTAssertTrue(notesRole.waitForExistence(timeout: 5), "COURS-20 : les trois rôles")
         XCTAssertTrue(app.buttons["lecture.role.camera"].exists && app.buttons["lecture.role.both"].exists)
@@ -573,7 +573,7 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertEqual(photoButton.label, "Photographier une diapo sur cette page")
         XCTAssertLessThanOrEqual(lectureButton.frame.maxX, photoButton.frame.minX)
         lectureButton.tap()
-        XCTAssertTrue(app.navigationBars["Mode cours"].waitForExistence(timeout: 8),
+        XCTAssertTrue(app.navigationBars["Diapos et notes"].waitForExistence(timeout: 8),
                       "Le bouton Cours ouvre ses réglages et non la caméra")
         let persisted = app.switches["lecture.noteFrames"].firstMatch
         for _ in 0..<4 where !persisted.isHittable { app.swipeUp() }
@@ -728,6 +728,10 @@ final class SidenotesUITests: XCTestCase {
         let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
         XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
         XCTAssertTrue(kind.isSelected, "COURS-32 : déjà choisi depuis l'entrée directe")
+        let localRole = app.buttons["lecture.role.both"].firstMatch
+        XCTAssertTrue(localRole.waitForExistence(timeout: 5), "Même choix de rôle à la création")
+        if !localRole.isSelected { localRole.tap() }
+        XCTAssertTrue(localRole.isSelected)
         app.buttons["lecture.landscape"].firstMatch.tap()
         app.buttons["lecture.count.2"].firstMatch.tap()
         shot("nouveau-carnet-cours")
@@ -736,7 +740,7 @@ final class SidenotesUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         shot("carnet-cours-premiere-page")
         openMore()
-        let lecture = app.buttons["Mode cours…"]
+        let lecture = app.buttons["Diapos et notes…"]
         XCTAssertTrue(lecture.waitForExistence(timeout: 5))
         lecture.tap()
         let two = app.buttons["lecture.count.2"].firstMatch

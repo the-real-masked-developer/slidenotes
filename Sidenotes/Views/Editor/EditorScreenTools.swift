@@ -90,14 +90,14 @@ extension EditorScreen {
         AnyView(
             HStack(spacing: compact ? 0 : 4) {
                 Button { showLecture = true } label: {
-                    Image(systemName: "rectangle.split.2x1")
+                    Image(systemName: "doc.text.image")
                         .font(.system(size: 18, weight: .semibold))
                         .frame(width: compact ? 36 : 42, height: 40)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .tip("Mode cours", "Configurer, démarrer ou arrêter le mode cours.", icon: "rectangle.split.2x1")
-                .accessibilityLabel("Mode cours")
+                .tip("Diapos et notes", "Configurer les pages de cours et la capture des diapos.", icon: "doc.text.image")
+                .accessibilityLabel("Diapos et notes")
                 .accessibilityIdentifier("editor.toolbar.lecture")
                 .overlay(alignment: .topTrailing) {
                     if DirectCaptureService.shared.receiverDoc == model.docID {

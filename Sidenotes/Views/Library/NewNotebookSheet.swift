@@ -1,6 +1,7 @@
 import SwiftUI
 import PDFKit
 import UniformTypeIdentifiers
+import GameController
 
 // MARK: - Nouveau carnet
 
@@ -23,6 +24,9 @@ struct NewNotebookSheet: View {
     @State private var lecture = false                 // « Cours avec diapos » : pages à cadres du mode cours
     @State private var lectureTemplate = LectureTemplate()
     @State private var lectureAppearance = LectureTemplate.legacyNoteAppearance
+    @State private var lectureRole: LectureModeSheet.Role = UIDevice.current.userInterfaceIdiom == .phone ? .both : .notes
+    @State private var lectureAI: LectureModeSheet.AIChoice = SideNotes.autoEnabled ? .panel : .off
+    @State private var directCamera = false
     @State private var creating = false
     @State private var pendingCreation: UUID?
     @State private var creationError: String?
@@ -37,21 +41,19 @@ struct NewNotebookSheet: View {
                         HStack(spacing: 12) {
                             kindTile("Carnet libre", detail: "Pages blanches, photos libres", icon: "book.closed", on: !lecture) { lecture = false }
                                 .accessibilityIdentifier("newNotebook.kind.free")
-                            kindTile("Cours avec diapos", detail: "Diapos dans des cadres, notes à côté", icon: "rectangle.split.2x1", on: lecture) { lecture = true }
+                            kindTile("Cours avec diapos", detail: "Diapos dans des cadres, notes à côté", icon: "doc.text.image", on: lecture) { lecture = true }
                                 .accessibilityIdentifier("newNotebook.kind.lecture")
                         }
                         if lecture {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .top, spacing: 18) {
-                                    LectureTemplatePicker(template: $lectureTemplate, noteAppearance: $lectureAppearance).frame(width: 330)
-                                    LecturePagePreview(template: lectureTemplate, appearance: lectureAppearance).frame(maxWidth: 320, maxHeight: 400)
-                                }
-                                VStack(alignment: .leading, spacing: 14) {
-                                    LecturePagePreview(template: lectureTemplate, appearance: lectureAppearance).frame(maxWidth: .infinity, maxHeight: 320)
-                                    LectureTemplatePicker(template: $lectureTemplate, noteAppearance: $lectureAppearance)
-                                }
-                            }
-                            Text("Pendant le cours, chaque diapo va dans le cadre suivant. Le rôle de chaque appareil (photographier ou écrire) se choisit au début du cours : ⋯ › Carnet › Mode cours.")
+                            LectureRolePicker(role: $lectureRole)
+                            LecturePageConfiguration(template: $lectureTemplate, appearance: $lectureAppearance,
+                                                     role: lectureRole, keyboardConnected: GCKeyboard.coalesced != nil)
+                                .disabled(lectureRole == .camera)
+                                .opacity(lectureRole == .camera ? 0.45 : 1)
+                            if lectureRole != .camera { LectureAIOptions(aiChoice: $lectureAI) }
+                            Text(lectureRole == .camera
+                                 ? "La caméra déportée rejoint un carnet existant sur l'autre appareil, sans créer de carnet ici."
+                                 : "Pendant le cours, chaque diapo va dans le cadre suivant. Ces réglages restent accessibles dans Diapos et notes.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -114,7 +116,10 @@ struct NewNotebookSheet: View {
                     if creating {
                         ProgressView().accessibilityLabel("Création du carnet")
                     } else {
-                        Button(pendingCreation == nil ? "Créer" : "Réessayer") { createNotebook() }
+                        Button(pendingCreation != nil ? "Réessayer" : lecture && lectureRole == .camera ? "Jumeler" : "Créer") {
+                            if pendingCreation == nil && lecture && lectureRole == .camera { directCamera = true }
+                            else { createNotebook() }
+                        }
                             .bold()
                             .accessibilityIdentifier("newNotebook.create")
                     }
@@ -126,6 +131,9 @@ struct NewNotebookSheet: View {
         .modifier(PageSizedSheet())
         .interactiveDismissDisabled(creating)
         .onAppear { if startAsLecture { lecture = true } }
+        .fullScreenCover(isPresented: $directCamera) {
+            DirectPhotoView(onFinish: { directCamera = false })
+        }
         .lavenderPanel()       // fenêtre claire : texte foncé lisible même en mode sombre
     }
 
@@ -144,7 +152,8 @@ struct NewNotebookSheet: View {
                                                coverFont: coverFont, landscape: landscape, horizontal: horizontal,
                                                coverStyle: cover ? coverStyle.rawValue : nil, coverLabel: coverLabel,
                                                lectureTemplate: lecture ? lectureTemplate : nil,
-                                               lectureAppearance: lecture ? lectureAppearance : nil)
+                                               lectureAppearance: lecture ? lectureAppearance : nil,
+                                               lectureAI: lecture ? (lectureAI == .panel) : nil)
                 id = doc.id
                 pendingCreation = id
                 if store.hasPendingWrites(for: id) {
@@ -157,6 +166,10 @@ struct NewNotebookSheet: View {
                 creating = false
                 creationError = store.persistenceError ?? "Impossible d'enregistrer le carnet. Réessaie."
                 return
+            }
+            if lecture {
+                UserDefaults.standard.set(lectureRole.rawValue, forKey: "lecture.role")
+                PhotoMode.shared.pendingCreatedLecture = (id, lectureRole)
             }
             onCreate(id)
         }

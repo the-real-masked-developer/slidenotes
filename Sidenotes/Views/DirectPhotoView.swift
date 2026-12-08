@@ -17,7 +17,7 @@ struct DirectPhotoView: View {
                         VStack(alignment: .leading, spacing: 20) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Label("Caméra déportée", systemImage: "camera.fill").font(.title2.bold())
-                                Text("Sur l'iPad, ouvre ton carnet et choisis « J'écris, les diapos arrivent » dans Mode cours.")
+                                Text("Sur l'iPad, ouvre ton carnet et choisis « J'écris, les diapos arrivent » dans Diapos et notes.")
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 Text(service.status).font(.footnote.weight(.medium))
                                 Button("Reconnecter", systemImage: "arrow.clockwise") { service.reconnectNow() }
@@ -75,7 +75,7 @@ struct DirectPhotoView: View {
                         }
                         .padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)
                     }
-                    .navigationTitle("Mode photo")
+                    .navigationTitle("Caméra déportée")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -185,7 +185,7 @@ struct DirectCaptureReceiverStatus: View {
                 Text("\(service.deliveredCount) reçues").font(.caption.monospacedDigit())
             }
             Text(service.receiverLabel).font(.caption)
-            Text("Ouvre Mode photo sur l'iPhone et choisis cet appareil. Les photos vont dans ce carnet.")
+            Text("Ouvre Caméra déportée sur l'iPhone et choisis cet appareil. Les photos vont dans ce carnet.")
                 .font(.caption).foregroundStyle(.secondary)
             if let error = service.captureError {
                 Text(error).font(.caption).foregroundStyle(.red)

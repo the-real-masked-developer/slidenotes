@@ -79,7 +79,7 @@ struct LectureModeSheet: View {
                                 dismiss()
                             }
                         } label: {
-                            Label("Arrêter le mode cours", systemImage: "stop.circle").frame(maxWidth: .infinity)
+                            Label("Arrêter Diapos et notes", systemImage: "stop.circle").frame(maxWidth: .infinity)
                         }
                         .accessibilityIdentifier("lecture.stop")
                     }
@@ -89,7 +89,7 @@ struct LectureModeSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.panel.ignoresSafeArea())
-            .navigationTitle("Mode cours")
+            .navigationTitle("Diapos et notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }
@@ -103,74 +103,17 @@ struct LectureModeSheet: View {
     // MARK: 1 · Rôle
 
     private var roleSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("1 · Comment tu travailles ?").font(.headline)
-            ForEach(Platform.isMac ? [Role.notes] : Role.allCases) { r in
-                Button { withAnimation(Motion.snappy) { roleRaw = r.rawValue } } label: {
-                    HStack(spacing: 14) {
-                        RoleIcon(role: r).frame(width: 74, height: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(r.title).font(.subheadline.weight(.bold))
-                            Text(r.detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
-                                .multilineTextAlignment(.leading)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: role == r ? "checkmark.circle.fill" : "circle")
-                            .font(.title3).foregroundStyle(role == r ? Theme.ink : Theme.ink.opacity(0.3))
-                    }
-                    .padding(12)
-                    .background(role == r ? Theme.lavender.opacity(0.35) : Theme.card,
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(role == r ? Theme.ink.opacity(0.6) : Theme.ink.opacity(0.12), lineWidth: role == r ? 1.5 : 1))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityIdentifier("lecture.role.\(r.rawValue)")
-                .accessibilityAddTraits(role == r ? .isSelected : [])
-            }
-        }
+        LectureRolePicker(role: Binding(get: { role }, set: { roleRaw = $0.rawValue }))
     }
-
-    // MARK: 2 · Page
 
     private var pageSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("2 · Ta page").font(.headline)
-            if role == .camera {
-                Text("La page se règle sur l'appareil où tu écris. Aucun carnet local n'est nécessaire pour envoyer les diapos.")
-                    .font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 20) {
-                    pageOptions.frame(width: 330)
-                    LecturePagePreview(template: template, appearance: model.lectureNoteAppearance).frame(maxWidth: 360, maxHeight: 440)
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    LecturePagePreview(template: template, appearance: model.lectureNoteAppearance).frame(maxWidth: .infinity, maxHeight: 360)
-                    pageOptions
-                }
-            }
-        }
+        LecturePageConfiguration(template: $template,
+                                 appearance: Binding(get: { model.lectureNoteAppearance }, set: { model.lectureNoteAppearance = $0 }),
+                                 role: role, keyboardConnected: keyboardConnected)
     }
-
-    private var pageOptions: some View {
-        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected,
-                              noteAppearance: Binding(get: { model.lectureNoteAppearance }, set: { model.lectureNoteAppearance = $0 }))
-    }
-
-    // MARK: 3 · IA et démarrage
 
     private var aiSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("3 · Notes de l'IA").font(.headline)
-            Picker("Notes de l'IA", selection: aiChoice) {
-                ForEach(AIChoice.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text("Dans le volet : les notes de l'IA et tes questions restent dans le volet ✨, la page reste nette.")
-                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
-        }
+        LectureAIOptions(aiChoice: aiChoice)
     }
 
     private var startButton: some View {
@@ -197,11 +140,11 @@ struct LectureModeSheet: View {
                     model.toast = "Les diapos d'exemple arrivent dans les cadres"
                 } else {
                     DirectCaptureService.shared.startReceiving(model)
-                    model.toast = "Ouvre le mode photo de ton iPhone"
+                    model.toast = "Ouvre Caméra déportée sur ton iPhone"
                 }
                 #else
                 DirectCaptureService.shared.startReceiving(model)
-                model.toast = "Ouvre le mode photo de ton iPhone"
+                model.toast = "Ouvre Caméra déportée sur ton iPhone"
                 #endif
             }
             #if DEBUG
@@ -218,6 +161,89 @@ struct LectureModeSheet: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityIdentifier("lecture.start")
+    }
+}
+
+/// Le carnet et sa création partagent strictement ces trois composants.
+struct LectureRolePicker: View {
+    @Binding var role: LectureModeSheet.Role
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("1 · Comment tu travailles ?").font(.headline)
+            ForEach(Platform.isMac ? [LectureModeSheet.Role.notes] : LectureModeSheet.Role.allCases) { r in
+                Button { withAnimation(Motion.snappy) { role = r } } label: {
+                    HStack(spacing: 14) {
+                        RoleIcon(role: r).frame(width: 74, height: 40)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(r.title).font(.subheadline.weight(.bold))
+                            Text(r.detail).font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: role == r ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(role == r ? Theme.ink : Theme.ink.opacity(0.3))
+                    }
+                    .padding(12)
+                    .background(role == r ? Theme.lavender.opacity(0.35) : Theme.card,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(role == r ? Theme.ink.opacity(0.6) : Theme.ink.opacity(0.12), lineWidth: role == r ? 1.5 : 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityIdentifier("lecture.role.\(r.rawValue)")
+                .accessibilityAddTraits(role == r ? .isSelected : [])
+            }
+        }
+    }
+}
+
+struct LecturePageConfiguration: View {
+    @Binding var template: LectureTemplate
+    @Binding var appearance: LectureNoteAppearance
+    let role: LectureModeSheet.Role
+    var keyboardConnected: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("2 · Ta page").font(.headline)
+            if role == .camera {
+                Text("La page se règle sur l'appareil où tu écris. Aucun carnet local n'est nécessaire pour envoyer les diapos.")
+                    .font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 20) {
+                    pageOptions.frame(width: 330)
+                    LecturePagePreview(template: template, appearance: appearance).frame(maxWidth: 360, maxHeight: 440)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    LecturePagePreview(template: template, appearance: appearance).frame(maxWidth: .infinity, maxHeight: 360)
+                    pageOptions
+                }
+            }
+        }
+    }
+
+    private var pageOptions: some View {
+        LectureTemplatePicker(template: $template, keyboardConnected: keyboardConnected,
+                              noteAppearance: $appearance)
+    }
+}
+
+struct LectureAIOptions: View {
+    @Binding var aiChoice: LectureModeSheet.AIChoice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("3 · Notes de l'IA").font(.headline)
+            Picker("Notes de l'IA", selection: $aiChoice) {
+                ForEach(LectureModeSheet.AIChoice.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Dans le volet : les notes de l'IA et tes questions restent dans le volet ✨, la page reste nette.")
+                .font(.caption).foregroundStyle(Theme.ink.opacity(0.7))
+        }
     }
 }
 
@@ -503,7 +529,7 @@ struct LectureCameraView: View {
             let sideShutter = UIDevice.current.userInterfaceIdiom == .pad && geometry.size.width > geometry.size.height
             VStack(spacing: 14) {
                 HStack {
-                    Label(direct == nil ? "Mode cours" : "Mode photo", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white)
+                    Label("Diapos et notes", systemImage: "doc.text.image").font(.headline).foregroundStyle(.white)
                     Spacer()
                     Text(direct.map { "\($0.deliveredCount) reçues" } ?? "\(captured) diapo\(captured > 1 ? "s" : "") envoyée\(captured > 1 ? "s" : "")")
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
