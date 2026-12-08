@@ -71,6 +71,88 @@ enum InkMask {
     }
 }
 
+/// Le masque persistant est exprimé dans le repère du trait. Ne pas demander
+/// à PencilKit de déduire à nouveau les fragments pour chaque raster :
+/// le même masque explicite sert au hit-test, au rendu de secours et aux tuiles.
+@MainActor
+enum MaskedInkRaster {
+    static func hasMask(_ stroke: PKStroke) -> Bool {
+        InkMask.visible(stroke) != nil
+    }
+
+    /// Une empreinte conservatrice indépendante des bounds d'un PKStroke
+    /// déjà masqué. Les deux fragments d'un même trait restent indexables.
+    static func bounds(_ stroke: PKStroke) -> CGRect {
+        guard let local = InkMask.visible(stroke) else { return stroke.renderBounds }
+        guard !local.isEmpty else { return .null }
+        let full = InkMask.setting(nil, on: stroke).renderBounds
+        var transform = stroke.transform
+        guard let pageMask = local.copy(using: &transform) else { return .null }
+        return full.intersection(pageMask.boundingBoxOfPath)
+    }
+
+    static func bounds(_ drawing: PKDrawing) -> CGRect {
+        guard drawing.strokes.contains(where: hasMask) else { return drawing.bounds }
+        return drawing.strokes.reduce(CGRect.null) { $0.union(bounds($1)) }
+    }
+
+    /// Chemin rapide inchangé pour l'encre non découpée. Pour un trait
+    /// masqué, on applique explicitement le masque au raster de sa géométrie
+    /// intacte, sans rééchantillonner le PKStroke ni modifier ses métadonnées.
+    /// Les lots non masqués conservent leur ordre et leur composition native.
+    static func image(_ drawing: PKDrawing, rect: CGRect, scale: CGFloat) -> UIImage {
+        var result = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            guard drawing.strokes.contains(where: hasMask) else {
+                result = drawing.image(from: rect, scale: scale)
+                return
+            }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            format.opaque = false
+            result = UIGraphicsImageRenderer(size: rect.size, format: format).image { context in
+                let cg = context.cgContext
+                cg.translateBy(x: -rect.minX, y: -rect.minY)
+                var batch: [PKStroke] = []
+                func flush() {
+                    guard !batch.isEmpty else { return }
+                    PKDrawing(strokes: batch).image(from: rect, scale: scale).draw(in: rect)
+                    batch.removeAll(keepingCapacity: true)
+                }
+                for stroke in drawing.strokes {
+                    guard let mask = InkMask.visible(stroke) else {
+                        batch.append(stroke)
+                        continue
+                    }
+                    guard !mask.isEmpty else { continue }
+                    var transform = stroke.transform
+                    guard let pageMask = mask.copy(using: &transform) else { continue }
+                    let unmasked = InkMask.setting(nil, on: stroke)
+                    let overlap = rect.intersection(unmasked.renderBounds.insetBy(dx: -4, dy: -4))
+                        .intersection(pageMask.boundingBoxOfPath.insetBy(dx: -1, dy: -1))
+                    guard !overlap.isNull, !overlap.isEmpty else { continue }
+                    flush()
+                    // Aligner le sous-raster sur la grille du raster parent :
+                    // pas de déplacement subpixel ni de jointure supplémentaire.
+                    let x0 = floor((overlap.minX - rect.minX) * scale) / scale + rect.minX
+                    let y0 = floor((overlap.minY - rect.minY) * scale) / scale + rect.minY
+                    let x1 = ceil((overlap.maxX - rect.minX) * scale) / scale + rect.minX
+                    let y1 = ceil((overlap.maxY - rect.minY) * scale) / scale + rect.minY
+                    let region = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+                    guard !region.isEmpty else { continue }
+                    cg.saveGState()
+                    cg.addPath(pageMask)
+                    cg.clip(using: .winding)
+                    PKDrawing(strokes: [unmasked]).image(from: region, scale: scale).draw(in: region)
+                    cg.restoreGState()
+                }
+                flush()
+            }
+        }
+        return result
+    }
+}
+
 @MainActor
 enum InkEraser {
     static func coverage(_ points: [CGPoint], width: CGFloat) -> CGPath {
@@ -82,7 +164,7 @@ enum InkEraser {
         if GPenMarkerRenderer.supports(stroke) {
             return GPenMarkerRenderer.geometry(stroke).reduce(CGRect.null) { $0.union($1.boundingBoxOfPath) }
         }
-        return stroke.renderBounds
+        return MaskedInkRaster.bounds(stroke)
     }
 
     /// Tester la couverture réelle, pas seulement la boîte englobante.
@@ -93,7 +175,7 @@ enum InkEraser {
             }
         }
         guard !rect.isNull, !rect.isEmpty else { return false }
-        let scale = min(3, 384 / max(rect.width, rect.height))
+        let scale = min(8, 384 / max(rect.width, rect.height))
         guard scale.isFinite, scale > 0 else { return false }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -103,7 +185,7 @@ enum InkEraser {
             cg.translateBy(x: -rect.minX, y: -rect.minY)
             cg.addPath(coverage)
             cg.clip()
-            PKDrawing(strokes: [stroke]).image(from: rect, scale: scale).draw(in: rect)
+            MaskedInkRaster.image(PKDrawing(strokes: [stroke]), rect: rect, scale: scale).draw(in: rect)
         }
         guard let bitmap = image.cgImage, bitmap.width > 0, bitmap.height > 0 else { return false }
         let w = bitmap.width, h = bitmap.height
@@ -130,14 +212,10 @@ enum InkEraser {
         for stroke in drawing.strokes {
             let b = bounds(stroke)
             let priorMask = partial ? InkMask.visible(stroke) : nil
-            // Une découpe peut modifier les bounds PencilKit : conserver aussi
-            // l'étendue du masque local, y compris les fragments disjoints.
-            var candidate = b
-            if let priorMask {
-                let maskBounds = priorMask.boundingBoxOfPath.applying(stroke.transform)
-                if !maskBounds.isNull && !maskBounds.isInfinite { candidate = candidate.union(maskBounds) }
-            }
-            let overlap = candidate.intersection(zone)
+            // Les bounds sont dérivées de la géométrie intacte et du masque
+            // pour les traits natifs, ou de la couverture vectorielle réelle
+            // pour GPen Marker. Ne pas inclure les zones vides du masque.
+            let overlap = b.intersection(zone)
             // En partiel, soustraire la couverture géométrique de chaque trait qui
             // croise la zone, même si le raster PencilKit local ne détecte pas son alpha.
             // Le trait entier conserve son test de contact strict.
@@ -160,7 +238,15 @@ enum InkEraser {
                 kept.append(stroke)
                 continue
             }
-            let outer = CGPath(rect: b.insetBy(dx: -4, dy: -4).applying(inverse), transform: nil)
+            // Le contour de référence reste celui du trait original, même
+            // après une découpe. Transformer le chemin (et non sa bbox)
+            // préserve les rotations et les transformations non uniformes.
+            let full = bounds(InkMask.setting(nil, on: stroke))
+            guard !full.isNull, !full.isEmpty,
+                  let outer = CGPath(rect: full.insetBy(dx: -4, dy: -4), transform: nil).copy(using: &inverse) else {
+                kept.append(stroke)
+                continue
+            }
             let previous = priorMask ?? outer
             guard !previous.intersection(localCut, using: .winding).isEmpty else {
                 kept.append(stroke)
@@ -169,7 +255,12 @@ enum InkEraser {
             let visible = previous.subtracting(localCut, using: .winding)
             if InkMask.equal(previous, visible) { kept.append(stroke); continue }
             changed = true
-            if visible.isEmpty || CGPath(rect: candidate, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
+            // Le masque peut encore contenir des zones de papier. Supprimer
+            // le trait si sa totalité est certainement invisible, sans
+            // décider sur un échantillonnage raster de traits très fins.
+            if visible.isEmpty ||
+                visible.intersection(outer, using: .winding).isEmpty ||
+                CGPath(rect: b, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
             let edited = InkMask.setting(visible, on: stroke)
             // Comme à la validation d'un nouveau trait GPen T, stabiliser le
             // PKStroke modifié avant le prochain geste. Le test RG-123 rechargeait
@@ -178,9 +269,12 @@ enum InkEraser {
             let bytes = PKDrawing(strokes: [edited]).dataRepresentation()
             let next: PKStroke
             if let canonical = try? PKDrawing(data: bytes), canonical.strokes.count == 1,
-               let restored = canonical.strokes.first {
+               let restored = canonical.strokes.first,
+               InkMask.equal(visible, InkMask.visible(restored)) {
                 next = restored
             } else {
+                // Une normalisation qui perd/modifie le masque ne peut pas
+                // remplacer la découpe géométrique qui vient d'être validée.
                 next = edited
             }
             if GPenMarkerRenderer.supports(next), GPenMarkerRenderer.geometry(next).isEmpty { continue }

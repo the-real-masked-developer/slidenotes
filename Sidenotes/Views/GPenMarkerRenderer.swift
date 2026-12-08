@@ -60,9 +60,9 @@ enum GPenMarkerRenderer {
                         cg.fillPath()
                     }
                 } else {
-                    let r = s.renderBounds.insetBy(dx: -4, dy: -4)
+                    let r = MaskedInkRaster.bounds(s).insetBy(dx: -4, dy: -4)
                     guard r.width > 0, r.height > 0 else { continue }
-                    PKDrawing(strokes: [s]).image(from: r, scale: scale).draw(in: r)
+                    MaskedInkRaster.image(PKDrawing(strokes: [s]), rect: r, scale: scale).draw(in: r)
                 }
             }
         }
@@ -103,12 +103,9 @@ struct PageInkRaster {
 
     @MainActor static func make(_ drawing: PKDrawing, scale: CGFloat, pixelBudget: CGFloat = 12_000_000) -> Self? {
         guard !drawing.strokes.isEmpty else { return nil }
-        let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
+        let rect = MaskedInkRaster.bounds(drawing).insetBy(dx: -4, dy: -4)
         guard let resolution = effectiveResolution(rect: rect, scale: scale, pixelBudget: pixelBudget) else { return nil }
-        var image = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = drawing.image(from: rect, scale: resolution)
-        }
+        let image = MaskedInkRaster.image(drawing, rect: rect, scale: resolution)
         return .init(image: image, rect: rect, resolution: resolution)
     }
 
@@ -179,6 +176,7 @@ final class PageMarkerSource {
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
     private(set) var holdsObjectErasePresentation = false
+    private(set) var hasMaskedWriting = false
     @ObservationIgnored private var writing = PKDrawing()
     @ObservationIgnored private var lastDrawing: PKDrawing?
     @ObservationIgnored private var markers: PKDrawing?
@@ -189,7 +187,7 @@ final class PageMarkerSource {
     // pas invalider le corps SwiftUI de la page entière.
     private(set) var needsComposite = false
     private var requiresComposite: Bool {
-        experimentalMetal || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
+        experimentalMetal || hasMaskedWriting || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
     }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {
@@ -199,7 +197,7 @@ final class PageMarkerSource {
             }
             // Les anciens marqueurs PencilKit restent lisibles. Seule leur
             // couverture est rasterisée ; ils utilisent la même fusion finale.
-            let rect = stroke.renderBounds.insetBy(dx: -4, dy: -4)
+            let rect = MaskedInkRaster.bounds(stroke).insetBy(dx: -4, dy: -4)
             guard rect.width > 0, rect.height > 0, rect.width.isFinite, rect.height.isFinite else { return [] }
             let scale = min(3, 2048 / max(rect.width, rect.height))
             return [.raster(GPenMarkerRenderer.render([stroke], rect: rect, scale: scale), rect)]
@@ -262,6 +260,7 @@ final class PageMarkerSource {
         let ink = PKDrawing(strokes: opaque)
         if !EditorInkEquality.same(writing, ink) {
             writing = ink
+            hasMaskedWriting = opaque.contains(where: MaskedInkRaster.hasMask)
             if writingRaster != nil { writingRaster = nil }
             if writingTiles != nil { writingTiles = nil }
             if experimentalMetal, ink.strokes.isEmpty { inkRegions.reset() }
