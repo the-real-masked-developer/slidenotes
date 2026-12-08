@@ -79,15 +79,17 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     func start(generation: UInt64) {
         sessionQueue.async { [self] in
             dispatchPrecondition(condition: .onQueue(sessionQueue))
+            guard analysis.withLock({ $0.generation == generation }) else { return }
             if !configured { configure() }
+            guard analysis.withLock({ $0.generation == generation }) else { return }
             if configured, !session.isRunning { session.startRunning() }
-            let limits: ZoomLimits? = device.map {
+            let limits: ZoomLimits? = session.isRunning ? device.map {
                 ZoomLimits(minimum: $0.minAvailableVideoZoomFactor,
                            maximum: min($0.maxAvailableVideoZoomFactor, wideFactor * 15),
                            wide: wideFactor)
-            }
+            } : nil
             let ready = onReady
-            Task { @MainActor in ready(generation, limits) }
+            DispatchQueue.main.async { ready(generation, limits) }
         }
     }
 
@@ -195,7 +197,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
 
     private func deliver(_ request: UUID, _ data: Data?) {
         let callback = onPhoto
-        Task { @MainActor in callback(request, data) }
+        DispatchQueue.main.async { callback(request, data) }
     }
 }
 
@@ -216,8 +218,10 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
         let candidates = QuadDetector.detectLiveCandidates(in: buffer)
+        guard accepts(generation: state.generation, epoch: state.epoch) else { return }
         let callback = onFrame
-        Task { @MainActor in callback(state.generation, state.epoch, candidates) }
+        // Une seule file d'origine : préserver l'ordre des observations.
+        DispatchQueue.main.async { callback(state.generation, state.epoch, candidates) }
     }
 
     /// Empreinte de la diapo : luminosité moyenne de 24 × 16 cases dans sa zone (plan de luminance de l'image).

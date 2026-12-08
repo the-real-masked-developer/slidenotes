@@ -4,6 +4,39 @@ import CoreGraphics
 @testable import Sidenotes
 
 final class Swift6MigrationTests: XCTestCase {
+    func testM03CameraAnalysisRejectsOldEpochsWithoutStartingHardware() {
+        let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _ in },
+                                             onPhoto: { _, _ in })
+        XCTAssertFalse(pipeline.accepts(generation: 0, epoch: 0))
+        pipeline.setAnalysis(generation: 1, paused: false, continuous: true)
+        XCTAssertTrue(pipeline.accepts(generation: 1, epoch: 1))
+        pipeline.setAnalysis(generation: 1, paused: false, continuous: true)
+        XCTAssertTrue(pipeline.accepts(generation: 1, epoch: 1), "Transition identique : pas d'invalidation")
+        pipeline.setAnalysis(generation: 1, paused: true, continuous: true)
+        XCTAssertFalse(pipeline.accepts(generation: 1, epoch: 1))
+        XCTAssertFalse(pipeline.accepts(generation: 1, epoch: 2))
+        pipeline.setAnalysis(generation: 1, paused: false, continuous: true)
+        XCTAssertFalse(pipeline.accepts(generation: 1, epoch: 1))
+        XCTAssertTrue(pipeline.accepts(generation: 1, epoch: 3))
+        pipeline.setAnalysis(generation: 2, paused: false, continuous: true)
+        XCTAssertFalse(pipeline.accepts(generation: 1, epoch: 3))
+        XCTAssertTrue(pipeline.accepts(generation: 2, epoch: 4))
+        XCTAssertNil(pipeline.currentSignature(), "Nouvelle session : aucun résultat ancien")
+    }
+
+    func testM03CameraUnavailableCaptureReturnsOriginalRequest() async {
+        let request = UUID()
+        let received: Bool = await withCheckedContinuation { continuation in
+            let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _ in },
+                onPhoto: { id, data in
+                    continuation.resume(returning: id == request && data == nil)
+                })
+            // Sans session matérielle : le résultat doit libérer le déclencheur.
+            pipeline.capture(request: request, angle: 90, flashRaw: 0)
+        }
+        XCTAssertTrue(received)
+    }
+
     @MainActor
     func testM03PDFPresentationAndExportLoadersPreserveGeometry() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

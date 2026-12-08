@@ -67,6 +67,11 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Cycle de vie
 
     func attach(_ layer: AVCaptureVideoPreviewLayer) {
+        if previewLayer !== layer {
+            rotationObservation?.invalidate()
+            rotationObservation = nil
+            rotationCoordinator = nil
+        }
         previewLayer = layer
         setupRotationIfPossible()
     }
@@ -74,9 +79,9 @@ final class CameraService: NSObject, ObservableObject {
     func start() {
         guard !wantsSession else { return }
         wantsSession = true
+        sessionGeneration &+= 1
         detectionPaused = false
         resetTracking()
-        sessionGeneration &+= 1
         updateAnalysis()
         let generation = sessionGeneration
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -102,6 +107,7 @@ final class CameraService: NSObject, ObservableObject {
         detectionPaused = true
         activePhotoID = nil
         pendingShotSignature = nil
+        zoomLimits = nil
         isCapturing = false
         motion.stopGyroUpdates()
         pipeline.stop()
@@ -176,7 +182,7 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     private func handleLive(_ candidates: [Quad]) {
-        guard wantsSession, !detectionPaused, let layer = previewLayer else { return }
+        guard wantsSession, !detectionPaused, zoomLimits != nil, let layer = previewLayer else { return }
         let now = CACurrentMediaTime()
         guard !candidates.isEmpty else {
             // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).

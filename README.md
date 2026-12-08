@@ -1068,3 +1068,5 @@ Correction des frontières de concurrence des caches, de l'export et des menus, 
 Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compatibles. Le moteur visible reste inchangé pendant la migration.
 
 - Migration Swift 6 (candidat non livré) : séparation de la caméra matérielle et de l'interface, correction des notifications de galerie. Validation iPad nécessaire.
+
+- Migration Swift 6 : protection des retours vidéo/capture obsolètes lors de la reprise, tests supplémentaires (candidat non livré).
