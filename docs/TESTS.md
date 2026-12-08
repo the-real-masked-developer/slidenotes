@@ -954,3 +954,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M08.2 (08/12) : les tests Metal M02/M04/M05 et M06/M07 restent inchangés ; budget CPU M08 isolé du profil système. Vérifier annulation entre encodage et soumission, refus thermique/Pencil, aucun réemploi du command buffer ou allocator avant feedback, parité visuelle sur appareil. Compilation arm64 Swift 6 et XCTest requis.
 
 - M08.3 : testM08MaskedPreparationRetainsExactFragmentBounds vérifie le masque et les empreintes exactes, préparation partagée entre deux tuiles. Tester retour de visibilité, arrière-plan et réouverture : aucun calque remonté ne doit se déclarer prêt sur la foi d'un ancien reçu. Aucun test historique retiré.
+
+- M09 : RG-123/RG-126 conservent leurs gestes, probes, seuils et vérification de réouverture ; remplacer uniquement le raster natif brut par MaskedInkRaster (contrat RG-130). M02/M04/M06 inchangés. Nouveau test M09 : comparaison des mêmes traits reconstruits, refus de modification transform/couleur/graine/masque. CI exacte requise.

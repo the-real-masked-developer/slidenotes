@@ -216,3 +216,5 @@
 - M08 : trait traversant plusieurs tuiles, masque transformé, découpe répétée RG-130, identité et pixels M07. Quota global de calques et mémoire, refus et repli visible, libération après fermeture et pression. Annuler pendant encodage avant commit, ne pas réutiliser allocator/texture avant feedback. Contrôler absence de calques Metal hors admissibilité, zéro polling, profil mémoire/thermique et parité A/B ; mesurer via Instruments.
 
 - M08.3 : même empreinte masquée et sous-raster aligné RG-130 ; une préparation par trait. Démontage/remontage Metal : repli immédiatement disponible avant le reçu du nouveau montage. Relevés mémoire événementiels premier travail/fin d'activité, transitions et avertissements, aucune surveillance périodique.
+
+- M09 : réexécuter M02/M04/M06, RG-123/126/130, mutations de couleur, masque, géométrie, graine et ordre. Vérifier aucune réutilisation pour un état opaque ou groupe de rendu ; sauvegarde, undo et export préservés.

@@ -241,7 +241,9 @@ final class PageMarkerSource {
         if holdingObjectErase && !holdsObjectErasePresentation { holdsObjectErasePresentation = true }
         // Un dessin identique ne requiert pas de nouveau raster, sauf lors
         // de l'entrée en composition. Ne pas perdre cette transition.
-        if let lastDrawing, EditorInkEquality.same(lastDrawing, drawing) {
+        if let lastDrawing, EditorInkEquality.sameRendering(lastDrawing.strokes, drawing.strokes) {
+            // Conserver la version canonique reçue même si le raster est identique.
+            self.lastDrawing = drawing
             if needsComposite != requiresComposite { refresh() }
             return
         }
@@ -252,13 +254,13 @@ final class PageMarkerSource {
             else { opaque.append(stroke) }
         }
         let nextMarkers = PKDrawing(strokes: marks)
-        if markers.map({ !EditorInkEquality.same($0, nextMarkers) }) ?? true {
+        if markers.map({ !EditorInkEquality.sameRendering($0.strokes, marks) }) ?? true {
             // Un ajout strictement en fin de dessin ne change pas les anciens
             // masques, couleurs, transforms ni l'ordre. Comparaison exacte,
             // jamais un hash approximatif. Undo, gomme et modifications
             // non additives gardent le chemin intégral de référence.
             if let previous = markers, previous.strokes.count < marks.count,
-               EditorInkEquality.same(previous, PKDrawing(strokes: Array(marks.prefix(previous.strokes.count)))) {
+               EditorInkEquality.sameRendering(previous.strokes, marks.prefix(previous.strokes.count)) {
                 appendedFrom = (markerRevision, paints.count)
                 paints.append(contentsOf: Self.prepare(Array(marks.dropFirst(previous.strokes.count))))
             } else {
@@ -270,7 +272,7 @@ final class PageMarkerSource {
             committedCount = marks.count
         }
         let ink = PKDrawing(strokes: opaque)
-        if !EditorInkEquality.same(writing, ink) {
+        if !EditorInkEquality.sameRendering(writing.strokes, opaque) {
             writing = ink
             hasMaskedWriting = opaque.contains(where: MaskedInkRaster.hasMask)
             if writingRaster != nil { writingRaster = nil }

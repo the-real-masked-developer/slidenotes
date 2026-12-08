@@ -634,7 +634,9 @@ final class PageCompositionTests: XCTestCase {
             drawing = try PKDrawing(data: next.drawing.dataRepresentation())
             XCTAssertEqual(drawing.strokes.count, 1)
             erased.append(x)
-            let image = drawing.image(from: area, scale: 1)
+            // RG-130 : le raster présenté applique explicitement le masque.
+            // Le raster PencilKit brut ne constitue plus la référence des fragments.
+            let image = MaskedInkRaster.image(drawing, rect: area, scale: 1)
             for hole in erased { XCTAssertLessThan(try pixel(image, x: hole)[3], 0.03) }
             XCTAssertGreaterThan(try pixel(image, x: 35)[3], 0.5)
             XCTAssertGreaterThan(try pixel(image, x: 210)[3], 0.5)
@@ -683,7 +685,7 @@ final class PageCompositionTests: XCTestCase {
             XCTAssertFalse(source.writingRaster?.image === raster)
             let live = try XCTUnwrap(state.drawing(on: page))
             XCTAssertTrue(source.matchesCommittedDrawing(live))
-            let image = live.image(from: area, scale: 1)
+            let image = MaskedInkRaster.image(live, rect: area, scale: 1)
             for x in probes.prefix(index + 1) {
                 XCTAssertLessThan(try pixel(image, x: x)[3], 0.03, "Pixel effacé à x=\(x)")
             }
@@ -691,7 +693,7 @@ final class PageCompositionTests: XCTestCase {
         }
         let final = try XCTUnwrap(state.drawing(on: page))
         let reopened = try PKDrawing(data: final.dataRepresentation())
-        let image = reopened.image(from: area, scale: 1)
+        let image = MaskedInkRaster.image(reopened, rect: area, scale: 1)
         for x in probes { XCTAssertLessThan(try pixel(image, x: x)[3], 0.03) }
         XCTAssertGreaterThan(try pixel(image, x: 150)[3], 0.5)
     }

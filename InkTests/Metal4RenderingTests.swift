@@ -482,6 +482,27 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testM09RenderingEqualityRejectsChangedMaskAndGeometry() throws {
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 20, y: 30), 0, 4), (CGPoint(x: 100, y: 30), 0.1, 4)], created: Date())
+        let first = PKDrawing(strokes: [stroke])
+        let second = PKDrawing(strokes: [stroke])
+        XCTAssertTrue(EditorInkEquality.sameRendering(first.strokes, second.strokes))
+        var moved = stroke
+        moved.transform = CGAffineTransform(translationX: 1, y: 0)
+        XCTAssertFalse(EditorInkEquality.sameRendering(first.strokes, [moved]))
+        var recolored = stroke
+        recolored.ink = PKInk(stroke.ink.inkType, color: .red)
+        XCTAssertFalse(EditorInkEquality.sameRendering(first.strokes, [recolored]))
+        var reseeded = stroke
+        reseeded.randomSeed &+= 1
+        XCTAssertFalse(EditorInkEquality.sameRendering(first.strokes, [reseeded]))
+        let cut = InkEraser.erase(first, coverage: InkEraser.coverage([CGPoint(x: 60, y: 30)], width: 10), partial: true)
+        XCTAssertTrue(cut.changed)
+        XCTAssertFalse(EditorInkEquality.sameRendering(first.strokes, cut.drawing.strokes))
+    }
+
+    @MainActor
     func testM02MarkerPreparationKeepsExactCommittedPrefix() throws {
         let source = PageMarkerSource()
         func marker(_ y: CGFloat) -> PKStroke {

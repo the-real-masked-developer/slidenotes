@@ -47,7 +47,7 @@ final class RegionalInkRasterCache {
             return value
         }
         if sameScale, let current = index, old.count <= strokes.count,
-           EditorInkEquality.same(previous, PKDrawing(strokes: Array(strokes.prefix(old.count)))) {
+           EditorInkEquality.sameRendering(old, strokes.prefix(old.count)) {
             next = current
             guard let changed = next.append((old.count..<strokes.count).map { preparation($0).bounds }) else { reset(); return nil }
             dirty = changed
@@ -66,8 +66,7 @@ final class RegionalInkRasterCache {
                     let same: Bool
                     if let cached = comparisons[pair] { same = cached }
                     else {
-                        same = EditorInkEquality.same(PKDrawing(strokes: prior.map { old[$0] }),
-                                                      PKDrawing(strokes: members.map { strokes[$0] }))
+                        same = EditorInkEquality.sameRendering(prior.map { old[$0] }, members.map { strokes[$0] })
                         comparisons[pair] = same
                     }
                     if !same { dirty.insert(key) }
