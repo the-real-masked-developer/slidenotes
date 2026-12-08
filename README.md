@@ -207,7 +207,7 @@ Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, 
 - **Dès la création, depuis la bibliothèque** : **＋ › Nouveau cours avec diapos** (ou appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier*, ou *Nouveau carnet › Type de carnet › Cours avec diapos*). Choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
 - **Ou plus tard** : dans le carnet, **⋯ › Carnet › Mode cours…** (c'est aussi là qu'on choisit le rôle de l'appareil au début du cours).
 - **Sur l'iPad qui reçoit :** ouvre ton carnet, choisis **Mode cours › J'écris, les diapos arrivent › Commencer le cours**. Le bouton Mode cours indique l'état de la réception. Le carnet reste sur l'iPad.
-- **Sur l'iPhone qui photographie : Mode photo.** Depuis l'accueil ou l'appui long sur l'icône Sidenotes, choisis **Photographier vers un autre appareil**, puis sélectionne l'appareil affiché. Au premier jumelage, compare le code sur les deux écrans et confirme sur chacun ; valide le carnet de destination. La caméra s'ouvre. Tu peux reprendre le dernier carnet hors connexion, sans l'avoir dans ta bibliothèque iPhone. Les nouvelles photos restent dans une file locale jusqu'à confirmation de leur sauvegarde sur l'iPad. Une reconnexion au même carnet ne demande pas de nouveau code. **Photographier dans un carnet local** reste disponible, ainsi que l'appui long sur un carnet de cours.
+- **Sur l'iPhone qui photographie : Mode photo.** Depuis l'accueil ou l'appui long sur l'icône Sidenotes, choisis **Photographier vers un autre appareil**, puis sélectionne l'appareil affiché. Au premier jumelage, compare le code sur les deux écrans et confirme sur chacun ; valide le carnet de destination. La caméra s'ouvre. Tu peux reprendre le dernier carnet hors connexion, sans l'avoir dans ta bibliothèque iPhone. Les nouvelles photos restent dans une file locale jusqu'à confirmation de leur sauvegarde sur l'iPad. Une reconnexion au même carnet ne demande pas de nouveau code. La session réseau est reconstruite à la réouverture après verrouillage ; le carnet et les photos en attente restent associés. La caméra ne capture pas pendant le verrouillage. **Photographier dans un carnet local** reste disponible, ainsi que l'appui long sur un carnet de cours.
 
 **1. Comment tu travailles ?** (choix propre à chaque appareil)
 
@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | RG-124 — Reprise réseau après verrouillage, conservation de la destination et de la file ; validation physique nécessaire. |
 | 08/12/2026 | #85 — Mode photo déporté : envoi direct iPhone–iPad, carnet exclusivement sur l'iPad possible, jumelage chiffré une fois, file persistante et confirmation durable. Ancienne caméra locale conservée. Validation physique nécessaire. |
 | 08/12/2026 | RG-119 à 123 : papier propre à chaque page, retour à l'outil précédent après une page clavier, réordre préservant la page active, ciblage sous la barre fixe et découpes partielles successives. Gestes de sélection clavier Apple inchangés. Validation iPad requise. |
 | 08/12/2026 | RG-117/118 : moins de recalculs inutiles pendant l'écriture et le surlignage ; conservation du bitmap lorsque le zoom ne change pas sa résolution réelle. Qualité des traits et réglages inchangés, autonomie à mesurer sur iPad. |

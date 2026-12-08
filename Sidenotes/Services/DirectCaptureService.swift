@@ -42,6 +42,8 @@ final class DirectCaptureService {
     @ObservationIgnored private var idleWait: Task<Void, Never>?
     @ObservationIgnored private var selectedPeer: UUID?
     @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private var browsingRequested = false
+    @ObservationIgnored private var foreground = true
     @ObservationIgnored private weak var receiver: NotebookEditorModel?
     private var ownID: UUID? {
         let name = "capture.direct.identity"
@@ -75,6 +77,11 @@ final class DirectCaptureService {
         stop()
         guard let id = ownID, model.lectureTemplate != nil else { status = "Carnet ou identité indisponible"; return }
         receiver = model; receiverDoc = model.docID; deliveredCount = 0
+        if foreground { startListener(id: id) }
+        else { status = "Réception suspendue" }
+    }
+
+    private func startListener(id: UUID) {
         let run = generation
         do {
             let l = try NWListener(using: parameters())
@@ -104,7 +111,7 @@ final class DirectCaptureService {
             listener = l
             status = "Recherche de connexion directe…"
             l.start(queue: .global(qos: .utility))
-        } catch { status = error.localizedDescription; receiverDoc = nil; receiver = nil }
+        } catch { status = error.localizedDescription }
     }
 
     func stopReceiving(notebook: UUID) {
@@ -115,9 +122,15 @@ final class DirectCaptureService {
         stop()
         guard ownID != nil else { status = "Identité indisponible"; return }
         deliveredCount = 0
+        browsingRequested = true
         destination = remembered
         selectedPeer = destination?.device
         refreshCount()
+        if foreground { startBrowser() }
+        else { status = "Connexion suspendue" }
+    }
+
+    private func startBrowser() {
         let run = generation
         let b = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: parameters())
         b.stateUpdateHandler = { [weak self] state in
@@ -139,6 +152,12 @@ final class DirectCaptureService {
                        let id = UUID(uuidString: name), id != self.ownID {
                         byID[id] = Peer(id: id, endpoint: result.endpoint)
                     }
+                }
+                if let selected = self.selectedPeer,
+                   self.peers.contains(where: { $0.id == selected }), byID[selected] == nil,
+                   self.channel != nil {
+                    self.stopConnection()
+                    self.status = "Appareil hors ligne · reprise automatique"
                 }
                 self.peers = byID.values.sorted { $0.id.uuidString < $1.id.uuidString }
                 self.tryReconnect()
@@ -224,12 +243,45 @@ final class DirectCaptureService {
         connected = false; pairing = nil; offeredDestination = nil
         pairAnswer = nil; destinationAnswer = nil
     }
-    func stop() {
+    /// La suspension arrête le transport, pas la destination ni la file durable.
+    private func stopTransport() {
         generation = UUID(); stopConnection()
         browser?.cancel(); browser = nil
         listener?.cancel(); listener = nil
+        peers = []
+    }
+
+    func setForeground(_ active: Bool) {
+        guard foreground != active else { return }
+        foreground = active
+        if !active {
+            stopTransport()
+            if browsingRequested || receiverDoc != nil { status = "Connexion suspendue · reprise automatique" }
+        } else { resumeTransport() }
+    }
+
+    func reconnectNow() {
+        guard browsingRequested || receiverDoc != nil else { return }
+        if browsingRequested, selectedPeer == nil { selectedPeer = destination?.device }
+        stopTransport()
+        if foreground { resumeTransport() }
+    }
+
+    private func resumeTransport() {
+        if browsingRequested {
+            refreshCount()
+            startBrowser()
+        } else if let receiver, receiverDoc == receiver.docID, receiver.lectureTemplate != nil,
+                  let id = ownID {
+            startListener(id: id)
+        }
+    }
+
+    func stop() {
+        stopTransport()
+        browsingRequested = false
         receiver = nil; receiverDoc = nil
-        peers = []; selectedPeer = nil
+        selectedPeer = nil
         destination = nil; pendingCount = 0
         status = "Prêt"
         if !hasUnsavedCapture { captureError = nil }

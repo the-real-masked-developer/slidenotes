@@ -32,6 +32,7 @@ struct SidenotesApp: App {
                     BackupManager.shared.store = store
                     LocalShareServer.shared.store = store       // partage avec le PC (si activé, app ouverte)
                     LocalShareServer.shared.setForeground(scenePhase == .active)
+                    DirectCaptureService.shared.setForeground(scenePhase != .background)
                     #if targetEnvironment(macCatalyst)
                     MacSelfTest.startShareTestIfRequested(store: store)   // seulement pour la vérification sur GitHub
                     #endif
@@ -51,6 +52,7 @@ struct SidenotesApp: App {
                         BackupManager.shared.flush()
                     case .background:
                         LocalShareServer.shared.setForeground(false)
+                        DirectCaptureService.shared.setForeground(false)
                         BackupManager.shared.flush()
                         SettingsMirror.save()
                     case .active:
@@ -58,6 +60,7 @@ struct SidenotesApp: App {
                         if store.openNotebookID == nil { store.load() }
                         BackupManager.shared.resumePending()
                         LocalShareServer.shared.setForeground(true)
+                        DirectCaptureService.shared.setForeground(true)
                         Task { await AppUpdater.shared.checkIfNeeded() }
                     default: break
                     }

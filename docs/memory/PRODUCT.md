@@ -100,3 +100,7 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 
 - 08/12/2026 — #85 confirmé par l'utilisateur : remplacer le transport du mode cours « Je photographie seulement / J'écris, les diapos arrivent » par la capture directe, sans carnet sur l'iPhone, sans bibliothèque partagée ni réseau commun. UX : caméra déportée prioritaire dans Mode photo, jumelage explicite unique puis reconnexion automatique au même carnet, affichage de la destination et des envois confirmés ; capture continue même hors connexion avec file durable, reprise et déduplication. L'iPad conserve la disposition et le traitement des diapos et ne doit pas quitter la page pendant l'écriture. Préserver la caméra locale, les modèles de cours et la synchro de bibliothèque facultative. Le mode Mac historique de demande ponctuelle reste hors périmètre.
+
+
+### 08/12/2026 — Retours photo et gomme
+Gomme partielle répétée sur plume encore en échec après RG-123. Capture : reconnexion automatique après verrouillage indépendant, réessai manuel et liste appareils depuis caméra de cours ; contraste segments et destination, fond modal opaque, Auto, bouton validation en haut à droite, déclencheur centré portrait / droite iPad paysage, Sélection absente hors cours. Configuration commune carnet/création, accueil raccourci de jumelage vers carnet existant. Nom et icône explicites. Préserver données, cadres et file durable.
