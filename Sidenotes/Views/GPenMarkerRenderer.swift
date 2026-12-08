@@ -149,17 +149,32 @@ final class PageMarkerSource {
     private(set) var markerViewport: CGRect = .null
     private(set) var markerWorkAllowed = true
     func setMarkerVisible(_ value: Bool, viewport: CGRect = .null) {
-        if markerVisible != value { markerVisible = value }
+        if markerVisible != value {
+            markerVisible = value
+            updateExperimentalInteraction()
+        }
         if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
+    }
+    func updateExperimentalInteraction() {
+        if experimentalMetal {
+            RenderEnergyScheduler.shared.setInteraction(interactionID, active: markerVisible && !markerWorkAllowed)
+        }
+    }
+    func endExperimentalInteraction() {
+        if experimentalMetal { RenderEnergyScheduler.shared.setInteraction(interactionID, active: false) }
     }
     private func refreshMarkerWork() {
         let allowed = active.isEmpty && previewRaster == nil && erasure == nil
-        if allowed != markerWorkAllowed { markerWorkAllowed = allowed }
+        if allowed != markerWorkAllowed {
+            markerWorkAllowed = allowed
+            updateExperimentalInteraction()
+        }
     }
     private(set) var active: [Paint] = []
     private(set) var writingRaster: PageInkRaster?
     private(set) var writingTiles: [InkRasterTile]?
-    @ObservationIgnored private let inkRegions = RegionalInkRasterCache()
+    @ObservationIgnored private lazy var inkRegions = RegionalInkRasterCache()
+    @ObservationIgnored private let interactionID = UUID()
     private(set) var previewRaster: PageInkRaster?
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
@@ -249,7 +264,7 @@ final class PageMarkerSource {
             writing = ink
             if writingRaster != nil { writingRaster = nil }
             if writingTiles != nil { writingTiles = nil }
-            if ink.strokes.isEmpty { inkRegions.reset() }
+            if experimentalMetal, ink.strokes.isEmpty { inkRegions.reset() }
         }
         refresh()
     }

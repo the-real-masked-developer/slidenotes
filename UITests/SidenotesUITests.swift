@@ -240,7 +240,7 @@ final class SidenotesUITests: XCTestCase {
     }
 
     /// RG-13, CLA-05 : en grosse taille, le texte déborde sur la page suivante sans rien perdre.
-    func testKeyboardOverflowKeepsEverything() {
+    @MainActor func testKeyboardOverflowKeepsEverything() {
         XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
         let textTool = app.buttons["Texte"].firstMatch
         if !textTool.isSelected { textTool.tap() }
@@ -256,8 +256,7 @@ final class SidenotesUITests: XCTestCase {
         // Ferme le panneau en touchant la page (le coin bas-gauche, c'est le clavier à l'écran).
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let hittable = NSPredicate(format: "isHittable == true")
-        expectation(for: hittable, evaluatedWith: editor)
-        waitForExpectations(timeout: 5)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: editor)], timeout: 5), .completed)
         editor.tap()
         let words = (1...30).map { "mot\($0)" }
         for chunk in stride(from: 0, to: words.count, by: 10) {
@@ -269,7 +268,7 @@ final class SidenotesUITests: XCTestCase {
         // Le report sur la page suivante se termine : on attend le texte complet (au plus 10 s) au lieu de 4 s fixes.
         // Lecture sur un instantané de l'écran : une zone recréée pendant le report ne fait pas échouer l'attente.
         let app = self.app!
-        waitUntil(10) {
+        @MainActor func snapshotMatches() -> Bool {
             guard let root = try? app.snapshot() else { return false }
             var editors: [XCUIElementSnapshot] = []
             func walk(_ node: XCUIElementSnapshot) {
@@ -281,6 +280,10 @@ final class SidenotesUITests: XCTestCase {
                 .map { ($0.value as? String) ?? "" }.joined()
                 .replacingOccurrences(of: "\u{200B}", with: "")
             return text == expected
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while !snapshotMatches(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         shot("page-clavier-debordement")
         let all = app.textViews.matching(identifier: "keyboard.editor").allElementsBoundByIndex
@@ -321,18 +324,14 @@ final class SidenotesUITests: XCTestCase {
         // Vérifier le comportement avant d'appeler le service de capture du
         // simulateur : un timeout de capture ne doit pas masquer l'assertion.
         XCTAssertTrue(waitEnabled(undo, true, timeout: 25), "ANN-01 : le trait réel active Annuler")
-        XCTContext.runActivity(named: "ANN-01 — trait vérifié, capture") { _ in
-            shot("carnet-trait")
-        }
+        shot("carnet-trait")
         undo.tap()
         let redo = app.buttons["editor.redo"]
         let undone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == NO"), object: undo)
         let redoAvailable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == YES"), object: redo)
         XCTAssertEqual(XCTWaiter.wait(for: [undone, redoAvailable], timeout: 5), .completed,
                        "ANN-01 : plus rien à annuler et Rétablir disponible après le seul trait")
-        XCTContext.runActivity(named: "ANN-01 — annulation vérifiée, capture") { _ in
-            shot("carnet-apres-annuler")
-        }
+        shot("carnet-apres-annuler")
         redo.tap()
         XCTAssertTrue(waitEnabled(undo, true, timeout: 5), "ANN-01 : le trait est revenu")
     }
@@ -378,14 +377,12 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(pen.isSelected, "Le stylo est l'outil actif")
         pen.tap()
         let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: undo)
-        waitForExpectations(timeout: 5)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: gone, object: undo)], timeout: 5), .completed)
         shot("barre-flottante-masquee")
         pen.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "BAR-01 : réaffichée au 2e toucher")
         pen.tap()
-        expectation(for: gone, evaluatedWith: undo)
-        waitForExpectations(timeout: 5)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: gone, object: undo)], timeout: 5), .completed)
         app.buttons["Gomme"].firstMatch.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "BAR-02 : un autre outil réaffiche sa barre")
         shot("barre-flottante-gomme")

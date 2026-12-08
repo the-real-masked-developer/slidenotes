@@ -74,7 +74,7 @@ final class Metal4FactorBackend {
         if let admitted { permit = admitted }
         else { permit = try await RenderEnergyScheduler.shared.acquire(.maintenance) }
         defer { if admitted == nil { RenderEnergyScheduler.shared.release(permit) } }
-        guard RenderEnergyScheduler.shared.owns(permit) else { throw Failure.cancelled }
+        guard RenderEnergyScheduler.shared.maySubmit(permit) else { throw Failure.cancelled }
         guard !busy else { throw Failure.busy }
         try Task.checkCancellation()
         func identity(_ texture: any MTLTexture) -> ObjectIdentifier {

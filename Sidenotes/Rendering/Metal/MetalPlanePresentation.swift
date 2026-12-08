@@ -300,7 +300,6 @@ struct MetalPlanePresentation<Fallback: View>: View {
 @MainActor
 struct MetalInkOverlay: View {
     let source: PageMarkerSource
-    @State private var interactionID = UUID()
 
     var body: some View {
         GeometryReader { _ in
@@ -327,10 +326,8 @@ struct MetalInkOverlay: View {
                 }
             }
         }
-        .onChange(of: source.markerVisible && !source.markerWorkAllowed, initial: true) { _, active in
-            RenderEnergyScheduler.shared.setInteraction(interactionID, active: active)
-        }
-        .onDisappear { RenderEnergyScheduler.shared.setInteraction(interactionID, active: false) }
+        .onAppear { source.updateExperimentalInteraction() }
+        .onDisappear { source.endExperimentalInteraction() }
         .allowsHitTesting(false)
     }
 }

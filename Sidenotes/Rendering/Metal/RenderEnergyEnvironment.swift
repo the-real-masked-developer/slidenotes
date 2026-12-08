@@ -61,7 +61,13 @@ final class RenderEnergyEnvironment {
         MarkerSurfaceBudget.drawables.setLimit(next.drawableBytes)
         MetalBufferPool.shared.setIdleLimit(next.idlePoolBytes)
         RenderEnergyScheduler.shared.setEnvironmentAllowed(next.allowed)
-        if profile != next { profile = next }
+        if profile != next {
+            if MarkerSurfaceBudget.shared.bytes > next.surfaceBytes ||
+                MarkerSurfaceBudget.drawables.bytes > next.drawableBytes {
+                pressureEpoch &+= 1
+            }
+            profile = next
+        }
     }
 }
 #endif

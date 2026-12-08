@@ -204,3 +204,5 @@
 - M05 : comparaison Normal/Metal après réouverture, plume seule sur page vierge, aperçu, dernier trait effacé, retour tardif GPU, images au premier plan, surligneur sur image/PDF/texte, masque partiel, undo/redo, couleur et alpha, zoom, mémoire/thermique, absence de drawable au repos. Vérifier sur appareil compatible le repli sans image obsolète, et mesurer énergie/latence. Pas d'activation par défaut.
 
 - M06.1 : comparaison de traits opaques natif/Metal, ajouts séparés/chevauchants, pression/tilt, traits traversant une jointure et coords négatives, gomme/undo et dernier trait, cache saturé/repli, zoom ; mesurer coût CPU initial et incrémental. Aucun geste ne doit faire double travail GPU/CPU.
+
+- M06 : tests de tuiles inchangées, ajout/suppression/undo, jointures, fallback exact, pool : aucune réutilisation avant dernier propriétaire/reçu GPU ; admission avant préparation, annulation et thermique avant soumission ; visibilité réelle, mémoire basse, mode économie, suspension et reprise. Comparaison A/B sur iPad réel, aucune activation par défaut si régression.

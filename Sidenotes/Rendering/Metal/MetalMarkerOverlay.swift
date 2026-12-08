@@ -40,8 +40,18 @@ struct MetalMarkerOverlay: View {
                             MetalPlanePresentation(request: request,
                                 visible: source.markerViewport.intersects(r),
                                 allowsNewWork: showTiles && source.markerWorkAllowed) {
-                                if showTiles, let image = cache.image(for: tile, scale: snapshot.scene.scale) {
-                                    Image(uiImage: image.image).resizable()
+                                if showTiles {
+                                    if let image = cache.image(for: tile, scale: snapshot.scene.scale) {
+                                        Image(uiImage: image.image).resizable()
+                                    } else {
+                                        // Un format CGImage refusé ne peut faire disparaître
+                                        // les marques. Le Canvas natif est rogné à la tuile.
+                                        PageMarkerOverlay(paints: source.paints, dark: dark, applyFinalBlend: false)
+                                            .frame(width: geometry.size.width, height: geometry.size.height)
+                                            .offset(x: -r.minX, y: -r.minY)
+                                            .frame(width: r.width, height: r.height, alignment: .topLeading)
+                                            .clipped()
+                                    }
                                 }
                             }
                             .frame(width: r.width, height: r.height)

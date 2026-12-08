@@ -72,6 +72,13 @@ final class RenderEnergyScheduler {
 
     func owns(_ permit: UUID) -> Bool { queue.current?.id == permit }
 
+    /// Une transition thermique ou un contact Pencil peut arriver pendant
+    /// l'acquisition asynchrone d'un drawable. Refuser avant soumission.
+    func maySubmit(_ permit: UUID) -> Bool {
+        guard let current = queue.current, current.id == permit, environmentAllowed else { return false }
+        return current.priority == .interactive || interactions.isEmpty
+    }
+
     func acquire(_ priority: RenderEnergyQueue.Priority) async throws -> UUID {
         try Task.checkCancellation()
         let id = UUID()

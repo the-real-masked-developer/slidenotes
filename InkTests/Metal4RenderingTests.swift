@@ -6,6 +6,52 @@ import UIKit
 
 final class Metal4RenderingTests: XCTestCase {
     @MainActor
+    func testM06PoolDoesNotRecycleLiveBufferAndReusesReleasedStorage() throws {
+        #if targetEnvironment(simulator)
+        let budget = MarkerSurfaceBudget(limit: 100)
+        var lease: MarkerSurfaceBudget.Lease? = try XCTUnwrap(budget.acquire(80))
+        budget.setLimit(40)
+        XCTAssertEqual(lease?.bytes, 80)
+        XCTAssertNil(budget.acquire(1))
+        lease = nil
+        XCTAssertEqual(budget.bytes, 0)
+        XCTAssertNotNil(budget.acquire(40))
+        #else
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory else { return }
+        let pool = MetalBufferPool()
+        pool.setIdleLimit(16_384)
+        defer { pool.setIdleLimit(0) }
+        var first: MetalBufferPool.Allocation? = try XCTUnwrap(pool.acquire(device: device, bytes: 4096))
+        let firstID = ObjectIdentifier(try XCTUnwrap(first).buffer)
+        let second = try XCTUnwrap(pool.acquire(device: device, bytes: 4096))
+        XCTAssertNotEqual(firstID, ObjectIdentifier(second.buffer))
+        XCTAssertEqual(pool.reuseCount, 0)
+        first = nil
+        let reused = try XCTUnwrap(pool.acquire(device: device, bytes: 4096))
+        XCTAssertEqual(ObjectIdentifier(reused.buffer), firstID)
+        XCTAssertEqual(pool.reuseCount, 1)
+        withExtendedLifetime(second) {}
+        #endif
+    }
+
+    @MainActor
+    func testM06GlobalAdmissionStopsBeforeSubmissionOnContact() async throws {
+        let scheduler = RenderEnergyScheduler()
+        let permit = try await scheduler.acquire(.maintenance)
+        XCTAssertTrue(scheduler.maySubmit(permit))
+        let interaction = UUID()
+        scheduler.setInteraction(interaction, active: true)
+        XCTAssertFalse(scheduler.maySubmit(permit))
+        scheduler.release(permit)
+        scheduler.setInteraction(interaction, active: false)
+        let next = try await scheduler.acquire(.maintenance)
+        scheduler.setEnvironmentAllowed(false)
+        XCTAssertFalse(scheduler.maySubmit(next))
+        scheduler.release(next)
+    }
+
+    @MainActor
     func testM06RegionalInkAppendAndErasePreserveUnchangedTiles() throws {
         func stroke(_ x: CGFloat) -> PKStroke {
             GPenTEngine.makeStroke(type: .pen, color: .black,

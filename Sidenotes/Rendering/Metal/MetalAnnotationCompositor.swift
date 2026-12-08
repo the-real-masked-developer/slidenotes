@@ -67,13 +67,13 @@ final class MetalAnnotationCompositor {
     func present(layer: CAMetalLayer, size: CGSize, clear: MTLClearColor,
                  items: [Item], admitted: UUID, stillCurrent: () -> Bool,
                  presented: @escaping @Sendable () -> Void) async throws {
-        guard RenderEnergyScheduler.shared.owns(admitted) else { throw Failure.obsolete }
+        guard RenderEnergyScheduler.shared.maySubmit(admitted) else { throw Failure.obsolete }
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
         let acquisition = MetalDrawableAcquisition(layer: layer)
         guard let receipt = await acquisition.acquire() else { throw Failure.unavailable }
         try Task.checkCancellation()
-        guard stillCurrent() else { throw Failure.obsolete }
+        guard stillCurrent(), RenderEnergyScheduler.shared.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
         let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         residency.addAllocation(drawable.texture)
