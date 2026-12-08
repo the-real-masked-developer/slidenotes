@@ -91,29 +91,73 @@ extension NotebookCanvas.Coordinator {
             cells[id] = nil
             model.releaseImages(for: id)
         }
-        let center = CGPoint(x: (scroll.contentOffset.x + scroll.bounds.width / 2) / z,
-                             y: (scroll.contentOffset.y + scroll.bounds.height / 2) / z)
-        DispatchQueue.main.async { [model] in model.updateCurrentPage(center: center) }
+        scheduleCurrentPageUpdate()
+    }
+
+    /// Coalescer : jamais de centre capturé avant un réordre, un zoom ou une
+    /// demande de défilement. Les écritures Observation restent hors layout UIKit.
+    func scheduleCurrentPageUpdate() {
+        guard !viewportUpdateScheduled else { return }
+        viewportUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.viewportUpdateScheduled = false
+            guard let scroll = self.scroll, !self.baking, self.programmaticScrollToken == nil,
+                  self.layoutRevision == self.model.layoutRevision,
+                  self.scrollToken == (self.model.scrollRequest?.token ?? 0) else { return }
+            let center = PageLayoutIndex.viewportCenter(offset: scroll.contentOffset,
+                viewport: scroll.bounds.size, occludedTop: self.occludedHeaderHeight,
+                zoom: self.effectiveZoom)
+            self.model.updateCurrentPage(center: center)
+        }
+    }
+
+    var occludedHeaderHeight: CGFloat {
+        guard let scroll else { return 0 }
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        return min(max(headerBottom - frame.minY, 0), scroll.bounds.height)
     }
 
     private func scaled(_ r: CGRect) -> CGRect {
         CGRect(x: r.minX * zoom, y: r.minY * zoom, width: r.width * zoom, height: r.height * zoom)
     }
 
-    func scroll(to index: Int) {
-        guard let scroll, model.pageIDs.indices.contains(index), let frame = model.pageFrame(index) else { return }
-        let z = effectiveZoom
-        let animated = !(model.tool == .text && model.richFocus?.page == model.pageIDs[index])
-        if model.layoutHorizontal {
-            let x = frame.minX * z - scroll.contentInset.left
-            let maxX = max(scroll.contentSize.width - scroll.bounds.width + scroll.contentInset.right, -scroll.contentInset.left)
-            scroll.setContentOffset(CGPoint(x: min(max(x, -scroll.contentInset.left), maxX), y: -scroll.contentInset.top),
-                                    animated: animated)
-        } else {
-            let y = frame.minY * z - scroll.contentInset.top + 8
-            let maxY = max(scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom, -scroll.contentInset.top)
-            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(y, -scroll.contentInset.top), maxY)), animated: animated)
+    func scroll(to page: UUID, token: Int) {
+        guard programmaticScrollToken == token else { return }
+        guard let scroll, let index = model.indexOfPage(page), let frame = model.pageFrame(index) else {
+            programmaticScrollToken = nil
+            scheduleCurrentPageUpdate()
+            return
         }
+        let z = effectiveZoom
+        // Une page petite à l'écran est centrée ; une grande conserve l'ancrage en haut.
+        let animated = !(model.tool == .text && model.richFocus?.page == page)
+        let offset: CGPoint
+        if model.layoutHorizontal {
+            let x = frame.width * z < scroll.bounds.width
+                ? frame.midX * z - scroll.bounds.width / 2
+                : frame.minX * z - scroll.contentInset.left
+            let maxX = max(scroll.contentSize.width - scroll.bounds.width + scroll.contentInset.right, -scroll.contentInset.left)
+            offset = CGPoint(x: min(max(x, -scroll.contentInset.left), maxX), y: -scroll.contentInset.top)
+        } else {
+            let height = scroll.bounds.height - occludedHeaderHeight
+            let y = frame.height * z < height
+                ? frame.midY * z - (occludedHeaderHeight + scroll.bounds.height) / 2
+                : frame.minY * z - scroll.contentInset.top + 8
+            let maxY = max(scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom, -scroll.contentInset.top)
+            offset = CGPoint(x: scroll.contentOffset.x, y: min(max(y, -scroll.contentInset.top), maxY))
+        }
+        let moves = hypot(offset.x - scroll.contentOffset.x, offset.y - scroll.contentOffset.y) > 0.5
+        scroll.setContentOffset(offset, animated: animated && moves)
+        if !animated || !moves {
+            programmaticScrollToken = nil
+            scheduleCurrentPageUpdate()
+        }
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        programmaticScrollToken = nil
+        scheduleCurrentPageUpdate()
     }
 
 }

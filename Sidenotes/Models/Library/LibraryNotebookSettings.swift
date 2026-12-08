@@ -10,7 +10,9 @@ extension LibraryStore {
     /// Type de page par défaut du carnet : utilisé par toutes les nouvelles pages.
     func setDefaultPaperStyle(_ paper: PaperStyle, for docID: UUID) {
         guard let i = index(docID), documents[i].defaultPaper != paper.rawValue else { return }
-        documents[i].defaultPaper = paper.rawValue
+        var next = documents[i]
+        next.rememberPaperForNewPages(paper)
+        documents[i] = next
         persist(i)
     }
 

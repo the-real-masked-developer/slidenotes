@@ -24,8 +24,10 @@ final class EditorLayoutController {
 
     func replaceOrder(_ ids: [UUID]) {
         guard ids != pageIDs else { return }
+        let active = pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil
         idIndex = PageIDIndex(ids)
         pageIDs = ids
+        if let active, let next = idIndex[active], next != currentPage { currentPage = next }
     }
 
     func index(of id: UUID) -> Int? {

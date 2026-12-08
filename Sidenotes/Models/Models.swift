@@ -861,3 +861,19 @@ extension CGRect {
         return applying(t)
     }
 }
+
+
+extension ScanDocument {
+    /// Figer les anciens papiers implicites avant de modifier le modèle des futures pages.
+    /// Les pages déjà explicites, notamment clavier, ne changent jamais.
+    mutating func rememberPaperForNewPages(_ paper: PaperStyle) {
+        guard defaultPaper != paper.rawValue else { return }
+        let previous = defaultPaper.flatMap(PaperStyle.init(rawValue:)) ?? .defaultStyle
+        for i in slides.indices where slides[i].paper == nil {
+            // Les anciens carnets clavier sont réparés à l'ouverture. Une page
+            // non clavier encore implicite ne doit pas devenir éditable par surprise.
+            slides[i].paper = (previous == .keyboard ? PaperStyle.lined : previous).rawValue
+        }
+        defaultPaper = paper.rawValue
+    }
+}

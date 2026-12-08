@@ -105,6 +105,7 @@ extension NotebookEditorModel {
     func movePages(_ ids: Set<UUID>, relativeTo target: UUID, after: Bool) {
         let active = currentPageID
         saveNow()
+        guard !inkReadBlocked, !store.hasPendingWrites(for: docID) else { return }
         guard store.moveSlides(ids, relativeTo: target, after: after, in: docID) else { return }
         reload()
         if let active, let index = indexOfPage(active) { scrollTo(index) }
@@ -131,10 +132,14 @@ extension NotebookEditorModel {
 
     func setPaper(_ paper: PaperStyle?, tone: PaperTone? = nil, for id: UUID) {
         saveNow()
-        if let paper { store.setDefaultPaperStyle(paper, for: docID) }   // toutes les nouvelles pages suivent
+        // Le stockage fixe le papier des autres pages et le nouveau défaut
+        // dans une seule mutation, puis écrit uniquement les changements.
         store.setPaper(paper, tone: tone, page: id, in: docID)
         reload()
-        if paper == .keyboard { startTyping(on: id) }
+        if currentPageID == id {
+            if paper == .keyboard { startTyping(on: id) }
+            else { updatePageTool() }
+        }
     }
 
     /// Après une modification externe (scan, texte de la diapo, IA…).

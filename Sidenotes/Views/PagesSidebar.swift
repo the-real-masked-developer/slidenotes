@@ -62,7 +62,7 @@ struct PagesSidebar: View {
                     .onPreferenceChange(ThumbFramesKey.self) { next in
                         // Figer les références pendant le geste : les offsets des voisins
                         // ne doivent pas déplacer les cibles au calcul suivant.
-                        if dragID == nil { frames = next }
+                        if dragID == nil && frames != next { frames = next }
                     }
                     .overlay(alignment: .topLeading) { dropIndicator }
                 }
@@ -136,8 +136,16 @@ struct PagesSidebar: View {
                 let moving = movingIDs(id)
                 guard ReorderMath.movingIDs(ids, selected: moving, target: target.id, after: target.after) != ids else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(Motion.snappy) {
-                    model.movePages(moving, relativeTo: target.id, after: target.after)
+                // La projection animée des miniatures est déjà terminée.
+                // Ne pas réordonner les hôtes UIKit et persister le carnet
+                // dans la transaction du recognizer qui vient de se terminer.
+                let editor = model
+                DispatchQueue.main.async {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        editor.movePages(moving, relativeTo: target.id, after: target.after)
+                    }
                 }
             }
     }

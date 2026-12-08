@@ -259,9 +259,31 @@ extension NotebookEditorModel {
         if kept.length != m.length { tv.attributedText = kept }
     }
 
+    /// Navigation : ne pas ouvrir automatiquement le clavier pendant le défilement.
+    /// La conversion explicite ou un toucher dans le texte demande le focus.
+    func updatePageTool() {
+        guard let next = keyboardPageTool.transition(isKeyboard: currentIsKeyboard, tool: tool) else { return }
+        if next == tool {
+            // Le mode Texte d'une page ordinaire peut être un choix explicite.
+            if !currentIsKeyboard {
+                flushPendingRichEdit?()
+                richFocus = nil
+                activeTextView?.resignFirstResponder()
+                activeRichPage = nil
+                flushRichText()
+            }
+            return
+        }
+        let pencilReturn = previousTool
+        tool = next
+        previousTool = pencilReturn
+    }
+
     /// Nouvelle page clavier : on passe directement en écriture au clavier.
     func startTyping(on page: UUID) {
-        tool = .text
+        guard page == currentPageID, slide(page)?.isKeyboard == true else { return }
+        updatePageTool()
+        if tool != .text { tool = .text }
         requestRichFocus(page, location: richText(page).length)
     }
 

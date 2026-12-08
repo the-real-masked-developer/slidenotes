@@ -11,7 +11,7 @@ extension EditorScreen {
         AnyView(
             ZStack(alignment: .top) {
                 Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-                NotebookCanvas(model: model, topInset: chromeHeight + 10,
+                NotebookCanvas(model: model, topInset: chromeHeight + 10, headerBottom: headerHeight,
                                blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                                toolOptionsOpen: showToolOptions,
                                hoverEnabled: scenePhase == .active && !showPhotoCamera && !showCapture

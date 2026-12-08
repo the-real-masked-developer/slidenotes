@@ -5,6 +5,7 @@ import PencilKit
 struct NotebookCanvas: UIViewRepresentable {
     let model: NotebookEditorModel
     var topInset: CGFloat
+    var headerBottom: CGFloat
     var blocksInk: Bool = false
     var toolOptionsOpen = false
     var hoverEnabled = true
@@ -137,6 +138,7 @@ struct NotebookCanvas: UIViewRepresentable {
     func updateUIView(_ scroll: NotebookScrollView, context: Context) {
         let c = context.coordinator
         c.topInset = topInset
+        c.headerBottom = headerBottom
         c.blocksInk = blocksInk
         c.toolOptionsOpen = toolOptionsOpen
         c.hoverEnabled = hoverEnabled
@@ -153,7 +155,13 @@ struct NotebookCanvas: UIViewRepresentable {
         }
         if let req = model.scrollRequest, req.token != c.scrollToken {
             c.scrollToken = req.token
-            DispatchQueue.main.async { c.scroll(to: req.index) }
+            if model.pageIDs.indices.contains(req.index) {
+                let page = model.pageIDs[req.index]
+                c.programmaticScrollToken = req.token
+                DispatchQueue.main.async { [weak c] in c?.scroll(to: page, token: req.token) }
+            } else {
+                c.programmaticScrollToken = nil
+            }
         }
         c.layout()
         c.refreshHover()

@@ -7,6 +7,7 @@ extension NotebookCanvas.Coordinator {
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { container }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        programmaticScrollToken = nil
         cancelErase()
         pagePullArmed = false
         model.pullProgress = 0

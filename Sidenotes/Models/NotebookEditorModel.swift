@@ -171,6 +171,7 @@ final class NotebookEditorModel {
         }
     }
     @ObservationIgnored var previousTool: EditorTool = .pen
+    @ObservationIgnored var keyboardPageTool = KeyboardPageToolState()
     var penStyle: PenStyle {
         get { toolPreferences.penStyle }
         set { toolPreferences.penStyle = newValue }

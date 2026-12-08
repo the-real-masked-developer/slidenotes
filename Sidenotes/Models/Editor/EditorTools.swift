@@ -92,3 +92,21 @@ enum LassoShape: String, CaseIterable, Identifiable {
     var label: String { self == .freehand ? "Libre" : "Rectangle" }
     var icon: String { self == .freehand ? "lasso" : "rectangle.dashed" }
 }
+
+
+/// Mode texte imposé par une page clavier, distinct du choix explicite de l'outil Texte.
+/// Une suite de pages clavier ne remplace jamais l'outil de retour.
+struct KeyboardPageToolState {
+    private(set) var returnTool: EditorTool?
+
+    mutating func transition(isKeyboard: Bool, tool: EditorTool) -> EditorTool? {
+        if isKeyboard {
+            guard returnTool == nil else { return nil }
+            returnTool = tool
+            return .text
+        }
+        guard let restore = returnTool else { return nil }
+        returnTool = nil
+        return restore
+    }
+}

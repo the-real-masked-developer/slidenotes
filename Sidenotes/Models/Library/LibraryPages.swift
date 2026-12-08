@@ -374,8 +374,14 @@ extension LibraryStore {
 
     func setPaper(_ paper: PaperStyle?, tone: PaperTone?, page slideID: UUID, in docID: UUID) {
         guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
-        if let paper { documents[i].slides[j].paper = paper.rawValue }
-        if let tone { documents[i].slides[j].tone = tone.rawValue }
+        var next = documents[i]
+        if let paper {
+            next.rememberPaperForNewPages(paper)
+            next.slides[j].paper = paper.rawValue
+        }
+        if let tone { next.slides[j].tone = tone.rawValue }
+        guard next != documents[i] else { return }
+        documents[i] = next
         persist(i)
     }
 

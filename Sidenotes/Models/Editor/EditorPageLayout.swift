@@ -66,9 +66,17 @@ extension NotebookEditorModel {
         return layout.visibleIndices(in: rect, pinned: pinned)
     }
 
-    func updateCurrentPage(center: CGPoint) { layout.updateCurrentPage(center: center) }
+    func updateCurrentPage(center: CGPoint) {
+        let previous = currentPageID
+        layout.updateCurrentPage(center: center)
+        if previous != currentPageID { updatePageTool() }
+    }
 
-    func scrollTo(_ index: Int) { layout.scroll(to: index) }
+    func scrollTo(_ index: Int) {
+        guard pageIDs.indices.contains(index) else { return }
+        layout.scroll(to: index)
+        updatePageTool()
+    }
 
     /// Encre de chaque page, sélection en cours comprise (coordonnées de page).
     func splitDrawing() -> [UUID: PKDrawing] {

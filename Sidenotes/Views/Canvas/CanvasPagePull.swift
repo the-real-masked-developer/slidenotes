@@ -16,6 +16,7 @@ extension NotebookCanvas.Coordinator {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        programmaticScrollToken = nil
         pagePullArmed = !baking && !scrollView.isZooming && !scrollView.isZoomBouncing
             && scrollView.pinchGestureRecognizer?.state != .began
             && scrollView.pinchGestureRecognizer?.state != .changed

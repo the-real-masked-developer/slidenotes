@@ -38,7 +38,7 @@ extension LibraryStore {
         // Page « Écriture clavier » marquée comme telle (sinon la zone d'écriture au clavier ne s'ouvrait pas).
         var firstPage = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full, enhance: false,
                               text: "", ocrText: "", createdAt: .now, version: 0,
-                              paper: paper == .keyboard ? paper.rawValue : nil,
+                              paper: paper.rawValue,
                               landscape: landscape ? true : nil)
         if let lectureTemplate {
             firstPage.lecture = lectureTemplate

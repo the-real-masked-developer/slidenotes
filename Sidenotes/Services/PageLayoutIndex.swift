@@ -68,3 +68,13 @@ struct PageThumbnailRevisions {
         revisions.removeAll(keepingCapacity: true)
     }
 }
+
+
+extension PageLayoutIndex {
+    static func viewportCenter(offset: CGPoint, viewport: CGSize, occludedTop: CGFloat, zoom: CGFloat) -> CGPoint {
+        let top = min(max(occludedTop, 0), max(viewport.height, 0))
+        let z = max(zoom, 0.01)
+        return CGPoint(x: (offset.x + viewport.width / 2) / z,
+                       y: (offset.y + (top + viewport.height) / 2) / z)
+    }
+}

@@ -39,6 +39,9 @@ extension NotebookCanvas {
         var layoutRevision: Int
         var scrollToken = 0
         var topInset: CGFloat = 0
+        var headerBottom: CGFloat = 0
+        var viewportUpdateScheduled = false
+        var programmaticScrollToken: Int?
         var blocksInk = false
         /// Échelle d'affichage des pages (en dehors d'un pincement en cours).
         var zoom: CGFloat = 1
