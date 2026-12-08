@@ -72,6 +72,10 @@ final class Metal4FactorBackend {
         guard !operations.isEmpty else { return }
         guard !busy else { throw Failure.busy }
         try Task.checkCancellation()
+        func identity(_ texture: any MTLTexture) -> ObjectIdentifier {
+            if let buffer = texture.buffer { return ObjectIdentifier(buffer) }
+            return ObjectIdentifier(texture)
+        }
         var inputs: Set<ObjectIdentifier> = [], outputs: Set<ObjectIdentifier> = []
         for job in operations {
             let textures = [job.base, job.delta, job.output]
@@ -79,9 +83,9 @@ final class Metal4FactorBackend {
                 $0.height == job.output.height }), job.base.usage.contains(.shaderRead),
                 job.delta.usage.contains(.shaderRead), job.output.usage.contains(.shaderWrite)
                 else { throw Failure.invalidTexture }
-            inputs.insert(ObjectIdentifier(job.base))
-            inputs.insert(ObjectIdentifier(job.delta))
-            guard outputs.insert(ObjectIdentifier(job.output)).inserted else { throw Failure.aliasedTexture }
+            inputs.insert(identity(job.base))
+            inputs.insert(identity(job.delta))
+            guard outputs.insert(identity(job.output)).inserted else { throw Failure.aliasedTexture }
         }
         guard inputs.isDisjoint(with: outputs) else { throw Failure.aliasedTexture }
 

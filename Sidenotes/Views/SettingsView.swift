@@ -59,6 +59,11 @@ struct SettingsView: View {
                     Text(tab.summary)
                 }
                 if tab == .pages { PenInputSection() }
+                #if !targetEnvironment(simulator)
+                if tab == .pages, #available(iOS 26.0, macCatalyst 26.0, *) {
+                    ExperimentalMetalSettingsSection()
+                }
+                #endif
                 if tab == .pages { KeyboardWritingSection() }
                 if tab == .pages { PhotoTextSection() }
                 if tab == .app {

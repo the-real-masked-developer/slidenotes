@@ -198,3 +198,5 @@
 - M03 : caches UI isolés, export transféré sans cache partagé, contrôles médias inchangés, annulation, menus iPad sur MainActor, mêmes seuils du cache de mesures. Les contrôles Metal 4 physiques ne sont pas remplacés par des assertions simulateur ; conserver tous les tests historiques et Swift 6 complet.
 
 - M03.3 : caméra auto/manuelle, démarrage/stop rapide, changement d'autorisation, verrouillage/reprise, capture tardive, galerie ouverte/fermée, rotation/zoom/focus, nouvelle diapo après échec, déduplication et ACK. Vérifier que Vision reste hors MainActor et cadence inchangée.
+
+- M04 : A/B rendu natif/Metal activé sur iPad compatible ; traits auto-recouverts, intersections, plusieurs marques, clair/sombre, transparence image, PDF et bords de tuiles, masques, gomme répétée et handoff, undo/redo, zoom/pinch, scroll rapide, arrière-plan et pression mémoire, budget plein. Vérifier aucune soumission au repos et aucune publication d'une révision ancienne. Capturer Power Profiler + GPU/CPU/RSS/p95 sur mêmes carnets, sans gain présumé. Repli natif et export inchangés.

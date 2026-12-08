@@ -1072,3 +1072,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Migration Swift 6 : protection des retours vidéo/capture obsolètes lors de la reprise, tests supplémentaires (candidat non livré).
 
 - Migration Metal 4 (candidat non livré) : surfaces graphiques partagées, budget mémoire global, facteurs de surlignage et index de zones modifiées. Validation nécessaire avant activation.
+
+- Migration Metal 4 : option expérimentale dans Réglages > Pages pour comparer le surlignage incrémental et le rendu natif. Désactivée par défaut avant validation sur iPad, avec repli automatique. Aucun changement de carnet.

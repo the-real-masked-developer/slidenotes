@@ -37,7 +37,7 @@ struct EditorPageView: View {
                     PageObjectsLayer(content: raw, plane: 2)
                 }
                 .overlay {
-                    PageCompositedMarkers(source: source, dark: prepared.tone.isDark)
+                    PageCompositedMarkers(source: source, pageID: pageID, dark: prepared.tone.isDark)
                 }
                 .compositingGroup()
         } else {
@@ -157,9 +157,22 @@ private struct PageCompositedInk: View {
 @MainActor
 private struct PageCompositedMarkers: View {
     let source: PageMarkerSource
+    let pageID: UUID
     let dark: Bool
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
+        } else {
+            nativeOverlay
+        }
+        #else
+        nativeOverlay
+        #endif
+    }
+
+    private var nativeOverlay: some View {
         PageMarkerOverlay(paints: source.paints, dark: dark,
                           erasure: source.erasure, activePaints: source.active)
     }

@@ -66,6 +66,9 @@ final class Metal4RenderingTests: XCTestCase {
         var actual = [Float16](repeating: 0, count: 4)
         actual.withUnsafeMutableBytes { output.getBytes($0.baseAddress!, bytesPerRow: 8, from: region, mipmapLevel: 0) }
         XCTAssertEqual(actual, [0.25, 0.25, 0.75, 1])
+        try await backend.compose([.init(base: base, delta: delta, output: output, dark: true)])
+        actual.withUnsafeMutableBytes { output.getBytes($0.baseAddress!, bytesPerRow: 8, from: region, mipmapLevel: 0) }
+        XCTAssertEqual(actual, [0.75, 1, 1, 1])
 
         let renderer = try XCTUnwrap(Metal4TileRenderer())
         let key = RenderTileAddress(page: UUID(), scene: UUID(), tile: .init(x: 0, y: 0))
@@ -91,6 +94,28 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertNil(renderer.texture(for: key))
         #endif
     }
+
+    #if !targetEnvironment(simulator)
+    @MainActor
+    func testM04SharedSurfaceKeepsBudgetUntilImageReleased() async throws {
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = Metal4FactorBackend.shared, backend.device.hasUnifiedMemory else { return }
+        let budget = MarkerSurfaceBudget(limit: 4 * 1024 * 1024)
+        var surface: MarkerSharedSurface? = try XCTUnwrap(MarkerSharedSurface(device: backend.device, width: 64, height: 64, budget: budget))
+        XCTAssertTrue(try XCTUnwrap(surface).rasterize { context in
+            context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        })
+        var image: CGImage? = try XCTUnwrap(surface?.image())
+        let bytes = budget.bytes
+        XCTAssertGreaterThan(bytes, 0)
+        surface = nil
+        XCTAssertEqual(budget.bytes, bytes)
+        withExtendedLifetime(image) {}
+        image = nil
+        XCTAssertEqual(budget.bytes, 0)
+    }
+    #endif
 
     @MainActor
     func testM02MarkerPreparationKeepsExactCommittedPrefix() throws {

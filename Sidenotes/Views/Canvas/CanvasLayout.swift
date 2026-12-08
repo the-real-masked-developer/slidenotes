@@ -63,8 +63,9 @@ extension NotebookCanvas.Coordinator {
     func updateVisiblePages(placeCells: Bool) {
         guard let scroll, let container else { return }
         let z = max(effectiveZoom, 0.01)
-        let visibleRect = CGRect(x: scroll.contentOffset.x / z, y: scroll.contentOffset.y / z,
-                                 width: scroll.bounds.width / z, height: scroll.bounds.height / z).insetBy(dx: -400, dy: -400)
+        let viewport = CGRect(x: scroll.contentOffset.x / z, y: scroll.contentOffset.y / z,
+                              width: scroll.bounds.width / z, height: scroll.bounds.height / z)
+        let visibleRect = viewport.insetBy(dx: -400, dy: -400)
         var visible = Set<UUID>()
         for i in model.visiblePageIndices(in: visibleRect) {
             guard model.pageIDs.indices.contains(i) else { continue }
@@ -84,8 +85,11 @@ extension NotebookCanvas.Coordinator {
                 cell.place(frame: scaled(frame), pageSize: frame.size, zoom: zoom)
                 setInk(cell.ink)
             }
+            // Pas de travail Metal sur les pages seulement préchargées.
+            cell.markerSource.setMarkerVisible(frame.intersects(viewport))
         }
         for (id, cell) in cells where !visible.contains(id) {
+            cell.markerSource.setMarkerVisible(false)
             if erasing?.page == id { cancelErase() }
             cell.removeFromSuperview()
             cells[id] = nil

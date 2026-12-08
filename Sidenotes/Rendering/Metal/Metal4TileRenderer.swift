@@ -8,14 +8,14 @@ import Metal
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 final class Metal4TileRenderer {
-    struct Resource {
+    @MainActor struct Resource {
         let texture: any MTLTexture
         let surface: MarkerSharedSurface?
         init(_ texture: any MTLTexture) { self.texture = texture; surface = nil }
         init(_ surface: MarkerSharedSurface) { self.texture = surface.texture; self.surface = surface }
         var cost: Int { surface?.byteCost ?? texture.allocatedSize }
     }
-    struct Entry {
+    @MainActor struct Entry {
         let version: UInt64
         let resource: Resource
         var texture: any MTLTexture { resource.texture }
@@ -30,7 +30,7 @@ final class Metal4TileRenderer {
 
     enum Failure: Error { case missingBase, invalidTexture, budget, inactive }
 
-    private struct Cached {
+    @MainActor private struct Cached {
         let entry: Entry
         var touched: UInt64
         var cost: Int { entry.resource.cost }

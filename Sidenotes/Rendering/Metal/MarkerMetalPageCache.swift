@@ -1,0 +1,272 @@
+#if !targetEnvironment(simulator)
+import SwiftUI
+import CoreGraphics
+import CoreFoundation
+import Metal
+import Observation
+
+/// Identité du facteur VALIDÉ ; aucune dépendance au trait en cours.
+@available(iOS 26.0, macCatalyst 26.0, *)
+struct MarkerMetalScene: Equatable {
+    let page: UUID
+    let size: CGSize
+    let scale: CGFloat
+    let dark: Bool
+    let revision: UInt64
+
+    func sameGeometry(as other: Self) -> Bool {
+        page == other.page && size == other.size && scale == other.scale && dark == other.dark
+    }
+}
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor @Observable
+final class MarkerMetalPageCache {
+    struct Snapshot {
+        let scene: MarkerMetalScene
+        let images: [MarkerFactorImage]
+    }
+    private struct Request {
+        let scene: MarkerMetalScene
+        let paints: [PageMarkerSource.Paint]
+        let appendedFrom: (revision: UInt64, index: Int)?
+        let serial: UInt64
+    }
+    private enum Failure: Error { case unavailable, invalidGeometry, budget, incomplete, obsolete }
+
+    private(set) var snapshot: Snapshot?
+    @ObservationIgnored private var renderer: Metal4TileRenderer?
+    @ObservationIgnored private var sceneID = UUID()
+    @ObservationIgnored private var index = MarkerTileIndex()
+    @ObservationIgnored private var committedPaints: [PageMarkerSource.Paint] = []
+    @ObservationIgnored private var images: [RenderTile: (version: UInt64, image: MarkerFactorImage)] = [:]
+    @ObservationIgnored private var previousScene: MarkerMetalScene?
+    @ObservationIgnored private var pending: Request?
+    @ObservationIgnored private var serial: UInt64 = 0
+    @ObservationIgnored private var worker: Task<Void, Never>?
+
+    func currentImages(for scene: MarkerMetalScene) -> [MarkerFactorImage]? {
+        guard let snapshot, snapshot.scene == scene else { return nil }
+        return snapshot.images
+    }
+
+    /// Une seule tâche par page, créée par les événements. Si un geste
+    /// démarre, ne pas lancer de travail secondaire. Garder la présentation
+    /// validée tant que sa révision est exacte.
+    func schedule(scene: MarkerMetalScene, paints: [PageMarkerSource.Paint],
+                  appendedFrom: (revision: UInt64, index: Int)?,
+                  eligible: Bool, allowsWork: Bool) {
+        guard eligible, !paints.isEmpty else { suspend(); return }
+        guard allowsWork else {
+            if pending != nil || worker != nil {
+                serial &+= 1
+                pending = nil
+            }
+            return
+        }
+        guard snapshot?.scene != scene else { return }
+        serial &+= 1
+        pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial)
+        if worker == nil {
+            worker = Task(priority: .utility) { [weak self] in await self?.drain() }
+        }
+    }
+
+    func suspend() {
+        serial &+= 1
+        pending = nil
+        snapshot = nil
+        resetResources()
+    }
+
+    private func resetResources() {
+        renderer?.setActive(false)
+        renderer = nil
+        previousScene = nil
+        index = MarkerTileIndex()
+        committedPaints.removeAll()
+        images.removeAll()
+        sceneID = UUID()
+    }
+
+    private func drain() async {
+        defer { worker = nil }
+        while let request = pending {
+            pending = nil
+            do {
+                try await build(request)
+            } catch {
+                // Ne jamais présenter une scène incomplète. Aucun retry
+                // automatique : attendre un nouvel événement utilisateur.
+                if snapshot?.scene != request.scene { snapshot = nil }
+                resetResources()
+            }
+        }
+    }
+
+    private func build(_ request: Request) async throws {
+        let scene = request.scene
+        guard request.serial == serial, scene.scale.isFinite, scene.scale > 0 else { throw Failure.obsolete }
+        let width = ceil(scene.size.width * scene.scale), height = ceil(scene.size.height * scene.scale)
+        guard width.isFinite, height.isFinite, width > 0, height > 0, width <= 16384, height <= 16384,
+              let grid = RenderTileGrid(width: Int(width), height: Int(height)) else { throw Failure.invalidGeometry }
+        let sameGeometry = previousScene?.sameGeometry(as: scene) == true
+        if !sameGeometry { resetResources() }
+        guard let target = renderer ?? Metal4TileRenderer() else { throw Failure.unavailable }
+        renderer = target
+        var next = sameGeometry ? index : MarkerTileIndex()
+        let canAppend = sameGeometry && request.appendedFrom?.revision == previousScene?.revision &&
+            request.appendedFrom?.index == next.count && next.count <= request.paints.count
+        let first = canAppend ? next.count : 0
+        if !canAppend { next = MarkerTileIndex() }
+        let bounds = request.paints.dropFirst(first).map(Self.bounds)
+        guard let added = next.append(bounds, grid: grid, scale: scene.scale) else { throw Failure.invalidGeometry }
+
+        // Budget prévisionnel avant allocation, y compris les rangées alignées.
+        // On ne diminue pas arbitrairement la résolution pour faire tenir la page.
+        let alignment = target.device.minimumLinearTextureAlignment(for: .rgba16Float)
+        guard alignment > 0, alignment <= 65536 else { throw Failure.budget }
+        let row = ((grid.edge * 8 + alignment - 1) / alignment) * alignment
+        let maxTileBytes = row * grid.edge
+        guard next.byTile.count <= (24 * 1024 * 1024) / maxTileBytes else { throw Failure.budget }
+
+        let occupied = Set(next.byTile.keys)
+        let identity = sceneID
+        func address(_ tile: RenderTile) -> RenderTileAddress {
+            .init(page: scene.page, scene: identity, tile: tile)
+        }
+        target.setVisible(Set(occupied.map(address)))
+        let dirty: Set<RenderTile>
+        if canAppend {
+            dirty = added
+        } else if sameGeometry {
+            // Gomme/undo : comparer les couvertures et l'ordre exacts par
+            // tuile. Reconstruire seulement les tuiles dont le contenu diffère.
+            dirty = Set(occupied.filter { tile in
+                let old = index.byTile[tile] ?? [], new = next.byTile[tile] ?? []
+                guard old.count == new.count else { return true }
+                return zip(old, new).contains { pair in
+                    !Self.samePaint(committedPaints[pair.0], request.paints[pair.1])
+                }
+            })
+        } else { dirty = occupied }
+        target.invalidate(Set(dirty.map(address)))
+        for key in Array(images.keys) where !occupied.contains(key) || dirty.contains(key) {
+            images.removeValue(forKey: key)
+        }
+
+        // Nombre de lots borné par la demande ; un défaut de budget ou une
+        // éviction qui rend le résultat incomplet déclenche le repli, pas une boucle.
+        var remaining = occupied.count + 1
+        while target.hasWork {
+            guard request.serial == serial, remaining > 0 else { throw Failure.obsolete }
+            remaining -= 1
+            let accepted = try await target.renderPending(maxTiles: 2) { key, _, oldVersion in
+                guard let pixels = grid.rect(for: key.tile), let members = next.byTile[key.tile] else {
+                    throw Failure.invalidGeometry
+                }
+                let appendMembers = members.filter { $0 >= first }
+                let append = canAppend && oldVersion != nil && !appendMembers.isEmpty
+                let selected = append ? appendMembers : members
+                guard let factor = MarkerSharedSurface(device: target.device, width: Int(pixels.width), height: Int(pixels.height)),
+                      Self.rasterize(factor, pixels: pixels, scale: scene.scale, dark: scene.dark,
+                                     paints: request.paints, indices: selected) else { throw Failure.unavailable }
+                if append, let oldVersion {
+                    guard let output = MarkerSharedSurface(device: target.device, width: Int(pixels.width),
+                                                           height: Int(pixels.height)) else { throw Failure.budget }
+                    return .append(baseVersion: oldVersion, delta: .init(factor), output: .init(output), dark: scene.dark)
+                }
+                return .replace(.init(factor))
+            }
+            guard request.serial == serial, !accepted.isEmpty else { throw Failure.obsolete }
+            // Un lot supplémentaire n'est lancé que s'il reste de vraies
+            // tuiles à calculer. Donner la priorité aux événements UI.
+            await Task.yield()
+        }
+        guard request.serial == serial else { throw Failure.obsolete }
+        var result: [MarkerFactorImage] = []
+        result.reserveCapacity(occupied.count)
+        for tile in occupied.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) {
+            guard let entry = target.texture(for: address(tile)), let pixels = grid.rect(for: tile) else {
+                throw Failure.incomplete
+            }
+            if let cached = images[tile], cached.version == entry.version {
+                result.append(cached.image)
+                continue
+            }
+            guard let surface = entry.resource.surface, let cg = surface.image() else { throw Failure.unavailable }
+            let rect = CGRect(x: pixels.minX / scene.scale, y: pixels.minY / scene.scale,
+                              width: pixels.width / scene.scale, height: pixels.height / scene.scale)
+            let image = MarkerFactorImage(image: UIImage(cgImage: cg, scale: scene.scale, orientation: .up), rect: rect)
+            images[tile] = (entry.version, image)
+            result.append(image)
+        }
+        index = next
+        committedPaints = request.paints
+        previousScene = scene
+        snapshot = Snapshot(scene: scene, images: result)
+    }
+
+    private static func bounds(_ paint: PageMarkerSource.Paint) -> CGRect {
+        switch paint {
+        case .vector(let path, _): return path.boundingBoxOfPath
+        case .raster(_, let rect): return rect
+        }
+    }
+
+    private static func samePaint(_ lhs: PageMarkerSource.Paint, _ rhs: PageMarkerSource.Paint) -> Bool {
+        switch (lhs, rhs) {
+        case (.vector(let a, let ca), .vector(let b, let cb)):
+            return (a === b || CFEqual(a, b)) && CFEqual(ca, cb)
+        case (.raster(let a, let ra), .raster(let b, let rb)):
+            return a === b && ra == rb
+        default: return false
+        }
+    }
+
+    /// Géométrie canonique déjà préparée par PageMarkerSource. La couverture
+    /// de chaque geste n'est appliquée qu'une fois, dans son ordre historique.
+    private static func rasterize(_ surface: MarkerSharedSurface, pixels: CGRect,
+                                  scale: CGFloat, dark: Bool,
+                                  paints: [PageMarkerSource.Paint], indices: [Int]) -> Bool {
+        // Un espace couleur étendu non représentable ne doit pas être
+        // silencieusement écrêté. Repli natif pour la scène entière.
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+        for i in indices {
+            switch paints[i] {
+            case .vector(_, let color):
+                guard let converted = color.converted(to: space, intent: .defaultIntent, options: nil),
+                      let components = converted.components,
+                      components.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return false }
+            case .raster(let image, _):
+                guard image.cgImage != nil, image.imageOrientation == .up else { return false }
+            }
+        }
+        return surface.rasterize { context in
+            context.setBlendMode(.copy)
+            context.setFillColor(dark ? CGColor(gray: 0, alpha: 1) : CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: surface.width, height: surface.height))
+            context.translateBy(x: -pixels.minX, y: CGFloat(surface.height) + pixels.minY)
+            context.scaleBy(x: scale, y: -scale)
+            context.setBlendMode(dark ? .screen : .multiply)
+            context.setShouldAntialias(true)
+            for i in indices {
+                switch paints[i] {
+                case .vector(let path, let color):
+                    context.setFillColor(color)
+                    context.addPath(path)
+                    context.fillPath()
+                case .raster(let image, let rect):
+                    if let cg = image.cgImage {
+                        context.saveGState()
+                        context.translateBy(x: rect.minX, y: rect.maxY)
+                        context.scaleBy(x: 1, y: -1)
+                        context.draw(cg, in: CGRect(origin: .zero, size: rect.size))
+                        context.restoreGState()
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
