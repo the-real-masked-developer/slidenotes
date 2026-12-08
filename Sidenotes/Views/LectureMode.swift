@@ -660,6 +660,12 @@ struct LectureCameraView: View {
         .onChange(of: gallery.filter { $0.pending }.count) { _, count in
             if finishing && count == 0 && !camera.isCapturing { closeCamera() }
         }
+        .onChange(of: direct?.hasUnsavedCapture) { _, unsaved in
+            if unsaved == false && direct != nil && !finishing {
+                paused = false
+                applyMode()
+            }
+        }
         .onDisappear {
             camera.autoCapture = false
             camera.detectionPaused = true

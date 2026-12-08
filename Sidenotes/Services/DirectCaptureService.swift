@@ -39,6 +39,7 @@ final class DirectCaptureService {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var reconnect: Task<Void, Never>?
     @ObservationIgnored private var deadline: Task<Void, Never>?
+    @ObservationIgnored private var idleWait: Task<Void, Never>?
     @ObservationIgnored private var selectedPeer: UUID?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private weak var receiver: NotebookEditorModel?
@@ -216,6 +217,7 @@ final class DirectCaptureService {
     }
     private func stopConnection() {
         deadline?.cancel(); deadline = nil
+        idleWait?.cancel(); idleWait = nil
         reconnect?.cancel(); reconnect = nil
         task?.cancel(); task = nil
         channel?.close(); channel = nil
@@ -277,6 +279,7 @@ final class DirectCaptureService {
             try outbox.append(photo, to: item.target)
             unsaved = nil; hasUnsavedCapture = false; captureError = nil
             refreshCount()
+            idleWait?.cancel()
             return true
         } catch {
             captureError = error.localizedDescription
@@ -352,7 +355,16 @@ final class DirectCaptureService {
                 } else {
                     try await ch.send(DirectCaptureMessage(kind: "ping"))
                     guard try await ch.receive(DirectCaptureMessage.self).kind == "pong" else { throw DirectCaptureError.invalid }
-                    try await Task.sleep(for: .seconds(2))
+                    try ensure(ch, run: run)
+                    // La capture réveille l'envoi immédiatement ; aucune
+                    // interrogation réseau à haute fréquence pendant le cours.
+                    if pendingCount == 0 {
+                        let wait = Task { try? await Task.sleep(for: .seconds(10)); return () }
+                        idleWait = wait
+                        await wait.value
+                        try ensure(ch, run: run)
+                        idleWait = nil
+                    }
                 }
             }
         } catch {

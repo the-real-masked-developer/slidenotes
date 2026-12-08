@@ -134,7 +134,7 @@ struct DirectCaptureCameraStatus: View {
                 Text(service.captureError ?? "Enregistrement impossible").font(.caption).foregroundStyle(.orange)
                 Button("Réessayer l'enregistrement") { service.retryUnsavedCapture() }
                     .buttonStyle(.borderedProminent)
-            } else if !service.connected {
+            } else if !service.connected || service.status != "Connecté directement" {
                 Text(service.status).font(.caption).foregroundStyle(.secondary)
             }
         }
