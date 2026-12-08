@@ -1,7 +1,7 @@
-name: Rendu — contrôles de migration
+name: Rendu — contrôles Swift et Metal
 on:
   push:
-    branches: ['chatgpt/migration-swift-metal']
+    branches: [main]
     paths:
       - 'Sidenotes/Rendering/**'
       - 'tests/RenderingChecks/**'

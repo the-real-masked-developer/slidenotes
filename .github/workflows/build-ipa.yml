@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main, 'chatgpt/migration-swift-metal']
+    branches: [main]
     # Les XCTest restent exécutés par ui-tests.yml. Une modification de ce
     # workflow relance aussi la livraison : la barrière exige le SHA exact.
     paths:

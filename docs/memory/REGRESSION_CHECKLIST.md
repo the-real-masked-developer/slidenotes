@@ -226,3 +226,5 @@
 - M10.2 : OBJ-11 confirmation et persistance, contenu texte/image/interne, fermeture de menu sans collage puis nouvelle destination, aucun focus capturé hors menu, pas de lecture anticipée du presse-papiers, sélection et saisie UITextView conservées. Tester autorisation et refus sur appareil.
 
 - RG-131 : callback réel off-main, générations/zoom et pixels, document de dessin indépendant, création et réouverture de couvertures/cours/PDF, aucun trap d'isolation, aucune zone blanche ni réutilisation de calque périmé, libération à sortie de page. Repli SwiftUI si lecture de source impossible. RG-05 focus natif et style Titre persistant ; OBJ-11 reste bloquant.
+
+- Validation 08/12 : les 143 tests du candidat RG-131, incluant OBJ-11 et RG-131, sont réussis. Rejouer la campagne intégrale sur main final et les contrôles isolés de rendu. Vérifications physiques et benchmarks toujours requis ; ne pas relâcher les critères de publication.

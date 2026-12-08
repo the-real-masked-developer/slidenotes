@@ -4,7 +4,7 @@ name: CI modulaire (retour rapide, pilote)
 # Cette voie de retour rapide ne publie rien et ne remplace aucun contrôle.
 on:
   push:
-    branches: [main, 'chatgpt/migration-swift-metal']
+    branches: [main]
   workflow_dispatch:
 
 permissions:

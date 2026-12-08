@@ -4,7 +4,7 @@ name: Tests de l'interface (iPad simulé)
 # Les contrôles de partition, les assertions et les captures restent intacts.
 on:
   push:
-    branches: [main, 'chatgpt/migration-swift-metal']
+    branches: [main]
     paths:
       - 'Sidenotes/**'
       - 'UITests/**'

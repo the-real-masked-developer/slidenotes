@@ -9,9 +9,9 @@ Sidenotes a été développé par Claude et ChatGPT pour un seul utilisateur, é
 - Toute publication stable est conditionnée à la compilation IPA, l'intégrité de l'artefact, la campagne XCTest intégrale et la CI modulaire vertes pour le SHA exact de main. Une nouvelle tête ou un échec bloque la publication ; validation physique reste nécessaire.
 - Les campagnes QA approfondies et benchmarks supplémentaires à la demande restent séparées.
 
-## Exception temporaire — 08/12/2026
-- L'utilisateur demande explicitement une branche de migration Swift/Metal : `chatgpt/migration-swift-metal` est autorisée pour ce chantier seulement. `main` reste la branche durable et ne doit pas recevoir ces modifications avant validation et autorisation. Aucune publication depuis la branche.
-- Architecture maintenable et moderne, priorité énergie sous contrainte de fluidité et de fidélité ; Metal 4 lorsque disponible, repli natif conservé. Composition incrémentale, gestion bornée des ressources GPU, planification événementielle sans boucle au repos.
+## Architecture de rendu — 08/12/2026
+- La dérogation temporaire de migration Swift/Metal prend fin à l'intégration du candidat validé et autorisé. `main` redevient l'unique branche de travail ; l'ancienne branche n'est plus utilisée pour développer ni publier.
+- Architecture maintenable et moderne, priorité énergie sous contrainte de fluidité et de fidélité ; Metal 4 lorsque disponible, repli natif conservé. Composition incrémentale, gestion bornée des ressources GPU, planification événementielle sans boucle au repos. Le moteur Normal reste le réglage par défaut ; Metal 4 reste expérimental jusqu'à validation physique.
 
 ## Avant d'intervenir
 1. Lire **ce fichier**, `CLAUDE.md` et la mémoire du projet dans `docs/memory/` :
@@ -21,7 +21,7 @@ Sidenotes a été développé par Claude et ChatGPT pour un seul utilisateur, é
 2. Vérifier l'état réel : `git log origin/main`, branches distantes, pull requests ouvertes (API REST GitHub).
 
 ## Pendant
-- **Main uniquement**, sauf l'exception temporaire de migration Swift/Metal documentée ci-dessus. Ne jamais écraser une tête concurrente.
+- **Main uniquement**. Ne jamais écraser une tête concurrente.
 - **Annoncer et documenter le travail en cours** dans `STATUS.md`.
 - **Ne jamais écraser, annuler ou réécrire** le travail de l'autre IA sans justification écrite (dans `DECISIONS.md`) et validation de l'utilisateur. En cas de désaccord technique : le noter dans `DECISIONS.md` et laisser l'utilisateur trancher.
 - Garder la même architecture et le même style (voir `DECISIONS.md`) : SwiftUI natif, interface et textes **en français**, design « verre » (Liquid Glass iOS 26, repli matériau sur iOS 17/18), animations légères.

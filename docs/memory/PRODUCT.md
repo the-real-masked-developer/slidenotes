@@ -115,3 +115,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 08/12/2026 — RG-129 : l'utilisateur constate un quasi-gel de l'interface en tournant l'iPad de portrait à paysage en mode photo. Exigence : rotation fluide dans les modes photo classique et cours, aperçu vidéo et contrôles réactifs, déclencheur à droite en paysage et en bas en portrait, aucune perte de photo ni redémarrage de session imposé.
 
 - 08/12/2026 — M08 : demande d'amélioration du coût PencilKit sur thread principal, des calques graphiques, de l'encodage GPU et de la mémoire réelle. Préserver RG-130, qualité, format, interactions et Normal par défaut ; comparer sur iPad réel.
+
+- 08/12/2026 — L'utilisateur autorise explicitement la fusion de toute la refonte et la release après validation. Candidat RG-131 intégralement vert sur simulateur ; préserver le mode Normal par défaut et l'option Metal expérimentale, les données et le rendu. Aucune promesse de gain énergétique sans mesure physique.
