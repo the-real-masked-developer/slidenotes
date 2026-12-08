@@ -3,11 +3,13 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main]
-    # Les XCTest et leur partition sont validés par ui-tests.yml, pas par le build Release.
+    # Les XCTest restent exécutés par ui-tests.yml. Une modification de ce
+    # workflow relance aussi la livraison : la barrière exige le SHA exact.
     paths:
       - 'Sidenotes/**'
       - 'project.yml'
       - '.github/workflows/build-ipa.yml'
+      - '.github/workflows/ui-tests.yml'
       - 'scripts/render_app_icons.swift'
       - 'scripts/check_app_icons.py'
       - 'scripts/release_metadata.py'

@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | Validation de la livraison : test de création d'une page de cours fiabilisé (défilement jusqu'au réglage des notes), marge de temps du groupe compagnon augmentée. Aucun changement de l'application. |
 | 07/12/2026 | Consolidation : branche principale unique, compilation et tests complets avant publication. |
 | 07/12/2026 | RG-111–116 : optimisations ciblées de l'écriture, des objets, du focus et de la bibliothèque, sans changement des outils ni des fichiers. |
 | 07/12/2026 | RG-105–110 : observation des pages persistées, OCR/IA, sélection et lasso ciblés ; invalidations du catalogue et benchmarks P2. |

@@ -818,3 +818,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - CI-M04 : `scripts/test_release_gate.py` — SHA/branche/événement exacts, dernière campagne en cours ou annulée bloque la publication ; IPA/intégrité, UI et CI modulaire requises. Contrôles à exécuter sur la tête consolidée.
 
 - CI-M04 : régression de génération du workflow UI, vérifier la commande de contrôle xctestrun complète et l'étape upload distincte dans `test_release_gate.py`.
+
+- 08/12/2026 — COURS-35 / CI-M04 : le job 147078991389 a exécuté cinq tests, quatre verts ; échec de testNewPageLikePrevious à l'attente de lecture AX du toggle (ligne 778). Le contrôle existe dans LectureTemplatePicker. Faire défiler le formulaire avant assertion de présence et d'accessibilité, vérifier les sélections paysage/4 et conserver assertion OFF, création, menu et captures. Diagnostic si inaccessible. Groupe compagnon : job 147056087348, huit tests verts puis annulation ; marge 45 min au lieu de 30, autres groupes inchangés. Nouvelle validation exacte requise.

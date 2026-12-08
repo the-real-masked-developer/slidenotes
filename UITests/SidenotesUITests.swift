@@ -771,12 +771,36 @@ final class SidenotesUITests: XCTestCase {
         field.typeText(unique("Physio"))
         let sw = app.switches["Page de couverture"].firstMatch
         if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
-        app.buttons["lecture.landscape"].firstMatch.tap()
-        app.buttons["lecture.count.4"].firstMatch.tap()
-        // COURS-35 : l'encadré violet des zones de notes est optionnel.
+        selectCreationOption("lecture.landscape")
+        selectCreationOption("lecture.count.4")
+        // COURS-35 : les éléments hors écran peuvent être absents de l'arbre AX.
+        // Révéler le contrôle dans le formulaire AVANT d'exiger son existence.
+        let form = app.scrollViews["newNotebook.form"].firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5), "Formulaire de création")
         let frames = app.switches["lecture.noteFrames"].firstMatch
-        XCTAssertTrue(frames.waitForExistence(timeout: 5), "COURS-35 : interrupteur de l'encadré")
-        if !frames.isHittable { app.swipeUp() }
+        let deadline = ProcessInfo.processInfo.systemUptime + 45
+        var scrolls = 0
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let viewport = form.frame.insetBy(dx: 6, dy: 20)
+            let exists = frames.exists
+            let frame = exists ? frames.frame : .null
+            let hasFrame = exists && !frame.isNull && !frame.isEmpty
+            if hasFrame && viewport.contains(CGPoint(x: frame.midX, y: frame.midY)) && frames.isHittable {
+                break
+            }
+            if scrolls < 8 {
+                // Le contrôle se trouve sous les choix de diapos. Corriger le sens
+                // si son cadre est connu et se trouve au-dessus du viewport.
+                let above = hasFrame && frame.midY < viewport.minY
+                let from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.30 : 0.70))
+                let to = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.70 : 0.30))
+                from.press(forDuration: 0.05, thenDragTo: to)
+                scrolls += 1
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        if !frames.exists || !frames.isHittable { shot("cours35-interrupteur-inaccessible") }
+        XCTAssertTrue(frames.exists && frames.isHittable, "COURS-35 : interrupteur de l'encadré accessible")
         setSwitch(frames, on: false, "COURS-35 : encadré désactivé")
         shot("nouveau-cours-sans-encadre")
         app.buttons["Créer"].tap()

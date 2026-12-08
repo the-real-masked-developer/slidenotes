@@ -325,3 +325,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - Les résultats et régressions sont documentés séparément ; aucun résultat ne doit être présenté comme vérifié sans preuve. Les défauts critiques confirmés sont signalés avant une livraison, sans transformer la campagne approfondie en étape obligatoire du pipeline.
 - Statut : exigence confirmée, implémentation à réaliser et vérifier. Préserver les tests et changements de Claude.
 
+
+- 08/12/2026 — CI : intégrer le workflow UI aux entrées déclenchant la livraison (barrière exacte main) ; marge 45 min uniquement pour compagnon-couvertures, suite intégrale inchangée. COURS-35 : rendre le test robuste au contrôle hors écran sans réduire les assertions ni changer le produit. Pas de preuve du diagnostic avant campagne verte.
