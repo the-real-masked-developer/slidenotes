@@ -77,3 +77,26 @@ final class RenderEnergyScheduler {
         continuations.removeValue(forKey: ticket.id)?.resume(returning: true)
     }
 }
+
+/// Reçu GPU et reçu du drawable sont indépendants : aucun des deux seul
+/// ne permet de masquer le rendu de référence. Identité obsolète ignorée.
+struct RenderPresentationGate: Sendable {
+    private(set) var token = UUID()
+    private var gpu = false
+    private var drawable = false
+    var isReady: Bool { gpu && drawable }
+
+    mutating func invalidate() {
+        token = UUID()
+        gpu = false
+        drawable = false
+    }
+
+    mutating func completedGPU(_ id: UUID) {
+        if id == token { gpu = true }
+    }
+
+    mutating func completedDrawable(_ id: UUID) {
+        if id == token { drawable = true }
+    }
+}

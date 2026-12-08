@@ -8,7 +8,7 @@ import Combine
 @MainActor
 struct MetalPlaneRequest {
     enum Kind: Int, Sendable { case ink, multiply, screen }
-    enum Input {
+    @MainActor enum Input {
         case raster(PageInkRaster)
         case tile(MetalPlaneTile)
 
@@ -46,7 +46,7 @@ struct MetalPlaneRequest {
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
             items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect) },
-            mask: erasure.map(ObjectIdentifier.init))
+            mask: erasure.map { ObjectIdentifier($0) })
     }
 
     var clear: MTLClearColor {
@@ -67,13 +67,11 @@ private final class MetalPlaneUIView: UIView {
     private var surface: CAMetalLayer?
     private var reservation: MarkerSurfaceBudget.Lease?
     private var requested: MetalPlaneRequest?
-    private var token = UUID()
+    private var gate = RenderPresentationGate()
     private var pending = false
     private var worker: Task<Void, Never>?
-    private var gpuDone = false
-    private var drawableDone = false
     private var textures: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]
-    private var onReady: ((MetalPlaneRequest.Key) -> Void)?
+    private var onReady: ((MetalPlaneRequest.Key?) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -84,23 +82,31 @@ private final class MetalPlaneUIView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(_ request: MetalPlaneRequest?, ready: @escaping (MetalPlaneRequest.Key) -> Void) {
+    func update(_ request: MetalPlaneRequest?, show: Bool, ready: @escaping (MetalPlaneRequest.Key?) -> Void) {
         onReady = ready
-        guard requested?.key != request?.key else { return }
-        token = UUID()
-        requested = request
-        gpuDone = false
-        drawableDone = false
-        surface?.opacity = 0
-        pending = request != nil
-        if request == nil { releaseSurfaces() }
+        if requested?.key != request?.key {
+            gate.invalidate()
+            requested = request
+            pending = request != nil
+            if request == nil { releaseSurfaces() }
+        }
+        // Basculer le calque dans la même mise à jour SwiftUI que le repli,
+        // plutôt que l'afficher au callback avant le retrait du repli.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        surface?.opacity = show && gate.isReady ? 1 : 0
+        CATransaction.commit()
         startIfNeeded()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { suspend() }
-        else { startIfNeeded() }
+        if window == nil {
+            gate.invalidate()
+            pending = requested != nil
+            releaseSurfaces()
+            Task { @MainActor [weak self] in self?.onReady?(nil) }
+        } else { startIfNeeded() }
     }
 
     override func layoutSubviews() {
@@ -113,11 +119,9 @@ private final class MetalPlaneUIView: UIView {
     }
 
     func suspend() {
-        token = UUID()
+        gate.invalidate()
         pending = false
         requested = nil
-        gpuDone = false
-        drawableDone = false
         releaseSurfaces()
     }
 
@@ -138,14 +142,14 @@ private final class MetalPlaneUIView: UIView {
         defer { worker = nil }
         while pending, let request = requested, window != nil {
             pending = false
-            let id = token
+            let id = gate.token
             do {
                 try await render(request, id: id)
             } catch {
-                if id == token {
-                    gpuDone = false
-                    drawableDone = false
+                if id == gate.token {
+                    gate.invalidate()
                     releaseSurfaces()
+                    onReady?(nil)
                 }
                 // Une erreur ne programme jamais de retry automatique.
             }
@@ -212,27 +216,23 @@ private final class MetalPlaneUIView: UIView {
         // Une allocation de drawable reste comptée si l'UI retire le calque
         // pendant la commande. Les textures sont retenues par les items.
         let lease = reservation
+        defer { withExtendedLifetime(lease) {} }
         try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
-            stillCurrent: { self.token == id && self.window != nil && self.surface === target },
+            stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target },
             presented: { [weak self] in
                 Task { @MainActor in
-                    guard let self, self.token == id else { return }
-                    self.drawableDone = true
+                    guard let self, self.gate.token == id else { return }
+                    self.gate.completedDrawable(id)
                     self.publishIfReady()
                 }
             })
-        withExtendedLifetime(lease) {}
-        guard token == id else { return }
-        gpuDone = true
+        guard gate.token == id else { return }
+        gate.completedGPU(id)
         publishIfReady()
     }
 
     private func publishIfReady() {
-        guard gpuDone, drawableDone, let request = requested, let surface, window != nil else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        surface.opacity = 1
-        CATransaction.commit()
+        guard gate.isReady, let request = requested, surface != nil, window != nil else { return }
         onReady?(request.key)
     }
 }
@@ -241,9 +241,10 @@ private final class MetalPlaneUIView: UIView {
 @MainActor
 private struct MetalPlaneRepresentable: UIViewRepresentable {
     let request: MetalPlaneRequest?
-    let ready: (MetalPlaneRequest.Key) -> Void
+    let show: Bool
+    let ready: (MetalPlaneRequest.Key?) -> Void
     func makeUIView(context: Context) -> MetalPlaneUIView { MetalPlaneUIView(frame: .zero) }
-    func updateUIView(_ uiView: MetalPlaneUIView, context: Context) { uiView.update(request, ready: ready) }
+    func updateUIView(_ uiView: MetalPlaneUIView, context: Context) { uiView.update(request, show: show, ready: ready) }
     static func dismantleUIView(_ uiView: MetalPlaneUIView, coordinator: ()) { uiView.suspend() }
 }
 
@@ -266,7 +267,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
         let displayed = current != nil && ready == current?.key
         ZStack {
             fallback().opacity(displayed ? 0 : 1)
-            MetalPlaneRepresentable(request: current) { key in ready = key }
+            MetalPlaneRepresentable(request: current, show: displayed) { key in ready = key }
                 .allowsHitTesting(false)
         }
         .onChange(of: request?.key) { _, _ in memorySuspended = false }

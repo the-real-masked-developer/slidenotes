@@ -5,6 +5,82 @@ import UIKit
 @testable import Sidenotes
 
 final class Metal4RenderingTests: XCTestCase {
+    func testM05PresentationRequiresMatchingGPUAndDrawableReceipts() {
+        var gate = RenderPresentationGate()
+        let old = gate.token
+        gate.completedGPU(old)
+        XCTAssertFalse(gate.isReady)
+        gate.invalidate()
+        gate.completedDrawable(old)
+        XCTAssertFalse(gate.isReady)
+        let current = gate.token
+        gate.completedDrawable(current)
+        XCTAssertFalse(gate.isReady)
+        gate.completedGPU(current)
+        XCTAssertTrue(gate.isReady)
+        gate.invalidate()
+        XCTAssertFalse(gate.isReady)
+    }
+
+    @MainActor
+    func testM05ExperimentalInkCompositionSurvivesLastErasure() {
+        let experimental = PageMarkerSource(experimentalMetal: true)
+        let normal = PageMarkerSource()
+        let empty = PKDrawing()
+        experimental.setDrawing(empty)
+        normal.setDrawing(empty)
+        XCTAssertTrue(experimental.needsComposite)
+        XCTAssertFalse(normal.needsComposite)
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 20, y: 20), 0, 4), (CGPoint(x: 90, y: 20), 0.1, 4)], created: Date())
+        experimental.setDrawing(PKDrawing(strokes: [stroke]))
+        XCTAssertNotNil(experimental.writingRaster)
+        experimental.setErasure(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 100), transform: nil))
+        experimental.commitErasure(empty)
+        experimental.releaseObjectErasePresentation()
+        XCTAssertTrue(experimental.needsComposite, "Le moteur expérimental reste dans son plan, sans révéler une ancienne toile")
+        XCTAssertNil(experimental.writingRaster)
+        XCTAssertNil(experimental.erasure)
+        XCTAssertTrue(experimental.matchesCommittedDrawing(empty))
+    }
+
+    @MainActor
+    func testM05ResourceIdentityAndMaskCoverage() throws {
+        #if targetEnvironment(simulator)
+        let budget = MarkerSurfaceBudget(limit: 100)
+        let lease = try XCTUnwrap(budget.acquire(64))
+        XCTAssertEqual(lease.bytes, 64)
+        XCTAssertNil(budget.acquire(64))
+        print("M05: texture d'encre et masque GPU à vérifier sur appareil")
+        #else
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16), format: format).image {
+            $0.cgContext.setFillColor(UIColor.red.withAlphaComponent(0.5).cgColor)
+            $0.cgContext.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let manager = MetalAnnotationResources.shared
+        let first = try XCTUnwrap(manager.ink(image, device: compositor.device))
+        let reused = try XCTUnwrap(manager.ink(image, device: compositor.device))
+        XCTAssertTrue(first === reused)
+        let path = CGPath(rect: CGRect(x: 8, y: 8, width: 8, height: 8), transform: nil)
+        let (mask, rect) = try XCTUnwrap(manager.mask(path, page: CGRect(x: 0, y: 0, width: 32, height: 32),
+                                                     scale: 1, device: compositor.device))
+        XCTAssertEqual(rect, CGRect(x: 6, y: 6, width: 12, height: 12))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes {
+            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 4, from: MTLRegionMake2D(5, 5, 1, 1), mipmapLevel: 0)
+        }
+        XCTAssertEqual(pixel[3], 255)
+        pixel.withUnsafeMutableBytes {
+            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
+        }
+        XCTAssertEqual(pixel[3], 0)
+        #endif
+    }
+
     func testM02DirtyTilesAndStaleGPUReceipts() throws {
         let grid = try XCTUnwrap(RenderTileGrid(width: 600, height: 600))
         let page = UUID(), scene = UUID()
