@@ -642,6 +642,56 @@ final class PageCompositionTests: XCTestCase {
 
 
 
+    /// RG-126 : plusieurs gestes réellement enchaînés, sans sauvegarde ou
+    /// rechargement entre les découpes et sans reprendre le stylo.
+    @MainActor
+    func testRG126ConsecutivePartialErasureInLiveModel() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...100).map {
+            (CGPoint(x: 20 + CGFloat($0) * 2, y: 30), Double($0) * 0.01, 4)
+        }
+        let stroke = GPenTEngine.makeStroke(type: .fountainPen, color: .black, samples: samples, created: Date())
+        let state = EditorInkController()
+        let page = UUID()
+        let initial = try PKDrawing(data: PKDrawing(strokes: [stroke]).dataRepresentation())
+        state.record(initial, page: page)
+        let source = PageMarkerSource()
+        source.setDrawing(initial)
+        let area = CGRect(x: 0, y: 0, width: 240, height: 60)
+        let passes: [[CGPoint]] = [
+            [CGPoint(x: 60, y: 30)],
+            [CGPoint(x: 20, y: 30), CGPoint(x: 47, y: 30)],
+            [CGPoint(x: 73, y: 30), CGPoint(x: 140, y: 30)],
+            [CGPoint(x: 160, y: 30), CGPoint(x: 225, y: 30)]
+        ]
+        let probes = [60, 35, 100, 200]
+        for (index, points) in passes.enumerated() {
+            let previous = try XCTUnwrap(state.drawing(on: page))
+            let revision = state.pageRevision(page)
+            let coverage = InkEraser.coverage(points, width: 16)
+            source.setErasure(coverage)
+            let raster = try XCTUnwrap(source.writingRaster?.image)
+            let next = InkEraser.erase(previous, coverage: coverage, partial: true)
+            XCTAssertTrue(next.changed, "Geste \(index)")
+            source.commitErasure(next.drawing)
+            state.record(next.drawing, page: page)
+            XCTAssertNotEqual(state.pageRevision(page), revision)
+            XCTAssertNil(source.erasure)
+            XCTAssertFalse(source.writingRaster?.image === raster)
+            let live = try XCTUnwrap(state.drawing(on: page))
+            XCTAssertTrue(source.matchesCommittedDrawing(live))
+            let image = live.image(from: area, scale: 1)
+            for x in probes.prefix(index + 1) {
+                XCTAssertLessThan(try pixel(image, x: x)[3], 0.03, "Pixel effacé à x=\(x)")
+            }
+            XCTAssertGreaterThan(try pixel(image, x: 150)[3], 0.5, "Partie non touchée préservée")
+        }
+        let final = try XCTUnwrap(state.drawing(on: page))
+        let reopened = try PKDrawing(data: final.dataRepresentation())
+        let image = reopened.image(from: area, scale: 1)
+        for x in probes { XCTAssertLessThan(try pixel(image, x: x)[3], 0.03) }
+        XCTAssertGreaterThan(try pixel(image, x: 150)[3], 0.5)
+    }
+
     @MainActor
     func testReviewMediaCommitPreflightAndPublicationBoundary() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

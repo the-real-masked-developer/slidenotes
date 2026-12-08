@@ -170,7 +170,19 @@ enum InkEraser {
             if InkMask.equal(previous, visible) { kept.append(stroke); continue }
             changed = true
             if visible.isEmpty || CGPath(rect: candidate, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
-            let next = InkMask.setting(visible, on: stroke)
+            let edited = InkMask.setting(visible, on: stroke)
+            // Comme à la validation d'un nouveau trait GPen T, stabiliser le
+            // PKStroke modifié avant le prochain geste. Le test RG-123 rechargeait
+            // explicitement le dessin entre gestes ; le canvas, lui, ne le fait pas.
+            // Ne sérialiser que le trait touché et conserver les autres intactes.
+            let bytes = PKDrawing(strokes: [edited]).dataRepresentation()
+            let next: PKStroke
+            if let canonical = try? PKDrawing(data: bytes), canonical.strokes.count == 1,
+               let restored = canonical.strokes.first {
+                next = restored
+            } else {
+                next = edited
+            }
             if GPenMarkerRenderer.supports(next), GPenMarkerRenderer.geometry(next).isEmpty { continue }
             kept.append(next)
         }

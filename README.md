@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | RG-126 — Nouveau candidat gomme partielle : stabilisation des traits modifiés entre gestes successifs. Le test sans rechargement complète RG-123 ; validation iPad nécessaire. |
 | 08/12/2026 | RG-125 — Caméra déportée accessible directement depuis l'accueil, commandes lisibles, validation en haut, déclencheur adapté à la tablette. Validation physique nécessaire. |
 | 08/12/2026 | RG-124 — Reprise réseau après verrouillage, conservation de la destination et de la file ; validation physique nécessaire. |
 | 08/12/2026 | #85 — Mode photo déporté : envoi direct iPhone–iPad, carnet exclusivement sur l'iPad possible, jumelage chiffré une fois, file persistante et confirmation durable. Ancienne caméra locale conservée. Validation physique nécessaire. |
