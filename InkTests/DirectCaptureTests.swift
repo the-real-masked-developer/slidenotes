@@ -79,6 +79,10 @@ final class DirectCaptureTests: XCTestCase {
         XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: false, confirmed: true))
         XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: true, confirmed: false))
         XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: nil, candidate: previous, trusted: true, confirmed: true))
+        // Le champ de jumelage est facultatif sur le fil. Une valeur absente
+        // ne constitue jamais une confirmation, même avec une clé existante.
+        let absentPairing: Bool? = nil
+        XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: true, confirmed: absentPairing == true))
     }
 
     func testDirectCaptureTargetAndPayloadValidation() throws {

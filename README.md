@@ -813,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | RG-128 — Correction de compilation de la reconnexion ; un statut de jumelage absent est refusé. |
 | 08/12/2026 | RG-128 — Appareils jumelés même hors ligne, reconnexion du même appareil malgré un ancien canal réseau bloqué, protection des photos lors d'un changement de destination. Validation physique nécessaire. |
 | 08/12/2026 | RG-127 — Diapos et notes : mêmes réglages dans le carnet et à la création ; Caméra déportée ouvre directement le jumelage sans carnet local. Validation physique nécessaire. |
 | 08/12/2026 | RG-126 — Nouveau candidat gomme partielle : stabilisation des traits modifiés entre gestes successifs. Le test sans rechargement complète RG-123 ; validation iPad nécessaire. |

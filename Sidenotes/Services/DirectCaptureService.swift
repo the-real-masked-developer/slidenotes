@@ -524,7 +524,7 @@ final class DirectCaptureService {
             let stored = trusted(hello.device)
             if replacement {
                 try ensureCandidate(ch, run: run)
-                guard DirectCaptureReconnectPolicy.canReplace(previous: lastSender, candidate: hello.device, trusted: stored != nil, confirmed: hello.paired) else {
+                guard DirectCaptureReconnectPolicy.canReplace(previous: lastSender, candidate: hello.device, trusted: stored != nil, confirmed: hello.paired == true) else {
                     throw DirectCaptureError.refused
                 }
             }
