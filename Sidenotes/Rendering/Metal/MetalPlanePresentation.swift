@@ -168,6 +168,10 @@ private final class MetalPlaneUIView: UIView {
         let w = ceil(request.size.width * request.scale), h = ceil(request.size.height * request.scale)
         guard w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
               w * h <= 8_000_000 else { throw MetalAnnotationCompositor.Failure.unavailable }
+        let permit = try await RenderEnergyScheduler.shared.acquire(.maintenance)
+        defer { RenderEnergyScheduler.shared.release(permit) }
+        try Task.checkCancellation()
+        guard gate.token == id, window != nil else { throw MetalAnnotationCompositor.Failure.obsolete }
         let drawableSize = CGSize(width: w, height: h)
         let resources = MetalAnnotationResources.shared
         let target: CAMetalLayer
@@ -227,7 +231,7 @@ private final class MetalPlaneUIView: UIView {
         // pendant la commande. Les textures sont retenues par les items.
         let lease = reservation
         defer { withExtendedLifetime(lease) {} }
-        try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
+        try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items, admitted: permit,
             stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target },
             presented: { [weak self] in
                 Task { @MainActor in
@@ -268,12 +272,12 @@ struct MetalPlanePresentation<Fallback: View>: View {
     var allowsNewWork = true
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.scenePhase) private var phase
-    @State private var thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    private let energy = RenderEnergyEnvironment.shared
     @State private var memorySuspended = false
     @State private var ready: MetalPlaneRequest.Key?
 
     var body: some View {
-        let eligible = visible && phase == .active && thermalOK && !memorySuspended
+        let eligible = visible && phase == .active && energy.profile.allowed && !memorySuspended
         let current = eligible && (allowsNewWork || ready == request?.key) ? request : nil
         let displayed = current != nil && ready == current?.key
         ZStack {
@@ -284,12 +288,9 @@ struct MetalPlanePresentation<Fallback: View>: View {
         .onChange(of: request?.key) { _, _ in memorySuspended = false }
         .onChange(of: visible) { _, _ in memorySuspended = false; ready = nil }
         .onChange(of: eligible) { _, allowed in if !allowed { ready = nil } }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).receive(on: DispatchQueue.main)) { _ in
+        .onChange(of: energy.pressureEpoch) { _, _ in
             memorySuspended = true
             ready = nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
-            thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
         }
         .allowsHitTesting(false)
     }
@@ -299,6 +300,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
 @MainActor
 struct MetalInkOverlay: View {
     let source: PageMarkerSource
+    @State private var interactionID = UUID()
 
     var body: some View {
         GeometryReader { _ in
@@ -325,6 +327,10 @@ struct MetalInkOverlay: View {
                 }
             }
         }
+        .onChange(of: source.markerVisible && !source.markerWorkAllowed, initial: true) { _, active in
+            RenderEnergyScheduler.shared.setInteraction(interactionID, active: active)
+        }
+        .onDisappear { RenderEnergyScheduler.shared.setInteraction(interactionID, active: false) }
         .allowsHitTesting(false)
     }
 }

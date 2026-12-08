@@ -1092,3 +1092,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Moteur expérimental : présentation régionale des annotations, tuiles intactes et zone visible uniquement (candidat non livré).
 
 - Moteur expérimental : réutilisation bornée des allocations GPU et budgets adaptatifs préparés (candidat non livré).
+
+- Moteur expérimental : réglage des ressources selon mémoire, température, mode économie d'énergie et activité ; suspension des travaux secondaires pendant l'écriture (candidat non livré).

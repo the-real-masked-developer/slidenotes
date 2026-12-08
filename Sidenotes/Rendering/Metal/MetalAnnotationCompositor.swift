@@ -65,10 +65,9 @@ final class MetalAnnotationCompositor {
     /// Le drawable est demandé après admission et préparation des ressources,
     /// jamais au repos. Le permis est rendu au reçu GPU, pas après un délai.
     func present(layer: CAMetalLayer, size: CGSize, clear: MTLClearColor,
-                 items: [Item], stillCurrent: () -> Bool,
+                 items: [Item], admitted: UUID, stillCurrent: () -> Bool,
                  presented: @escaping @Sendable () -> Void) async throws {
-        let permit = try await RenderEnergyScheduler.shared.acquire(.interactive)
-        defer { RenderEnergyScheduler.shared.release(permit) }
+        guard RenderEnergyScheduler.shared.owns(admitted) else { throw Failure.obsolete }
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
         let acquisition = MetalDrawableAcquisition(layer: layer)

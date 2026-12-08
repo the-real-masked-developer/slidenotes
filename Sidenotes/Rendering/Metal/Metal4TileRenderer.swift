@@ -93,6 +93,12 @@ final class Metal4TileRenderer {
     @discardableResult
     func renderPending(maxTiles: Int = 4,
                        makeUpdate: (RenderTileAddress, UInt64, UInt64?) throws -> Update) async throws -> Set<RenderTileAddress> {
+        guard demand.active, demand.hasWork else { return [] }
+        // Admission avant les rasterisations/allocation, pas uniquement
+        // avant l'encodage. Une demande annulée n'aura préparé aucune tuile.
+        let permit = try await RenderEnergyScheduler.shared.acquire(.maintenance)
+        defer { RenderEnergyScheduler.shared.release(permit) }
+        try Task.checkCancellation()
         guard demand.active else { throw Failure.inactive }
         guard let batch = demand.begin(maxTiles: min(maxTiles, 8)) else { return [] }
         var proposed: [RenderTileAddress: Entry] = [:]
@@ -136,7 +142,7 @@ final class Metal4TileRenderer {
         }
         if !operations.isEmpty {
             submissions += 1
-            try await backend.compose(operations)
+            try await backend.compose(operations, admitted: permit)
         }
         // Après l'await, foreground, visibilité, budget et versions peuvent
         // avoir changé. Ne jamais publier un résultat obsolète.

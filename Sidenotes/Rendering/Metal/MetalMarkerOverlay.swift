@@ -11,7 +11,7 @@ struct MetalMarkerOverlay: View {
     let dark: Bool
     @State private var cache = MarkerMetalPageCache()
     @Environment(\.scenePhase) private var phase
-    @State private var thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    private let energy = RenderEnergyEnvironment.shared
 
     private struct Demand: Equatable {
         let scene: MarkerMetalScene
@@ -23,7 +23,7 @@ struct MetalMarkerOverlay: View {
         GeometryReader { geometry in
             let scene = MarkerMetalScene(page: pageID, size: geometry.size, scale: source.markerScale,
                                          dark: dark, revision: source.markerRevision)
-            let eligible = phase == .active && thermalOK && source.markerVisible
+            let eligible = phase == .active && energy.profile.allowed && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
             let exact = eligible && cache.currentTiles(for: scene) != nil
             let showTiles = exact && source.active.isEmpty && source.erasure == nil
@@ -60,15 +60,12 @@ struct MetalMarkerOverlay: View {
                 }
             }
                 .onChange(of: demand, initial: true) { _, next in
+                    cache.tileBatch = energy.profile.tileBatch
+                    cache.coverageLimit = min(24 * 1024 * 1024, energy.profile.surfaceBytes / 2)
                     cache.schedule(scene: next.scene, paints: source.paints, appendedFrom: source.appendedFrom,
                                    eligible: next.eligible, allowsWork: next.allowsWork)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).receive(on: DispatchQueue.main)) { _ in
-                    cache.suspend()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
-                    thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
-                }
+                .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
                 .onDisappear { cache.suspend() }
         }
         .allowsHitTesting(false)

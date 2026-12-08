@@ -10,6 +10,7 @@ struct RenderEnergyQueue: Sendable {
     }
     private(set) var current: Ticket?
     private(set) var waiting: [Ticket] = []
+    private(set) var maintenanceAllowed = true
 
     mutating func enqueue(_ ticket: Ticket) -> Ticket? {
         guard current?.id != ticket.id, !waiting.contains(where: { $0.id == ticket.id }) else { return nil }
@@ -29,9 +30,15 @@ struct RenderEnergyQueue: Sendable {
         return true
     }
 
+    mutating func setMaintenanceAllowed(_ allowed: Bool) -> Ticket? {
+        maintenanceAllowed = allowed
+        return startNext()
+    }
+
     private mutating func startNext() -> Ticket? {
         guard current == nil, !waiting.isEmpty else { return nil }
-        let i = waiting.firstIndex(where: { $0.priority == .interactive }) ?? waiting.startIndex
+        let interactive = waiting.firstIndex(where: { $0.priority == .interactive })
+        guard let i = interactive ?? (maintenanceAllowed ? waiting.startIndex : nil) else { return nil }
         let next = waiting.remove(at: i)
         current = next
         return next
@@ -46,12 +53,31 @@ final class RenderEnergyScheduler {
     static let shared = RenderEnergyScheduler()
     private var queue = RenderEnergyQueue()
     private var continuations: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    private var interactions: Set<UUID> = []
+    private var environmentAllowed = true
+
+    func setInteraction(_ id: UUID, active: Bool) {
+        if active { interactions.insert(id) } else { interactions.remove(id) }
+        updateAdmission()
+    }
+
+    func setEnvironmentAllowed(_ allowed: Bool) {
+        environmentAllowed = allowed
+        updateAdmission()
+    }
+
+    private func updateAdmission() {
+        grant(queue.setMaintenanceAllowed(environmentAllowed && interactions.isEmpty))
+    }
+
+    func owns(_ permit: UUID) -> Bool { queue.current?.id == permit }
 
     func acquire(_ priority: RenderEnergyQueue.Priority) async throws -> UUID {
         try Task.checkCancellation()
         let id = UUID()
         let accepted = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else { continuation.resume(returning: false); return }
                 continuations[id] = continuation
                 grant(queue.enqueue(.init(id: id, priority: priority)))
             }

@@ -43,6 +43,8 @@ final class MarkerMetalPageCache {
     @ObservationIgnored private var previousScene: MarkerMetalScene?
     @ObservationIgnored private var pending: Request?
     @ObservationIgnored private var serial: UInt64 = 0
+    @ObservationIgnored var tileBatch = 2
+    @ObservationIgnored var coverageLimit = 24 * 1024 * 1024
     @ObservationIgnored private var worker: Task<Void, Never>?
 
     /// Diagnostics de validation : aucune observation ou instrumentation
@@ -157,7 +159,7 @@ final class MarkerMetalPageCache {
         guard alignment > 0, alignment <= 65536 else { throw Failure.budget }
         let row = ((grid.edge * 8 + alignment - 1) / alignment) * alignment
         let maxTileBytes = row * grid.edge
-        guard next.byTile.count <= (24 * 1024 * 1024) / maxTileBytes else { throw Failure.budget }
+        guard next.byTile.count <= coverageLimit / maxTileBytes else { throw Failure.budget }
 
         let occupied = Set(next.byTile.keys)
         let identity = sceneID
@@ -190,7 +192,7 @@ final class MarkerMetalPageCache {
         while target.hasWork {
             guard request.serial == serial, remaining > 0 else { throw Failure.obsolete }
             remaining -= 1
-            let accepted = try await target.renderPending(maxTiles: 2) { key, _, oldVersion in
+            let accepted = try await target.renderPending(maxTiles: tileBatch) { key, _, oldVersion in
                 guard let pixels = grid.rect(for: key.tile), let members = next.byTile[key.tile] else {
                     throw Failure.invalidGeometry
                 }
