@@ -46,6 +46,8 @@ final class CameraService: NSObject, ObservableObject {
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
+    // Seule la génération Sendable traverse le callback KVO.
+    private var rotationGeneration = UUID()
 
     private var lastExposureUpdate: CFTimeInterval = 0
     private var lastAutoShot: CFTimeInterval = 0
@@ -68,12 +70,23 @@ final class CameraService: NSObject, ObservableObject {
 
     func attach(_ layer: AVCaptureVideoPreviewLayer) {
         if previewLayer !== layer {
-            rotationObservation?.invalidate()
-            rotationObservation = nil
-            rotationCoordinator = nil
+            invalidateRotation()
+            previewLayer = layer
         }
-        previewLayer = layer
         setupRotationIfPossible()
+    }
+
+    func detach(_ layer: AVCaptureVideoPreviewLayer) {
+        guard previewLayer === layer else { return }
+        invalidateRotation()
+        previewLayer = nil
+    }
+
+    private func invalidateRotation() {
+        rotationGeneration = UUID()
+        rotationObservation?.invalidate()
+        rotationObservation = nil
+        rotationCoordinator = nil
     }
 
     func start() {
@@ -132,13 +145,22 @@ final class CameraService: NSObject, ObservableObject {
               let device = session.inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         rotationCoordinator = coordinator
-        layer.connection?.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
+        let generation = rotationGeneration
+        applyPreviewRotation(coordinator.videoRotationAngleForHorizonLevelPreview, generation: generation)
         rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] c, _ in
             let angle = c.videoRotationAngleForHorizonLevelPreview
             Task { @MainActor [weak self] in
-                self?.previewLayer?.connection?.videoRotationAngle = angle
+                self?.applyPreviewRotation(angle, generation: generation)
             }
         }
+    }
+
+    private func applyPreviewRotation(_ angle: CGFloat, generation: UUID) {
+        guard rotationGeneration == generation, rotationCoordinator != nil,
+              let connection = previewLayer?.connection,
+              connection.videoRotationAngle != angle,
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
     }
 
     // MARK: Actions

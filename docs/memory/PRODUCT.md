@@ -111,3 +111,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 08/12/2026 — M05 : implémenter moteur d'encre, masquage, compositor unifié, présentation Metal directe, gestion centralisée ressources GPU et ordonnanceur global ; option expérimentale normal/Metal explicitement demandée. Préserver les plans visuels, carnets et repli natif.
 
 - 08/12/2026 — M06 : corriger les huit points du ticket #61 (7519929789), Energy First : raster et présentation régionaux, drawable hors main, annulation, pool, budgets adaptatifs, éviter double travail, ordonnanceur global. Normal par défaut et option expérimentale conservés.
+
+- 08/12/2026 — RG-129 : l'utilisateur constate un quasi-gel de l'interface en tournant l'iPad de portrait à paysage en mode photo. Exigence : rotation fluide dans les modes photo classique et cours, aperçu vidéo et contrôles réactifs, déclencheur à droite en paysage et en bas en portrait, aucune perte de photo ni redémarrage de session imposé.
