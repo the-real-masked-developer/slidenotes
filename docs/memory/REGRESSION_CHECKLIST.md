@@ -184,3 +184,6 @@
 
 
 - RG-117/118 : vérifier que les aperçus ne modifient pas l'état de présentation hors transition, que le raster est réutilisé à résolution effective identique et régénéré sur changement réel de résolution/dessin. Vérifier plume et marqueur, gomme normale/partielle, dernier trait, zoom, annuler/rétablir, thème clair/sombre et exports ; ne pas changer les modes de fusion ni le plafond de pixels. Comparer énergie et fluidité sur iPad réel ; aucune amélioration physique présumée.
+
+
+- RG-119–123 : quatre pages avec couverture, convertir troisième et vérifier les voisines avant/après réouverture ; convertir quatrième, revenir à troisième avec outil initial stylo/gomme/lasso/texte ; glisser troisième entre 1 et 2 avec quatrième active, contrôler ordre/identité, interaction et persistance ; dézoomer, cibler page au centre sous la barre principale (papier/tableau), vérifier portrait/paysage et barre flottante ouverte/fermée ; plusieurs découpes distinctes du même grand trait plume, vérifier pixels, undo/redo et réouverture. Conserver sélection clavier Apple à deux doigts. Vérifier compilation et tous les tests sur SHA exact ; aucun résultat physique présumé.

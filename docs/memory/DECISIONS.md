@@ -330,3 +330,6 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 
 
 - 08/12/2026 — Étape 2 confirmée : priorité d'optimisation = meilleure économie d'énergie sous contrainte de fluidité optimale et fidélité du rendu existant ; pas de réduction arbitraire des FPS, de la qualité des traits, des exports ou des protections de données. RG-117/118 : isoler les lectures transitoires SwiftUI et réutiliser les rasters strictement équivalents plutôt que changer le moteur ou forcer le GPU. Aucune mesure énergétique acquise ; valider sur iPad et comparer à la base 1fc4508. Les profils manuels existants restent inchangés.
+
+
+- 08/12/2026 — RG-119–123 : préserver le papier effectif des pages existantes lors d'un changement du défaut futur ; état de restauration de l'outil normal distinct de la navigation clavier, sans focus automatique au défilement ; centre de la zone utile sous la barre principale fixe, indépendant de la barre flottante ; identité stable UUID pour réordre et demande de scroll, mutation hors transaction animée du geste, rechargement complet seulement si nécessaire ; masques d'encre partie intégrante de l'égalité, soustraction cumulative. Gestes clavier natifs Apple conservés. Pas de migration destructive ni de modification de la direction artistique.

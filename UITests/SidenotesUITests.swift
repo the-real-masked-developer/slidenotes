@@ -182,7 +182,8 @@ final class SidenotesUITests: XCTestCase {
     /// CLA-01, CLA-02, RG-05 : taper du texte ; « Titre » appliqué une seule fois, toujours reconnu.
     func testKeyboardPageTitleStyle() {
         XCTAssertTrue(createNotebook(unique("Clavier"), keyboard: true))
-        app.buttons["Texte"].firstMatch.tap()
+        let textTool = app.buttons["Texte"].firstMatch
+        if !textTool.isSelected { textTool.tap() }
         let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         let found = editor.waitForExistence(timeout: 8)
         shot("page-clavier-ouverte")
@@ -207,7 +208,8 @@ final class SidenotesUITests: XCTestCase {
     /// l'enregistrement du texte (1 s) et l'enregistrement automatique (3 s) : aucune lettre perdue, aucun retour en arrière.
     func testKeyboardFastTypingNoRollback() {
         XCTAssertTrue(createNotebook(unique("Frappe"), keyboard: true))
-        app.buttons["Texte"].firstMatch.tap()
+        let textTool = app.buttons["Texte"].firstMatch
+        if !textTool.isSelected { textTool.tap() }
         let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         editor.tap()
@@ -240,7 +242,8 @@ final class SidenotesUITests: XCTestCase {
     /// RG-13, CLA-05 : en grosse taille, le texte déborde sur la page suivante sans rien perdre.
     func testKeyboardOverflowKeepsEverything() {
         XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
-        app.buttons["Texte"].firstMatch.tap()
+        let textTool = app.buttons["Texte"].firstMatch
+        if !textTool.isSelected { textTool.tap() }
         let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         editor.tap()
@@ -815,6 +818,48 @@ final class SidenotesUITests: XCTestCase {
         like.tap()
         Thread.sleep(forTimeInterval: 1.5)
         shot("nouvelle-page-comme-precedente")
+    }
+
+    /// RG-121 : déplacer la troisième page lorsque la quatrième est active.
+    func testRG121ReorderPageWithLastPageActive() {
+        XCTAssertTrue(createNotebook(unique("Réordre"), cover: true))
+        app.buttons["Pages"].firstMatch.tap()
+        let close = app.buttons["Fermer le volet des pages"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        for index in 2...3 {
+            let menu = app.buttons["Page \(index), options"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            menu.tap()
+            let add = app.buttons["Ajouter une page après"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            add.tap()
+            XCTAssertTrue(app.buttons["Page \(index + 1), options"].firstMatch.waitForExistence(timeout: 12))
+        }
+        func thumb(_ index: Int) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label == %@", "pages.thumbnail.", "Page \(index)")).firstMatch
+        }
+        let last = thumb(4), source = thumb(3), target = thumb(2)
+        XCTAssertTrue(last.waitForExistence(timeout: 8))
+        let lastID = last.identifier
+        last.tap()
+        XCTAssertTrue(app.buttons["4 / 4"].firstMatch.waitForExistence(timeout: 12), "La quatrième page est active")
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        let sourceID = source.identifier, targetID = target.identifier
+        source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+        let moved = app.descendants(matching: .any)[sourceID].firstMatch
+        let previous = app.descendants(matching: .any)[targetID].firstMatch
+        let active = app.descendants(matching: .any)[lastID].firstMatch
+        XCTAssertTrue(waitUntil(15) {
+            moved.exists && previous.exists && active.exists &&
+            moved.label == "Page 2" && previous.label == "Page 3" && active.label == "Page 4"
+        }, "Le déplacement conserve les identités et la page active")
+        XCTAssertTrue(app.buttons["4 / 4"].firstMatch.exists)
+        shot("rg121-reordre-page4-active")
+        close.tap()
+        XCTAssertTrue(waitUntil(8) { self.app.buttons["Plus d'options"].firstMatch.isHittable })
     }
 
     // MARK: Volet des pages, réglages (captures)

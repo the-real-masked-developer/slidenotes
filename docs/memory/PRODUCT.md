@@ -94,3 +94,6 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 
 - 08/12/2026 — Préférence durable confirmée pour les performances : rechercher la meilleure économie d'énergie tout en conservant une fluidité optimale ; préserver la qualité visuelle, la fidélité de l'encre, l'intégrité des données et les comportements approuvés. Priorité au travail évité plutôt qu'à un usage permanent des ressources graphiques. Étape 2 (optimisation du rendu) prioritaire.
+
+
+- 08/12/2026 — RG-119–123, retours iPad confirmés : le papier ne change que sur la page ciblée ; revenir d'une page clavier à une page normale restaure le dernier outil normal ; réordre dans le volet sans gel, y compris troisième page déplacée alors que quatrième active ; toute action de page cible le centre de l'espace entre le bas de la barre principale et le bas de l'écran ; gomme partielle efficace à chaque passage. Ne pas neutraliser les gestes clavier natifs de sélection.

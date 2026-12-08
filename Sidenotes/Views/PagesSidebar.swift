@@ -258,6 +258,9 @@ struct PagesSidebar: View {
         let marked = slide?.bookmarked == true
         return VStack(spacing: 4) {
             PageThumb(model: model, pageID: id)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Page \(index + 1)")
+                .accessibilityIdentifier("pages.thumbnail.\(id.uuidString)")
                 .aspectRatio(landscape ? PageMetrics.minHeight / PageMetrics.width : PageMetrics.width / PageMetrics.minHeight,
                              contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
