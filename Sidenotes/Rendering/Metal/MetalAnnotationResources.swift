@@ -28,12 +28,19 @@ final class MetalAnnotationResources {
     private var rasters: [ObjectIdentifier: Cached] = [:]
     private let drawableBudget = MarkerSurfaceBudget.drawables
 
-    func reserveDrawables(width: Int, height: Int) -> MarkerSurfaceBudget.Lease? {
+    struct DrawableLease: Sendable {
+        let bytes: MarkerSurfaceBudget.Lease
+        let count: MarkerSurfaceBudget.Lease
+    }
+
+    func reserveDrawables(width: Int, height: Int) -> DrawableLease? {
         guard (1...4096).contains(width), (1...4096).contains(height),
               width * height <= 8_000_000 else { return nil }
         // Estimation conservatrice avec alignement des rangées et deux drawables.
         let rowBytes = ((width * 4 + 255) / 256) * 256
-        return drawableBudget.acquire(rowBytes * height * 2)
+        guard let count = MarkerSurfaceBudget.drawableCount.acquire(1),
+              let bytes = drawableBudget.acquire(rowBytes * height * 2) else { return nil }
+        return DrawableLease(bytes: bytes, count: count)
     }
 
     func factor(_ tile: MetalPlaneTile) -> Texture? {

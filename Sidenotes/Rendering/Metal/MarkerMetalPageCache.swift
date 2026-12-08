@@ -144,6 +144,7 @@ final class MarkerMetalPageCache {
         let sameGeometry = previousScene?.sameGeometry(as: scene) == true
         if !sameGeometry { resetResources() }
         guard let target = renderer ?? Metal4TileRenderer() else { throw Failure.unavailable }
+        guard RenderEnergyEnvironment.shared.refreshMemoryHeadroom(device: target.device) else { throw Failure.budget }
         renderer = target
         var next = sameGeometry ? index : MarkerTileIndex()
         let canAppend = sameGeometry && request.appendedFrom?.revision == previousScene?.revision &&

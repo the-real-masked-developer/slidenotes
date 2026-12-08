@@ -14,6 +14,12 @@ final class RegionalInkRasterCache {
     private var index: InkRegionIndex?
     private var tiles: [RenderTile: PageInkRaster] = [:]
     private(set) var rasterizedTiles = 0
+    private(set) var preparedStrokes = 0
+
+    private struct Comparison: Hashable {
+        let old: [Int]
+        let new: [Int]
+    }
 
     func reset() {
         previous = PKDrawing()
@@ -28,23 +34,40 @@ final class RegionalInkRasterCache {
         let old = previous.strokes
         let sameScale = index?.scale == scale
         var dirty: Set<RenderTile> = []
+        // Préparation éphémère, partagée entre index et tuiles sales.
+        var prepared: [Int: MaskedInkRaster.PreparedStroke] = [:]
+        func preparation(_ i: Int) -> MaskedInkRaster.PreparedStroke {
+            if let value = prepared[i] { return value }
+            let value = MaskedInkRaster.prepare(strokes[i])
+            prepared[i] = value
+            preparedStrokes += 1
+            return value
+        }
         if sameScale, let current = index, old.count <= strokes.count,
            EditorInkEquality.same(previous, PKDrawing(strokes: Array(strokes.prefix(old.count)))) {
             next = current
-            guard let changed = next.append(strokes.dropFirst(old.count).map { MaskedInkRaster.bounds($0) }) else { reset(); return nil }
+            guard let changed = next.append((old.count..<strokes.count).map { preparation($0).bounds }) else { reset(); return nil }
             dirty = changed
         } else {
-            guard next.append(strokes.map { MaskedInkRaster.bounds($0) }) != nil else { reset(); return nil }
+            guard next.append(strokes.indices.map { preparation($0).bounds }) != nil else { reset(); return nil }
             if sameScale, let current = index {
                 // Undo, gomme, remplacement, réordre : comparaison exacte
                 // des traits de chaque tuile, dans l'ordre historique.
+                var comparisons: [Comparison: Bool] = [:]
                 for (key, members) in next.members {
-                    guard let prior = current.members[key], prior.count == members.count,
-                          EditorInkEquality.same(PKDrawing(strokes: prior.map { old[$0] }),
-                                                 PKDrawing(strokes: members.map { strokes[$0] })) else {
+                    guard let prior = current.members[key], prior.count == members.count else {
                         dirty.insert(key)
                         continue
                     }
+                    let pair = Comparison(old: prior, new: members)
+                    let same: Bool
+                    if let cached = comparisons[pair] { same = cached }
+                    else {
+                        same = EditorInkEquality.same(PKDrawing(strokes: prior.map { old[$0] }),
+                                                      PKDrawing(strokes: members.map { strokes[$0] }))
+                        comparisons[pair] = same
+                    }
+                    if !same { dirty.insert(key) }
                 }
             } else {
                 tiles.removeAll()
@@ -55,10 +78,13 @@ final class RegionalInkRasterCache {
         for key in dirty {
             guard let members = next.members[key] else { continue }
             let rect = next.rect(for: key)
-            let local = PKDrawing(strokes: members.map { strokes[$0] })
-            let image = MaskedInkRaster.image(local, rect: rect, scale: scale)
-            guard image.cgImage != nil else { reset(); return nil }
-            updated[key] = PageInkRaster(image: image, rect: rect, resolution: scale)
+            let nominalBytes = InkRegionIndex.tilePixels * InkRegionIndex.tilePixels * 4
+            guard MarkerSurfaceBudget.inkRasters.canAcquire(nominalBytes) else { reset(); return nil }
+            let local = members.map { preparation($0) }
+            let image = autoreleasepool { MaskedInkRaster.image(prepared: local, rect: rect, scale: scale) }
+            guard let cg = image.cgImage, cg.height > 0, cg.bytesPerRow <= Int.max / cg.height,
+                  let lease = MarkerSurfaceBudget.inkRasters.acquire(cg.bytesPerRow * cg.height) else { reset(); return nil }
+            updated[key] = PageInkRaster(image: image, rect: rect, resolution: scale, memoryLease: lease)
             rasterizedTiles += 1
         }
         guard updated.count == next.members.count else { reset(); return nil }

@@ -82,14 +82,31 @@ enum MaskedInkRaster {
 
     /// Une empreinte conservatrice indépendante des bounds d'un PKStroke
     /// déjà masqué. Les deux fragments d'un même trait restent indexables.
-    static func bounds(_ stroke: PKStroke) -> CGRect {
-        guard let local = InkMask.visible(stroke) else { return stroke.renderBounds }
-        guard !local.isEmpty else { return .null }
-        let full = InkMask.setting(nil, on: stroke).renderBounds
-        var transform = stroke.transform
-        guard let pageMask = local.copy(using: &transform) else { return .null }
-        return full.intersection(pageMask.boundingBoxOfPath)
+    struct PreparedStroke {
+        let stroke: PKStroke
+        let unmasked: PKStroke?
+        let pageMask: CGPath?
+        let bounds: CGRect
+        let masked: Bool
     }
+
+    static func prepare(_ stroke: PKStroke) -> PreparedStroke {
+        guard let local = InkMask.visible(stroke) else {
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: stroke.renderBounds, masked: false)
+        }
+        guard !local.isEmpty else {
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, masked: true)
+        }
+        let full = InkMask.setting(nil, on: stroke)
+        var transform = stroke.transform
+        guard let pageMask = local.copy(using: &transform) else {
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, masked: true)
+        }
+        return .init(stroke: stroke, unmasked: full, pageMask: pageMask,
+                     bounds: full.renderBounds.intersection(pageMask.boundingBoxOfPath), masked: true)
+    }
+
+    static func bounds(_ stroke: PKStroke) -> CGRect { prepare(stroke).bounds }
 
     static func bounds(_ drawing: PKDrawing) -> CGRect {
         guard drawing.strokes.contains(where: hasMask) else { return drawing.bounds }
@@ -101,10 +118,21 @@ enum MaskedInkRaster {
     /// intacte, sans rééchantillonner le PKStroke ni modifier ses métadonnées.
     /// Les lots non masqués conservent leur ordre et leur composition native.
     static func image(_ drawing: PKDrawing, rect: CGRect, scale: CGFloat) -> UIImage {
+        guard drawing.strokes.contains(where: hasMask) else {
+            var result = UIImage()
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                result = drawing.image(from: rect, scale: scale)
+            }
+            return result
+        }
+        return image(prepared: drawing.strokes.map(prepare), rect: rect, scale: scale)
+    }
+
+    static func image(prepared: [PreparedStroke], rect: CGRect, scale: CGFloat) -> UIImage {
         var result = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            guard drawing.strokes.contains(where: hasMask) else {
-                result = drawing.image(from: rect, scale: scale)
+            guard prepared.contains(where: { $0.masked }) else {
+                result = PKDrawing(strokes: prepared.map(\.stroke)).image(from: rect, scale: scale)
                 return
             }
             let format = UIGraphicsImageRendererFormat()
@@ -119,15 +147,12 @@ enum MaskedInkRaster {
                     PKDrawing(strokes: batch).image(from: rect, scale: scale).draw(in: rect)
                     batch.removeAll(keepingCapacity: true)
                 }
-                for stroke in drawing.strokes {
-                    guard let mask = InkMask.visible(stroke) else {
-                        batch.append(stroke)
+                for item in prepared {
+                    if !item.masked {
+                        batch.append(item.stroke)
                         continue
                     }
-                    guard !mask.isEmpty else { continue }
-                    var transform = stroke.transform
-                    guard let pageMask = mask.copy(using: &transform) else { continue }
-                    let unmasked = InkMask.setting(nil, on: stroke)
+                    guard let pageMask = item.pageMask, let unmasked = item.unmasked else { continue }
                     let overlap = rect.intersection(unmasked.renderBounds.insetBy(dx: -4, dy: -4))
                         .intersection(pageMask.boundingBoxOfPath.insetBy(dx: -1, dy: -1))
                     guard !overlap.isNull, !overlap.isEmpty else { continue }

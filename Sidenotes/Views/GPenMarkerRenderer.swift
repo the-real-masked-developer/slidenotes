@@ -100,6 +100,14 @@ struct PageInkRaster {
     let image: UIImage
     let rect: CGRect
     let resolution: CGFloat
+    private let memoryLease: MarkerSurfaceBudget.Lease?
+
+    init(image: UIImage, rect: CGRect, resolution: CGFloat, memoryLease: MarkerSurfaceBudget.Lease? = nil) {
+        self.image = image
+        self.rect = rect
+        self.resolution = resolution
+        self.memoryLease = memoryLease
+    }
 
     @MainActor static func make(_ drawing: PKDrawing, scale: CGFloat, pixelBudget: CGFloat = 12_000_000) -> Self? {
         guard !drawing.strokes.isEmpty else { return nil }
@@ -155,10 +163,14 @@ final class PageMarkerSource {
     func updateExperimentalInteraction() {
         if experimentalMetal {
             RenderEnergyScheduler.shared.setInteraction(interactionID, active: markerVisible && !markerWorkAllowed)
+            RenderEnergyScheduler.drawableAdmission.setInteraction(interactionID, active: markerVisible && !markerWorkAllowed)
         }
     }
     func endExperimentalInteraction() {
-        if experimentalMetal { RenderEnergyScheduler.shared.setInteraction(interactionID, active: false) }
+        if experimentalMetal {
+            RenderEnergyScheduler.shared.setInteraction(interactionID, active: false)
+            RenderEnergyScheduler.drawableAdmission.setInteraction(interactionID, active: false)
+        }
     }
     private func refreshMarkerWork() {
         let allowed = active.isEmpty && previewRaster == nil && erasure == nil

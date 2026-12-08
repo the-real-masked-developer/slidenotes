@@ -125,6 +125,40 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testM08SharedStrokePreparationAndActualRasterBudget() throws {
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 220, y: 80), 0, 4), (CGPoint(x: 292, y: 80), 0.1, 4)], created: Date())
+        let before = MarkerSurfaceBudget.inkRasters.bytes
+        let cache = RegionalInkRasterCache()
+        var tiles: [InkRasterTile]? = try XCTUnwrap(cache.update(PKDrawing(strokes: [stroke]), scale: 2))
+        XCTAssertEqual(tiles?.count, 2)
+        XCTAssertEqual(cache.preparedStrokes, 1)
+        let bytes = try XCTUnwrap(tiles).compactMap { $0.raster.image.cgImage }.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes - before, bytes)
+        cache.reset()
+        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes - before, bytes)
+        tiles = nil
+        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes, before)
+    }
+
+    func testM08HeadroomAndLayerBudget() {
+        let compact = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024,
+            lowPower: false, thermal: .nominal, active: true, pressure: false, availableBytes: 192 * 1024 * 1024)
+        XCTAssertEqual(compact.maxDrawableLayers, 12)
+        let critical = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024,
+            lowPower: false, thermal: .nominal, active: true, pressure: false, availableBytes: 64 * 1024 * 1024)
+        XCTAssertEqual(critical.surfaceBytes, 0)
+        XCTAssertEqual(critical.inkRasterBytes, 0)
+        let count = MarkerSurfaceBudget(limit: 2)
+        let first = count.acquire(1)
+        let second = count.acquire(1)
+        XCTAssertNotNil(first)
+        XCTAssertNotNil(second)
+        XCTAssertNil(count.acquire(1))
+        withExtendedLifetime((first, second)) {}
+    }
+
+    @MainActor
     func testM06RegionalInkAppendAndErasePreserveUnchangedTiles() throws {
         func stroke(_ x: CGFloat) -> PKStroke {
             GPenTEngine.makeStroke(type: .pen, color: .black,

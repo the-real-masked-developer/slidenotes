@@ -139,3 +139,16 @@ require(gpuLane.finish(computeTicket.id) == presentationTicket, "M07 reacquire b
 require(gpuLane.finish(presentationTicket.id) == nil, "M07 GPU idle")
 require(drawableLane.finish(surfaceTicket.id) == nil, "M07 drawable idle")
 print("PASS: M07 independent drawable and GPU admission")
+
+let scarce = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024, lowPower: false, thermal: .nominal, active: true, pressure: false, availableBytes: 192 * 1024 * 1024)
+let exhausted = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024, lowPower: false, thermal: .nominal, active: true, pressure: false, availableBytes: 64 * 1024 * 1024)
+require(scarce.maxDrawableLayers < regular.maxDrawableLayers && scarce.inkRasterBytes < regular.inkRasterBytes, "M08 measured headroom reduces caches")
+require(exhausted.surfaceBytes == 0 && exhausted.maxDrawableLayers == 0 && exhausted.inkRasterBytes == 0, "M08 critical headroom fallback")
+let layerBudget = MarkerSurfaceBudget(limit: 2)
+var layerOne = layerBudget.acquire(1)
+let layerTwo = layerBudget.acquire(1)
+require(layerOne != nil && layerTwo != nil && !layerBudget.canAcquire(1), "M08 bounded layer count")
+layerOne = nil
+require(layerBudget.canAcquire(1), "M08 release layer slot")
+withExtendedLifetime(layerTwo) {}
+print("PASS: M08 headroom and surface count")

@@ -7,6 +7,8 @@ import os
 final class MarkerSurfaceBudget: Sendable {
     static let shared = MarkerSurfaceBudget(limit: 64 * 1024 * 1024)
     static let drawables = MarkerSurfaceBudget(limit: 64 * 1024 * 1024)
+    static let drawableCount = MarkerSurfaceBudget(limit: 32)
+    static let inkRasters = MarkerSurfaceBudget(limit: 48 * 1024 * 1024)
 
     private struct State: Sendable {
         var limit: Int
@@ -28,6 +30,11 @@ final class MarkerSurfaceBudget: Sendable {
             self.bytes = bytes
         }
         deinit { owner.release(bytes) }
+    }
+
+    func canAcquire(_ bytes: Int) -> Bool {
+        guard bytes > 0 else { return false }
+        return state.withLock { bytes <= $0.limit && $0.used <= $0.limit - bytes }
     }
 
     func acquire(_ bytes: Int) -> Lease? {

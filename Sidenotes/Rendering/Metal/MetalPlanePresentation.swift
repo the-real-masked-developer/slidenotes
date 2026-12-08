@@ -66,7 +66,7 @@ struct MetalPlaneRequest {
 @MainActor
 private final class MetalPlaneUIView: UIView {
     private var surface: CAMetalLayer?
-    private var reservation: MarkerSurfaceBudget.Lease?
+    private var reservation: MetalAnnotationResources.DrawableLease?
     private var requested: MetalPlaneRequest?
     private var gate = RenderPresentationGate()
     private var pending = false
@@ -170,6 +170,9 @@ private final class MetalPlaneUIView: UIView {
               w * h <= 8_000_000 else { throw MetalAnnotationCompositor.Failure.unavailable }
         // Un seul présentateur peut préparer/acquérir un drawable. Il ne
         // monopolise pas le compute pendant l'attente de Core Animation.
+        guard RenderEnergyEnvironment.shared.refreshMemoryHeadroom(device: compositor.device) else {
+            throw MetalAnnotationCompositor.Failure.unavailable
+        }
         let drawableLane = RenderEnergyScheduler.drawableAdmission
         let drawablePermit = try await drawableLane.acquire(.maintenance)
         defer { drawableLane.release(drawablePermit) }
@@ -296,10 +299,13 @@ struct MetalPlanePresentation<Fallback: View>: View {
         let displayed = current != nil && ready == current?.key
         ZStack {
             if !displayed { fallback() }
-            MetalPlaneRepresentable(request: current, show: displayed) { key in ready = key }
-                .allowsHitTesting(false)
+            if let current {
+                MetalPlaneRepresentable(request: current, show: displayed) { key in ready = key }
+                    .allowsHitTesting(false)
+            }
         }
         .onChange(of: request?.key) { _, _ in memorySuspended = false }
+        .onChange(of: current?.key) { _, key in if key == nil { ready = nil } }
         .onChange(of: visible) { _, _ in memorySuspended = false; ready = nil }
         .onChange(of: eligible) { _, allowed in if !allowed { ready = nil } }
         .onChange(of: energy.pressureEpoch) { _, _ in

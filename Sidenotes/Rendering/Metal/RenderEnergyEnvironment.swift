@@ -2,6 +2,9 @@
 import UIKit
 import Combine
 import Observation
+import Metal
+import os
+import Darwin
 
 /// Un seul observateur des événements système pour tout le moteur
 /// expérimental. Aucune surveillance périodique ni capteur supplémentaire.
@@ -14,15 +17,23 @@ final class RenderEnergyEnvironment {
     @ObservationIgnored private var pressure = false
     @ObservationIgnored private var active: Bool
     @ObservationIgnored private var observers: [AnyCancellable] = []
+    @ObservationIgnored private var availableBytes: UInt64?
+    @ObservationIgnored private var applied = false
+    private static let logger = Logger(subsystem: "com.monnom.sidenotes", category: "RenderingMemory")
+
 
     private init() {
         active = UIApplication.shared.applicationState == .active
-        profile = Self.makeProfile(active: active, pressure: false)
+        let headroom = Self.headroom()
+        availableBytes = headroom
+        profile = Self.makeProfile(active: active, pressure: false, availableBytes: headroom)
         apply()
         observe(UIApplication.didReceiveMemoryWarningNotification) { owner in
             owner.pressure = true
             owner.pressureEpoch &+= 1
+            owner.availableBytes = Self.headroom()
             owner.apply()
+            owner.logMemory(device: nil)
         }
         observe(UIApplication.willResignActiveNotification) { owner in
             owner.active = false
@@ -31,6 +42,7 @@ final class RenderEnergyEnvironment {
         observe(UIApplication.didBecomeActiveNotification) { owner in
             owner.active = true
             owner.pressure = false
+            owner.availableBytes = Self.headroom()
             owner.apply()
         }
         observe(ProcessInfo.thermalStateDidChangeNotification) { $0.apply() }
@@ -48,23 +60,63 @@ final class RenderEnergyEnvironment {
         observers.append(observer)
     }
 
-    private static func makeProfile(active: Bool, pressure: Bool) -> RenderEnergyProfile {
+    private static func headroom() -> UInt64? {
+        let bytes = UInt64(os_proc_available_memory())
+        #if targetEnvironment(macCatalyst)
+        return bytes == 0 ? nil : bytes
+        #else
+        return bytes
+        #endif
+    }
+
+    @discardableResult
+    func refreshMemoryHeadroom(device: any MTLDevice) -> Bool {
+        availableBytes = Self.headroom()
+        let previous = profile
+        apply()
+        if previous != profile { logMemory(device: device) }
+        return profile.allowed && profile.surfaceBytes > 0 && profile.drawableBytes > 0
+    }
+
+    private func logMemory(device: (any MTLDevice)?) {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        let footprint = result == KERN_SUCCESS ? String(info.phys_footprint) : "unavailable"
+        let available = availableBytes.map { String($0) } ?? "unavailable"
+        let gpu = device.map { String($0.currentAllocatedSize) } ?? "unavailable"
+        // Ces métriques se recouvrent en mémoire unifiée.
+        Self.logger.info("footprint=\(footprint, privacy: .public) headroom=\(available, privacy: .public) metal=\(gpu, privacy: .public) ink=\(MarkerSurfaceBudget.inkRasters.bytes, privacy: .public) surfaces=\(MarkerSurfaceBudget.shared.bytes, privacy: .public) drawableEstimate=\(MarkerSurfaceBudget.drawables.bytes, privacy: .public) layers=\(MarkerSurfaceBudget.drawableCount.bytes, privacy: .public)")
+    }
+
+    private static func makeProfile(active: Bool, pressure: Bool, availableBytes: UInt64?) -> RenderEnergyProfile {
         let process = ProcessInfo.processInfo
         let thermal = RenderEnergyProfile.Thermal(rawValue: process.thermalState.rawValue) ?? .serious
         return .make(memoryBytes: process.physicalMemory, lowPower: process.isLowPowerModeEnabled,
-                     thermal: thermal, active: active, pressure: pressure)
+                     thermal: thermal, active: active, pressure: pressure, availableBytes: availableBytes)
     }
 
     private func apply() {
-        let next = Self.makeProfile(active: active, pressure: pressure)
+        let next = Self.makeProfile(active: active, pressure: pressure, availableBytes: availableBytes)
+        guard !applied || next != profile else { return }
+        applied = true
         MarkerSurfaceBudget.shared.setLimit(next.surfaceBytes)
         MarkerSurfaceBudget.drawables.setLimit(next.drawableBytes)
+        MarkerSurfaceBudget.inkRasters.setLimit(next.inkRasterBytes)
+        MarkerSurfaceBudget.drawableCount.setLimit(next.maxDrawableLayers)
         MetalBufferPool.shared.setIdleLimit(next.idlePoolBytes)
         RenderEnergyScheduler.shared.setEnvironmentAllowed(next.allowed)
         RenderEnergyScheduler.drawableAdmission.setEnvironmentAllowed(next.allowed)
         if profile != next {
             if MarkerSurfaceBudget.shared.bytes > next.surfaceBytes ||
-                MarkerSurfaceBudget.drawables.bytes > next.drawableBytes {
+                MarkerSurfaceBudget.drawables.bytes > next.drawableBytes ||
+                MarkerSurfaceBudget.drawableCount.bytes > next.maxDrawableLayers ||
+                MarkerSurfaceBudget.inkRasters.bytes > next.inkRasterBytes {
                 pressureEpoch &+= 1
             }
             profile = next
