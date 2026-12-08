@@ -156,7 +156,9 @@ private struct PageCompositedInk: View {
         ErasableInkLayer(erasure: source.erasure) {
             ZStack(alignment: .topLeading) {
                 Color.clear
-                if let ink = source.writingRaster { ink.view }
+                if let tiles = source.writingTiles {
+                    ForEach(tiles, id: \.key) { tile in tile.raster.view }
+                } else if let ink = source.writingRaster { ink.view }
                 if let preview = source.previewRaster { preview.view }
             }
         }

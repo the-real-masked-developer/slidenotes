@@ -5,6 +5,28 @@ import UIKit
 @testable import Sidenotes
 
 final class Metal4RenderingTests: XCTestCase {
+    @MainActor
+    func testM06RegionalInkAppendAndErasePreserveUnchangedTiles() throws {
+        func stroke(_ x: CGFloat) -> PKStroke {
+            GPenTEngine.makeStroke(type: .pen, color: .black,
+                samples: [(CGPoint(x: x, y: 80), 0, 4), (CGPoint(x: x + 20, y: 80), 0.1, 4)], created: Date())
+        }
+        let left = stroke(30), right = stroke(320), more = stroke(70)
+        let cache = RegionalInkRasterCache()
+        let first = try XCTUnwrap(cache.update(PKDrawing(strokes: [left, right]), scale: 2))
+        XCTAssertEqual(first.count, 2)
+        XCTAssertEqual(cache.rasterizedTiles, 2)
+        let next = try XCTUnwrap(cache.update(PKDrawing(strokes: [left, right, more]), scale: 2))
+        XCTAssertEqual(cache.rasterizedTiles, 3)
+        XCTAssertTrue(first[1].raster.image === next[1].raster.image)
+        XCTAssertFalse(first[0].raster.image === next[0].raster.image)
+        let erased = try XCTUnwrap(cache.update(PKDrawing(strokes: [right]), scale: 2))
+        XCTAssertEqual(erased.count, 1)
+        XCTAssertTrue(next[1].raster.image === erased[0].raster.image)
+        XCTAssertEqual(cache.rasterizedTiles, 3)
+        XCTAssertEqual(cache.update(PKDrawing(), scale: 2)?.count, 0)
+    }
+
     func testM05PresentationRequiresMatchingGPUAndDrawableReceipts() {
         var gate = RenderPresentationGate()
         let old = gate.token
@@ -34,12 +56,14 @@ final class Metal4RenderingTests: XCTestCase {
         let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
             samples: [(CGPoint(x: 20, y: 20), 0, 4), (CGPoint(x: 90, y: 20), 0.1, 4)], created: Date())
         experimental.setDrawing(PKDrawing(strokes: [stroke]))
-        XCTAssertNotNil(experimental.writingRaster)
+        XCTAssertNotNil(experimental.writingTiles)
+        XCTAssertNil(experimental.writingRaster)
         experimental.setErasure(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 100), transform: nil))
         experimental.commitErasure(empty)
         experimental.releaseObjectErasePresentation()
         XCTAssertTrue(experimental.needsComposite, "Le moteur expérimental reste dans son plan, sans révéler une ancienne toile")
         XCTAssertNil(experimental.writingRaster)
+        XCTAssertNil(experimental.writingTiles)
         XCTAssertNil(experimental.erasure)
         XCTAssertTrue(experimental.matchesCommittedDrawing(empty))
     }

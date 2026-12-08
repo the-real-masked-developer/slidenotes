@@ -291,14 +291,18 @@ struct MetalInkOverlay: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let rasters = [source.writingRaster, source.previewRaster].compactMap { $0 }
-            let request = rasters.isEmpty ? nil : MetalPlaneRequest(kind: .ink, size: geometry.size,
-                scale: source.markerScale, inputs: rasters.map { .raster($0) }, erasure: source.erasure)
+            let committed = source.writingTiles?.map(\.raster) ?? [source.writingRaster].compactMap { $0 }
+            // Ne jamais soumettre l'aperçu à deux moteurs simultanément.
+            // Le chemin interactif natif conserve la latence et la fidélité.
+            let request = committed.isEmpty || !source.markerWorkAllowed ? nil : MetalPlaneRequest(kind: .ink, size: geometry.size,
+                scale: source.markerScale, inputs: committed.map { .raster($0) }, erasure: nil)
             MetalPlanePresentation(request: request, visible: source.markerVisible) {
                 ErasableInkLayer(erasure: source.erasure) {
                     ZStack(alignment: .topLeading) {
                         Color.clear
-                        if let ink = source.writingRaster { ink.view }
+                        if let tiles = source.writingTiles {
+                            ForEach(tiles, id: \.key) { tile in tile.raster.view }
+                        } else if let ink = source.writingRaster { ink.view }
                         if let preview = source.previewRaster { preview.view }
                     }
                 }

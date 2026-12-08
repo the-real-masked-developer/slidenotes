@@ -85,3 +85,13 @@ require(presentation.isReady, "matching receipts")
 presentation.invalidate()
 require(!presentation.isReady, "revoked presentation")
 print("PASS: M05 revision-safe direct presentation")
+
+var inkRegions = InkRegionIndex(scale: 2)!
+require(inkRegions.append([CGRect(x: 10, y: 10, width: 20, height: 20)]) == [.init(x: 0, y: 0)], "first ink")
+require(inkRegions.append([CGRect(x: 320, y: 10, width: 20, height: 20)]) == [.init(x: 1, y: 0)], "regional ink append")
+require(inkRegions.members[.init(x: 0, y: 0)] == [0], "prefix preserved")
+require(inkRegions.append([CGRect(x: -20, y: 10, width: 5, height: 5)]) == [.init(x: -1, y: 0)], "signed coordinates")
+let beforeOversize = inkRegions.members
+require(inkRegions.append([CGRect(x: 0, y: 0, width: 100000, height: 100000)]) == nil, "bounded regional cache")
+require(inkRegions.members == beforeOversize, "failed index update atomic")
+print("PASS: M06 ink regions")

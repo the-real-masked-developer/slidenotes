@@ -109,3 +109,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 08/12/2026 — Metal 4 souhaité, architecture moderne maintenable et modulable, économie énergétique maximale à fluidité et fidélité conservées. Migrer les composants, puis composition incrémentale, ressources GPU, planification événementielle et activité minimale. Branche temporaire explicitement autorisée ; pas de publication ou fusion demandée.
 
 - 08/12/2026 — M05 : implémenter moteur d'encre, masquage, compositor unifié, présentation Metal directe, gestion centralisée ressources GPU et ordonnanceur global ; option expérimentale normal/Metal explicitement demandée. Préserver les plans visuels, carnets et repli natif.
+
+- 08/12/2026 — M06 : corriger les huit points du ticket #61 (7519929789), Energy First : raster et présentation régionaux, drawable hors main, annulation, pool, budgets adaptatifs, éviter double travail, ordonnanceur global. Normal par défaut et option expérimentale conservés.

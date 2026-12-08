@@ -156,6 +156,8 @@ final class PageMarkerSource {
     }
     private(set) var active: [Paint] = []
     private(set) var writingRaster: PageInkRaster?
+    private(set) var writingTiles: [InkRasterTile]?
+    @ObservationIgnored private let inkRegions = RegionalInkRasterCache()
     private(set) var previewRaster: PageInkRaster?
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
@@ -190,12 +192,16 @@ final class PageMarkerSource {
     private func refresh() {
         let next = requiresComposite
         if next {
-            if writingRaster == nil, !writing.strokes.isEmpty,
-               let raster = PageInkRaster.make(writing, scale: rasterScale) {
-                writingRaster = raster
+            if writingRaster == nil, writingTiles == nil, !writing.strokes.isEmpty {
+                if experimentalMetal, let tiles = inkRegions.update(writing, scale: rasterScale) {
+                    writingTiles = tiles
+                } else {
+                    writingRaster = PageInkRaster.make(writing, scale: rasterScale)
+                }
             }
         } else {
             if writingRaster != nil { writingRaster = nil }
+            if writingTiles != nil { writingTiles = nil; inkRegions.reset() }
             if previewRaster != nil { previewRaster = nil; refreshMarkerWork() }
         }
         if needsComposite != next {
@@ -240,6 +246,8 @@ final class PageMarkerSource {
         if !EditorInkEquality.same(writing, ink) {
             writing = ink
             if writingRaster != nil { writingRaster = nil }
+            if writingTiles != nil { writingTiles = nil }
+            if ink.strokes.isEmpty { inkRegions.reset() }
         }
         refresh()
     }
@@ -290,6 +298,7 @@ final class PageMarkerSource {
         guard next != rasterScale else { return }
         rasterScale = next
         markerScale = next
+        if writingTiles != nil { writingTiles = nil }
         if let raster = writingRaster {
             if PageInkRaster.effectiveResolution(rect: raster.rect, scale: next) == raster.resolution {
                 return

@@ -1084,3 +1084,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur normal est le réglage par défaut ; le chemin Metal compose encre, masque et surlignages validés et revient au rendu natif si nécessaire. Candidat non livré, à valider sur iPad.
 
 - Validation du moteur graphique : protections contre les anciennes images GPU et tests supplémentaires de gomme/ressources (candidat non livré).
+
+- Moteur Metal expérimental (non livré) : cache d'encre par régions, réutilisation des tuiles intactes et priorité au rendu interactif natif pendant les gestes.

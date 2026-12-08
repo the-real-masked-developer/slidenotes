@@ -22,7 +22,7 @@ jobs:
       - name: Tests Swift 6 indépendants de l'application
         run: |
           set -euo pipefail
-          swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/MarkerSurfaceBudget.swift Sidenotes/Rendering/RenderEnergyQueue.swift tests/RenderingChecks/main.swift -o "$RUNNER_TEMP/render-checks"
+          swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/MarkerSurfaceBudget.swift Sidenotes/Rendering/RenderEnergyQueue.swift Sidenotes/Rendering/InkRegionIndex.swift tests/RenderingChecks/main.swift -o "$RUNNER_TEMP/render-checks"
           "$RUNNER_TEMP/render-checks"
       - name: Compiler le shader et les APIs Metal 4 en isolation
         run: |
