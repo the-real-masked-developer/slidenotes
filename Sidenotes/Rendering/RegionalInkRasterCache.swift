@@ -10,6 +10,9 @@ struct InkRasterTile {
 /// reste canonique ; pas de stockage secondaire des traits.
 @MainActor
 final class RegionalInkRasterCache {
+    private let memoryBudget: MarkerSurfaceBudget
+    init(memoryBudget: MarkerSurfaceBudget = .inkRasters) { self.memoryBudget = memoryBudget }
+
     private var previous = PKDrawing()
     private var index: InkRegionIndex?
     private var tiles: [RenderTile: PageInkRaster] = [:]
@@ -79,11 +82,11 @@ final class RegionalInkRasterCache {
             guard let members = next.members[key] else { continue }
             let rect = next.rect(for: key)
             let nominalBytes = InkRegionIndex.tilePixels * InkRegionIndex.tilePixels * 4
-            guard MarkerSurfaceBudget.inkRasters.canAcquire(nominalBytes) else { reset(); return nil }
+            guard memoryBudget.canAcquire(nominalBytes) else { reset(); return nil }
             let local = members.map { preparation($0) }
             let image = autoreleasepool { MaskedInkRaster.image(prepared: local, rect: rect, scale: scale) }
             guard let cg = image.cgImage, cg.height > 0, cg.bytesPerRow <= Int.max / cg.height,
-                  let lease = MarkerSurfaceBudget.inkRasters.acquire(cg.bytesPerRow * cg.height) else { reset(); return nil }
+                  let lease = memoryBudget.acquire(cg.bytesPerRow * cg.height) else { reset(); return nil }
             updated[key] = PageInkRaster(image: image, rect: rect, resolution: scale, memoryLease: lease)
             rasterizedTiles += 1
         }

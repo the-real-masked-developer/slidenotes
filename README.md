@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | M08.2 (expérimental) — L'encodage des commandes Metal quitte le thread principal ; les commandes obsolètes sont refusées avant soumission. Mode Normal inchangé, tests en cours. |
 | 08/12/2026 | M08 (expérimental) — Moins de préparation PencilKit répétée, calques Metal bornés et adaptation à la mémoire disponible. Mode Normal et qualité de référence préservés ; validation en cours. |
 | 08/12/2026 | RG-130 — Candidat : les fragments de traits partiellement gommés utilisent le même masque dans les deux moteurs et dans les exports ; le dernier fragment doit disparaître sans reprendre le stylo. Tests et validation iPad nécessaires. |
 | 08/12/2026 | M07 (expérimental) — Le moteur Metal ne réserve plus le GPU pendant l’attente d’une surface de présentation ; tests de jointures ajoutés. Mode Normal inchangé, mesures iPad encore nécessaires. |

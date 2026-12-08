@@ -80,41 +80,15 @@ final class MetalAnnotationCompositor {
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
-        let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
-        residency.addAllocation(drawable.texture)
-        for item in items {
-            residency.addAllocation(item.resource.texture)
-            if let buffer = item.resource.texture.buffer { residency.addAllocation(buffer) }
-        }
-        residency.commit()
+        let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
+                              over: over, erase: erase, receipt: receipt, size: size, clear: clear,
+                              items: items.map { .init(texture: $0.resource.texture, rect: $0.rect, erases: $0.erases) })
         defer { allocator.reset() }
-        command.beginCommandBuffer(allocator: allocator)
-        command.useResidencySet(residency)
-        let pass = MTL4RenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = clear
-        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass, options: []) else {
-            command.endCommandBuffer()
-            throw Failure.encoding
-        }
-        let sx = CGFloat(drawable.texture.width) / size.width
-        let sy = CGFloat(drawable.texture.height) / size.height
-        for item in items {
-            let rect = item.rect
-            guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
-                  rect.maxX.isFinite, rect.maxY.isFinite else { continue }
-            encoder.setRenderPipelineState(item.erases ? erase : over)
-            encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
-                                            width: Double(rect.width * sx), height: Double(rect.height * sy),
-                                            znear: 0, zfar: 1))
-            arguments.setTexture(item.resource.texture.gpuResourceID, index: 0)
-            encoder.setArgumentTable(arguments, stages: .fragment)
-            encoder.drawPrimitives(primitiveType: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 1)
-        }
-        encoder.endEncoding()
-        command.endCommandBuffer()
+        let encoded = try await Self.encode(job)
+        // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
+        // le changement d'exécuteur, immédiatement avant commit.
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         drawable.addPresentedHandler { _ in presented() }
         queue.waitForDrawable(drawable)
         let ok: Bool = await withCheckedContinuation { continuation in
@@ -124,8 +98,72 @@ final class MetalAnnotationCompositor {
             queue.signalDrawable(drawable)
             drawable.present()
         }
-        withExtendedLifetime((items, drawable, residency)) {}
+        withExtendedLifetime((items, drawable, encoded)) {}
         guard ok else { throw Failure.gpu }
     }
+    // Pont étroit pour l'emprunt EXCLUSIF des objets Metal d'encodage.
+    // Le permis global est détenu jusqu'au reçu GPU. Aucun UIKit, aucun
+    // propriétaire de cache, aucune mutation concurrente des textures.
+    private struct EncodingItem {
+        let texture: any MTLTexture
+        let rect: CGRect
+        let erases: Bool
+    }
+    private struct EncodingJob: @unchecked Sendable {
+        let device: any MTLDevice
+        let command: any MTL4CommandBuffer
+        let allocator: any MTL4CommandAllocator
+        let arguments: any MTL4ArgumentTable
+        let over: any MTLRenderPipelineState
+        let erase: any MTLRenderPipelineState
+        let receipt: MetalDrawableAcquisition.Receipt
+        let size: CGSize
+        let clear: MTLClearColor
+        let items: [EncodingItem]
+    }
+    private struct Encoded: @unchecked Sendable {
+        let residency: any MTLResidencySet
+    }
+
+    @concurrent nonisolated private static func encode(_ job: EncodingJob) async throws -> Encoded {
+        try Task.checkCancellation()
+        let drawable = job.receipt.drawable
+        let residency = try job.device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        residency.addAllocation(drawable.texture)
+        for item in job.items {
+            residency.addAllocation(item.texture)
+            if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
+        }
+        residency.commit()
+        job.command.beginCommandBuffer(allocator: job.allocator)
+        job.command.useResidencySet(residency)
+        let pass = MTL4RenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = job.clear
+        guard let encoder = job.command.makeRenderCommandEncoder(descriptor: pass, options: []) else {
+            job.command.endCommandBuffer()
+            throw Failure.encoding
+        }
+        let sx = CGFloat(drawable.texture.width) / job.size.width
+        let sy = CGFloat(drawable.texture.height) / job.size.height
+        for item in job.items {
+            let rect = item.rect
+            guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
+                  rect.maxX.isFinite, rect.maxY.isFinite else { continue }
+            encoder.setRenderPipelineState(item.erases ? job.erase : job.over)
+            encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
+                                            width: Double(rect.width * sx), height: Double(rect.height * sy),
+                                            znear: 0, zfar: 1))
+            job.arguments.setTexture(item.texture.gpuResourceID, index: 0)
+            encoder.setArgumentTable(job.arguments, stages: .fragment)
+            encoder.drawPrimitives(primitiveType: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 1)
+        }
+        encoder.endEncoding()
+        job.command.endCommandBuffer()
+        return Encoded(residency: residency)
+    }
+
 }
 #endif

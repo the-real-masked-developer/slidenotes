@@ -128,17 +128,18 @@ final class Metal4RenderingTests: XCTestCase {
     func testM08SharedStrokePreparationAndActualRasterBudget() throws {
         let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
             samples: [(CGPoint(x: 220, y: 80), 0, 4), (CGPoint(x: 292, y: 80), 0.1, 4)], created: Date())
-        let before = MarkerSurfaceBudget.inkRasters.bytes
-        let cache = RegionalInkRasterCache()
+        let budget = MarkerSurfaceBudget(limit: 16 * 1024 * 1024)
+        let before = budget.bytes
+        let cache = RegionalInkRasterCache(memoryBudget: budget)
         var tiles: [InkRasterTile]? = try XCTUnwrap(cache.update(PKDrawing(strokes: [stroke]), scale: 2))
         XCTAssertEqual(tiles?.count, 2)
         XCTAssertEqual(cache.preparedStrokes, 1)
         let bytes = try XCTUnwrap(tiles).compactMap { $0.raster.image.cgImage }.reduce(0) { $0 + $1.bytesPerRow * $1.height }
-        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes - before, bytes)
+        XCTAssertEqual(budget.bytes - before, bytes)
         cache.reset()
-        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes - before, bytes)
+        XCTAssertEqual(budget.bytes - before, bytes)
         tiles = nil
-        XCTAssertEqual(MarkerSurfaceBudget.inkRasters.bytes, before)
+        XCTAssertEqual(budget.bytes, before)
     }
 
     func testM08HeadroomAndLayerBudget() {

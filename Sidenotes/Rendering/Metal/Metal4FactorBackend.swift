@@ -94,49 +94,74 @@ final class Metal4FactorBackend {
         }
         guard inputs.isDisjoint(with: outputs) else { throw Failure.aliasedTexture }
 
-        // Les ressources restent détenues jusqu'à la confirmation GPU.
-        let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
-        for job in operations {
-            for texture in [job.base, job.delta, job.output] {
-                residency.addAllocation(texture)
-                if let buffer = texture.buffer { residency.addAllocation(buffer) }
-            }
-        }
-        residency.commit()
         busy = true
         defer {
             allocator.reset()
             busy = false
         }
-        commandBuffer.beginCommandBuffer(allocator: allocator)
-        commandBuffer.useResidencySet(residency)
-        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
-            commandBuffer.endCommandBuffer()
-            throw Failure.encoding
-        }
-        for job in operations {
-            let state = job.dark ? screenPipeline : pipeline
-            encoder.setComputePipelineState(state)
-            let width = max(1, state.threadExecutionWidth)
-            let height = max(1, min(8, state.maxTotalThreadsPerThreadgroup / width))
-            let group = MTLSize(width: width, height: height, depth: 1)
-            arguments.setTexture(job.base.gpuResourceID, index: 0)
-            arguments.setTexture(job.delta.gpuResourceID, index: 1)
-            arguments.setTexture(job.output.gpuResourceID, index: 2)
-            encoder.setArgumentTable(arguments)
-            encoder.dispatchThreads(threadsPerGrid: MTLSize(width: job.output.width, height: job.output.height, depth: 1),
-                                    threadsPerThreadgroup: group)
-        }
-        encoder.endEncoding()
-        commandBuffer.endCommandBuffer()
+        let encoded = try await Self.encode(EncodingJob(device: device, commandBuffer: commandBuffer,
+            allocator: allocator, arguments: arguments, pipeline: pipeline, screenPipeline: screenPipeline,
+            operations: operations))
+        try Task.checkCancellation()
+        guard RenderEnergyScheduler.shared.maySubmit(permit) else { throw Failure.cancelled }
         let success: Bool = await withCheckedContinuation { continuation in
             let options = MTL4CommitOptions()
             options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
             queue.commit([commandBuffer], options: options)
         }
-        withExtendedLifetime((operations, residency)) {}
+        withExtendedLifetime((operations, encoded)) {}
         guard success else { throw Failure.gpu }
         guard !Task.isCancelled else { throw Failure.cancelled }
     }
+    // Exclusivité assurée par le permis GPU et busy jusqu'au feedback.
+    // Les opérations ne contiennent que des textures Metal, pas d'objet UI.
+    private struct EncodingJob: @unchecked Sendable {
+        let device: any MTLDevice
+        let commandBuffer: any MTL4CommandBuffer
+        let allocator: any MTL4CommandAllocator
+        let arguments: any MTL4ArgumentTable
+        let pipeline: any MTLComputePipelineState
+        let screenPipeline: any MTLComputePipelineState
+        let operations: [Operation]
+    }
+    private struct Encoded: @unchecked Sendable {
+        let residency: any MTLResidencySet
+    }
+
+    @concurrent nonisolated private static func encode(_ job: EncodingJob) async throws -> Encoded {
+        try Task.checkCancellation()
+        // Les ressources restent détenues jusqu'à la confirmation GPU.
+        let residency = try job.device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        for operation in job.operations {
+            for texture in [operation.base, operation.delta, operation.output] {
+                residency.addAllocation(texture)
+                if let buffer = texture.buffer { residency.addAllocation(buffer) }
+            }
+        }
+        residency.commit()
+        job.commandBuffer.beginCommandBuffer(allocator: job.allocator)
+        job.commandBuffer.useResidencySet(residency)
+        guard let encoder = job.commandBuffer.makeComputeCommandEncoder() else {
+            job.commandBuffer.endCommandBuffer()
+            throw Failure.encoding
+        }
+        for operation in job.operations {
+            let state = operation.dark ? job.screenPipeline : job.pipeline
+            encoder.setComputePipelineState(state)
+            let width = max(1, state.threadExecutionWidth)
+            let height = max(1, min(8, state.maxTotalThreadsPerThreadgroup / width))
+            let group = MTLSize(width: width, height: height, depth: 1)
+            job.arguments.setTexture(operation.base.gpuResourceID, index: 0)
+            job.arguments.setTexture(operation.delta.gpuResourceID, index: 1)
+            job.arguments.setTexture(operation.output.gpuResourceID, index: 2)
+            encoder.setArgumentTable(job.arguments)
+            encoder.dispatchThreads(threadsPerGrid: MTLSize(width: operation.output.width, height: operation.output.height, depth: 1),
+                                    threadsPerThreadgroup: group)
+        }
+        encoder.endEncoding()
+        job.commandBuffer.endCommandBuffer()
+        return Encoded(residency: residency)
+    }
+
 }
 #endif
