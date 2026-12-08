@@ -69,18 +69,18 @@ final class Metal4RenderingTests: XCTestCase {
 
         let renderer = try XCTUnwrap(Metal4TileRenderer())
         let key = RenderTileAddress(page: UUID(), scene: UUID(), tile: .init(x: 0, y: 0))
-        let idle = try await renderer.renderPending { _, _, _ in XCTFail("Travail au repos"); return .replace(base) }
+        let idle = try await renderer.renderPending { _, _, _ in XCTFail("Travail au repos"); return .replace(.init(base)) }
         XCTAssertTrue(idle.isEmpty)
         XCTAssertEqual(renderer.submissions, 0)
         renderer.setVisible([key])
-        let replaced = try await renderer.renderPending { _, _, _ in .replace(base) }
+        let replaced = try await renderer.renderPending { _, _, _ in .replace(.init(base)) }
         XCTAssertEqual(replaced, [key])
         let initial = try XCTUnwrap(renderer.texture(for: key))
         renderer.invalidate([key])
         XCTAssertNil(renderer.texture(for: key))
         let appended = try await renderer.renderPending { _, _, old in
             XCTAssertEqual(old, initial.version)
-            return .append(baseVersion: initial.version, delta: delta)
+            return .append(baseVersion: initial.version, delta: .init(delta))
         }
         XCTAssertEqual(appended, [key])
         XCTAssertEqual(renderer.submissions, 1)

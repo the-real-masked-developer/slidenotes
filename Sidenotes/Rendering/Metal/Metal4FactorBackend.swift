@@ -12,6 +12,7 @@ final class Metal4FactorBackend {
         let base: any MTLTexture
         let delta: any MTLTexture
         let output: any MTLTexture
+        var dark: Bool = false
     }
 
     enum Failure: Error {
@@ -25,6 +26,7 @@ final class Metal4FactorBackend {
     private let allocator: any MTL4CommandAllocator
     private let arguments: any MTL4ArgumentTable
     private let pipeline: any MTLComputePipelineState
+    private let screenPipeline: any MTLComputePipelineState
     private var busy = false
 
     init?() {
@@ -34,7 +36,9 @@ final class Metal4FactorBackend {
               let allocator = device.makeCommandAllocator(),
               let library = device.makeDefaultLibrary(),
               let function = library.makeFunction(name: "sidenotes_combine_marker_factors"),
-              let pipeline = try? device.makeComputePipelineState(function: function) else { return nil }
+              let pipeline = try? device.makeComputePipelineState(function: function),
+              let screen = library.makeFunction(name: "sidenotes_combine_screen_factors"),
+              let screenPipeline = try? device.makeComputePipelineState(function: screen) else { return nil }
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.maxTextureBindCount = 3
         guard let arguments = try? device.makeArgumentTable(descriptor: descriptor) else { return nil }
@@ -44,6 +48,7 @@ final class Metal4FactorBackend {
         self.allocator = allocator
         self.arguments = arguments
         self.pipeline = pipeline
+        self.screenPipeline = screenPipeline
     }
 
     func makeTexture(width: Int, height: Int, storage: MTLStorageMode = .private) -> (any MTLTexture)? {
@@ -83,9 +88,10 @@ final class Metal4FactorBackend {
         // Les ressources restent détenues jusqu'à la confirmation GPU.
         let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         for job in operations {
-            residency.addAllocation(job.base)
-            residency.addAllocation(job.delta)
-            residency.addAllocation(job.output)
+            for texture in [job.base, job.delta, job.output] {
+                residency.addAllocation(texture)
+                if let buffer = texture.buffer { residency.addAllocation(buffer) }
+            }
         }
         residency.commit()
         busy = true
@@ -99,11 +105,12 @@ final class Metal4FactorBackend {
             commandBuffer.endCommandBuffer()
             throw Failure.encoding
         }
-        encoder.setComputePipelineState(pipeline)
-        let width = max(1, pipeline.threadExecutionWidth)
-        let height = max(1, min(8, pipeline.maxTotalThreadsPerThreadgroup / width))
-        let group = MTLSize(width: width, height: height, depth: 1)
         for job in operations {
+            let state = job.dark ? screenPipeline : pipeline
+            encoder.setComputePipelineState(state)
+            let width = max(1, state.threadExecutionWidth)
+            let height = max(1, min(8, state.maxTotalThreadsPerThreadgroup / width))
+            let group = MTLSize(width: width, height: height, depth: 1)
             arguments.setTexture(job.base.gpuResourceID, index: 0)
             arguments.setTexture(job.delta.gpuResourceID, index: 1)
             arguments.setTexture(job.output.gpuResourceID, index: 2)

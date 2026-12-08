@@ -148,3 +148,31 @@ struct RenderDemand: Sendable {
         return accepted
     }
 }
+
+/// Index dérivé des couvertures ; ne stocke ni trait ni ressource graphique.
+/// Un append ne visite pas le préfixe de la scène.
+struct MarkerTileIndex: Sendable {
+    private(set) var byTile: [RenderTile: [Int]] = [:]
+    private(set) var count = 0
+
+    mutating func append(_ bounds: [CGRect], grid: RenderTileGrid, scale: CGFloat) -> Set<RenderTile>? {
+        guard scale.isFinite, scale > 0 else { return nil }
+        var additions: [(Int, Set<RenderTile>)] = []
+        for (offset, rect) in bounds.enumerated() {
+            if rect.isNull || rect.isEmpty { continue }
+            let pixels = CGRect(x: rect.minX * scale, y: rect.minY * scale,
+                                width: rect.width * scale, height: rect.height * scale)
+            guard pixels.minX.isFinite, pixels.minY.isFinite,
+                  pixels.maxX.isFinite, pixels.maxY.isFinite else { return nil }
+            let tiles = grid.tiles(intersecting: pixels.insetBy(dx: -2, dy: -2))
+            additions.append((count + offset, tiles))
+        }
+        var changed: Set<RenderTile> = []
+        for (index, tiles) in additions {
+            for tile in tiles { byTile[tile, default: []].append(index) }
+            changed.formUnion(tiles)
+        }
+        count += bounds.count
+        return changed
+    }
+}

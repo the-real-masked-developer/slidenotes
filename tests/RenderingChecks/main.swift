@@ -37,3 +37,12 @@ let returned = demand.begin(maxTiles: 2)!
 require(Set(returned.versions.keys) == [a], "rebuild returning tile")
 require(demand.complete(returned, succeeded: []).isEmpty && demand.hasWork, "failed work retained")
 print("PASS: M02 tile planning, sparse invalidation, visibility and generation barriers")
+
+var index = MarkerTileIndex()
+let left = CGRect(x: 10, y: 10, width: 10, height: 10)
+let right = CGRect(x: 550, y: 550, width: 10, height: 10)
+require(index.append([left], grid: grid, scale: 1) == [a.tile], "first marker")
+require(index.append([right], grid: grid, scale: 1) == [b.tile], "sparse appended marker")
+require(index.byTile[a.tile] == [0] && index.byTile[b.tile] == [1], "ordered index")
+require(index.append([CGRect(x: 255, y: 10, width: 2, height: 1)], grid: grid, scale: 1) == [.init(x: 0, y: 0), .init(x: 1, y: 0)], "edge AA")
+print("PASS: M04 sparse marker indexing")

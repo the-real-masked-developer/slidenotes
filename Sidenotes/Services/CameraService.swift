@@ -18,7 +18,7 @@ final class CameraService: NSObject, ObservableObject {
     /// avec des analyses espacées pour économiser la batterie.
     var continuous = false { didSet { updateAnalysis() } }
     private var shotSignature: [UInt8]?
-    private lazy var pipeline = CameraCapturePipeline(
+    private lazy var pipeline: CameraCapturePipeline = CameraCapturePipeline(
         onReady: { [weak self] generation, limits in
             guard let self, self.wantsSession, self.sessionGeneration == generation else { return }
             self.zoomLimits = limits

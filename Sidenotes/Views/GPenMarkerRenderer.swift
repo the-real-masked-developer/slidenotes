@@ -139,6 +139,18 @@ final class PageMarkerSource {
     }
 
     private(set) var paints: [Paint] = []
+    private(set) var markerRevision: UInt64 = 0
+    @ObservationIgnored private(set) var appendedFrom: (revision: UInt64, index: Int)?
+    private(set) var markerScale: CGFloat = 2
+    private(set) var markerVisible = false
+    private(set) var markerWorkAllowed = true
+    func setMarkerVisible(_ value: Bool) {
+        if markerVisible != value { markerVisible = value }
+    }
+    private func refreshMarkerWork() {
+        let allowed = active.isEmpty && previewRaster == nil && erasure == nil
+        if allowed != markerWorkAllowed { markerWorkAllowed = allowed }
+    }
     private(set) var active: [Paint] = []
     private(set) var writingRaster: PageInkRaster?
     private(set) var previewRaster: PageInkRaster?
@@ -181,7 +193,7 @@ final class PageMarkerSource {
             }
         } else {
             if writingRaster != nil { writingRaster = nil }
-            if previewRaster != nil { previewRaster = nil }
+            if previewRaster != nil { previewRaster = nil; refreshMarkerWork() }
         }
         if needsComposite != next {
             needsComposite = next
@@ -211,10 +223,13 @@ final class PageMarkerSource {
             // non additives gardent le chemin intégral de référence.
             if let previous = markers, previous.strokes.count < marks.count,
                EditorInkEquality.same(previous, PKDrawing(strokes: Array(marks.prefix(previous.strokes.count)))) {
+                appendedFrom = (markerRevision, paints.count)
                 paints.append(contentsOf: Self.prepare(Array(marks.dropFirst(previous.strokes.count))))
             } else {
+                appendedFrom = nil
                 paints = Self.prepare(marks)
             }
+            markerRevision &+= 1
             markers = nextMarkers
             committedCount = marks.count
         }
@@ -229,6 +244,7 @@ final class PageMarkerSource {
     func setActive(_ stroke: PKStroke?) {
         if stroke == nil && active.isEmpty { return }
         active = Self.prepare(stroke.map { [$0] } ?? [])
+        refreshMarkerWork()
         refresh()
     }
 
@@ -237,6 +253,7 @@ final class PageMarkerSource {
             PageInkRaster.make(PKDrawing(strokes: [$0]), scale: rasterScale, pixelBudget: 2_000_000)
         }
         if next != nil || previewRaster != nil { previewRaster = next }
+        refreshMarkerWork()
     }
 
     /// Valider d'abord le dessin définitif, puis retirer le masque transitoire.
@@ -261,6 +278,7 @@ final class PageMarkerSource {
     func setErasure(_ path: CGPath?) {
         if path == nil && erasure == nil { return }
         erasure = path
+        refreshMarkerWork()
         refresh()
     }
 
@@ -268,6 +286,7 @@ final class PageMarkerSource {
         let next = min(8, max(2, ceil(scale)))
         guard next != rasterScale else { return }
         rasterScale = next
+        markerScale = next
         if let raster = writingRaster {
             if PageInkRaster.effectiveResolution(rect: raster.rect, scale: next) == raster.resolution {
                 return
@@ -305,6 +324,12 @@ struct ErasableInkLayer<Content: View>: View {
     }
 }
 
+/// Une image de facteur déjà validée, dans le repère logique de la page.
+struct MarkerFactorImage {
+    let image: UIImage
+    let rect: CGRect
+}
+
 /// Facteur de fusion agrégé dans un seul Canvas, sur le contenu FINAL d'une
 /// page opaque. Multiply : produit des facteurs de chaque geste sur blanc.
 /// Screen : produit de leurs compléments sur noir. Ces opérations sont
@@ -316,6 +341,7 @@ struct PageMarkerOverlay: View {
     let dark: Bool
     var erasure: CGPath? = nil
     var activePaints: [PageMarkerSource.Paint] = []
+    var committedTiles: [MarkerFactorImage]? = nil
 
     var body: some View {
         if !paints.isEmpty || !activePaints.isEmpty {
@@ -323,10 +349,13 @@ struct PageMarkerOverlay: View {
                 Canvas(opaque: true, colorMode: .nonLinear) { context, size in
                     var cg = context
                     cg.fill(Path(CGRect(origin: .zero, size: size)), with: .color(dark ? .black : .white))
+                    // Les tuiles opaques portent le facteur agrégé (neutre
+                    // en dehors des marques). L'aperçu garde la fusion native.
+                    if let committedTiles {
+                        for tile in committedTiles { cg.draw(Image(uiImage: tile.image), in: tile.rect) }
+                    }
                     cg.blendMode = dark ? .screen : .multiply
-                    // Deux séquences dans le même Canvas : même ordre et fusion,
-                    // aucune concaténation de tous les anciens gestes à chaque aperçu.
-                    for sequence in [paints, activePaints] {
+                    for sequence in [committedTiles == nil ? paints : [], activePaints] {
                         for paint in sequence {
                             switch paint {
                             case let .vector(path, color):

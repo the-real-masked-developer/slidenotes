@@ -1070,3 +1070,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Migration Swift 6 (candidat non livré) : séparation de la caméra matérielle et de l'interface, correction des notifications de galerie. Validation iPad nécessaire.
 
 - Migration Swift 6 : protection des retours vidéo/capture obsolètes lors de la reprise, tests supplémentaires (candidat non livré).
+
+- Migration Metal 4 (candidat non livré) : surfaces graphiques partagées, budget mémoire global, facteurs de surlignage et index de zones modifiées. Validation nécessaire avant activation.

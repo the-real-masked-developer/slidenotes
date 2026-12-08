@@ -8,16 +8,24 @@ import Metal
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 final class Metal4TileRenderer {
+    struct Resource {
+        let texture: any MTLTexture
+        let surface: MarkerSharedSurface?
+        init(_ texture: any MTLTexture) { self.texture = texture; surface = nil }
+        init(_ surface: MarkerSharedSurface) { self.texture = surface.texture; self.surface = surface }
+        var cost: Int { surface?.byteCost ?? texture.allocatedSize }
+    }
     struct Entry {
         let version: UInt64
-        let texture: any MTLTexture
+        let resource: Resource
+        var texture: any MTLTexture { resource.texture }
     }
 
     enum Update {
         /// Facteur complet reconstruit à partir de la source canonique.
-        case replace(any MTLTexture)
+        case replace(Resource)
         /// Facteur du seul nouveau geste, base exacte exigée.
-        case append(baseVersion: UInt64, delta: any MTLTexture)
+        case append(baseVersion: UInt64, delta: Resource, output: Resource? = nil, dark: Bool = false)
     }
 
     enum Failure: Error { case missingBase, invalidTexture, budget, inactive }
@@ -25,7 +33,7 @@ final class Metal4TileRenderer {
     private struct Cached {
         let entry: Entry
         var touched: UInt64
-        var cost: Int { entry.texture.allocatedSize }
+        var cost: Int { entry.resource.cost }
     }
 
     private let backend: Metal4FactorBackend
@@ -36,6 +44,8 @@ final class Metal4TileRenderer {
     private(set) var byteLimit: Int
     private(set) var submissions = 0
     var hasWork: Bool { demand.hasWork }
+    var isBusy: Bool { demand.isBusy }
+    var device: any MTLDevice { backend.device }
 
     init?(byteLimit: Int = 32 * 1024 * 1024) {
         guard byteLimit > 0, let backend = Metal4FactorBackend.shared else { return nil }
@@ -87,6 +97,8 @@ final class Metal4TileRenderer {
         guard let batch = demand.begin(maxTiles: min(maxTiles, 8)) else { return [] }
         var proposed: [RenderTileAddress: Entry] = [:]
         var operations: [Metal4FactorBackend.Operation] = []
+        var retained: [Resource] = []
+        defer { withExtendedLifetime(retained) {} }
         var staging = 0
         let protected = Set(batch.versions.keys)
         var succeeded: Set<RenderTileAddress> = []
@@ -94,30 +106,32 @@ final class Metal4TileRenderer {
         for (key, version) in batch.versions {
             let old = entries[key]?.entry
             let update = try makeUpdate(key, version, old?.version)
-            let texture: any MTLTexture
+            let resource: Resource
             switch update {
             case .replace(let factor):
-                guard backend.isCompatible(factor), factor.usage.contains(.shaderRead) else {
+                guard backend.isCompatible(factor.texture), factor.texture.usage.contains(.shaderRead) else {
                     throw Failure.invalidTexture
                 }
-                texture = factor
-                guard addCost(factor.allocatedSize, to: &staging), reserve(staging, preserving: protected) else {
+                resource = factor
+                guard addCost(factor.cost, to: &staging), reserve(staging, preserving: protected) else {
                     throw Failure.budget
                 }
-            case .append(let baseVersion, let delta):
+            case .append(let baseVersion, let delta, let providedOutput, let dark):
                 guard let old, old.version == baseVersion else { throw Failure.missingBase }
-                guard backend.isCompatible(delta), delta.width == old.texture.width,
-                      delta.height == old.texture.height,
-                      let output = backend.makeTexture(width: delta.width, height: delta.height) else {
-                    throw Failure.invalidTexture
-                }
-                guard addCost(delta.allocatedSize, to: &staging),
-                      addCost(output.allocatedSize, to: &staging),
+                guard backend.isCompatible(delta.texture), delta.texture.width == old.texture.width,
+                      delta.texture.height == old.texture.height else { throw Failure.invalidTexture }
+                if let providedOutput { resource = providedOutput }
+                else if let output = backend.makeTexture(width: delta.texture.width, height: delta.texture.height) {
+                    resource = Resource(output)
+                } else { throw Failure.invalidTexture }
+                guard addCost(delta.cost, to: &staging),
+                      addCost(resource.cost, to: &staging),
                       reserve(staging, preserving: protected) else { throw Failure.budget }
-                operations.append(.init(base: old.texture, delta: delta, output: output))
-                texture = output
+                operations.append(.init(base: old.texture, delta: delta.texture, output: resource.texture, dark: dark))
+                retained.append(delta)
+                retained.append(old.resource)
             }
-            proposed[key] = Entry(version: version, texture: texture)
+            proposed[key] = Entry(version: version, resource: resource)
             succeeded.insert(key)
         }
         if !operations.isEmpty {
@@ -133,7 +147,7 @@ final class Metal4TileRenderer {
             remove(key)
             clock &+= 1
             entries[key] = Cached(entry: entry, touched: clock)
-            cacheBytes += entry.texture.allocatedSize
+            cacheBytes += entry.resource.cost
         }
         return accepted
     }
