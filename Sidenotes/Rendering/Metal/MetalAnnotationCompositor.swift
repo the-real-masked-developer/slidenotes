@@ -62,18 +62,23 @@ final class MetalAnnotationCompositor {
         self.erase = erase
     }
 
-    /// Le drawable est demandé après admission et préparation des ressources,
-    /// jamais au repos. Le permis est rendu au reçu GPU, pas après un délai.
+    /// Le caller détient l'admission drawable jusqu'au reçu. L'attente
+    /// Core Animation se fait hors du permis GPU global ; le compute peut
+    /// continuer. Réacquérir le permis avant tout accès au command buffer.
     func present(layer: CAMetalLayer, size: CGSize, clear: MTLClearColor,
-                 items: [Item], admitted: UUID, stillCurrent: () -> Bool,
+                 items: [Item], stillCurrent: () -> Bool,
                  presented: @escaping @Sendable () -> Void) async throws {
-        guard RenderEnergyScheduler.shared.maySubmit(admitted) else { throw Failure.obsolete }
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
         let acquisition = MetalDrawableAcquisition(layer: layer)
         guard let receipt = await acquisition.acquire() else { throw Failure.unavailable }
         try Task.checkCancellation()
-        guard stillCurrent(), RenderEnergyScheduler.shared.maySubmit(admitted) else { throw Failure.obsolete }
+        guard stillCurrent() else { throw Failure.obsolete }
+        let scheduler = RenderEnergyScheduler.shared
+        let admitted = try await scheduler.acquire(.maintenance)
+        defer { scheduler.release(admitted) }
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
         let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         residency.addAllocation(drawable.texture)

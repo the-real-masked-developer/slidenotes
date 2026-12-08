@@ -51,6 +51,9 @@ struct RenderEnergyQueue: Sendable {
 @MainActor
 final class RenderEnergyScheduler {
     static let shared = RenderEnergyScheduler()
+    // Une seule acquisition de drawable en attente, indépendante du compute.
+    // Le permis global GPU ne couvre que préparation et soumission.
+    static let drawableAdmission = RenderEnergyScheduler()
     private var queue = RenderEnergyQueue()
     private var continuations: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var interactions: Set<UUID> = []

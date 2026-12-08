@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | M07 (expérimental) — Le moteur Metal ne réserve plus le GPU pendant l’attente d’une surface de présentation ; tests de jointures ajoutés. Mode Normal inchangé, mesures iPad encore nécessaires. |
 | 08/12/2026 | RG-129 — La caméra conserve son aperçu lors de la rotation de l’iPad ; le déclencheur reste à droite en paysage et en bas en portrait. Correctif du quasi-gel, à vérifier sur appareil. |
 | 08/12/2026 | RG-128 — Correction de compilation de la reconnexion ; un statut de jumelage absent est refusé. |
 | 08/12/2026 | RG-128 — Appareils jumelés même hors ligne, reconnexion du même appareil malgré un ancien canal réseau bloqué, protection des photos lors d'un changement de destination. Validation physique nécessaire. |

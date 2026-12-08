@@ -52,6 +52,79 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testM07DrawableWaitDoesNotHoldGlobalGPUAdmission() async throws {
+        let drawable = RenderEnergyScheduler()
+        let gpu = RenderEnergyScheduler()
+        let surface = try await drawable.acquire(.maintenance)
+        defer { drawable.release(surface) }
+        let prepare = try await gpu.acquire(.maintenance)
+        XCTAssertTrue(gpu.owns(prepare))
+        gpu.release(prepare)
+        // Simuler nextDrawable en attente : le compute reste admissible.
+        XCTAssertTrue(drawable.owns(surface))
+        let compute = try await gpu.acquire(.maintenance)
+        XCTAssertTrue(gpu.maySubmit(compute))
+        XCTAssertTrue(drawable.owns(surface))
+        gpu.release(compute)
+        // Le présentateur doit réacquérir et revalider avant soumission.
+        let present = try await gpu.acquire(.maintenance)
+        let pencil = UUID()
+        gpu.setInteraction(pencil, active: true)
+        XCTAssertFalse(gpu.maySubmit(present))
+        gpu.release(present)
+        gpu.setInteraction(pencil, active: false)
+        drawable.setEnvironmentAllowed(false)
+        XCTAssertFalse(drawable.maySubmit(surface))
+    }
+
+    @MainActor
+    func testM07RegionalInkSeamMatchesFullRaster() throws {
+        // Une plume traverse la jointure x=256pt à 2x, horizontalement
+        // et en diagonale. Comparer les pixels de chaque côté à PencilKit.
+        let horizontal = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 220, y: 80), 0, 4), (CGPoint(x: 292, y: 80), 0.1, 4)], created: Date())
+        let diagonal = GPenTEngine.makeStroke(type: .pen, color: .red,
+            samples: [(CGPoint(x: 225, y: 110), 0, 6), (CGPoint(x: 287, y: 150), 0.1, 6)], created: Date())
+        let drawing = PKDrawing(strokes: [horizontal, diagonal])
+        let cache = RegionalInkRasterCache()
+        let tiles = try XCTUnwrap(cache.update(drawing, scale: 2))
+        XCTAssertEqual(tiles.count, 2)
+        let left = try XCTUnwrap(tiles.first { $0.key == RenderTile(x: 0, y: 0) }?.raster.image.cgImage)
+        let right = try XCTUnwrap(tiles.first { $0.key == RenderTile(x: 1, y: 0) }?.raster.image.cgImage)
+        var full = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            full = drawing.image(from: CGRect(x: 0, y: 0, width: 512, height: 256), scale: 2)
+        }
+        let reference = try XCTUnwrap(full.cgImage)
+        func rgba(_ image: CGImage, x: Int) throws -> [UInt8] {
+            let crop = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: 0, width: 8, height: 512)))
+            var result = [UInt8](repeating: 0, count: 8 * 512 * 4)
+            try result.withUnsafeMutableBytes { raw in
+                let color = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: 8, height: 512,
+                    bitsPerComponent: 8, bytesPerRow: 8 * 4, space: color,
+                    bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.interpolationQuality = .none
+                context.setBlendMode(.copy)
+                context.draw(crop, in: CGRect(x: 0, y: 0, width: 8, height: 512))
+            }
+            return result
+        }
+        let expectedLeft = try rgba(reference, x: 504)
+        let expectedRight = try rgba(reference, x: 512)
+        let actualLeft = try rgba(left, x: 504)
+        let actualRight = try rgba(right, x: 0)
+        XCTAssertTrue(stride(from: 3, to: expectedLeft.count, by: 4).contains { expectedLeft[$0] > 128 })
+        XCTAssertTrue(stride(from: 3, to: expectedRight.count, by: 4).contains { expectedRight[$0] > 128 })
+        for (expected, actual) in [(expectedLeft, actualLeft), (expectedRight, actualRight)] {
+            // Tolérance 8/255 par canal : les différences d'AA au bord
+            // sont mesurables, un trait absent ou une couture opaque échoue.
+            let worst = zip(expected, actual).map { abs(Int($0.0) - Int($0.1)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(worst, 8, "Écart pixel à la jointure du raster régional")
+        }
+    }
+
+    @MainActor
     func testM06RegionalInkAppendAndErasePreserveUnchangedTiles() throws {
         func stroke(_ x: CGFloat) -> PKStroke {
             GPenTEngine.makeStroke(type: .pen, color: .black,

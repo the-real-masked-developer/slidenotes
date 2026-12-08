@@ -168,10 +168,18 @@ private final class MetalPlaneUIView: UIView {
         let w = ceil(request.size.width * request.scale), h = ceil(request.size.height * request.scale)
         guard w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
               w * h <= 8_000_000 else { throw MetalAnnotationCompositor.Failure.unavailable }
-        let permit = try await RenderEnergyScheduler.shared.acquire(.maintenance)
-        defer { RenderEnergyScheduler.shared.release(permit) }
+        // Un seul présentateur peut préparer/acquérir un drawable. Il ne
+        // monopolise pas le compute pendant l'attente de Core Animation.
+        let drawableLane = RenderEnergyScheduler.drawableAdmission
+        let drawablePermit = try await drawableLane.acquire(.maintenance)
+        defer { drawableLane.release(drawablePermit) }
+        let scheduler = RenderEnergyScheduler.shared
+        let permit = try await scheduler.acquire(.maintenance)
+        var preparing = true
+        defer { if preparing { scheduler.release(permit) } }
         try Task.checkCancellation()
-        guard gate.token == id, window != nil else { throw MetalAnnotationCompositor.Failure.obsolete }
+        guard gate.token == id, window != nil, scheduler.maySubmit(permit),
+              drawableLane.maySubmit(drawablePermit) else { throw MetalAnnotationCompositor.Failure.obsolete }
         let drawableSize = CGSize(width: w, height: h)
         let resources = MetalAnnotationResources.shared
         let target: CAMetalLayer
@@ -231,8 +239,14 @@ private final class MetalPlaneUIView: UIView {
         // pendant la commande. Les textures sont retenues par les items.
         let lease = reservation
         defer { withExtendedLifetime(lease) {} }
-        try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items, admitted: permit,
-            stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target },
+        guard scheduler.maySubmit(permit), drawableLane.maySubmit(drawablePermit) else {
+            throw MetalAnnotationCompositor.Failure.obsolete
+        }
+        preparing = false
+        scheduler.release(permit)
+        try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
+            stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target &&
+                drawableLane.maySubmit(drawablePermit) },
             presented: { [weak self] in
                 Task { @MainActor in
                     guard let self, self.gate.token == id else { return }
