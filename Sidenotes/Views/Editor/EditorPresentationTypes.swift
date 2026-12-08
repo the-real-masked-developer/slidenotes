@@ -16,7 +16,7 @@ struct EditSession: Identifiable {
 }
 
 struct ChromeHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 120
+    static let defaultValue: CGFloat = 120
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
@@ -28,7 +28,7 @@ struct FixedHeaderBoundsKey: PreferenceKey {
 }
 
 struct HeaderHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 90
+    static let defaultValue: CGFloat = 90
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 

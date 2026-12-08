@@ -529,7 +529,7 @@ struct SelectionLayer: View {
 
 /// Taille de la mini-barre de sélection (mesurée, pour la garder dans la page).
 private struct SelectionMenuSizeKey: PreferenceKey {
-    static var defaultValue = CGSize(width: 320, height: 36)
+    static let defaultValue = CGSize(width: 320, height: 36)
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
 }
 

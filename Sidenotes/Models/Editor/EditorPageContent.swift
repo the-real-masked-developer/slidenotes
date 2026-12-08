@@ -18,7 +18,7 @@ extension NotebookEditorModel {
         let load: (URL) -> UIImage? = { url in
             self.mediaCache.image(page: id, version: versions, url: url)
         }
-        var c = store.paths.content(live, in: doc, load: load)
+        var c = store.paths.content(live, in: doc, loadPDF: PDFPageCache.page, load: load)
         if slide.isKeyboard { c.richText = richText(id) }      // texte en cours d'édition (pas encore enregistré)
         if let t = draftTablesOnPage(id) { c.tables = t }
         let photoIDs = live.photos.map(\.id)

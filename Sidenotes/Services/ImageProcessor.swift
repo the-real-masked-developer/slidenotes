@@ -77,6 +77,8 @@ enum ImageProcessor {
     }
 }
 
+/// Le cache UIKit appartient à l'acteur de l'interface ; le décodage reste détaché.
+@MainActor
 enum ThumbnailCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()

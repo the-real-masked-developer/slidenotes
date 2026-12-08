@@ -61,24 +61,11 @@ extension LibraryStore {
         }
     }
 
-    /// Unlike preview rendering, a native export must not silently skip missing
-    /// media or unreadable drawings. All source files stay untouched.
+    /// Le rendu exporté est construit hors MainActor à partir d'une copie
+    /// des métadonnées et de fichiers propres à cet export. Le résultat
+    /// non-Sendable est transféré à l'acteur UI, sans propriétaire concurrent.
     private func renderGoodnotesPages(_ doc: ScanDocument) async throws -> [ExportPage] {
-        let p = paths
-        let refs = inkExportReferences(doc)
-        return try await Task.detached(priority: .userInitiated) {
-            try doc.slides.map { slide in
-                let drawing = try Self.exportDrawing(at: p.drawing(doc.id, slide.id), reference: refs[slide.id])
-                let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
-                guard (!slide.hasPhoto || content.cropped != nil),
-                      (!slide.isPDF || content.pdfPage != nil),
-                      slide.images.allSatisfy({ content.imageFiles[$0.id] != nil }),
-                      slide.photos.allSatisfy({ content.photoFiles[$0.id] != nil }),
-                      slide.blocks.filter({ $0.kind == .image }).allSatisfy({ content.blockImages[$0.id] != nil })
-                else { throw GoodnotesArchive.Failure.invalidObject }
-                return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
-            }
-        }.value
+        try await Self.buildExportPages(doc, paths: paths, references: inkExportReferences(doc), strictMedia: true)
     }
 
     private struct InkExportReference: Sendable { let legacy: String; let snapshot: String? }
@@ -99,15 +86,33 @@ extension LibraryStore {
     }
 
     private func renderPages(_ doc: ScanDocument) async throws -> [ExportPage] {
-        let p = paths
-        let refs = inkExportReferences(doc)
-        return try await Task.detached(priority: .userInitiated) {
-            try doc.slides.map { slide in
-                let drawing = try Self.exportDrawing(at: p.drawing(doc.id, slide.id), reference: refs[slide.id])
-                let content = p.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
-                return ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing)
+        try await Self.buildExportPages(doc, paths: paths, references: inkExportReferences(doc), strictMedia: false)
+    }
+
+    /// Une seule implémentation du chargement, en conservant les contrôles
+    /// Goodnotes. Aucun cache UIKit/PDF de présentation n'est capturé.
+    @concurrent nonisolated private static func buildExportPages(
+        _ doc: ScanDocument, paths: LibraryPaths,
+        references: [UUID: InkExportReference], strictMedia: Bool
+    ) async throws -> sending [ExportPage] {
+        var result: [ExportPage] = []
+        result.reserveCapacity(doc.slides.count)
+        for slide in doc.slides {
+            try Task.checkCancellation()
+            let drawing = try exportDrawing(at: paths.drawing(doc.id, slide.id), reference: references[slide.id])
+            let content = paths.content(slide, in: doc) { UIImage(contentsOfFile: $0.path) }
+            if strictMedia {
+                guard (!slide.hasPhoto || content.cropped != nil),
+                      (!slide.isPDF || content.pdfPage != nil),
+                      slide.images.allSatisfy({ content.imageFiles[$0.id] != nil }),
+                      slide.photos.allSatisfy({ content.photoFiles[$0.id] != nil }),
+                      slide.blocks.filter({ $0.kind == .image }).allSatisfy({ content.blockImages[$0.id] != nil })
+                else { throw GoodnotesArchive.Failure.invalidObject }
             }
-        }.value
+            result.append(ExportPage(content: content, textBoxes: slide.textBoxes, drawing: drawing))
+        }
+        try Task.checkCancellation()
+        return result
     }
 
 }

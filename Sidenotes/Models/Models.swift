@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import UIKit
+import os
 
 /// Quadrilatère en coordonnées normalisées (0...1), origine en haut à gauche.
 struct Quad: Codable, Equatable {
@@ -216,7 +217,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         return size
     }
 
-    private struct FitKey: Hashable {
+    private struct FitKey: Hashable, Sendable {
         let text: String
         let showText: Bool
         let notes: Int
@@ -228,16 +229,15 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
         let notesSize: CGFloat?
     }
     // Mesures mémorisées (le calcul de mise en page est appelé souvent) ; verrou : l'export peut mesurer en parallèle.
-    private static var fitCache: [FitKey: CGFloat] = [:]
-    private static let fitLock = NSLock()
+    private static let fitCache = OSAllocatedUnfairLock(initialState: [FitKey: CGFloat]())
     private static func cached(_ key: FitKey) -> CGFloat? {
-        fitLock.lock(); defer { fitLock.unlock() }
-        return fitCache[key]
+        fitCache.withLock { $0[key] }
     }
     private static func store(_ size: CGFloat, for key: FitKey) {
-        fitLock.lock(); defer { fitLock.unlock() }
-        if fitCache.count > 400 { fitCache.removeAll() }
-        fitCache[key] = size
+        fitCache.withLock { cache in
+            if cache.count > 400 { cache.removeAll() }
+            cache[key] = size
+        }
     }
 
     /// Hauteur du texte et des notes pour une taille automatique donnée (les tailles choisies à la main restent).

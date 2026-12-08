@@ -3,7 +3,7 @@ import UIKit
 
 /// Cadres globaux des seuls éléments sélectionnables, non des commandes.
 struct SweepFramesKey: PreferenceKey {
-    static var defaultValue: [UUID: CGRect] = [:]
+    static let defaultValue: [UUID: CGRect] = [:]
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
         value.merge(nextValue()) { $1 }
     }

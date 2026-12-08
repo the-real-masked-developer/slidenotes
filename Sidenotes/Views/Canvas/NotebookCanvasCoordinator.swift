@@ -2,8 +2,11 @@ import SwiftUI
 import PencilKit
 
 extension NotebookCanvas {
+    // UIEditMenuInteraction est MainActor ; son protocole Objective-C ne
+    // porte pas encore cette annotation dans le SDK. Vérification dynamique
+    // à cette seule frontière, sans rendre le modèle nonisolated.
     @MainActor
-    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate {
         let model: NotebookEditorModel
         weak var scroll: NotebookScrollView?
         weak var container: UIView?

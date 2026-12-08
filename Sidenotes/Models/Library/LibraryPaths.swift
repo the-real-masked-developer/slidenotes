@@ -28,7 +28,9 @@ struct LibraryPaths: Sendable {
     }
 
     /// Contenu affichable d'une page. `load` permet de mettre les images en cache.
-    func content(_ slide: Slide, in doc: ScanDocument, load: (URL) -> UIImage?) -> PageContent {
+    func content(_ slide: Slide, in doc: ScanDocument,
+                 loadPDF: (URL) -> CGPDFPage? = PDFPageCache.uncachedPage,
+                 load: (URL) -> UIImage?) -> PageContent {
         let paper = PaperSpec.of(slide, in: doc)
         var blockImages: [UUID: UIImage] = [:]
         for b in slide.blocks where b.kind == .image { blockImages[b.id] = load(blockImage(doc.id, b.id)) }
@@ -50,7 +52,7 @@ struct LibraryPaths: Sendable {
         c.cover?.font = doc.coverFont
         c.cover?.style = doc.coverStyle
         c.cover?.label = doc.coverLabel
-        if slide.isPDF { c.pdfPage = PDFPageCache.page(pdfPage(doc.id, slide.id)) }
+        if slide.isPDF { c.pdfPage = loadPDF(pdfPage(doc.id, slide.id)) }
         c.tables = slide.tables ?? []
         c.lecture = slide.lecture
         c.lectureNoteAppearance = doc.lectureNoteAppearance
