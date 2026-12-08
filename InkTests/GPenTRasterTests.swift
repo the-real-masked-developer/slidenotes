@@ -187,7 +187,11 @@ final class GPenTRasterTests: XCTestCase {
         source.setDrawing(result.drawing)
         XCTAssertTrue(source.needsComposite)
         source.releaseObjectErasePresentation()
-        XCTAssertFalse(source.needsComposite)
+        XCTAssertTrue(source.needsComposite, "Le trait découpé reste dans le plan à masque explicite")
+        XCTAssertTrue(source.hasMaskedWriting)
+        source.setDrawing(original)
+        XCTAssertFalse(source.hasMaskedWriting)
+        XCTAssertFalse(source.needsComposite, "Le dessin sans masque reprend le chemin natif")
     }
 
     @MainActor
@@ -690,6 +694,99 @@ final class PageCompositionTests: XCTestCase {
         let image = reopened.image(from: area, scale: 1)
         for x in probes { XCTAssertLessThan(try pixel(image, x: x)[3], 0.03) }
         XCTAssertGreaterThan(try pixel(image, x: 150)[3], 0.5)
+    }
+
+
+    /// RG-130 : les deux côtés d'une coupure traversant une jointure de tuiles
+    /// sont réellement effaçables ; vérifier les pixels présentés, pas
+    /// seulement la présence d'un masque ou une nouvelle révision.
+    @MainActor
+    func testRG130EraseRemainingFragmentsInBothRenderers() throws {
+        let samples: [(CGPoint, TimeInterval, CGFloat)] = (0...170).map {
+            (CGPoint(x: 40 + CGFloat($0) * 2, y: 128), Double($0) * 0.01, 4)
+        }
+        let pen = GPenTEngine.makeStroke(type: .fountainPen, color: .black,
+                                        samples: samples, created: Date())
+        let original = try PKDrawing(data: PKDrawing(strokes: [pen]).dataRepresentation())
+        let area = CGRect(x: 0, y: 0, width: 420, height: 256)
+        let passes: [[CGPoint]] = [
+            [CGPoint(x: 256, y: 128)],
+            [CGPoint(x: 25, y: 128), CGPoint(x: 246, y: 128)],
+            [CGPoint(x: 266, y: 128), CGPoint(x: 400, y: 128)]
+        ]
+        for experimental in [false, true] {
+            let source = PageMarkerSource(experimentalMetal: experimental)
+            let state = EditorInkController()
+            let page = UUID()
+            source.setDrawing(original)
+            state.record(original, page: page)
+
+            func presentedAlpha(at x: CGFloat) throws -> CGFloat {
+                if experimental {
+                    guard let tile = source.writingTiles?.first(where: {
+                        $0.raster.rect.contains(CGPoint(x: x, y: 128))
+                    }) else { return 0 }
+                    let raster = tile.raster
+                    return try pixel(raster.image, x: Int((x - raster.rect.minX) * raster.resolution))[3]
+                }
+                guard let raster = source.writingRaster,
+                      raster.rect.contains(CGPoint(x: x, y: 128)) else { return 0 }
+                return try pixel(raster.image, x: Int((x - raster.rect.minX) * raster.resolution))[3]
+            }
+
+            var snapshots: [PKDrawing] = [original]
+            for (index, points) in passes.enumerated() {
+                let previous = try XCTUnwrap(state.drawing(on: page))
+                let revision = state.pageRevision(page)
+                let coverage = InkEraser.coverage(points, width: 24)
+                source.setErasure(coverage)
+                let result = InkEraser.erase(previous, coverage: coverage, partial: true)
+                XCTAssertTrue(result.changed, "Mode Metal=\(experimental), geste \(index)")
+                source.commitErasure(result.drawing)
+                state.record(result.drawing, page: page)
+                XCTAssertNotEqual(state.pageRevision(page), revision)
+                XCTAssertNil(source.erasure)
+                XCTAssertTrue(source.matchesCommittedDrawing(result.drawing))
+                snapshots.append(result.drawing)
+                XCTAssertLessThan(try presentedAlpha(at: 256), 0.03)
+                if index == 0 {
+                    XCTAssertGreaterThan(try presentedAlpha(at: 100), 0.5)
+                    XCTAssertGreaterThan(try presentedAlpha(at: 320), 0.5)
+                    let hit = InkEraser.erase(result.drawing,
+                        coverage: InkEraser.coverage([CGPoint(x: 320, y: 128)], width: 6),
+                        partial: false)
+                    XCTAssertTrue(hit.changed, "La gomme objet retrouve un fragment à droite")
+                    XCTAssertTrue(hit.drawing.strokes.isEmpty)
+                    let hole = InkEraser.erase(result.drawing,
+                        coverage: InkEraser.coverage([CGPoint(x: 256, y: 128)], width: 4),
+                        partial: false)
+                    XCTAssertFalse(hole.changed, "Le trou n'est pas un contact avec le trait")
+                } else {
+                    XCTAssertLessThan(try presentedAlpha(at: 100), 0.03)
+                    if index == 1 {
+                        XCTAssertGreaterThan(try presentedAlpha(at: 320), 0.5)
+                    } else {
+                        XCTAssertLessThan(try presentedAlpha(at: 320), 0.03)
+                    }
+                }
+            }
+
+            let final = try XCTUnwrap(state.drawing(on: page))
+            XCTAssertTrue(final.strokes.isEmpty, "Le dernier fragment ne laisse pas de trait fantôme")
+            XCTAssertNil(source.writingRaster)
+            XCTAssertTrue(source.writingTiles?.isEmpty ?? true)
+            let reopened = try PKDrawing(data: final.dataRepresentation())
+            XCTAssertTrue(reopened.strokes.isEmpty)
+            let saved = try PKDrawing(data: snapshots[1].dataRepresentation())
+            let raster = MaskedInkRaster.image(saved, rect: area, scale: 1)
+            XCTAssertLessThan(try pixel(raster, x: 256)[3], 0.03)
+            XCTAssertGreaterThan(try pixel(raster, x: 100)[3], 0.5)
+            XCTAssertGreaterThan(try pixel(raster, x: 320)[3], 0.5)
+            source.setDrawing(snapshots[1]) // état restauré par undo
+            XCTAssertGreaterThan(try presentedAlpha(at: 320), 0.5)
+            source.setDrawing(final) // redo
+            XCTAssertLessThan(try presentedAlpha(at: 320), 0.03)
+        }
     }
 
     @MainActor

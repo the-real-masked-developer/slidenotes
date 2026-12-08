@@ -31,10 +31,10 @@ final class RegionalInkRasterCache {
         if sameScale, let current = index, old.count <= strokes.count,
            EditorInkEquality.same(previous, PKDrawing(strokes: Array(strokes.prefix(old.count)))) {
             next = current
-            guard let changed = next.append(strokes.dropFirst(old.count).map(\.renderBounds)) else { reset(); return nil }
+            guard let changed = next.append(strokes.dropFirst(old.count).map { MaskedInkRaster.bounds($0) }) else { reset(); return nil }
             dirty = changed
         } else {
-            guard next.append(strokes.map(\.renderBounds)) != nil else { reset(); return nil }
+            guard next.append(strokes.map { MaskedInkRaster.bounds($0) }) != nil else { reset(); return nil }
             if sameScale, let current = index {
                 // Undo, gomme, remplacement, réordre : comparaison exacte
                 // des traits de chaque tuile, dans l'ordre historique.
@@ -56,10 +56,7 @@ final class RegionalInkRasterCache {
             guard let members = next.members[key] else { continue }
             let rect = next.rect(for: key)
             let local = PKDrawing(strokes: members.map { strokes[$0] })
-            var image = UIImage()
-            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                image = local.image(from: rect, scale: scale)
-            }
+            let image = MaskedInkRaster.image(local, rect: rect, scale: scale)
             guard image.cgImage != nil else { reset(); return nil }
             updated[key] = PageInkRaster(image: image, rect: rect, resolution: scale)
             rasterizedTiles += 1

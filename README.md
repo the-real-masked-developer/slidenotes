@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | RG-130 — Candidat : les fragments de traits partiellement gommés utilisent le même masque dans les deux moteurs et dans les exports ; le dernier fragment doit disparaître sans reprendre le stylo. Tests et validation iPad nécessaires. |
 | 08/12/2026 | RG-129 — La caméra conserve son aperçu lors de la rotation de l’iPad ; le déclencheur reste à droite en paysage et en bas en portrait. Correctif du quasi-gel, à vérifier sur appareil. |
 | 08/12/2026 | RG-128 — Correction de compilation de la reconnexion ; un statut de jumelage absent est refusé. |
 | 08/12/2026 | RG-128 — Appareils jumelés même hors ligne, reconnexion du même appareil malgré un ancien canal réseau bloqué, protection des photos lors d'un changement de destination. Validation physique nécessaire. |

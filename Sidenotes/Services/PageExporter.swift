@@ -108,11 +108,9 @@ struct PageRenderView: View {
     private func drawingImage() -> (image: UIImage, rect: CGRect)? {
         let drawing = PKDrawing(strokes: page.drawing.strokes.filter { !InkOrder.isHighlight($0) })
         guard !drawing.strokes.isEmpty else { return nil }
-        let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
-        var image = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = drawing.image(from: rect, scale: 3)
-        }
+        let rect = MaskedInkRaster.bounds(drawing).insetBy(dx: -4, dy: -4)
+        guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
+        let image = MaskedInkRaster.image(drawing, rect: rect, scale: 3)
         return (image: image, rect: rect)
     }
 }

@@ -158,8 +158,10 @@ final class PageCell: UIView, PKCanvasViewDelegate {
               markerSource.previewRaster == nil,
               model?.inkGestureActive?() != true,
               markerSource.matchesCommittedDrawing(drawing) else { return }
-        // Avec des surligneurs, la composition reste le moteur normal.
-        if markerSource.committedCount > 0 || markerSource.experimentalMetal {
+        // Un trait découpé reste dans le rendu à masque explicite, même
+        // après retour au stylo : ne pas révéler une représentation native
+        // potentiellement différente des fragments.
+        if markerSource.committedCount > 0 || markerSource.hasMaskedWriting || markerSource.experimentalMetal {
             cancelNativeInkHandoff()
             markerSource.releaseObjectErasePresentation()
             return
