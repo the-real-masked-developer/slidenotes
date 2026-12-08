@@ -19,6 +19,8 @@ final class RenderEnergyEnvironment {
     @ObservationIgnored private var observers: [AnyCancellable] = []
     @ObservationIgnored private var availableBytes: UInt64?
     @ObservationIgnored private var applied = false
+    @ObservationIgnored private var loggedInitialMemory = false
+    @ObservationIgnored private weak var lastDevice: (any MTLDevice)?
     private static let logger = Logger(subsystem: "com.monnom.sidenotes", category: "RenderingMemory")
 
 
@@ -33,14 +35,17 @@ final class RenderEnergyEnvironment {
             owner.pressureEpoch &+= 1
             owner.availableBytes = Self.headroom()
             owner.apply()
-            owner.logMemory(device: nil)
+            owner.logMemory(device: owner.lastDevice)
         }
         observe(UIApplication.willResignActiveNotification) { owner in
+            owner.availableBytes = Self.headroom()
+            if owner.loggedInitialMemory { owner.logMemory(device: owner.lastDevice) }
             owner.active = false
             owner.apply()
         }
         observe(UIApplication.didBecomeActiveNotification) { owner in
             owner.active = true
+            owner.loggedInitialMemory = false
             owner.pressure = false
             owner.availableBytes = Self.headroom()
             owner.apply()
@@ -72,9 +77,13 @@ final class RenderEnergyEnvironment {
     @discardableResult
     func refreshMemoryHeadroom(device: any MTLDevice) -> Bool {
         availableBytes = Self.headroom()
+        lastDevice = device
         let previous = profile
         apply()
-        if previous != profile { logMemory(device: device) }
+        if !loggedInitialMemory || previous != profile {
+            loggedInitialMemory = true
+            logMemory(device: device)
+        }
         return profile.allowed && profile.surfaceBytes > 0 && profile.drawableBytes > 0
     }
 

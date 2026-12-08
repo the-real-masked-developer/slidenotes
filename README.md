@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | M08.3 (expérimental) — Réutilisation des empreintes de traits masqués, repli au remontage des calques, relevés mémoire locaux au début et à la fin de l’activité. Validation iPad en attente. |
 | 08/12/2026 | M08.2 (expérimental) — L'encodage des commandes Metal quitte le thread principal ; les commandes obsolètes sont refusées avant soumission. Mode Normal inchangé, tests en cours. |
 | 08/12/2026 | M08 (expérimental) — Moins de préparation PencilKit répétée, calques Metal bornés et adaptation à la mémoire disponible. Mode Normal et qualité de référence préservés ; validation en cours. |
 | 08/12/2026 | RG-130 — Candidat : les fragments de traits partiellement gommés utilisent le même masque dans les deux moteurs et dans les exports ; le dernier fragment doit disparaître sans reprendre le stylo. Tests et validation iPad nécessaires. |

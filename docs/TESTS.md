@@ -952,3 +952,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M08 (08/12) : testM08SharedStrokePreparationAndActualRasterBudget, testM08HeadroomAndLayerBudget et RenderingChecks : préparation unique entre tuiles, octets CGImage et durée de vie, seuils et quota calques. RG-130/M07 inchangés. Tester repli natif sans trou, mémoire, pression, jointures et gestes sur iPad. Compilation exacte à effectuer.
 
 - M08.2 (08/12) : les tests Metal M02/M04/M05 et M06/M07 restent inchangés ; budget CPU M08 isolé du profil système. Vérifier annulation entre encodage et soumission, refus thermique/Pencil, aucun réemploi du command buffer ou allocator avant feedback, parité visuelle sur appareil. Compilation arm64 Swift 6 et XCTest requis.
+
+- M08.3 : testM08MaskedPreparationRetainsExactFragmentBounds vérifie le masque et les empreintes exactes, préparation partagée entre deux tuiles. Tester retour de visibilité, arrière-plan et réouverture : aucun calque remonté ne doit se déclarer prêt sur la foi d'un ancien reçu. Aucun test historique retiré.

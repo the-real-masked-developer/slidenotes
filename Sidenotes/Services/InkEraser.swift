@@ -3,13 +3,22 @@ import PencilKit
 
 /// Masques locaux au PKStroke : aucune reconstruction de la géométrie.
 enum InkMask {
-    static func visible(_ stroke: PKStroke) -> CGPath? {
+    // Reconnaître la sentinelle PencilKit sans normaliser un CGPath
+    // quand le caller demande seulement la présence d'un masque.
+    private static func explicitMask(_ stroke: PKStroke) -> UIBezierPath? {
         guard let mask = stroke.mask else { return nil }
         if mask.isEmpty, stroke.maskedPathRanges.count == 1,
            let range = stroke.maskedPathRanges.first,
            range.lowerBound <= 0, range.upperBound >= CGFloat(stroke.path.count - 1) {
             return nil
         }
+        return mask
+    }
+
+    static func hasVisibleMask(_ stroke: PKStroke) -> Bool { explicitMask(stroke) != nil }
+
+    static func visible(_ stroke: PKStroke) -> CGPath? {
+        guard let mask = explicitMask(stroke) else { return nil }
         return mask.cgPath.normalized(using: mask.usesEvenOddFillRule ? .evenOdd : .winding)
     }
 
@@ -77,7 +86,7 @@ enum InkMask {
 @MainActor
 enum MaskedInkRaster {
     static func hasMask(_ stroke: PKStroke) -> Bool {
-        InkMask.visible(stroke) != nil
+        InkMask.hasVisibleMask(stroke)
     }
 
     /// Une empreinte conservatrice indépendante des bounds d'un PKStroke
@@ -87,23 +96,30 @@ enum MaskedInkRaster {
         let unmasked: PKStroke?
         let pageMask: CGPath?
         let bounds: CGRect
+        let rasterBounds: CGRect
         let masked: Bool
     }
 
     static func prepare(_ stroke: PKStroke) -> PreparedStroke {
         guard let local = InkMask.visible(stroke) else {
-            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: stroke.renderBounds, masked: false)
+            let bounds = stroke.renderBounds
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: bounds,
+                         rasterBounds: bounds, masked: false)
         }
         guard !local.isEmpty else {
-            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, masked: true)
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, rasterBounds: .null, masked: true)
         }
         let full = InkMask.setting(nil, on: stroke)
         var transform = stroke.transform
         guard let pageMask = local.copy(using: &transform) else {
-            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, masked: true)
+            return .init(stroke: stroke, unmasked: nil, pageMask: nil, bounds: .null, rasterBounds: .null, masked: true)
         }
+        let fullBounds = full.renderBounds
+        let maskBounds = pageMask.boundingBoxOfPath
         return .init(stroke: stroke, unmasked: full, pageMask: pageMask,
-                     bounds: full.renderBounds.intersection(pageMask.boundingBoxOfPath), masked: true)
+                     bounds: fullBounds.intersection(maskBounds),
+                     rasterBounds: fullBounds.insetBy(dx: -4, dy: -4).intersection(maskBounds.insetBy(dx: -1, dy: -1)),
+                     masked: true)
     }
 
     static func bounds(_ stroke: PKStroke) -> CGRect { prepare(stroke).bounds }
@@ -153,8 +169,7 @@ enum MaskedInkRaster {
                         continue
                     }
                     guard let pageMask = item.pageMask, let unmasked = item.unmasked else { continue }
-                    let overlap = rect.intersection(unmasked.renderBounds.insetBy(dx: -4, dy: -4))
-                        .intersection(pageMask.boundingBoxOfPath.insetBy(dx: -1, dy: -1))
+                    let overlap = rect.intersection(item.rasterBounds)
                     guard !overlap.isNull, !overlap.isEmpty else { continue }
                     flush()
                     // Aligner le sous-raster sur la grille du raster parent :

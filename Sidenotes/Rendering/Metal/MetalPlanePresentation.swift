@@ -291,28 +291,45 @@ struct MetalPlanePresentation<Fallback: View>: View {
     @Environment(\.scenePhase) private var phase
     private let energy = RenderEnergyEnvironment.shared
     @State private var memorySuspended = false
-    @State private var ready: MetalPlaneRequest.Key?
 
     var body: some View {
         let eligible = visible && phase == .active && energy.profile.allowed && !memorySuspended
-        let current = eligible && (allowsNewWork || ready == request?.key) ? request : nil
-        let displayed = current != nil && ready == current?.key
-        ZStack {
-            if !displayed { fallback() }
-            if let current {
-                MetalPlaneRepresentable(request: current, show: displayed) { key in ready = key }
-                    .allowsHitTesting(false)
+        Group {
+            if eligible, let request {
+                MetalAdmittedPlane(request: request, allowsNewWork: allowsNewWork, fallback: fallback)
+            } else {
+                fallback()
             }
         }
         .onChange(of: request?.key) { _, _ in memorySuspended = false }
-        .onChange(of: current?.key) { _, key in if key == nil { ready = nil } }
-        .onChange(of: visible) { _, _ in memorySuspended = false; ready = nil }
-        .onChange(of: eligible) { _, allowed in if !allowed { ready = nil } }
-        .onChange(of: energy.pressureEpoch) { _, _ in
-            memorySuspended = true
-            ready = nil
-        }
+        .onChange(of: visible) { _, _ in memorySuspended = false }
+        .onChange(of: energy.pressureEpoch) { _, _ in memorySuspended = true }
         .allowsHitTesting(false)
+    }
+}
+
+/// La disponibilité de l'image appartient au montage courant du calque,
+/// pas à la tuile qui peut survivre à un démontage/remontage (scroll,
+/// pression mémoire, arrière-plan). Un nouveau montage commence en repli.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+private struct MetalAdmittedPlane<Fallback: View>: View {
+    let request: MetalPlaneRequest
+    let allowsNewWork: Bool
+    @ViewBuilder let fallback: () -> Fallback
+    @State private var ready: MetalPlaneRequest.Key?
+
+    var body: some View {
+        let admitted = allowsNewWork || ready == request.key
+        let displayed = admitted && ready == request.key
+        ZStack {
+            if !displayed { fallback() }
+            if admitted {
+                MetalPlaneRepresentable(request: request, show: displayed) { key in ready = key }
+                    .allowsHitTesting(false)
+            }
+        }
+        .onChange(of: admitted) { _, value in if !value { ready = nil } }
     }
 }
 

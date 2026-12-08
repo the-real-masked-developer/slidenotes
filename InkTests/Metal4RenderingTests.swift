@@ -142,6 +142,28 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertEqual(budget.bytes, before)
     }
 
+    @MainActor
+    func testM08MaskedPreparationRetainsExactFragmentBounds() throws {
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 220, y: 80), 0, 4), (CGPoint(x: 292, y: 80), 0.1, 4)], created: Date())
+        let drawing = PKDrawing(strokes: [pen])
+        XCTAssertFalse(MaskedInkRaster.hasMask(pen))
+        let erased = InkEraser.erase(drawing, coverage: InkEraser.coverage([CGPoint(x: 256, y: 80)], width: 10), partial: true)
+        XCTAssertTrue(erased.changed)
+        let stroke = try XCTUnwrap(erased.drawing.strokes.first)
+        XCTAssertTrue(MaskedInkRaster.hasMask(stroke))
+        let prepared = MaskedInkRaster.prepare(stroke)
+        let native = try XCTUnwrap(prepared.unmasked)
+        let mask = try XCTUnwrap(prepared.pageMask)
+        XCTAssertEqual(prepared.bounds, native.renderBounds.intersection(mask.boundingBoxOfPath))
+        XCTAssertEqual(prepared.rasterBounds, native.renderBounds.insetBy(dx: -4, dy: -4)
+            .intersection(mask.boundingBoxOfPath.insetBy(dx: -1, dy: -1)))
+        let cache = RegionalInkRasterCache(memoryBudget: MarkerSurfaceBudget(limit: 16 * 1024 * 1024))
+        let tiles = try XCTUnwrap(cache.update(erased.drawing, scale: 2))
+        XCTAssertEqual(tiles.count, 2)
+        XCTAssertEqual(cache.preparedStrokes, 1)
+    }
+
     func testM08HeadroomAndLayerBudget() {
         let compact = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024,
             lowPower: false, thermal: .nominal, active: true, pressure: false, availableBytes: 192 * 1024 * 1024)
