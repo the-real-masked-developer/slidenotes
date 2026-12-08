@@ -19,14 +19,14 @@ enum DirectCaptureError: LocalizedError {
     }
 }
 
-struct DirectCaptureTarget: Codable, Equatable, Hashable {
+struct DirectCaptureTarget: Codable, Equatable, Hashable, Sendable {
     let device: UUID
     let notebook: UUID
     let title: String
     func sameDestination(as other: Self) -> Bool { device == other.device && notebook == other.notebook }
 }
 
-struct DirectCapturePhoto: Codable {
+struct DirectCapturePhoto: Codable, Sendable {
     static let maximumBytes = 32 * 1024 * 1024
     let id: UUID
     let notebook: UUID
@@ -48,7 +48,7 @@ struct DirectCapturePhoto: Codable {
 
 /// File durable, strictement séparée par destination ; aucun transfert vers un autre carnet.
 /// Un fichier atomique contient la photo originale et ses métadonnées.
-struct DirectCaptureOutbox {
+struct DirectCaptureOutbox: Sendable {
     let root: URL
     static let maxBytes = 512 * 1024 * 1024
     static let maxCount = 500
@@ -67,6 +67,10 @@ struct DirectCaptureOutbox {
         let fm = FileManager.default
         let dir = folder(target)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let existing = try pending(target).first(where: { $0.lastPathComponent.hasSuffix("-" + photo.id.uuidString + ".photo") }) {
+            guard ShareCrypto.same(try read(existing, target: target).digest, photo.digest) else { throw DirectCaptureError.invalid }
+            return
+        }
         guard let all = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else { throw DirectCaptureError.storage }
         var bytes = 0, count = 0
         while let url = all.nextObject() as? URL {
@@ -98,7 +102,7 @@ struct DirectCaptureOutbox {
 
 /// Accusés durables indépendants de l'encre, de l'undo et du déplacement d'une photo.
 /// Un identifiant ne peut jamais être acquitté pour un autre contenu.
-struct DirectCaptureReceipts {
+struct DirectCaptureReceipts: Sendable {
     let root: URL
     private func url(_ photo: DirectCapturePhoto, sender: UUID) -> URL {
         root.appendingPathComponent(photo.notebook.uuidString, isDirectory: true)
@@ -119,15 +123,15 @@ struct DirectCaptureReceipts {
 }
 
 /// Messages de jumelage de taille bornée ; les noms/carnets ne sont transmis qu'après authentification.
-struct DirectCaptureHello: Codable {
+struct DirectCaptureHello: Codable, Sendable {
     let version: Int
     let device: UUID
     let publicKey: Data
     let paired: Bool?
     let commitment: Data?
 }
-struct DirectCaptureNonce: Codable { let data: Data }
-struct DirectCaptureMessage: Codable {
+struct DirectCaptureNonce: Codable, Sendable { let data: Data }
+struct DirectCaptureMessage: Codable, Sendable {
     let kind: String
     var target: DirectCaptureTarget? = nil
     var photo: DirectCapturePhoto? = nil
@@ -178,10 +182,11 @@ final class DirectCaptureChannel {
 
     private func exact(_ count: Int) async throws -> Data {
         var result = Data()
+        result.reserveCapacity(count)
         while result.count < count {
             let remaining = count - result.count
             let part: Data = try await withCheckedThrowingContinuation { continuation in
-                connection.receive(minimumIncompleteLength: 1, maximumLength: min(remaining, 1 << 20)) { data, _, _, error in
+                connection.receive(minimumIncompleteLength: min(remaining, 1 << 20), maximumLength: min(remaining, 1 << 20)) { data, _, _, error in
                     if let error { continuation.resume(throwing: error) }
                     else if let data, !data.isEmpty { continuation.resume(returning: data) }
                     else { continuation.resume(throwing: DirectCaptureError.disconnected) }
@@ -191,15 +196,19 @@ final class DirectCaptureChannel {
         }
         return result
     }
-    func send<T: Encodable>(_ value: T) async throws {
-        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
-        var data = try encoder.encode(value)
-        if let key {
-            sendCounter += 1
-            data = try ShareCrypto.seal(data, key: key, direction: client ? 1 : 2, counter: sendCounter)
-        }
-        guard !data.isEmpty, data.count <= (key == nil ? 4096 : Self.maximumFrame) else { throw DirectCaptureError.invalid }
-        let frame = ShareCrypto.framed(data)
+    func send<T: Encodable & Sendable>(_ value: T) async throws {
+        let key = self.key, direction: UInt8 = client ? 1 : 2
+        if key != nil { sendCounter += 1 }
+        let counter = sendCounter, maximum = key == nil ? 4096 : Self.maximumFrame
+        // Encodage et chiffrement potentiellement coûteux hors acteur principal.
+        let frame = try await Task.detached(priority: .userInitiated) {
+            let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+            var data = try encoder.encode(value)
+            if let key { data = try ShareCrypto.seal(data, key: key, direction: direction, counter: counter) }
+            guard !data.isEmpty, data.count <= maximum else { throw DirectCaptureError.invalid }
+            return ShareCrypto.framed(data)
+        }.value
+        try Task.checkCancellation()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: frame, completion: .contentProcessed { error in
                 if let error { continuation.resume(throwing: error) }
@@ -207,15 +216,21 @@ final class DirectCaptureChannel {
             })
         }
     }
-    func receive<T: Decodable>(_ type: T.Type) async throws -> T {
+    func receive<T: Decodable & Sendable>(_ type: T.Type) async throws -> T {
         let header = try await exact(4)
         let size = header.reduce(0) { ($0 << 8) | Int($1) }
         guard size > 0, size <= (key == nil ? 4096 : Self.maximumFrame) else { throw DirectCaptureError.invalid }
-        var body = try await exact(size)
-        if let key {
-            receiveCounter += 1
-            body = try ShareCrypto.open(body, key: key, direction: client ? 2 : 1, counter: receiveCounter)
-        }
-        return try PropertyListDecoder().decode(type, from: body)
+        let body = try await exact(size)
+        let key = self.key, direction: UInt8 = client ? 2 : 1
+        if key != nil { receiveCounter += 1 }
+        let counter = receiveCounter
+        let decoded = try await Task.detached(priority: .userInitiated) {
+            let plain: Data
+            if let key { plain = try ShareCrypto.open(body, key: key, direction: direction, counter: counter) }
+            else { plain = body }
+            return try PropertyListDecoder().decode(type, from: plain)
+        }.value
+        try Task.checkCancellation()
+        return decoded
     }
 }

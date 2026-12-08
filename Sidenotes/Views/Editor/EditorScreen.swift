@@ -37,6 +37,7 @@ struct EditorScreen: View {
     @State var showLecture = false
     @State var showLectureCamera = false
     @State var showDirectCamera = false
+    @State private var resumeDirectReceiver = false
     @State var photoEdit: PhotoEdit?
     @State var photoAI: PhotoEdit?
     @State var photoText: UUID?
@@ -117,7 +118,16 @@ struct EditorScreen: View {
             else { saveIfBatteryCritical() }
             // L'ordre des callbacks parent/enfant n'est pas garanti.
             // Un second appel au gestionnaire est sans effet s'il traite déjà le lot.
-            if phase == .background { BackupManager.shared.flush() }
+            if phase == .background {
+                resumeDirectReceiver = DirectCaptureService.shared.receiverDoc == model.docID
+                if resumeDirectReceiver { DirectCaptureService.shared.stopReceiving(notebook: model.docID) }
+                BackupManager.shared.flush()
+            } else if phase == .active && resumeDirectReceiver {
+                resumeDirectReceiver = false
+                if store.openNotebookID == model.docID && model.lectureTemplate != nil {
+                    DirectCaptureService.shared.startReceiving(model)
+                }
+            }
         }
         .overlay(alignment: .top) {
             if store.newerFormat.contains(model.docID) {

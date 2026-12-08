@@ -1,0 +1,91 @@
+import XCTest
+import CryptoKit
+@testable import Sidenotes
+
+final class DirectCaptureTests: XCTestCase {
+    private func target(_ device: UUID = UUID(), _ notebook: UUID = UUID()) -> DirectCaptureTarget {
+        .init(device: device, notebook: notebook, title: "Cours")
+    }
+    func testDirectCaptureOutboxPersistsOrderAndDestination() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = target(), b = target(a.device)
+        let queue = DirectCaptureOutbox(root: root)
+        let first = try DirectCapturePhoto(notebook: a.notebook, autoCrop: true, data: Data([1, 2, 3]))
+        let second = try DirectCapturePhoto(notebook: a.notebook, autoCrop: false, data: Data([4, 5]))
+        try queue.append(first, to: a); try queue.append(second, to: a)
+        try queue.append(first, to: a) // même UUID, pas de doublon
+        let reopened = DirectCaptureOutbox(root: root)
+        let files = try reopened.pending(a)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(try files.map { try reopened.read($0, target: a).id }, [first.id, second.id])
+        XCTAssertTrue(try reopened.pending(b).isEmpty)
+        XCTAssertThrowsError(try reopened.read(files[0], target: b))
+        XCTAssertThrowsError(try reopened.append(first, to: b))
+        XCTAssertThrowsError(try reopened.acknowledge(files[0], id: second.id, target: a))
+        XCTAssertEqual(try reopened.pending(a).count, 2)
+        try reopened.acknowledge(files[0], id: first.id, target: a)
+        XCTAssertEqual(try reopened.pending(a).count, 1)
+        XCTAssertEqual(try reopened.read(files[1], target: a).id, second.id)
+    }
+    func testDirectCaptureReceiptSurvivesReopeningAndRejectsChangedContent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notebook = UUID(), sender = UUID()
+        let photo = try DirectCapturePhoto(notebook: notebook, autoCrop: true, data: Data([9, 8, 7]))
+        let ledger = DirectCaptureReceipts(root: root)
+        XCTAssertFalse(try ledger.contains(photo, sender: sender))
+        try ledger.record(photo, sender: sender)
+        let reopened = DirectCaptureReceipts(root: root)
+        XCTAssertTrue(try reopened.contains(photo, sender: sender))
+        XCTAssertFalse(try reopened.contains(photo, sender: UUID()))
+        try reopened.record(photo, sender: sender)
+        let changed = try DirectCapturePhoto(id: photo.id, notebook: notebook, autoCrop: true, data: Data([1]))
+        XCTAssertThrowsError(try reopened.contains(changed, sender: sender))
+        XCTAssertThrowsError(try reopened.record(changed, sender: sender))
+    }
+    func testDirectCaptureAuthenticatedSessionFreshKeysAndReplayRejection() throws {
+        let client = P256.KeyAgreement.PrivateKey(), server = P256.KeyAgreement.PrivateKey()
+        let cp = client.publicKey.x963Representation, sp = server.publicKey.x963Representation
+        let cn = DirectCaptureCrypto.random(), sn = DirectCaptureCrypto.random(), a = UUID(), b = UUID()
+        let transcript = DirectCaptureCrypto.transcript(client: a, server: b, clientPublic: cp, serverPublic: sp,
+                                                       clientNonce: cn, serverNonce: sn)
+        let lhs = try DirectCaptureCrypto.keys(privateKey: client, peerPublic: sp, clientNonce: cn, serverNonce: sn,
+                                               transcript: transcript, trusted: nil)
+        let rhs = try DirectCaptureCrypto.keys(privateKey: server, peerPublic: cp, clientNonce: cn, serverNonce: sn,
+                                               transcript: transcript, trusted: nil)
+        XCTAssertEqual(lhs.pair, rhs.pair); XCTAssertEqual(lhs.session, rhs.session)
+        XCTAssertEqual(DirectCaptureCrypto.code(transcript).count, 7)
+        let newer = DirectCaptureCrypto.random()
+        let nextTranscript = DirectCaptureCrypto.transcript(client: a, server: b, clientPublic: cp, serverPublic: sp,
+                                                            clientNonce: newer, serverNonce: sn)
+        let next = try DirectCaptureCrypto.keys(privateKey: client, peerPublic: sp, clientNonce: newer, serverNonce: sn,
+                                                transcript: nextTranscript, trusted: lhs.pair)
+        XCTAssertEqual(next.pair, lhs.pair); XCTAssertNotEqual(next.session, lhs.session)
+        let payload = Data([1, 4, 9])
+        let sealed = try ShareCrypto.seal(payload, key: lhs.session, direction: 1, counter: 1)
+        XCTAssertEqual(try ShareCrypto.open(sealed, key: rhs.session, direction: 1, counter: 1), payload)
+        XCTAssertThrowsError(try ShareCrypto.open(sealed, key: next.session, direction: 1, counter: 1))
+        XCTAssertThrowsError(try ShareCrypto.open(sealed, key: rhs.session, direction: 1, counter: 2))
+        XCTAssertThrowsError(try ShareCrypto.open(sealed, key: rhs.session, direction: 2, counter: 1))
+        let wrong = try DirectCaptureCrypto.keys(privateKey: server, peerPublic: cp, clientNonce: cn, serverNonce: sn,
+                                                 transcript: transcript, trusted: DirectCaptureCrypto.random())
+        XCTAssertThrowsError(try ShareCrypto.open(sealed, key: wrong.session, direction: 1, counter: 1))
+    }
+    func testDirectCaptureTargetAndPayloadValidation() throws {
+        let t = target()
+        XCTAssertTrue(t.sameDestination(as: .init(device: t.device, notebook: t.notebook, title: "Renommé")))
+        XCTAssertFalse(t.sameDestination(as: target(t.device)))
+        XCTAssertFalse(t.sameDestination(as: target(UUID(), t.notebook)))
+        XCTAssertThrowsError(try DirectCapturePhoto(notebook: t.notebook, autoCrop: true, data: Data()))
+        let photo = try DirectCapturePhoto(notebook: t.notebook, autoCrop: false, data: Data([1, 2]))
+        XCTAssertTrue(photo.valid(for: t.notebook))
+        XCTAssertFalse(photo.valid(for: UUID()))
+        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+        let wire = try encoder.encode(DirectCaptureMessage(kind: "photo", photo: photo))
+        let decoded = try PropertyListDecoder().decode(DirectCaptureMessage.self, from: wire)
+        XCTAssertEqual(decoded.photo?.id, photo.id)
+        XCTAssertEqual(decoded.photo?.data, photo.data)
+        XCTAssertEqual(decoded.photo?.autoCrop, false)
+    }
+}

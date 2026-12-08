@@ -30,7 +30,7 @@ final class DirectCaptureService {
     private(set) var deliveredCount = 0
     private(set) var captureError: String?
     private(set) var hasUnsavedCapture = false
-    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, data: Data, autoCrop: Bool)?
+    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, id: UUID, data: Data, autoCrop: Bool)?
     @ObservationIgnored private var pairAnswer: Bool?
     @ObservationIgnored private var destinationAnswer: Bool?
     @ObservationIgnored private var browser: NWBrowser?
@@ -77,7 +77,7 @@ final class DirectCaptureService {
         let run = generation
         do {
             let l = try NWListener(using: parameters())
-            l.service = NWListener.Service(name: id.uuidString, type: Self.serviceType)
+            l.service = NWListener.Service(name: id.uuidString, type: Self.serviceType, domain: nil, txtRecord: nil)
             l.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
                     guard let self, self.generation == run else { return }
@@ -230,6 +230,7 @@ final class DirectCaptureService {
         peers = []; selectedPeer = nil
         destination = nil; pendingCount = 0
         status = "Prêt"
+        if !hasUnsavedCapture { captureError = nil }
     }
 
     func answerPairing(_ answer: Bool) { pairAnswer = answer; pairing = nil }
@@ -265,14 +266,14 @@ final class DirectCaptureService {
     @discardableResult
     func enqueue(_ data: Data, autoCrop: Bool) -> Bool {
         guard unsaved == nil, let target = destination else { captureError = "Choisis un carnet de destination ou réessaie la photo en attente."; return false }
-        unsaved = (target, data, autoCrop); hasUnsavedCapture = true
+        unsaved = (target, UUID(), data, autoCrop); hasUnsavedCapture = true
         return retryUnsavedCapture()
     }
     @discardableResult
     func retryUnsavedCapture() -> Bool {
         guard let item = unsaved else { return true }
         do {
-            let photo = try DirectCapturePhoto(notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data)
+            let photo = try DirectCapturePhoto(id: item.id, notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data)
             try outbox.append(photo, to: item.target)
             unsaved = nil; hasUnsavedCapture = false; captureError = nil
             refreshCount()
@@ -330,13 +331,16 @@ final class DirectCaptureService {
                 try ensure(ch, run: run)
                 timeout(ch, seconds: 120)
                 if let file = try outbox.pending(target).first {
-                    let photo = try outbox.read(file, target: target)
+                    let queue = outbox
+                    let photo = try await StorageIOWorker.perform { try queue.read(file, target: target) }
+                    try ensure(ch, run: run)
                     try await ch.send(DirectCaptureMessage(kind: "photo", photo: photo))
                     let ack = try await ch.receive(DirectCaptureMessage.self)
                     try ensure(ch, run: run)
                     guard ack.kind == "ack", ack.id == photo.id else { throw DirectCaptureError.invalid }
                     if ack.accepted == true {
-                        try outbox.acknowledge(file, id: photo.id, target: target)
+                        try await StorageIOWorker.perform { try queue.acknowledge(file, id: photo.id, target: target) }
+                        try ensure(ch, run: run)
                         deliveredCount += 1; refreshCount(); status = "Connecté directement"
                     } else {
                         status = "Photo conservée · iPad occupé ou enregistrement en attente"
@@ -405,15 +409,21 @@ final class DirectCaptureService {
                 let message = try await ch.receive(DirectCaptureMessage.self)
                 try ensure(ch, run: run)
                 if message.kind == "ping" { try await ch.send(DirectCaptureMessage(kind: "pong")); continue }
-                guard message.kind == "photo", let photo = message.photo, photo.valid(for: target.notebook),
+                guard message.kind == "photo", let photo = message.photo,
                       receiver === model, model.docID == target.notebook, model.lectureTemplate != nil else { throw DirectCaptureError.destination }
-                let already = try receipts.contains(photo, sender: hello.device)
+                let ledger = receipts
+                let already = try await StorageIOWorker.perform {
+                    guard photo.valid(for: target.notebook) else { throw DirectCaptureError.invalid }
+                    return try ledger.contains(photo, sender: hello.device)
+                }
+                try ensure(ch, run: run)
                 let ok: Bool
                 if already { ok = true }
                 else {
                     ok = await model.receiveDirectLecturePhoto(photo)
                     if ok {
-                        try receipts.record(photo, sender: hello.device)
+                        try await StorageIOWorker.perform { try ledger.record(photo, sender: hello.device) }
+                        try ensure(ch, run: run)
                         deliveredCount += 1
                     }
                 }

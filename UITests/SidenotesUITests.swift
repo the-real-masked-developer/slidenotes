@@ -747,13 +747,22 @@ final class SidenotesUITests: XCTestCase {
         // 3 diapos d'exemple, 2 par page : la première page se remplit, la 3e diapo ouvre une nouvelle page.
         Thread.sleep(forTimeInterval: 5)
         shot("carnet-cours-diapos")
-        // COURS-33 : Mode photo depuis l'accueil : le dernier cours en premier, sa caméra s'ouvre.
+        // COURS-33 / COURS-36 : le nouveau parcours déporté est prioritaire,
+        // le parcours local reste disponible sans régression.
         goHome()
         let photoMode = app.buttons["library.photoMode"].firstMatch
         XCTAssertTrue(photoMode.waitForExistence(timeout: 5), "COURS-33 : bouton Mode photo sur l'accueil")
         photoMode.tap()
+        let direct = app.buttons["photoMode.direct"].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 8), "COURS-36 : caméra indépendante du carnet")
+        direct.tap()
+        XCTAssertTrue(app.staticTexts["Appareils à proximité"].waitForExistence(timeout: 8))
+        shot("mode-photo-direct")
+        app.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(direct.waitForExistence(timeout: 8))
         let start = app.buttons["photoMode.start"].firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 5), "COURS-33 : le dernier cours est proposé")
+        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
+        XCTAssertTrue(start.waitForExistence(timeout: 5) && start.isHittable, "COURS-33 : le dernier cours local est proposé")
         shot("mode-photo")
         start.tap()
         XCTAssertTrue(app.buttons["Terminer"].firstMatch.waitForExistence(timeout: 10), "COURS-33 : la caméra du cours s'ouvre")

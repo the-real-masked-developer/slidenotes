@@ -6,7 +6,6 @@ struct DirectPhotoView: View {
     let onFinish: () -> Void
     @State private var service = DirectCaptureService.shared
     @State private var cameraOpen = false
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -86,7 +85,14 @@ struct DirectPhotoView: View {
             }
         }
         .interactiveDismissDisabled()
-        .onAppear { service.startBrowsing() }
+        .onAppear {
+            #if DEBUG
+            // Le simulateur UI utilise des diapos d'exemple ; la connexion
+            // physique est vérifiée séparément, sans faux état connecté.
+            if ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") { return }
+            #endif
+            service.startBrowsing()
+        }
         .onDisappear { service.stop() }
         .onChange(of: service.connected) { _, value in
             if value && service.destination != nil { cameraOpen = true }

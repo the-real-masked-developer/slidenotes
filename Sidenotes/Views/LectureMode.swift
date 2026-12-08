@@ -137,7 +137,7 @@ struct LectureModeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("2 · Ta page").font(.headline)
             if role == .camera {
-                Text("La page se règle sur l'appareil où tu écris. Ici, la caméra envoie chaque diapo au cadre suivant.")
+                Text("La page se règle sur l'appareil où tu écris. Aucun carnet local n'est nécessaire pour envoyer les diapos.")
                     .font(.caption).foregroundStyle(Theme.ink.opacity(0.72))
             }
             ViewThatFits(in: .horizontal) {
@@ -594,6 +594,8 @@ struct LectureCameraView: View {
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { lastTouch = Date() })
         .onReceive(dimTimer) { _ in
+            // Une erreur de stockage doit rester lisible, jamais masquée par la veille.
+            if direct?.hasUnsavedCapture == true { if dimmed { wake() }; return }
             // Mode continu, 20 s sans toucher : écran très sombre (la caméra continue).
             if !manual, !dimmed, Date().timeIntervalSince(lastTouch) > 20 {
                 withAnimation { dimmed = true }

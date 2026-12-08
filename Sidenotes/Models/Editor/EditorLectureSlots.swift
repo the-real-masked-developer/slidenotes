@@ -184,7 +184,7 @@ extension NotebookEditorModel {
     /// UUID réseau = UUID de la photo : une retransmission après interruption
     /// entre écriture et ACK ne peut pas créer un deuxième cadre.
     func receiveDirectLecturePhoto(_ photo: DirectCapturePhoto) async -> Bool {
-        guard photo.valid(for: docID), await waitForDirectCaptureIdle() else { return false }
+        guard photo.notebook == docID, await waitForDirectCaptureIdle() else { return false }
         if document?.slides.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) == true ||
             pageIDs.contains(where: { pagePhotos[$0]?.contains(where: { $0.id == photo.id }) == true }) {
             // Refuser une collision d'UUID avec un original différent.
