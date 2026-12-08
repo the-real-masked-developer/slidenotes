@@ -224,3 +224,5 @@
 - M10.1 : vérifier build-for-testing Swift 6 et découverte/exécution des quatre groupes ; maintenir les assertions de focus, orientation, collage et persistance M10.
 
 - M10.2 : OBJ-11 confirmation et persistance, contenu texte/image/interne, fermeture de menu sans collage puis nouvelle destination, aucun focus capturé hors menu, pas de lecture anticipée du presse-papiers, sélection et saisie UITextView conservées. Tester autorisation et refus sur appareil.
+
+- RG-131 : callback réel off-main, générations/zoom et pixels, document de dessin indépendant, création et réouverture de couvertures/cours/PDF, aucun trap d'isolation, aucune zone blanche ni réutilisation de calque périmé, libération à sortie de page. Repli SwiftUI si lecture de source impossible. RG-05 focus natif et style Titre persistant ; OBJ-11 reste bloquant.

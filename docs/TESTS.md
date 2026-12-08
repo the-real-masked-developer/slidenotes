@@ -962,3 +962,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M10.1 : compilation du test de collage sous Swift 6 strict ; créer un NSPredicate indépendant pour chacune des deux requêtes AX, mêmes libellés, mêmes assertions et même recherche de persistance. Aucun test désactivé. Rejouer la campagne intégrale.
 
 - M10.2 : OBJ-11 exige un presse-papiers externe de type texte avant le geste, accepte le libellé système Coller/Paste selon localisation, conserve confirmation et recherche après réouverture ; capture et hiérarchie en cas d'échec. Vérifier également collage image/sélection interne, menu fermé/rouvert sur autre page, texte natif, annulation et refus de permission sur iPad réel.
+
+- RG-131 : PDFZoomTests conserve les pixels et géométries à quatre zooms. Nouveau test callback draw(_:in:) sur deux workers, mêmes octets, contextes locaux, générations de tailles différentes et assertions couleur. Test CLA-01/RG-05 utilise le même contrôle de focus réel que RG-13, assertions de style et de contenu inchangées. Rejouer création/couvertures/PDF et mode cours. OBJ-11 reste en échec M10.2 ; ne pas publier avant validation intégrale.

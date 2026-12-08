@@ -556,11 +556,12 @@ final class PDFZoomTests: XCTestCase {
         pdf.closePDF()
         let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
         let document = try XCTUnwrap(CGPDFDocument(provider))
+        let drawing = try XCTUnwrap(PDFTileDrawing(data: data as Data))
         let sizes = [CGSize(width: 100, height: 140), CGSize(width: 22, height: 30.8),
                      CGSize(width: 500, height: 700), CGSize(width: 100, height: 140)]
         var previous: PDFTileView?
         for size in sizes {
-            let tile = PDFTileView(frame: CGRect(origin: .zero, size: size), document: document)
+            let tile = PDFTileView(frame: CGRect(origin: .zero, size: size), document: document, drawing: drawing)
             XCTAssertTrue(tile.matches(document: document, size: size))
             if let previous {
                 XCTAssertFalse(previous.matches(document: document, size: size))
@@ -589,6 +590,53 @@ final class PDFZoomTests: XCTestCase {
             }
             previous = tile
         }
+    }
+
+    /// RG-131 : reproduit le callback CATiledLayer sur des workers réels.
+    /// Les tests précédents appelaient draw uniquement sur MainActor et ne
+    /// pouvaient pas révéler le trap de la frontière Objective-C.
+    @MainActor
+    func testRG131PDFTileCallbackOffMainActor() async throws {
+        let size = CGSize(width: 64, height: 64)
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: size)).pdfData { pdf in
+            pdf.beginPage()
+            pdf.cgContext.setFillColor(UIColor.red.cgColor)
+            pdf.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 64))
+            pdf.cgContext.setFillColor(UIColor.blue.cgColor)
+            pdf.cgContext.fill(CGRect(x: 32, y: 0, width: 32, height: 64))
+        }
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        let drawing = try XCTUnwrap(PDFTileDrawing(data: data))
+        let first = PDFTileView(frame: CGRect(origin: .zero, size: size), document: document, drawing: drawing)
+        let second = PDFTileView(frame: CGRect(x: 0, y: 0, width: 128, height: 128), document: document, drawing: drawing)
+        let jobs = [first, second].map { view in
+            Task.detached { Self.workerPixels(view) }
+        }
+        for job in jobs {
+            let result = await job.value
+            let bytes = try XCTUnwrap(result)
+            XCTAssertGreaterThan(bytes[0], 180)
+            XCTAssertLessThan(bytes[1], 70)
+            XCTAssertLessThan(bytes[2], 70)
+            XCTAssertGreaterThan(bytes[3], 180)
+        }
+    }
+
+    nonisolated private static func workerPixels(_ view: PDFTileView) -> [UInt8]? {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        let width = Int(view.renderBounds.width), height = Int(view.renderBounds.height)
+        guard let context = CGContext(data: nil, width: width, height: height,
+                                     bitsPerComponent: 8, bytesPerRow: width * 4,
+                                     space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        // Le layer local n'est attaché à aucune vue UIKit ; le callback
+        // est exactement celui invoqué par Core Animation.
+        view.draw(CALayer(), in: context)
+        let left = height / 2 * context.bytesPerRow + width / 4 * 4
+        let right = height / 2 * context.bytesPerRow + (width * 3 / 4) * 4
+        return [bytes[left], bytes[left + 2], bytes[right], bytes[right + 2]]
     }
 }
 

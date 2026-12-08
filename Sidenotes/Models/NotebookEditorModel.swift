@@ -415,6 +415,15 @@ final class NotebookEditorModel {
         guard let s = slide(id), s.isPDF else { return nil }
         return PDFPageCache.document(store.paths.pdfPage(docID, s.id))
     }
+    /// Octets dédiés à la génération de tuiles visible, hors cache CGPDFDocument
+    /// de présentation. Le fichier importé est une page PDF immuable.
+    func pdfTileDrawing(_ id: UUID, document: CGPDFDocument) -> PDFTileDrawing? {
+        guard let s = slide(id) else { return nil }
+        if s.isCover { return CoverPDF.tileDrawing(for: document) }
+        guard s.isPDF, let data = try? Data(contentsOf: store.paths.pdfPage(docID, s.id),
+                                            options: .mappedIfSafe) else { return nil }
+        return PDFTileDrawing(data: data)
+    }
     var currentPageID: UUID? { pageIDs.indices.contains(currentPage) ? pageIDs[currentPage] : nil }
 
 

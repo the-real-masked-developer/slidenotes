@@ -1,44 +1,50 @@
 import SwiftUI
-import PencilKit
+import CoreGraphics
+import Observation
 
-/// Page PDF dessinée par tuiles, à la résolution de l'écran pour le zoom actuel : texte et dessins du PDF
-/// restent nets à tous les zooms ; seules les parties visibles sont calculées (et gardées en mémoire), une fois.
-final class PDFTileView: UIView {
-    final class Tiled: CATiledLayer {
-        override class func fadeDuration() -> CFTimeInterval { 0.08 }
-    }
-    override class var layerClass: AnyClass { Tiled.self }
-    /// Une génération de tuiles possède une géométrie et un document fixes.
-    /// CATiledLayer dessine hors du fil principal : ne jamais relire les
-    /// bounds UIKit mutables ni réutiliser ses tuiles après un zoom consolidé.
-    let document: CGPDFDocument
-    let renderBounds: CGRect
+/// Une page dispose de ses propres documents de dessin, distincts du cache
+/// de présentation/export. Chaque callback Core Animation emprunte un document
+/// exclusivement ; le verrou protège uniquement le petit pool, jamais le dessin.
+/// Les octets de la génération restent fixes lors d'un changement de zoom.
+/// @unchecked Sendable : Data immuable, pool privé protégé par NSLock et
+/// chaque CGPDFDocument/CGPDFPage utilisé exclusivement pendant son emprunt.
+final class PDFTileDrawing: @unchecked Sendable {
+    private let data: Data
+    private let lock = NSLock()
+    private var idle: [CGPDFDocument]
 
-    init(frame: CGRect, document: CGPDFDocument) {
-        self.document = document
-        self.renderBounds = CGRect(origin: .zero, size: frame.size)
-        super.init(frame: frame)
-        isOpaque = true
-        backgroundColor = .white
-        isUserInteractionEnabled = false
-        clipsToBounds = true
-        if let t = layer as? CATiledLayer {
-            t.tileSize = CGSize(width: 512, height: 512)
-            t.levelsOfDetail = 4
-            t.levelsOfDetailBias = 3          // jusqu'à 8× plus fin que l'échelle de base
-        }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func matches(document: CGPDFDocument, size: CGSize) -> Bool {
-        self.document === document && renderBounds.size == size
+    init?(data: Data) {
+        guard let document = Self.open(data), document.numberOfPages > 0 else { return nil }
+        self.data = data
+        idle = [document]
     }
 
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        let bounds = renderBounds
-        ctx.setFillColor(UIColor.white.cgColor)
+    private static func open(_ data: Data) -> CGPDFDocument? {
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGPDFDocument(provider)
+    }
+
+    private func take() -> CGPDFDocument? {
+        lock.lock()
+        let cached = idle.popLast()
+        lock.unlock()
+        return cached ?? Self.open(data)
+    }
+
+    private func put(_ document: CGPDFDocument) {
+        lock.lock()
+        // Limiter la rétention au repos, sans limiter les demandes concurrentes
+        // que Core Animation a déjà admises.
+        if idle.count < 2 { idle.append(document) }
+        lock.unlock()
+    }
+
+    func draw(in ctx: CGContext, bounds: CGRect) {
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         ctx.fill(ctx.boundingBoxOfClipPath)
-        guard let page = document.page(at: 1), bounds.width > 0, bounds.height > 0 else { return }
+        guard bounds.width > 0, bounds.height > 0, let document = take() else { return }
+        defer { put(document) }
+        guard let page = document.page(at: 1) else { return }
         let box = page.getBoxRect(.cropBox)
         let rotated = ((page.rotationAngle % 360) + 360) % 180 != 0
         let w = rotated ? box.height : box.width, h = rotated ? box.width : box.height
@@ -46,7 +52,6 @@ final class PDFTileView: UIView {
         ctx.saveGState()
         ctx.interpolationQuality = .high
         ctx.setRenderingIntent(.defaultIntent)
-        // Repère PDF (origine en bas à gauche) → repère de la vue.
         ctx.translateBy(x: 0, y: bounds.height)
         ctx.scaleBy(x: bounds.width / w, y: -bounds.height / h)
         ctx.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(x: 0, y: 0, width: w, height: h),
@@ -56,3 +61,49 @@ final class PDFTileView: UIView {
     }
 }
 
+/// Indique si le calque PDF existe réellement : garder le rendu SwiftUI
+/// de référence si l'ouverture indépendante des octets échoue.
+@MainActor @Observable
+final class PagePDFTileState {
+    var available = false
+}
+
+/// Page PDF dessinée par tuiles à la résolution de l'écran pour le zoom actuel.
+final class PDFTileView: UIView {
+    final class Tiled: CATiledLayer {
+        override class func fadeDuration() -> CFTimeInterval { 0.08 }
+    }
+    override class var layerClass: AnyClass { Tiled.self }
+    /// L'identité de présentation reste sur MainActor. Le callback asynchrone
+    /// n'y accède jamais, ni aux bounds/layer UIKit.
+    let document: CGPDFDocument
+    nonisolated let renderBounds: CGRect
+    nonisolated let tileDrawing: PDFTileDrawing
+
+    init(frame: CGRect, document: CGPDFDocument, drawing: PDFTileDrawing) {
+        self.document = document
+        self.renderBounds = CGRect(origin: .zero, size: frame.size)
+        self.tileDrawing = drawing
+        super.init(frame: frame)
+        isOpaque = true
+        backgroundColor = .white
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        if let t = layer as? CATiledLayer {
+            t.tileSize = CGSize(width: 512, height: 512)
+            t.levelsOfDetail = 4
+            t.levelsOfDetailBias = 3
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func matches(document: CGPDFDocument, size: CGSize) -> Bool {
+        self.document === document && renderBounds.size == size
+    }
+
+    // CATiledLayer appelle ce sélecteur Objective-C sur ses threads de dessin.
+    // Ne jamais réintroduire l'isolation MainActor héritée de UIView.
+    nonisolated override func draw(_ layer: CALayer, in ctx: CGContext) {
+        tileDrawing.draw(in: ctx, bounds: renderBounds)
+    }
+}

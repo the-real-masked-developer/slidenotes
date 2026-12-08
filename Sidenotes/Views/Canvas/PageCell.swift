@@ -32,6 +32,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Page importée d'un PDF : dessinée sous le contenu, en tuiles nettes (voir `PDFTileView`).
     private(set) var pdfView: PDFTileView?
     private var pdfDocument: CGPDFDocument?
+    private let pdfTiles: PagePDFTileState
     private var coverFallback: UIImageView?
 
     /// Couverture : redessinée (en vectoriel) quand son titre, sa couleur, son style ou son étiquette changent.
@@ -56,7 +57,9 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         #endif
         let source = PageMarkerSource(experimentalMetal: useMetal)
         markerSource = source
-        host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source))
+        let pdfTiles = PagePDFTileState()
+        self.pdfTiles = pdfTiles
+        host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source, pdfTiles: pdfTiles))
         frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID))
         chromeHost = UIHostingController(rootView: PageSelectionChrome(model: model, pageID: pageID))
         self.model = model
@@ -221,33 +224,48 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         let tileSize = isCover ? pageSize : f.size
         if let doc = pdfDocument, tileSize.width > 0, tileSize.height > 0,
            pdfView?.matches(document: doc, size: tileSize) != true {
-            let next = PDFTileView(frame: CGRect(origin: .zero, size: tileSize), document: doc)
-            next.layer.zPosition = -1
-            let previous = pdfView
-            if isCover {
-                // Aperçu de secours généré une seule fois par document logique :
-                // aucun écran blanc lorsque CATiledLayer affine ses tuiles.
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = 1
-                format.opaque = true
-                let preview = UIGraphicsImageRenderer(size: tileSize, format: format).image {
-                    next.draw(next.layer, in: $0.cgContext)
+            // Le document de dessin reste indépendant et réutilisable entre
+            // générations de zoom ; leurs bounds sont toujours immuables.
+            let drawing = pdfView.flatMap { $0.document === doc ? $0.tileDrawing : nil }
+                ?? model?.pdfTileDrawing(pageID, document: doc)
+            if let drawing {
+                let next = PDFTileView(frame: CGRect(origin: .zero, size: tileSize), document: doc, drawing: drawing)
+                next.layer.zPosition = -1
+                let previous = pdfView
+                if isCover {
+                    // Aperçu de secours généré une seule fois par document logique :
+                    // aucun écran blanc lorsque CATiledLayer affine ses tuiles.
+                    let format = UIGraphicsImageRendererFormat()
+                    format.scale = 1
+                    format.opaque = true
+                    let preview = UIGraphicsImageRenderer(size: tileSize, format: format).image {
+                        next.draw(next.layer, in: $0.cgContext)
+                    }
+                    let fallback = coverFallback ?? UIImageView(frame: bounds)
+                    fallback.image = preview
+                    fallback.contentMode = .scaleToFill
+                    fallback.isUserInteractionEnabled = false
+                    fallback.layer.zPosition = -1.5
+                    if fallback.superview == nil { addSubview(fallback) }
+                    coverFallback = fallback
+                    next.backgroundColor = .clear
+                    next.isOpaque = false
                 }
-                let fallback = coverFallback ?? UIImageView(frame: bounds)
-                fallback.image = preview
-                fallback.contentMode = .scaleToFill
-                fallback.isUserInteractionEnabled = false
-                fallback.layer.zPosition = -1.5
-                if fallback.superview == nil { addSubview(fallback) }
-                coverFallback = fallback
-                next.backgroundColor = .clear
-                next.isOpaque = false
+                addSubview(next)
+                pdfView = next
+                host.view.backgroundColor = .clear
+                previous?.removeFromSuperview()
+                next.setNeedsDisplay()
+                if !pdfTiles.available { pdfTiles.available = true }
+            } else {
+                // Ne jamais cacher la page de référence si les octets ne
+                // peuvent être ouverts, ni conserver une couverture obsolète.
+                pdfView?.removeFromSuperview()
+                pdfView = nil
+                coverFallback?.removeFromSuperview()
+                coverFallback = nil
+                if pdfTiles.available { pdfTiles.available = false }
             }
-            addSubview(next)
-            pdfView = next
-            host.view.backgroundColor = .clear
-            previous?.removeFromSuperview()
-            next.setNeedsDisplay()
         }
         if let coverFallback, coverFallback.frame != bounds { coverFallback.frame = bounds }
         if isCover, let pdfView {

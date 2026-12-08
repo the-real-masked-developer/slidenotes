@@ -6,6 +6,7 @@ struct EditorPageView: View {
     let model: NotebookEditorModel
     let pageID: UUID
     let source: PageMarkerSource
+    var pdfTiles: PagePDFTileState? = nil
 
     private var isKeyboard: Bool { model.slide(pageID)?.isKeyboard ?? false }
     private var typing: Bool { isKeyboard && model.tool == .text }
@@ -20,8 +21,9 @@ struct EditorPageView: View {
         c.hiddenCaption = model.captionEdit(on: pageID)?.photo   // texte de diapo en cours de modification sur place
         // Un PDF/une couverture participe à la fusion dans le même host
         // uniquement si nécessaire. Hors composition les tuiles nettes restent.
-        c.pdfDrawnBelow = !source.needsComposite
-        c.coverDrawnBelow = !source.needsComposite && model.coverDocument(pageID) != nil
+        let tiled = pdfTiles?.available == true
+        c.pdfDrawnBelow = !source.needsComposite && tiled
+        c.coverDrawnBelow = !source.needsComposite && tiled && model.coverDocument(pageID) != nil
         return c
     }
 

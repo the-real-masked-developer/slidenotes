@@ -209,8 +209,8 @@ final class SidenotesUITests: XCTestCase {
         let found = editor.waitForExistence(timeout: 8)
         shot("page-clavier-ouverte")
         XCTAssertTrue(found, "Zone d'écriture clavier")
-        editor.tap()
-        editor.typeText("Introduction au cours")
+        focusKeyboardEditor(editor)
+        app.typeText("Introduction au cours")
         let styles = app.buttons["keyboard.styles"]
         XCTAssertTrue(styles.waitForExistence(timeout: 5))
         for round in 1...3 {
