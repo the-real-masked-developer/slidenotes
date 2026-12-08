@@ -38,11 +38,8 @@ final class PhotoMode {
     @discardableResult
     func handle(_ item: UIApplicationShortcutItem, documents: [ScanDocument]? = nil) -> Bool {
         guard item.type == Self.shortcutType else { return false }
-        if let id = lastCourse, (documents ?? []).isEmpty || documents!.contains(where: { $0.id == id && $0.deletedAt == nil }) {
-            start(id)
-        } else {
-            showPicker = true
-        }
+        // Le raccourci ne dépend plus d'un carnet local ou synchronisé.
+        showPicker = true
         return true
     }
 }
@@ -53,6 +50,7 @@ struct PhotoModeSheet: View {
     let onNewCourse: () -> Void
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var directCamera = false
 
     private var courses: [ScanDocument] {
         let last = PhotoMode.shared.lastCourse
@@ -69,8 +67,28 @@ struct PhotoModeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("La caméra du cours photographie chaque nouvelle diapo et l'envoie dans le cadre suivant du carnet (sur ton iPad aussi, par iCloud).")
+                    Text("Photographie les diapos et envoie-les directement vers ton iPad, même si ce carnet n'existe pas ici.")
                         .font(.subheadline).foregroundStyle(Theme.ink.opacity(0.75))
+                    if !Platform.isMac {
+                        Button { directCamera = true } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "iphone.radiowaves.left.and.right").font(.title2)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Photographier vers un autre appareil").font(.headline)
+                                    Text("Connexion directe · sans iCloud").font(.caption)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(18)
+                            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 18))
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityIdentifier("photoMode.direct")
+                    }
+                    Divider()
+                    Text("Photographier dans un carnet local").font(.headline)
                     if let first = courses.first {
                         Button { onStart(first.id) } label: {
                             HStack(spacing: 14) {
@@ -98,8 +116,8 @@ struct PhotoModeSheet: View {
                     } else {
                         VStack(spacing: 10) {
                             Image(systemName: "rectangle.split.2x1").font(.system(size: 40)).foregroundStyle(Theme.ink.opacity(0.6))
-                            Text("Aucun cours avec diapos pour l'instant").font(.headline)
-                            Text("Crée un carnet « Cours avec diapos » : ses pages ont des cadres pour les diapos et la place pour tes notes.")
+                            Text("Aucun carnet de cours local").font(.headline)
+                            Text("La caméra déportée n'en a pas besoin. Crée un carnet seulement si tu veux photographier sur cet appareil.")
                                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(Theme.ink.opacity(0.7))
                         }
                         .frame(maxWidth: .infinity)
@@ -122,6 +140,9 @@ struct PhotoModeSheet: View {
             .navigationTitle("Mode photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }
+        .fullScreenCover(isPresented: $directCamera) {
+            DirectPhotoView(onFinish: { directCamera = false })
         }
         .foregroundStyle(Theme.ink)
         .presentationDetents([.medium, .large])

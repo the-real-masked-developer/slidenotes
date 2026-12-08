@@ -126,6 +126,7 @@ struct DirectCaptureHello: Codable {
     let paired: Bool?
     let commitment: Data?
 }
+struct DirectCaptureNonce: Codable { let data: Data }
 struct DirectCaptureMessage: Codable {
     let kind: String
     var target: DirectCaptureTarget? = nil

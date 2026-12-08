@@ -36,6 +36,7 @@ struct EditorScreen: View {
     @State var showAIPanel = false
     @State var showLecture = false
     @State var showLectureCamera = false
+    @State var showDirectCamera = false
     @State var photoEdit: PhotoEdit?
     @State var photoAI: PhotoEdit?
     @State var photoText: UUID?
@@ -146,7 +147,9 @@ struct EditorScreen: View {
                 }
             }
         }
+        .modifier(DirectCaptureReceiverPrompt(model: model))
         .onDisappear {
+            DirectCaptureService.shared.stopReceiving(notebook: model.docID)
             model.leave()
             if store.openNotebookID == model.docID { store.openNotebookID = nil }
         }

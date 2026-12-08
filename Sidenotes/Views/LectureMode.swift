@@ -27,9 +27,9 @@ struct LectureModeSheet: View {
         }
         var detail: String {
             switch self {
-            case .camera: return "Posé face à l'écran, cet appareil envoie chaque diapo au carnet ouvert sur ton autre appareil."
+            case .camera: return "Caméra déportée : envoie directement les diapos à l'appareil qui écrit, même sans ce carnet ni Wi-Fi commun."
             case .both: return "Un seul appareil : touche 📷 pour chaque diapo, elle va dans le cadre suivant ; tes notes à côté."
-            case .notes: return "Un autre appareil photographie : ses diapos remplissent tes cadres, l'une après l'autre."
+            case .notes: return "Cet appareil reçoit directement les diapos de ton iPhone jumelé et remplit les cadres du carnet ouvert."
             }
         }
     }
@@ -59,6 +59,9 @@ struct LectureModeSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     roleSection
+                    if DirectCaptureService.shared.receiverDoc == model.docID {
+                        DirectCaptureReceiverStatus(model: model)
+                    }
                     pageSection
                         .disabled(role == .camera)
                         .opacity(role == .camera ? 0.45 : 1)
@@ -71,7 +74,10 @@ struct LectureModeSheet: View {
                     startButton
                     if model.lectureTemplate != nil || model.currentPageID.flatMap({ model.slide($0)?.lecture }) != nil {
                         Button(role: .destructive) {
-                            if model.stopLectureAtCurrentPage() { dismiss() }
+                            if model.stopLectureAtCurrentPage() {
+                                DirectCaptureService.shared.stopReceiving(notebook: model.docID)
+                                dismiss()
+                            }
                         } label: {
                             Label("Arrêter le mode cours", systemImage: "stop.circle").frame(maxWidth: .infinity)
                         }
@@ -168,14 +174,34 @@ struct LectureModeSheet: View {
 
     private var startButton: some View {
         Button {
-            // La caméra garde le modèle choisi sur l'appareil qui écrit ; sinon, elle installe celui d'ici.
-            if role != .camera || model.lectureTemplate == nil { model.lectureTemplate = template }
-            if template.keyboardNotes && role != .camera { model.tool = .text }
+            // Le rôle caméra ne modifie plus le carnet local : seule la destination
+            // réceptrice choisit le modèle des cadres.
+            if role != .camera {
+                model.lectureTemplate = template
+                if template.keyboardNotes { model.tool = .text }
+            }
             dismiss()
             switch role {
-            case .camera: onStartCamera()
-            case .both: model.prepareLecturePage(); model.toast = "Touche 📷 pour chaque diapo : elle va dans le cadre suivant"
-            case .notes: model.prepareLecturePage(); model.toast = "Les diapos de ton autre appareil arrivent dans les cadres"
+            case .camera:
+                DirectCaptureService.shared.stopReceiving(notebook: model.docID)
+                onStartCamera()
+            case .both:
+                DirectCaptureService.shared.stopReceiving(notebook: model.docID)
+                model.prepareLecturePage()
+                model.toast = "Touche 📷 pour chaque diapo : elle va dans le cadre suivant"
+            case .notes:
+                model.prepareLecturePage()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") {
+                    model.toast = "Les diapos d'exemple arrivent dans les cadres"
+                } else {
+                    DirectCaptureService.shared.startReceiving(model)
+                    model.toast = "Ouvre le mode photo de ton iPhone"
+                }
+                #else
+                DirectCaptureService.shared.startReceiving(model)
+                model.toast = "Ouvre le mode photo de ton iPhone"
+                #endif
             }
             #if DEBUG
             if role != .camera, ProcessInfo.processInfo.arguments.contains("-SidenotesSampleSlides") { model.insertSampleSlides(3) }
@@ -447,8 +473,10 @@ struct LecturePagePreview: View {
 /// (ancien carnet sans cadres : en fiche à la fin du carnet).
 /// Économe : analyses espacées, écran assombri, et rien n'est envoyé deux fois pour la même diapo.
 struct LectureCameraView: View {
-    let model: NotebookEditorModel
+    let model: NotebookEditorModel?
     let onFinish: () -> Void
+    var direct: DirectCaptureService? = nil
+    @State private var confirmAbandon = false
     @StateObject private var camera = CameraService()
     @State private var captured = 0
     @State private var gallery: [CaptureGalleryItem] = []
@@ -470,13 +498,16 @@ struct LectureCameraView: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 14) {
                 HStack {
-                    Label("Mode cours", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white)
+                    Label(direct == nil ? "Mode cours" : "Mode photo", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white)
                     Spacer()
-                    Text("\(captured) diapo\(captured > 1 ? "s" : "") envoyée\(captured > 1 ? "s" : "")")
+                    Text(direct.map { "\($0.deliveredCount) reçues" } ?? "\(captured) diapo\(captured > 1 ? "s" : "") envoyée\(captured > 1 ? "s" : "")")
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
                         .padding(.horizontal, 14).padding(.vertical, 8).glassCapsule()
                 }
                 .foregroundStyle(.white)
+                if let direct {
+                    DirectCaptureCameraStatus(service: direct)
+                }
                 HStack(spacing: 10) {
                     Picker("Prise", selection: Binding(get: { manual }, set: { manual = $0; applyMode() })) {
                         Text("Continu").tag(false)
@@ -506,14 +537,20 @@ struct LectureCameraView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                Text(manual ? "Touche le déclencheur : la photo part aussitôt dans le carnet (et sur l'iPad)."
+                Text(manual ? (direct == nil ? "Touche le déclencheur : la photo rejoint le carnet." : "Touche le déclencheur : la photo rejoint l'iPad dès que possible.")
                      : paused ? "Reprends quand le cours recommence."
                      : (camera.livePoints == nil ? "Vise l'écran du prof" : "Diapo suivie : chaque nouvelle diapo est prise toute seule"))
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 HStack(spacing: 14) {
-                    CaptureGalleryButton(items: gallery) {
-                        camera.detectionPaused = true; showingGallery = true
-                    }.disabled(finishing || camera.isCapturing)
+                    if direct == nil {
+                        CaptureGalleryButton(items: gallery) {
+                            camera.detectionPaused = true; showingGallery = true
+                        }.disabled(finishing || camera.isCapturing)
+                    } else if let direct {
+                        Label("\(direct.pendingCount)", systemImage: "tray.and.arrow.up")
+                            .font(.subheadline.monospacedDigit())
+                            .accessibilityLabel("\(direct.pendingCount) photos en attente")
+                    }
                     if !manual {
                         Button { togglePause() } label: {
                             Label(paused ? "Reprendre" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
@@ -526,7 +563,7 @@ struct LectureCameraView: View {
                             .frame(width: manual ? 96 : 64, height: manual ? 64 : 50)
                     }
                     .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
-                    .disabled(camera.isCapturing || finishing)
+                    .disabled(camera.isCapturing || finishing || direct?.hasUnsavedCapture == true)
                     .accessibilityLabel("Prendre cette diapo maintenant")
                     Button { requestFinish() } label: {
                         Text(finishing ? "Finalisation…" : "Terminer").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -569,7 +606,15 @@ struct LectureCameraView: View {
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
             applyMode()
             camera.onPhoto = { data in
-                if var item = try? CaptureGalleryItem.make(data, temporary: false) {
+                if let direct {
+                    if direct.enqueue(data, autoCrop: autoCrop) {
+                        captured += 1
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    } else {
+                        paused = true; camera.autoCapture = false; camera.detectionPaused = true
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    }
+                } else if let model, var item = try? CaptureGalleryItem.make(data, temporary: false) {
                     item.pending = true
                     let id = item.id
                     withAnimation(.snappy) { gallery.append(item) }
@@ -580,10 +625,10 @@ struct LectureCameraView: View {
                             captured += 1
                         } else { gallery.remove(at: i) }
                     }
-                } else {
+                } else if let model {
                     model.addLectureSlide(data, autoCrop: autoCrop) { id in if id != nil { captured += 1 } }
                 }
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                if direct == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 withAnimation(.easeOut(duration: 0.08)) { flash = true }
                 withAnimation(.easeIn(duration: 0.3).delay(0.1)) { flash = false }
             }
@@ -594,13 +639,22 @@ struct LectureCameraView: View {
         }) {
             CaptureGallerySheet(items: gallery, remove: { id in
                 guard let item = gallery.first(where: { $0.id == id }), !item.pending else { return }
-                if let photo = item.placedID { model.removeCapturedLecturePhoto(photo); captured = max(0, captured - 1) }
+                if let photo = item.placedID { model?.removeCapturedLecturePhoto(photo); captured = max(0, captured - 1) }
                 withAnimation(.snappy) { gallery.removeAll { $0.id == id } }
             }, live: true)
         }
         .onChange(of: camera.isCapturing) { _, capturing in
-            if finishing && !capturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
+            if finishing && !capturing && !gallery.contains(where: { $0.pending }) {
+                if direct?.hasUnsavedCapture == true { finishing = false; confirmAbandon = true }
+                else { closeCamera() }
+            }
         }
+        .alert("Photo non enregistrée", isPresented: $confirmAbandon) {
+            Button("Garder et réessayer", role: .cancel) { finishing = false }
+            Button("Abandonner cette photo", role: .destructive) {
+                direct?.abandonUnsavedCapture(); requestFinish()
+            }
+        } message: { Text("Les autres photos sont conservées. Cette dernière photo n'a pas pu être enregistrée sur l'iPhone.") }
         .onChange(of: gallery.filter { $0.pending }.count) { _, count in
             if finishing && count == 0 && !camera.isCapturing { closeCamera() }
         }
@@ -616,6 +670,7 @@ struct LectureCameraView: View {
 
     private func requestFinish() {
         guard !finishing else { return }
+        if direct?.hasUnsavedCapture == true { confirmAbandon = true; return }
         finishing = true
         camera.autoCapture = false
         camera.detectionPaused = true
@@ -630,7 +685,7 @@ struct LectureCameraView: View {
     }
 
     private func applyMode() {
-        guard !finishing else { return }
+        guard !finishing, direct?.hasUnsavedCapture != true else { return }
         paused = false
         camera.detectionPaused = false
         camera.autoCapture = !manual
@@ -638,7 +693,7 @@ struct LectureCameraView: View {
     }
 
     private func togglePause() {
-        guard !finishing else { return }
+        guard !finishing, direct?.hasUnsavedCapture != true else { return }
         paused.toggle()
         camera.autoCapture = !paused
         camera.detectionPaused = paused

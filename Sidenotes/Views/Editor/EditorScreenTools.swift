@@ -99,6 +99,12 @@ extension EditorScreen {
                 .tip("Mode cours", "Configurer, démarrer ou arrêter le mode cours.", icon: "rectangle.split.2x1")
                 .accessibilityLabel("Mode cours")
                 .accessibilityIdentifier("editor.toolbar.lecture")
+                .overlay(alignment: .topTrailing) {
+                    if DirectCaptureService.shared.receiverDoc == model.docID {
+                        Circle().fill(DirectCaptureService.shared.connected ? Color.green : Color.orange)
+                            .frame(width: 7, height: 7).padding(5).allowsHitTesting(false)
+                    }
+                }
                 Button {
                     model.saveNow()
                     if Platform.isMac { showRemoteCapture = true } else { showPhotoCamera = true }   // Mac : photo par l'iPhone / l'iPad

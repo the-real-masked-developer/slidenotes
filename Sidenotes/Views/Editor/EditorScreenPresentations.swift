@@ -240,12 +240,15 @@ extension EditorScreen {
             }
             .sheet(isPresented: $showLecture) {
                 LectureModeSheet(model: model,
-                                 onStartCamera: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showLectureCamera = true } },
+                                 onStartCamera: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showDirectCamera = true } },
                                  onImportPDF: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPDFImporter = true } })
                     .lavenderPanel()
             }
             .fullScreenCover(isPresented: $showLectureCamera) {
                 LectureCameraView(model: model, onFinish: { showLectureCamera = false })
+            }
+            .fullScreenCover(isPresented: $showDirectCamera) {
+                DirectPhotoView(onFinish: { showDirectCamera = false })
             }
             .overlay(alignment: model.layoutHorizontal ? .trailing : .bottom) {
                 if model.pullProgress > 0 { PullToAddIndicator(progress: model.pullProgress).padding(24) }

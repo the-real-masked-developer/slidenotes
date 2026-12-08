@@ -309,8 +309,8 @@ final class DirectCaptureService {
             guard hello.version == 1, hello.device == peer.id, hello.paired == (stored != nil),
                   hello.publicKey.count == 65, let commitment = hello.commitment, commitment.count == 32 else { throw DirectCaptureError.refused }
             let cn = DirectCaptureCrypto.random()
-            try await ch.send(cn)
-            let sn = try await ch.receive(Data.self)
+            try await ch.send(DirectCaptureNonce(data: cn))
+            let sn = try await ch.receive(DirectCaptureNonce.self).data
             guard sn.count == 32, ShareCrypto.same(commitment, ShareCrypto.commitment(devicePublic: hello.publicKey, pcPublic: pub, deviceNonce: sn)) else { throw DirectCaptureError.invalid }
             let transcript = DirectCaptureCrypto.transcript(client: mine, server: peer.id, clientPublic: pub,
                 serverPublic: hello.publicKey, clientNonce: cn, serverNonce: sn)
@@ -333,6 +333,7 @@ final class DirectCaptureService {
                     let photo = try outbox.read(file, target: target)
                     try await ch.send(DirectCaptureMessage(kind: "photo", photo: photo))
                     let ack = try await ch.receive(DirectCaptureMessage.self)
+                    try ensure(ch, run: run)
                     guard ack.kind == "ack", ack.id == photo.id else { throw DirectCaptureError.invalid }
                     if ack.accepted == true {
                         try outbox.acknowledge(file, id: photo.id, target: target)
@@ -379,9 +380,9 @@ final class DirectCaptureService {
             let pub = privateKey.publicKey.x963Representation
             let commitment = ShareCrypto.commitment(devicePublic: pub, pcPublic: hello.publicKey, deviceNonce: sn)
             try await ch.send(DirectCaptureHello(version: 1, device: mine, publicKey: pub, paired: stored != nil, commitment: commitment))
-            let cn = try await ch.receive(Data.self)
+            let cn = try await ch.receive(DirectCaptureNonce.self).data
             guard cn.count == 32 else { throw DirectCaptureError.invalid }
-            try await ch.send(sn)
+            try await ch.send(DirectCaptureNonce(data: sn))
             let transcript = DirectCaptureCrypto.transcript(client: hello.device, server: mine, clientPublic: hello.publicKey,
                 serverPublic: pub, clientNonce: cn, serverNonce: sn)
             let keys = try DirectCaptureCrypto.keys(privateKey: privateKey, peerPublic: hello.publicKey,
