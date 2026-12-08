@@ -436,3 +436,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - M09 : distinguer égalité du modèle canonique et égalité de rendu d'un cache dérivé. Ne pas se fonder sur un hash ni sur la sérialisation d'un conteneur PKDrawing reconstruit pour les caches. Comparer tous les paramètres publics de rendu connus, refuser les états opaques/groupés. Tests historiques de gomme doivent vérifier les pixels du raster de référence RG-130, sans affaiblissement des seuils.
 
 - M10 : conserver les gestes natifs du texte et la frappe réelle. Secours de focus seulement au premier tap de page clavier vide et uniquement dans le champ touché ; pas de focus automatique en dehors d'un geste. Éviter la couche de tables vide. Formulaire : Terminé ferme le clavier du titre sans créer le carnet. UI tests : hit-point AX après stabilisation, observation du toast simultanée à la permission, aucune substitution par une API test-only.
+
+- M10.1 : pour les requêtes XCTest isolées, ne pas partager une instance NSPredicate non Sendable entre appels transférants. Construire indépendamment chaque prédicat, conserver Swift 6 strict et les assertions.

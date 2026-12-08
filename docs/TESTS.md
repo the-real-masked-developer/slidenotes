@@ -958,3 +958,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M09 : RG-123/RG-126 conservent leurs gestes, probes, seuils et vérification de réouverture ; remplacer uniquement le raster natif brut par MaskedInkRaster (contrat RG-130). M02/M04/M06 inchangés. Nouveau test M09 : comparaison des mêmes traits reconstruits, refus de modification transform/couleur/graine/masque. CI exacte requise.
 
 - M10 : RG-13/CLA-05 exigent explicitement le focus natif du champ après un toucher réel (pas d'injection). COURS-35/RG-86 : Terminé ferme le clavier du titre, hit-point natif XCTest après stabilisation, sélection obligatoire. Collage : observer simultanément confirmation et éventuelle permission, conserver intégralement la recherche après réouverture. Captures diagnostiques si échec. Aucun test retiré.
+
+- M10.1 : compilation du test de collage sous Swift 6 strict ; créer un NSPredicate indépendant pour chacune des deux requêtes AX, mêmes libellés, mêmes assertions et même recherche de persistance. Aucun test désactivé. Rejouer la campagne intégrale.

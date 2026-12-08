@@ -488,9 +488,13 @@ final class SidenotesUITests: XCTestCase {
         paste.tap()
         // iOS peut demander l'autorisation de lire le presse-papiers externe.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let permission = NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])
-        let allow = springboard.buttons.matching(permission).firstMatch
-        let inApp = app.alerts.buttons.matching(permission).firstMatch
+        // Swift 6 : chaque requête XCTest reçoit son propre prédicat.
+        // Ne pas réutiliser une référence Foundation non Sendable entre
+        // deux appels isolés sur l'acteur principal.
+        let allow = springboard.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
+        let inApp = app.alerts.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
         let toast = app.staticTexts["Texte collé"]
         // La confirmation est transitoire : observer dès le retour du tap,
         // sans attendre d'abord une alerte qui peut ne jamais apparaître.

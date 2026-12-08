@@ -220,3 +220,5 @@
 - M09 : réexécuter M02/M04/M06, RG-123/126/130, mutations de couleur, masque, géométrie, graine et ordre. Vérifier aucune réutilisation pour un état opaque ou groupe de rendu ; sauvegarde, undo et export préservés.
 
 - M10 : vérifier premier toucher clavier, changement de page et de taille, sélection native et IME, frappe et débordement sans perte, table/photo/caption restent interactifs, Terminé sur titre ne crée pas le carnet, choix paysage réel et nouvelle page identique, collage avec/sans permission et contenu après réouverture. Aucune régression des 119 tests M09.
+
+- M10.1 : vérifier build-for-testing Swift 6 et découverte/exécution des quatre groupes ; maintenir les assertions de focus, orientation, collage et persistance M10.
