@@ -46,3 +46,11 @@ require(index.append([right], grid: grid, scale: 1) == [b.tile], "sparse appende
 require(index.byTile[a.tile] == [0] && index.byTile[b.tile] == [1], "ordered index")
 require(index.append([CGRect(x: 255, y: 10, width: 2, height: 1)], grid: grid, scale: 1) == [.init(x: 0, y: 0), .init(x: 1, y: 0)], "edge AA")
 print("PASS: M04 sparse marker indexing")
+
+let surfaceBudget = MarkerSurfaceBudget(limit: 100)
+var lease: MarkerSurfaceBudget.Lease? = surfaceBudget.acquire(60)
+require(lease?.bytes == 60 && surfaceBudget.bytes == 60, "resource lease")
+require(surfaceBudget.acquire(41) == nil, "global byte cap")
+lease = nil
+require(surfaceBudget.bytes == 0, "resource lifetime")
+print("PASS: M04 global surface budget")

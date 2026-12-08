@@ -45,6 +45,11 @@ final class MarkerMetalPageCache {
     @ObservationIgnored private var serial: UInt64 = 0
     @ObservationIgnored private var worker: Task<Void, Never>?
 
+    /// Diagnostics de validation : aucune observation ou instrumentation
+    /// périodique en production.
+    var gpuSubmissions: Int { renderer?.submissions ?? 0 }
+    func awaitIdle() async { await worker?.value }
+
     func currentImages(for scene: MarkerMetalScene) -> [MarkerFactorImage]? {
         guard let snapshot, snapshot.scene == scene else { return nil }
         return snapshot.images
@@ -65,6 +70,9 @@ final class MarkerMetalPageCache {
             return
         }
         guard snapshot?.scene != scene else { return }
+        // L'ancienne présentation est de toute façon refusée. Libérer sa
+        // référence supplémentaire avant la nouvelle allocation.
+        snapshot = nil
         serial &+= 1
         pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial)
         if worker == nil {

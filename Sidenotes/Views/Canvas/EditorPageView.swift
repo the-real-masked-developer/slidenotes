@@ -159,10 +159,13 @@ private struct PageCompositedMarkers: View {
     let source: PageMarkerSource
     let pageID: UUID
     let dark: Bool
+    #if !targetEnvironment(simulator)
+    @AppStorage("render.metal4.experimental") private var metalEnabled = false
+    #endif
 
     @ViewBuilder var body: some View {
         #if !targetEnvironment(simulator)
-        if #available(iOS 26.0, macCatalyst 26.0, *) {
+        if metalEnabled, #available(iOS 26.0, macCatalyst 26.0, *) {
             MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
         } else {
             nativeOverlay

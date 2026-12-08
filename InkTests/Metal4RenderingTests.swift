@@ -95,9 +95,18 @@ final class Metal4RenderingTests: XCTestCase {
         #endif
     }
 
-    #if !targetEnvironment(simulator)
     @MainActor
     func testM04SharedSurfaceKeepsBudgetUntilImageReleased() async throws {
+        #if targetEnvironment(simulator)
+        let budget = MarkerSurfaceBudget(limit: 100)
+        var lease: MarkerSurfaceBudget.Lease? = try XCTUnwrap(budget.acquire(60))
+        XCTAssertEqual(budget.bytes, 60)
+        XCTAssertNil(budget.acquire(41))
+        XCTAssertEqual(lease?.bytes, 60)
+        lease = nil
+        XCTAssertEqual(budget.bytes, 0)
+        print("M04: durée de vie CGImage/Metal à vérifier sur appareil ; budget testé")
+        #else
         guard #available(iOS 26.0, macCatalyst 26.0, *),
               let backend = Metal4FactorBackend.shared, backend.device.hasUnifiedMemory else { return }
         let budget = MarkerSurfaceBudget(limit: 4 * 1024 * 1024)
@@ -114,8 +123,87 @@ final class Metal4RenderingTests: XCTestCase {
         withExtendedLifetime(image) {}
         image = nil
         XCTAssertEqual(budget.bytes, 0)
+        #endif
     }
-    #endif
+
+    @MainActor
+    func testM04VisiblePageIncrementalPublication() async throws {
+        #if targetEnvironment(simulator)
+        // Le même plan est exécuté sur simulateur, sans simuler un GPU.
+        let grid = try XCTUnwrap(RenderTileGrid(width: 512, height: 256))
+        var index = MarkerTileIndex()
+        XCTAssertEqual(index.append([CGRect(x: 10, y: 10, width: 20, height: 20),
+                                     CGRect(x: 300, y: 10, width: 20, height: 20)], grid: grid, scale: 1),
+                       [.init(x: 0, y: 0), .init(x: 1, y: 0)])
+        XCTAssertEqual(index.append([CGRect(x: 15, y: 15, width: 20, height: 20)], grid: grid, scale: 1),
+                       [.init(x: 0, y: 0)])
+        XCTAssertEqual(index.byTile[.init(x: 1, y: 0)], [1])
+        print("M04: publication des textures partagées à vérifier sur appareil")
+        #else
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = Metal4FactorBackend.shared, backend.device.hasUnifiedMemory else { return }
+        let cache = MarkerMetalPageCache()
+        let page = UUID()
+        func scene(_ revision: UInt64) -> MarkerMetalScene {
+            .init(page: page, size: CGSize(width: 512, height: 256), scale: 1, dark: false, revision: revision)
+        }
+        let color = UIColor.yellow.withAlphaComponent(0.5).cgColor
+        let first = PageMarkerSource.Paint.vector(CGPath(rect: CGRect(x: 10, y: 10, width: 30, height: 30), transform: nil), color)
+        let right = PageMarkerSource.Paint.vector(CGPath(rect: CGRect(x: 300, y: 10, width: 30, height: 30), transform: nil), color)
+        let delta = PageMarkerSource.Paint.vector(CGPath(rect: CGRect(x: 20, y: 20, width: 30, height: 30), transform: nil), color)
+        cache.schedule(scene: scene(1), paints: [first, right], appendedFrom: nil, eligible: true, allowsWork: true)
+        await cache.awaitIdle()
+        let initial = try XCTUnwrap(cache.currentImages(for: scene(1)))
+        XCTAssertEqual(initial.count, 2)
+        XCTAssertEqual(cache.gpuSubmissions, 0, "Facteur initial : aucun produit GPU inutile")
+        cache.schedule(scene: scene(2), paints: [first, right, delta], appendedFrom: (1, 2), eligible: true, allowsWork: false)
+        XCTAssertNil(cache.currentImages(for: scene(2)))
+        XCTAssertEqual(cache.gpuSubmissions, 0)
+        cache.schedule(scene: scene(2), paints: [first, right, delta], appendedFrom: (1, 2), eligible: true, allowsWork: true)
+        await cache.awaitIdle()
+        let appended = try XCTUnwrap(cache.currentImages(for: scene(2)))
+        XCTAssertEqual(cache.gpuSubmissions, 1)
+        XCTAssertTrue(initial[1].image === appended[1].image, "Tuile intacte réutilisée")
+        XCTAssertFalse(initial[0].image === appended[0].image)
+        XCTAssertNil(cache.currentImages(for: scene(1)))
+        cache.schedule(scene: scene(3), paints: [right], appendedFrom: nil, eligible: true, allowsWork: true)
+        await cache.awaitIdle()
+        let erased = try XCTUnwrap(cache.currentImages(for: scene(3)))
+        XCTAssertEqual(erased.count, 1)
+        XCTAssertTrue(erased[0].image === appended[1].image, "Suppression : pas de recalcul de la tuile voisine")
+        cache.schedule(scene: scene(3), paints: [right], appendedFrom: nil, eligible: false, allowsWork: true)
+        XCTAssertNil(cache.currentImages(for: scene(3)))
+        #endif
+    }
+
+    @MainActor
+    func testM04MarkerRevisionAndGestureGates() {
+        let source = PageMarkerSource()
+        let marker = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                            samples: [(CGPoint(x: 20, y: 20), 0, 4), (CGPoint(x: 90, y: 20), 0.1, 4)],
+                                            created: Date())
+        XCTAssertFalse(source.markerVisible)
+        XCTAssertTrue(source.markerWorkAllowed)
+        source.setMarkerVisible(true)
+        source.setActive(marker)
+        XCTAssertFalse(source.markerWorkAllowed)
+        XCTAssertEqual(source.markerRevision, 0)
+        source.setDrawing(PKDrawing(strokes: [marker]))
+        let revision = source.markerRevision
+        XCTAssertGreaterThan(revision, 0)
+        source.setActive(nil)
+        XCTAssertTrue(source.markerWorkAllowed)
+        XCTAssertEqual(source.markerRevision, revision)
+        source.setDrawing(PKDrawing(strokes: [marker]))
+        XCTAssertEqual(source.markerRevision, revision)
+        source.setErasure(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 100), transform: nil))
+        XCTAssertFalse(source.markerWorkAllowed)
+        source.commitErasure(PKDrawing())
+        XCTAssertTrue(source.markerWorkAllowed)
+        XCTAssertGreaterThan(source.markerRevision, revision)
+        source.setMarkerVisible(false)
+        XCTAssertFalse(source.markerVisible)
+    }
 
     @MainActor
     func testM02MarkerPreparationKeepsExactCommittedPrefix() throws {

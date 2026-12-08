@@ -22,7 +22,7 @@ jobs:
       - name: Tests Swift 6 indépendants de l'application
         run: |
           set -euo pipefail
-          swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors Sidenotes/Rendering/TileRenderPlan.swift tests/RenderingChecks/main.swift -o "$RUNNER_TEMP/render-checks"
+          swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/MarkerSurfaceBudget.swift tests/RenderingChecks/main.swift -o "$RUNNER_TEMP/render-checks"
           "$RUNNER_TEMP/render-checks"
       - name: Compiler le shader et les APIs Metal 4 en isolation
         run: |
@@ -30,4 +30,4 @@ jobs:
           xcrun -sdk iphoneos metal -c Sidenotes/Rendering/Metal/MarkerFactor.metal -o "$RUNNER_TEMP/marker.air"
           xcrun -sdk iphoneos metallib "$RUNNER_TEMP/marker.air" -o "$RUNNER_TEMP/marker.metallib"
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -typecheck -sdk "$sdk" -target arm64-apple-ios17.0 Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/Metal/Metal4FactorBackend.swift Sidenotes/Rendering/Metal/Metal4TileRenderer.swift Sidenotes/Rendering/Metal/MarkerSharedSurface.swift
+          xcrun --sdk iphoneos swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -typecheck -sdk "$sdk" -target arm64-apple-ios17.0 Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/Metal/Metal4FactorBackend.swift Sidenotes/Rendering/Metal/Metal4TileRenderer.swift Sidenotes/Rendering/Metal/MarkerSharedSurface.swift Sidenotes/Rendering/MarkerSurfaceBudget.swift

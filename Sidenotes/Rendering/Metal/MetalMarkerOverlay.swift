@@ -11,7 +11,6 @@ struct MetalMarkerOverlay: View {
     let dark: Bool
     @State private var cache = MarkerMetalPageCache()
     @Environment(\.scenePhase) private var phase
-    @AppStorage("render.metal4.experimental") private var enabled = false
     @State private var thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
 
     private struct Demand: Equatable {
@@ -24,7 +23,7 @@ struct MetalMarkerOverlay: View {
         GeometryReader { geometry in
             let scene = MarkerMetalScene(page: pageID, size: geometry.size, scale: source.markerScale,
                                          dark: dark, revision: source.markerRevision)
-            let eligible = enabled && phase == .active && thermalOK && source.markerVisible
+            let eligible = phase == .active && thermalOK && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
             PageMarkerOverlay(paints: source.paints, dark: dark, erasure: source.erasure,
                               activePaints: source.active,
@@ -33,10 +32,10 @@ struct MetalMarkerOverlay: View {
                     cache.schedule(scene: next.scene, paints: source.paints, appendedFrom: source.appendedFrom,
                                    eligible: next.eligible, allowsWork: next.allowsWork)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).receive(on: DispatchQueue.main)) { _ in
                     cache.suspend()
                 }
-                .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+                .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
                     thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
                 }
                 .onDisappear { cache.suspend() }
