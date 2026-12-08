@@ -95,3 +95,17 @@ let beforeOversize = inkRegions.members
 require(inkRegions.append([CGRect(x: 0, y: 0, width: 100000, height: 100000)]) == nil, "bounded regional cache")
 require(inkRegions.members == beforeOversize, "failed index update atomic")
 print("PASS: M06 ink regions")
+
+let adaptive = MarkerSurfaceBudget(limit: 100)
+var liveLease = adaptive.acquire(80)
+require(liveLease?.bytes == 80, "live lease")
+adaptive.setLimit(40)
+require(adaptive.bytes == 80 && adaptive.acquire(1) == nil, "shrink refuses admissions, keeps live storage")
+liveLease = nil
+require(adaptive.bytes == 0 && adaptive.acquire(40) != nil, "capacity recovers after release")
+let regular = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024, lowPower: false, thermal: .nominal, active: true, pressure: false)
+let saving = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024, lowPower: true, thermal: .nominal, active: true, pressure: false)
+let hot = RenderEnergyProfile.make(memoryBytes: 8 * 1024 * 1024 * 1024, lowPower: false, thermal: .serious, active: true, pressure: false)
+require(saving.surfaceBytes < regular.surfaceBytes && saving.tileBatch < regular.tileBatch, "adaptive low power")
+require(!hot.allowed && hot.surfaceBytes == 0 && hot.idlePoolBytes == 0, "thermal suspension")
+print("PASS: M06 adaptive budgets")

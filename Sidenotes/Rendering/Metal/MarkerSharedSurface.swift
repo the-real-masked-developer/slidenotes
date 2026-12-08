@@ -9,14 +9,7 @@ import os
 /// retient le propriétaire jusqu'à la libération de l'image par le système.
 @MainActor
 final class MarkerSharedSurface {
-    private final class Storage {
-        let buffer: any MTLBuffer
-        let lease: MarkerSurfaceBudget.Lease
-        init(buffer: any MTLBuffer, lease: MarkerSurfaceBudget.Lease) {
-            self.buffer = buffer
-            self.lease = lease
-        }
-    }
+    private typealias Storage = MetalBufferPool.Allocation
 
     let texture: any MTLTexture
     let rowBytes: Int
@@ -24,7 +17,7 @@ final class MarkerSharedSurface {
     let height: Int
     private let storage: Storage
     private var published = false
-    var byteCost: Int { storage.lease.bytes }
+    var byteCost: Int { storage.bytes }
     private static let bitmap = CGBitmapInfo.floatComponents
         .union(.byteOrder16Little)
         .union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -36,8 +29,8 @@ final class MarkerSharedSurface {
         guard alignment > 0, alignment <= 65536 else { return nil }
         let rowBytes = ((width * 8 + alignment - 1) / alignment) * alignment
         let size = rowBytes * height
-        guard let lease = budget.acquire(size),
-              let buffer = device.makeBuffer(length: size, options: .storageModeShared) else { return nil }
+        guard let allocation = MetalBufferPool.shared.acquire(device: device, bytes: size, budget: budget) else { return nil }
+        let buffer = allocation.buffer
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
                                                                    width: width, height: height, mipmapped: false)
         descriptor.storageMode = .shared
@@ -47,7 +40,7 @@ final class MarkerSharedSurface {
         self.rowBytes = rowBytes
         self.width = width
         self.height = height
-        self.storage = Storage(buffer: buffer, lease: lease)
+        self.storage = allocation
     }
 
     /// CGContext ne peut exister pendant une soumission GPU sur cette surface.

@@ -1,15 +1,24 @@
 import Foundation
 import os
 
-/// Budget global des surfaces réellement détenues, y compris les images que
-/// SwiftUI peut encore retenir après éviction. Aucun polling ni timer.
+/// Comptabilité des allocations réelles, y compris leases en vol, images
+/// et buffers inactifs du pool. Abaisser un plafond ne révoque jamais une
+/// allocation vivante : les admissions suivantes sont refusées.
 final class MarkerSurfaceBudget: Sendable {
     static let shared = MarkerSurfaceBudget(limit: 64 * 1024 * 1024)
-    private let limit: Int
-    private let used = OSAllocatedUnfairLock(initialState: 0)
+    static let drawables = MarkerSurfaceBudget(limit: 64 * 1024 * 1024)
 
-    init(limit: Int) { self.limit = max(0, limit) }
-    var bytes: Int { used.withLock { $0 } }
+    private struct State: Sendable {
+        var limit: Int
+        var used = 0
+    }
+
+    private let state: OSAllocatedUnfairLock<State>
+    init(limit: Int) { state = OSAllocatedUnfairLock(initialState: State(limit: max(0, limit))) }
+    var bytes: Int { state.withLock { $0.used } }
+    var limit: Int { state.withLock { $0.limit } }
+
+    func setLimit(_ bytes: Int) { state.withLock { $0.limit = max(0, bytes) } }
 
     final class Lease: Sendable {
         private let owner: MarkerSurfaceBudget
@@ -22,15 +31,14 @@ final class MarkerSurfaceBudget: Sendable {
     }
 
     func acquire(_ bytes: Int) -> Lease? {
-        guard bytes > 0, bytes <= limit else { return nil }
-        let accepted = used.withLock { count in
-            guard count <= limit - bytes else { return false }
-            count += bytes
+        guard bytes > 0 else { return nil }
+        let accepted = state.withLock { value in
+            guard bytes <= value.limit, value.used <= value.limit - bytes else { return false }
+            value.used += bytes
             return true
         }
         return accepted ? Lease(owner: self, bytes: bytes) : nil
     }
 
-    private func release(_ bytes: Int) { used.withLock { $0 -= bytes } }
+    private func release(_ bytes: Int) { state.withLock { $0.used -= bytes } }
 }
-

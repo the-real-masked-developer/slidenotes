@@ -25,17 +25,8 @@ final class MetalAnnotationResources {
         }
     }
 
-    private final class Allocation {
-        let buffer: any MTLBuffer
-        let lease: MarkerSurfaceBudget.Lease
-        init(buffer: any MTLBuffer, lease: MarkerSurfaceBudget.Lease) {
-            self.buffer = buffer
-            self.lease = lease
-        }
-    }
-
     private var rasters: [ObjectIdentifier: Cached] = [:]
-    private let drawableBudget = MarkerSurfaceBudget(limit: 64 * 1024 * 1024)
+    private let drawableBudget = MarkerSurfaceBudget.drawables
 
     func reserveDrawables(width: Int, height: Int) -> MarkerSurfaceBudget.Lease? {
         guard (1...4096).contains(width), (1...4096).contains(height),
@@ -94,9 +85,9 @@ final class MetalAnnotationResources {
         guard alignment > 0, alignment <= 65536 else { return nil }
         let row = ((width * 4 + alignment - 1) / alignment) * alignment
         let bytes = row * height
-        guard let lease = MarkerSurfaceBudget.shared.acquire(bytes),
-              let buffer = device.makeBuffer(length: bytes, options: .storageModeShared),
-              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+        guard let allocation = MetalBufferPool.shared.acquire(device: device, bytes: bytes) else { return nil }
+        let buffer = allocation.buffer
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: buffer.contents(), width: width, height: height,
                                       bitsPerComponent: 8, bytesPerRow: row, space: colorSpace,
                                       bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue |
@@ -109,7 +100,7 @@ final class MetalAnnotationResources {
         descriptor.storageMode = .shared
         descriptor.usage = .shaderRead
         guard let texture = buffer.makeTexture(descriptor: descriptor, offset: 0, bytesPerRow: row) else { return nil }
-        return Texture(texture: texture, owner: Allocation(buffer: buffer, lease: lease))
+        return Texture(texture: texture, owner: allocation)
     }
 }
 #endif
