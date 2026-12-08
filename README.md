@@ -811,7 +811,7 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
-> Candidat de migration non livré : toolchain Swift 6 et .NET 10 LTS. Les versions diffusées restent inchangées jusqu'à validation intégrale.
+> Candidat de migration non livré : toolchain Swift 6 et .NET 10 LTS ; préparation incrémentale des surlignages et moteur Metal 4 hors écran en validation. Les versions diffusées restent inchangées jusqu'à validation intégrale.
 
 | Date | Nouveautés |
 |---|---|

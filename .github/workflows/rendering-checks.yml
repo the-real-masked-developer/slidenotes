@@ -1,0 +1,33 @@
+name: Rendu — contrôles de migration
+on:
+  push:
+    branches: ['chatgpt/migration-swift-metal']
+    paths:
+      - 'Sidenotes/Rendering/**'
+      - 'tests/RenderingChecks/**'
+      - '.github/workflows/rendering-checks.yml'
+      - 'scripts/select_apple_toolchain.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/select_apple_toolchain.sh
+      - name: Tests Swift 6 indépendants de l'application
+        run: |
+          set -euo pipefail
+          swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors Sidenotes/Rendering/TileRenderPlan.swift tests/RenderingChecks/main.swift -o "$RUNNER_TEMP/render-checks"
+          "$RUNNER_TEMP/render-checks"
+      - name: Compiler le shader et les APIs Metal 4 en isolation
+        run: |
+          set -euo pipefail
+          xcrun -sdk iphoneos metal -c Sidenotes/Rendering/Metal/MarkerFactor.metal -o "$RUNNER_TEMP/marker.air"
+          xcrun -sdk iphoneos metallib "$RUNNER_TEMP/marker.air" -o "$RUNNER_TEMP/marker.metallib"
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -typecheck -sdk "$sdk" -target arm64-apple-ios17.0 Sidenotes/Rendering/TileRenderPlan.swift Sidenotes/Rendering/Metal/Metal4FactorBackend.swift Sidenotes/Rendering/Metal/Metal4TileRenderer.swift

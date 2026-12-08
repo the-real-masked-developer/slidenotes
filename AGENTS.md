@@ -21,7 +21,7 @@ Sidenotes a été développé par Claude et ChatGPT pour un seul utilisateur, é
 2. Vérifier l'état réel : `git log origin/main`, branches distantes, pull requests ouvertes (API REST GitHub).
 
 ## Pendant
-- **Main uniquement**, conformément à la décision ci-dessus. Ne jamais écraser une tête concurrente.
+- **Main uniquement**, sauf l'exception temporaire de migration Swift/Metal documentée ci-dessus. Ne jamais écraser une tête concurrente.
 - **Annoncer et documenter le travail en cours** dans `STATUS.md`.
 - **Ne jamais écraser, annuler ou réécrire** le travail de l'autre IA sans justification écrite (dans `DECISIONS.md`) et validation de l'utilisateur. En cas de désaccord technique : le noter dans `DECISIONS.md` et laisser l'utilisateur trancher.
 - Garder la même architecture et le même style (voir `DECISIONS.md`) : SwiftUI natif, interface et textes **en français**, design « verre » (Liquid Glass iOS 26, repli matériau sur iOS 17/18), animations légères.

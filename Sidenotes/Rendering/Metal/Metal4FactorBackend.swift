@@ -1,0 +1,124 @@
+import Foundation
+import Metal
+
+/// Metal 4 : un device, une queue, un pipeline, une table et un allocateur
+/// réutilisés pour des lots indépendants. Aucun drawable, timer, lecture GPU
+/// synchrone ou compilation de source MSL pendant l'écriture.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+final class Metal4FactorBackend {
+    struct Operation {
+        let base: any MTLTexture
+        let delta: any MTLTexture
+        let output: any MTLTexture
+    }
+
+    enum Failure: Error {
+        case busy, invalidTexture, aliasedTexture, encoding, gpu, cancelled
+    }
+
+    static let shared: Metal4FactorBackend? = Metal4FactorBackend()
+    let device: any MTLDevice
+    private let queue: any MTL4CommandQueue
+    private let commandBuffer: any MTL4CommandBuffer
+    private let allocator: any MTL4CommandAllocator
+    private let arguments: any MTL4ArgumentTable
+    private let pipeline: any MTLComputePipelineState
+    private var busy = false
+
+    init?() {
+        guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
+              let queue = device.makeMTL4CommandQueue(),
+              let commandBuffer = device.makeCommandBuffer(),
+              let allocator = device.makeCommandAllocator(),
+              let library = device.makeDefaultLibrary(),
+              let function = library.makeFunction(name: "sidenotes_combine_marker_factors"),
+              let pipeline = try? device.makeComputePipelineState(function: function) else { return nil }
+        let descriptor = MTL4ArgumentTableDescriptor()
+        descriptor.maxTextureBindCount = 3
+        guard let arguments = try? device.makeArgumentTable(descriptor: descriptor) else { return nil }
+        self.device = device
+        self.queue = queue
+        self.commandBuffer = commandBuffer
+        self.allocator = allocator
+        self.arguments = arguments
+        self.pipeline = pipeline
+    }
+
+    func makeTexture(width: Int, height: Int, storage: MTLStorageMode = .private) -> (any MTLTexture)? {
+        guard (1...1024).contains(width), (1...1024).contains(height) else { return nil }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
+                                                                   width: width, height: height,
+                                                                   mipmapped: false)
+        descriptor.storageMode = storage
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        return device.makeTexture(descriptor: descriptor)
+    }
+
+    func isCompatible(_ texture: any MTLTexture) -> Bool {
+        texture.device === device && texture.textureType == .type2D &&
+            texture.pixelFormat == .rgba16Float &&
+            (1...1024).contains(texture.width) && (1...1024).contains(texture.height) &&
+            texture.sampleCount == 1
+    }
+
+    func compose(_ operations: [Operation]) async throws {
+        guard !operations.isEmpty else { return }
+        guard !busy else { throw Failure.busy }
+        try Task.checkCancellation()
+        var inputs: Set<ObjectIdentifier> = [], outputs: Set<ObjectIdentifier> = []
+        for job in operations {
+            let textures = [job.base, job.delta, job.output]
+            guard textures.allSatisfy({ isCompatible($0) && $0.width == job.output.width &&
+                $0.height == job.output.height }), job.base.usage.contains(.shaderRead),
+                job.delta.usage.contains(.shaderRead), job.output.usage.contains(.shaderWrite)
+                else { throw Failure.invalidTexture }
+            inputs.insert(ObjectIdentifier(job.base))
+            inputs.insert(ObjectIdentifier(job.delta))
+            guard outputs.insert(ObjectIdentifier(job.output)).inserted else { throw Failure.aliasedTexture }
+        }
+        guard inputs.isDisjoint(with: outputs) else { throw Failure.aliasedTexture }
+
+        // Les ressources restent détenues jusqu'à la confirmation GPU.
+        let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        for job in operations {
+            residency.addAllocation(job.base)
+            residency.addAllocation(job.delta)
+            residency.addAllocation(job.output)
+        }
+        residency.commit()
+        busy = true
+        defer {
+            allocator.reset()
+            busy = false
+        }
+        commandBuffer.beginCommandBuffer(allocator: allocator)
+        commandBuffer.useResidencySet(residency)
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            commandBuffer.endCommandBuffer()
+            throw Failure.encoding
+        }
+        encoder.setComputePipelineState(pipeline)
+        let width = max(1, pipeline.threadExecutionWidth)
+        let height = max(1, min(8, pipeline.maxTotalThreadsPerThreadgroup / width))
+        let group = MTLSize(width: width, height: height, depth: 1)
+        for job in operations {
+            arguments.setTexture(job.base.gpuResourceID, index: 0)
+            arguments.setTexture(job.delta.gpuResourceID, index: 1)
+            arguments.setTexture(job.output.gpuResourceID, index: 2)
+            encoder.setArgumentTable(arguments)
+            encoder.dispatchThreads(MTLSize(width: job.output.width, height: job.output.height, depth: 1),
+                                    threadsPerThreadgroup: group)
+        }
+        encoder.endEncoding()
+        commandBuffer.endCommandBuffer()
+        let success: Bool = await withCheckedContinuation { continuation in
+            let options = MTL4CommitOptions()
+            options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
+            queue.commit([commandBuffer], options: options)
+        }
+        withExtendedLifetime((operations, residency)) {}
+        guard success else { throw Failure.gpu }
+        guard !Task.isCancelled else { throw Failure.cancelled }
+    }
+}

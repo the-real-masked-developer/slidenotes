@@ -205,8 +205,17 @@ final class PageMarkerSource {
         }
         let nextMarkers = PKDrawing(strokes: marks)
         if markers.map({ !EditorInkEquality.same($0, nextMarkers) }) ?? true {
+            // Un ajout strictement en fin de dessin ne change pas les anciens
+            // masques, couleurs, transforms ni l'ordre. Comparaison exacte,
+            // jamais un hash approximatif. Undo, gomme et modifications
+            // non additives gardent le chemin intégral de référence.
+            if let previous = markers, previous.strokes.count < marks.count,
+               EditorInkEquality.same(previous, PKDrawing(strokes: Array(marks.prefix(previous.strokes.count)))) {
+                paints.append(contentsOf: Self.prepare(Array(marks.dropFirst(previous.strokes.count))))
+            } else {
+                paints = Self.prepare(marks)
+            }
             markers = nextMarkers
-            paints = Self.prepare(marks)
             committedCount = marks.count
         }
         let ink = PKDrawing(strokes: opaque)

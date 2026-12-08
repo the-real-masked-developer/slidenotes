@@ -61,7 +61,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Sélectionner la toolchain Apple stable
-        run: bash scripts/select_apple_toolchain.sh
+        run: |
+          set -euo pipefail
+          bash scripts/select_apple_toolchain.sh
+          mkdir -p test-package
+          basename "$(dirname "$(dirname "$(xcode-select -p)")")" > test-package/xcode-app.txt
+          xcodebuild -version | tee test-package/xcode-version.txt
+          uname -m > test-package/architecture.txt
       - name: Générer le projet Xcode
         run: |
           bash scripts/install_xcodegen.sh
@@ -137,8 +143,6 @@ jobs:
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version | diff - test-package/xcode-version.txt
           uname -m | diff - test-package/architecture.txt
-      - name: Sélectionner la toolchain Apple stable
-        run: bash scripts/select_apple_toolchain.sh
       - name: Choisir un iPad simulé
         run: |
           python3 - <<'PY' >> "$GITHUB_ENV"

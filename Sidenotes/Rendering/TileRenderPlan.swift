@@ -1,0 +1,149 @@
+import Foundation
+
+/// Repère entier en pixels de rendu, indépendant de UIKit et du stockage.
+struct RenderTile: Hashable, Sendable {
+    let x: Int
+    let y: Int
+}
+
+struct RenderTileAddress: Hashable, Sendable {
+    let page: UUID
+    /// Change avec la résolution, l'espace couleur ou la géométrie.
+    let scene: UUID
+    let tile: RenderTile
+}
+
+struct RenderTileGrid: Sendable {
+    let width: Int
+    let height: Int
+    let edge: Int
+
+    init?(width: Int, height: Int, edge: Int = 256) {
+        guard (1...16384).contains(width), (1...16384).contains(height),
+              (64...1024).contains(edge) else { return nil }
+        self.width = width
+        self.height = height
+        self.edge = edge
+    }
+
+    var extent: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
+
+    func rect(for tile: RenderTile) -> CGRect? {
+        guard tile.x >= 0, tile.y >= 0,
+              tile.x < (width + edge - 1) / edge,
+              tile.y < (height + edge - 1) / edge else { return nil }
+        let x = tile.x * edge, y = tile.y * edge
+        return CGRect(x: x, y: y, width: min(edge, width - x), height: min(edge, height - y))
+    }
+
+    func tiles(intersecting region: CGRect) -> Set<RenderTile> {
+        guard !region.isNull, !region.isInfinite, region.width > 0, region.height > 0,
+              region.minX.isFinite, region.minY.isFinite,
+              region.maxX.isFinite, region.maxY.isFinite else { return [] }
+        let clipped = extent.intersection(region)
+        guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { return [] }
+        let left = Int(floor(clipped.minX / CGFloat(edge)))
+        let top = Int(floor(clipped.minY / CGFloat(edge)))
+        let right = Int(ceil(clipped.maxX / CGFloat(edge))) - 1
+        let bottom = Int(ceil(clipped.maxY / CGFloat(edge))) - 1
+        var result: Set<RenderTile> = []
+        for y in top...bottom {
+            for x in left...right { result.insert(.init(x: x, y: y)) }
+        }
+        return result
+    }
+
+    /// Les anciennes et nouvelles empreintes sont invalidées séparément :
+    /// déplacer un objet loin ne salit pas toutes les tuiles entre les deux.
+    func changed(from old: CGRect?, to new: CGRect?, padding: CGFloat) -> Set<RenderTile> {
+        guard padding.isFinite, padding >= 0 else { return tiles(intersecting: extent) }
+        var result: Set<RenderTile> = []
+        for region in [old, new].compactMap({ $0 }) {
+            if region.isNull || region.isInfinite ||
+                !region.minX.isFinite || !region.minY.isFinite ||
+                !region.maxX.isFinite || !region.maxY.isFinite {
+                return tiles(intersecting: extent)
+            }
+            result.formUnion(tiles(intersecting: region.insetBy(dx: -padding, dy: -padding)))
+        }
+        return result
+    }
+}
+
+/// Demande de rendu déterministe : aucune horloge, tâche ou polling.
+/// Un seul lot en vol ; une mutation plus récente ne peut être confirmée
+/// par le retour d'une commande GPU obsolète.
+struct RenderDemand: Sendable {
+    struct Batch: Equatable, Sendable {
+        let id: UUID
+        let versions: [RenderTileAddress: UInt64]
+    }
+
+    private(set) var visible: Set<RenderTileAddress> = []
+    private(set) var active = true
+    private var generation: UInt64 = 0
+    private var pending: [RenderTileAddress: UInt64] = [:]
+    private var inFlight: Batch?
+    var hasWork: Bool {
+        active && inFlight == nil && pending.keys.contains { visible.contains($0) }
+    }
+    var isBusy: Bool { inFlight != nil }
+
+    mutating func setVisible(_ next: Set<RenderTileAddress>) {
+        let entering = next.subtracting(visible)
+        let leaving = visible.subtracting(next)
+        visible = next
+        // Une page hors écran peut être complètement reconstruite à son
+        // retour. Ne pas conserver une liste infinie de pages sales.
+        for key in leaving { pending.removeValue(forKey: key) }
+        invalidate(entering)
+    }
+
+    mutating func invalidate(_ keys: Set<RenderTileAddress>) {
+        let affected = keys.intersection(visible)
+        guard !affected.isEmpty else { return }
+        generation &+= 1
+        for key in affected { pending[key] = generation }
+    }
+
+    mutating func setActive(_ value: Bool) {
+        guard active != value else { return }
+        active = value
+        // Tout lot précédemment en vol devient obsolète.
+        invalidate(visible)
+    }
+
+    func isDirty(_ key: RenderTileAddress) -> Bool { pending[key] != nil }
+
+    mutating func begin(maxTiles: Int) -> Batch? {
+        guard hasWork, maxTiles > 0 else { return nil }
+        // Limite bornée et ordre stable pour faciliter la reproduction.
+        let keys = pending.keys.filter { visible.contains($0) }.sorted {
+            if $0.page != $1.page { return $0.page.uuidString < $1.page.uuidString }
+            if $0.scene != $1.scene { return $0.scene.uuidString < $1.scene.uuidString }
+            if $0.tile.y != $1.tile.y { return $0.tile.y < $1.tile.y }
+            return $0.tile.x < $1.tile.x
+        }
+        let versions = Dictionary(uniqueKeysWithValues: keys.prefix(maxTiles).compactMap { key in
+            pending[key].map { (key, $0) }
+        })
+        let batch = Batch(id: UUID(), versions: versions)
+        inFlight = batch
+        return batch
+    }
+
+    /// N'accepte que les résultats toujours demandés. Les erreurs et
+    /// invalidations intervenues pendant le GPU restent en attente.
+    mutating func complete(_ batch: Batch, succeeded: Set<RenderTileAddress>) -> Set<RenderTileAddress> {
+        guard inFlight == batch else { return [] }
+        inFlight = nil
+        guard active else { return [] }
+        var accepted: Set<RenderTileAddress> = []
+        for (key, version) in batch.versions where succeeded.contains(key) {
+            guard visible.contains(key), pending[key] == version else { continue }
+            pending.removeValue(forKey: key)
+            accepted.insert(key)
+        }
+        return accepted
+    }
+}
