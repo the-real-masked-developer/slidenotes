@@ -12,6 +12,7 @@ struct NewNotebookSheet: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @FocusState private var titleFocused: Bool
     @State private var cover = true
     @State private var coverHex = FolderContentView.coverColors[0]
     @State private var paper: PaperStyle = .defaultStyle
@@ -49,6 +50,9 @@ struct NewNotebookSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Titre", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         TextField("ex. : Droit constitutionnel", text: $title)
+                            .focused($titleFocused)
+                            .submitLabel(.done)
+                            .onSubmit { titleFocused = false }
                             .font(.title3)
                             .padding(12)
                             .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

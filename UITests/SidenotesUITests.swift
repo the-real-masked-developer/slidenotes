@@ -89,6 +89,27 @@ final class SidenotesUITests: XCTestCase {
         return XCTWaiter.wait(for: [gone], timeout: timeout) == .completed
     }
 
+    /// Le tap doit réellement obtenir le focus, même avec un clavier matériel.
+    private func focusKeyboardEditor(_ editor: XCUIElement) {
+        let focused = app.textViews.matching(identifier: "keyboard.editor")
+            .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        editor.tap()
+        if waitUntil(3, { focused.exists }) { return }
+        // Un champ très grand peut avoir son centre sous un autre plan.
+        // Retoucher une zone visible du même champ, jamais injecter le focus.
+        let visible = editor.frame.intersection(app.frame)
+        if !visible.isNull && !visible.isEmpty {
+            let origin = app.frame.origin
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: visible.midX - origin.x,
+                                     dy: visible.minY + visible.height * 0.35 - origin.y)).tap()
+        }
+        if !waitUntil(8, { focused.exists }) {
+            shot("keyboard-focus-absent")
+            XCTFail("Le toucher du champ clavier doit obtenir le focus natif")
+        }
+    }
+
     /// Attend qu'une condition soit vraie (au lieu d'une pause fixe) ; renvoie faux après `timeout`.
     @discardableResult
     private func waitUntil(_ timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
@@ -212,7 +233,7 @@ final class SidenotesUITests: XCTestCase {
         if !textTool.isSelected { textTool.tap() }
         let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
-        editor.tap()
+        focusKeyboardEditor(editor)
         let bursts = [
             "La cellule est l'unité de base du vivant. ",
             "Elle contient un noyau, des mitochondries et un réticulum. ",
@@ -247,7 +268,7 @@ final class SidenotesUITests: XCTestCase {
         if !textTool.isSelected { textTool.tap() }
         let editor = app.textViews.matching(identifier: "keyboard.editor").firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
-        editor.tap()
+        focusKeyboardEditor(editor)
         let size = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Taille du texte'")).firstMatch
         XCTAssertTrue(size.waitForExistence(timeout: 5))
         size.tap()
@@ -258,7 +279,7 @@ final class SidenotesUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let hittable = NSPredicate(format: "isHittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: editor)], timeout: 5), .completed)
-        editor.tap()
+        focusKeyboardEditor(editor)
         let words = (1...30).map { "mot\($0)" }
         for chunk in stride(from: 0, to: words.count, by: 10) {
             // Le texte passe sur la page suivante et le curseur avec lui : on tape là où est le curseur.
@@ -467,9 +488,20 @@ final class SidenotesUITests: XCTestCase {
         paste.tap()
         // iOS peut demander l'autorisation de lire le presse-papiers externe.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])).firstMatch
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
-        XCTAssertTrue(app.staticTexts["Texte collé"].waitForExistence(timeout: 8), "Message « Texte collé »")
+        let permission = NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage", "Autoriser"])
+        let allow = springboard.buttons.matching(permission).firstMatch
+        let inApp = app.alerts.buttons.matching(permission).firstMatch
+        let toast = app.staticTexts["Texte collé"]
+        // La confirmation est transitoire : observer dès le retour du tap,
+        // sans attendre d'abord une alerte qui peut ne jamais apparaître.
+        let confirmed = waitUntil(15) {
+            if toast.exists { return true }
+            if inApp.exists && inApp.isHittable { inApp.tap() }
+            else if allow.exists && allow.isHittable { allow.tap() }
+            return toast.exists
+        }
+        if !confirmed { shot("collage-confirmation-absente") }
+        XCTAssertTrue(confirmed, "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
         let title = app.buttons["Accueil"].firstMatch
@@ -617,8 +649,15 @@ final class SidenotesUITests: XCTestCase {
                 }
                 previousFrame = frame
                 if stableSamples >= 3 {
-                    option.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                    XCTAssertTrue(waitUntil(15) { option.isSelected }, "Option sélectionnée : \(id)")
+                    if !option.isSelected {
+                        // Le point de hit-test calculé par XCTest tient compte de
+                        // l'occlusion et du contenu visible, contrairement au centre brut.
+                        option.tap()
+                    }
+                    if !waitUntil(15, { option.isSelected }) {
+                        shot("rg86-option-non-selectionnee-" + id)
+                        XCTFail("Option sélectionnée : \(id)")
+                    }
                     return
                 }
             } else {
@@ -789,6 +828,8 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText(unique("Physio"))
+        // Fermer le clavier du titre avant de viser les options du formulaire.
+        field.typeText("\n")
         let sw = app.switches["Page de couverture"].firstMatch
         if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: false, "Sans page de couverture") }
         selectCreationOption("lecture.landscape")

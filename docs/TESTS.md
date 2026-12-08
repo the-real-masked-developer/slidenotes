@@ -956,3 +956,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M08.3 : testM08MaskedPreparationRetainsExactFragmentBounds vérifie le masque et les empreintes exactes, préparation partagée entre deux tuiles. Tester retour de visibilité, arrière-plan et réouverture : aucun calque remonté ne doit se déclarer prêt sur la foi d'un ancien reçu. Aucun test historique retiré.
 
 - M09 : RG-123/RG-126 conservent leurs gestes, probes, seuils et vérification de réouverture ; remplacer uniquement le raster natif brut par MaskedInkRaster (contrat RG-130). M02/M04/M06 inchangés. Nouveau test M09 : comparaison des mêmes traits reconstruits, refus de modification transform/couleur/graine/masque. CI exacte requise.
+
+- M10 : RG-13/CLA-05 exigent explicitement le focus natif du champ après un toucher réel (pas d'injection). COURS-35/RG-86 : Terminé ferme le clavier du titre, hit-point natif XCTest après stabilisation, sélection obligatoire. Collage : observer simultanément confirmation et éventuelle permission, conserver intégralement la recherche après réouverture. Captures diagnostiques si échec. Aucun test retiré.

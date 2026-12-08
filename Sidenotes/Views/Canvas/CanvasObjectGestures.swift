@@ -134,6 +134,24 @@ extension NotebookCanvas.Coordinator {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    private func focusKeyboardEditor(in view: UIView, from gesture: UITapGestureRecognizer) {
+        guard !view.isHidden, view.alpha > 0.01, view.isUserInteractionEnabled else { return }
+        let point = gesture.location(in: view)
+        guard view.bounds.contains(point) else { return }
+        if let text = view as? UITextView,
+           text.accessibilityIdentifier == "keyboard.editor" {
+            guard text.window != nil, text.isEditable, text.isSelectable,
+                  !text.isFirstResponder, text.markedTextRange == nil else { return }
+            if text.becomeFirstResponder(), let position = text.closestPosition(to: point) {
+                text.selectedTextRange = text.textRange(from: position, to: position)
+            }
+            return
+        }
+        for child in view.subviews.reversed() {
+            focusKeyboardEditor(in: child, from: gesture)
+        }
+    }
+
     @objc func fingerTap(_ g: UITapGestureRecognizer) {
         guard g.state == .ended else { return }
         if toolOptionsOpen {
@@ -156,6 +174,13 @@ extension NotebookCanvas.Coordinator {
                     }) {
                     model.activeTextView?.resignFirstResponder()
                     model.touchPhoto(at: pagePoint, on: id)
+                } else if !blocksInk,
+                          !model.hasObject(at: pagePoint, on: id, includeLectureNotes: false) {
+                    // UIKit garde la sélection et les gestes natifs quand le champ
+                    // a déjà le focus. Sur un premier toucher, SwiftUI peut avoir
+                    // livré le tap au conteneur plutôt qu'au UITextView (SDK récent).
+                    // Secours limité au champ de la page réellement touchée.
+                    focusKeyboardEditor(in: cell.host.view, from: g)
                 }
             } else {
                 model.touchPhoto(at: pagePoint, on: id)

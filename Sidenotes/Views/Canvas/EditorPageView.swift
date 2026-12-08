@@ -125,7 +125,8 @@ struct EditorPageView: View {
             }
             .overlay(alignment: .topLeading) {
                 // Tableaux modifiables (au-dessus des zones de texte : toucher une case écrit dans la case).
-                if model.tool == .text && model.selection(on: pageID) == nil {
+                if model.tool == .text && model.selection(on: pageID) == nil,
+                   !model.tables(pageID).isEmpty {
                     TableEditorLayer(model: model, pageID: pageID)
                 }
             }
