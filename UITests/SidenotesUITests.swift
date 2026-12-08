@@ -753,21 +753,12 @@ final class SidenotesUITests: XCTestCase {
         let photoMode = app.buttons["library.photoMode"].firstMatch
         XCTAssertTrue(photoMode.waitForExistence(timeout: 5), "COURS-33 : bouton Mode photo sur l'accueil")
         photoMode.tap()
-        let directCamera = app.buttons["photoMode.direct"].firstMatch
-        XCTAssertTrue(directCamera.waitForExistence(timeout: 8), "COURS-36 : caméra indépendante du carnet")
-        directCamera.tap()
-        XCTAssertTrue(app.staticTexts["Appareils à proximité"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Appareils à proximité"].waitForExistence(timeout: 8), "COURS-36 : raccourci direct indépendant du carnet")
+        XCTAssertTrue(app.buttons["Reconnecter"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["photoMode.start"].exists, "Le raccourci ne propose pas de carnet local")
         shot("mode-photo-directCamera")
         app.buttons["Fermer"].firstMatch.tap()
-        XCTAssertTrue(directCamera.waitForExistence(timeout: 8))
-        let start = app.buttons["photoMode.start"].firstMatch
-        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
-        XCTAssertTrue(start.waitForExistence(timeout: 5) && start.isHittable, "COURS-33 : le dernier cours local est proposé")
-        shot("mode-photo")
-        start.tap()
-        XCTAssertTrue(app.buttons["Terminer"].firstMatch.waitForExistence(timeout: 10), "COURS-33 : la caméra du cours s'ouvre")
-        shot("mode-photo-camera")
-        app.buttons["Terminer"].firstMatch.tap()
+        XCTAssertTrue(photoMode.waitForExistence(timeout: 8))
     }
 
     /// CAR-16 / COURS-34 / COURS-35 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours

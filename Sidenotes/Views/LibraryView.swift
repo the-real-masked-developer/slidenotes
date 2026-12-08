@@ -13,8 +13,6 @@ struct LibraryView: View {
     @Namespace private var zoom
     private var storage: StorageManager { StorageManager.shared }
     @State private var keepSetup = false
-    @State private var newCourse = false
-    @State private var createdPhotoCourse: UUID?
     private var photoMode: PhotoMode { PhotoMode.shared }
 
     var body: some View {
@@ -46,26 +44,8 @@ struct LibraryView: View {
         .onChange(of: photoMode.openRequest) { _, id in openRequested(id) }
         .onAppear { openRequested(photoMode.openRequest) }
         .onChange(of: store.documents.count) { _, _ in openRequested(photoMode.openRequest) }
-        .sheet(isPresented: Binding(get: { photoMode.showPicker }, set: { photoMode.showPicker = $0 })) {
-            PhotoModeSheet(onStart: { id in
-                photoMode.showPicker = false
-                photoMode.start(id)
-            }, onNewCourse: {
-                photoMode.showPicker = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { newCourse = true }
-            })
-            .environment(store)
-        }
-        .sheet(isPresented: $newCourse, onDismiss: {
-            guard let id = createdPhotoCourse else { return }
-            createdPhotoCourse = nil
-            photoMode.start(id)
-        }) {
-            NewNotebookSheet(folderID: nil, startAsLecture: true) { id in
-                createdPhotoCourse = id
-                newCourse = false
-            }
-            .environment(store)
+        .fullScreenCover(isPresented: Binding(get: { photoMode.showPicker }, set: { photoMode.showPicker = $0 })) {
+            DirectPhotoView(onFinish: { photoMode.showPicker = false })
         }
     }
 

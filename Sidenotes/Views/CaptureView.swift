@@ -40,13 +40,21 @@ struct CaptureView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 14) {
-                topBar
-                preview
-                hint
-                bottomBar
+            GeometryReader { geometry in
+                let sideShutter = UIDevice.current.userInterfaceIdiom == .pad && geometry.size.width > geometry.size.height
+                VStack(spacing: 14) {
+                    topBar
+                    if sideShutter {
+                        HStack(spacing: 16) {
+                            preview
+                            shutter.frame(width: 88)
+                        }
+                    } else { preview }
+                    hint
+                    bottomBar(sideShutter: sideShutter)
+                }
+                .padding(.horizontal, 12)
             }
-            .padding(.horizontal, 12)
 
             if flash { Color.white.ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             if processing {
@@ -119,6 +127,7 @@ struct CaptureView: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .glassCapsule()
             Spacer()
+            if onCaptureBatch != nil {
             Button {
                 multiple = false
                 selectionMode.toggle()
@@ -134,6 +143,7 @@ struct CaptureView: View {
             .glassCapsule(tint: selectionMode ? .indigo : nil, interactive: true)
             .accessibilityHint("Après la photo, trace le cadre au Pencil ; zoome et déplace avec les doigts")
             .disabled(!batch.isEmpty || insertingBatch || camera.isCapturing)
+            }
             if onCaptureBatch != nil {
                 Button {
                     multiple.toggle()
@@ -215,7 +225,7 @@ struct CaptureView: View {
             .animation(.easeInOut(duration: 0.2), value: found)
     }
 
-    private var bottomBar: some View {
+    private func bottomBar(sideShutter: Bool) -> some View {
         HStack {
             Group {
                 if multiple {
@@ -232,20 +242,7 @@ struct CaptureView: View {
                 }
             }
             Spacer()
-            Button { camera.capture() } label: {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.35), lineWidth: 4)
-                    Circle()
-                        .trim(from: 0, to: camera.autoCapture ? camera.stability : 0)
-                        .stroke(Color.indigo, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 0.1), value: camera.stability)
-                    Circle().fill(.white).padding(8)
-                }
-                .frame(width: 80, height: 80)
-            }
-            .buttonStyle(PressStyle())
-            .disabled(camera.isCapturing || processing || insertingBatch)
+            if !sideShutter { shutter }
             Spacer()
             // Capture simple : déclencheur et croix ; la sélection se valide sur la photo figée.
             if multiple {
@@ -261,6 +258,24 @@ struct CaptureView: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+    }
+
+    private var shutter: some View {
+        Button { camera.capture() } label: {
+            ZStack {
+                Circle().stroke(.white.opacity(0.35), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: camera.autoCapture ? camera.stability : 0)
+                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.1), value: camera.stability)
+                Circle().fill(.white).padding(8)
+            }
+            .frame(width: 80, height: 80)
+        }
+        .buttonStyle(PressStyle())
+        .disabled(camera.isCapturing || processing || insertingBatch)
+        .accessibilityLabel("Prendre une photo")
     }
 
     private var permissionView: some View {

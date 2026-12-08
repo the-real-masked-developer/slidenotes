@@ -88,6 +88,7 @@ struct LectureModeSheet: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
+            .background(Theme.panel.ignoresSafeArea())
             .navigationTitle("Mode cours")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
@@ -477,6 +478,8 @@ struct LectureCameraView: View {
     let onFinish: () -> Void
     var direct: DirectCaptureService? = nil
     @State private var confirmAbandon = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var suspendedCamera = false
     @StateObject private var camera = CameraService()
     @State private var captured = 0
     @State private var gallery: [CaptureGalleryItem] = []
@@ -496,6 +499,8 @@ struct LectureCameraView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            GeometryReader { geometry in
+            let sideShutter = UIDevice.current.userInterfaceIdiom == .pad && geometry.size.width > geometry.size.height
             VStack(spacing: 14) {
                 HStack {
                     Label(direct == nil ? "Mode cours" : "Mode photo", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white)
@@ -503,17 +508,25 @@ struct LectureCameraView: View {
                     Text(direct.map { "\($0.deliveredCount) reçues" } ?? "\(captured) diapo\(captured > 1 ? "s" : "") envoyée\(captured > 1 ? "s" : "")")
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
                         .padding(.horizontal, 14).padding(.vertical, 8).glassCapsule()
+                    Button { requestFinish() } label: {
+                        if finishing { ProgressView().tint(.white).frame(width: 44, height: 44) }
+                        else { Image(systemName: "checkmark").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
+                    }
+                    .buttonStyle(PressStyle()).glassCapsule(interactive: true)
+                    .disabled(finishing)
+                    .accessibilityLabel("Terminer")
                 }
                 .foregroundStyle(.white)
                 if let direct {
                     DirectCaptureCameraStatus(service: direct)
                 }
                 HStack(spacing: 10) {
-                    Picker("Prise", selection: Binding(get: { manual }, set: { manual = $0; applyMode() })) {
-                        Text("Continu").tag(false)
-                        Text("Quand je veux").tag(true)
+                    HStack(spacing: 3) {
+                        modeButton("Auto", isManual: false)
+                        modeButton("Quand je veux", isManual: true)
                     }
-                    .pickerStyle(.segmented)
+                    .padding(4)
+                    .background(Color.white.opacity(0.15), in: Capsule())
                     Button { autoCrop.toggle(); lastTouch = Date() } label: {
                         Label("Rognage auto", systemImage: autoCrop ? "crop" : "rectangle")
                             .font(.subheadline.weight(.semibold))
@@ -524,56 +537,43 @@ struct LectureCameraView: View {
                     .glassCapsule(tint: autoCrop ? .indigo : nil, interactive: true)
                     .accessibilityLabel(autoCrop ? "Rognage automatique activé" : "Rognage automatique désactivé : photo entière")
                 }
-                ZStack {
-                    CameraPreview(camera: camera)
-                    if autoCrop {
-                        QuadShape(points: camera.livePoints ?? []).fill(Color.indigo.opacity(0.18))
-                        QuadShape(points: camera.livePoints ?? []).stroke(Color.indigo, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                if sideShutter {
+                    HStack(spacing: 16) {
+                        coursePreview
+                        shutter.frame(width: 88)
                     }
-                    if paused {
-                        Label("En pause", systemImage: "pause.circle.fill").font(.title3.bold()).foregroundStyle(.white)
-                            .padding(16).glass(RoundedRectangle(cornerRadius: 16))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                } else { coursePreview }
                 Text(manual ? (direct == nil ? "Touche le déclencheur : la photo rejoint le carnet." : "Touche le déclencheur : la photo rejoint l'iPad dès que possible.")
                      : paused ? "Reprends quand le cours recommence."
                      : (camera.livePoints == nil ? "Vise l'écran du prof" : "Diapo suivie : chaque nouvelle diapo est prise toute seule"))
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                HStack(spacing: 14) {
-                    if direct == nil {
-                        CaptureGalleryButton(items: gallery) {
-                            camera.detectionPaused = true; showingGallery = true
-                        }.disabled(finishing || camera.isCapturing)
-                    } else if let direct {
-                        Label("\(direct.pendingCount)", systemImage: "tray.and.arrow.up")
-                            .font(.subheadline.monospacedDigit())
-                            .accessibilityLabel("\(direct.pendingCount) photos en attente")
-                    }
-                    if !manual {
-                        Button { togglePause() } label: {
-                            Label(paused ? "Reprendre" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
-                                .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
+                ZStack {
+                    HStack {
+                        if direct == nil {
+                            CaptureGalleryButton(items: gallery) {
+                                camera.detectionPaused = true; showingGallery = true
+                            }.disabled(finishing || camera.isCapturing)
+                        } else if let direct {
+                            Label("\(direct.pendingCount)", systemImage: "tray.and.arrow.up")
+                                .font(.subheadline.monospacedDigit())
                         }
-                        .buttonStyle(PressStyle()).glassCapsule(interactive: true)
+                        Spacer()
+                        if !manual {
+                            Button { togglePause() } label: {
+                                Image(systemName: paused ? "play.fill" : "pause.fill")
+                                    .font(.headline).frame(width: 48, height: 48)
+                            }
+                            .buttonStyle(PressStyle()).glassCapsule(interactive: true)
+                            .accessibilityLabel(paused ? "Reprendre" : "Pause")
+                        }
                     }
-                    Button { camera.capture(); lastTouch = Date() } label: {
-                        Image(systemName: "camera.fill").font(manual ? .largeTitle : .title2)
-                            .frame(width: manual ? 96 : 64, height: manual ? 64 : 50)
-                    }
-                    .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
-                    .disabled(camera.isCapturing || finishing || direct?.hasUnsavedCapture == true)
-                    .accessibilityLabel("Prendre cette diapo maintenant")
-                    Button { requestFinish() } label: {
-                        Text(finishing ? "Finalisation…" : "Terminer").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
-                    }
-                    .buttonStyle(PressStyle()).glassCapsule(interactive: true)
-                    .disabled(finishing)
+                    if !sideShutter { shutter }
                 }
+                .frame(minHeight: 64)
                 .foregroundStyle(.white)
             }
             .padding(14)
+            }
             if flash { Color.white.opacity(0.6).ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             // Écran assombri : un toucher le rallume (la capture continue dans tous les cas).
             if dimmed {
@@ -666,6 +666,19 @@ struct LectureCameraView: View {
                 applyMode()
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                suspendedCamera = true
+                camera.stop()
+                if dimmed { wake() }
+            } else if phase == .active && suspendedCamera && !finishing {
+                suspendedCamera = false
+                lastTouch = Date()
+                camera.start()
+                camera.detectionPaused = paused || showingGallery || direct?.hasUnsavedCapture == true
+                camera.autoCapture = !manual && !camera.detectionPaused
+            }
+        }
         .onDisappear {
             camera.autoCapture = false
             camera.detectionPaused = true
@@ -674,6 +687,43 @@ struct LectureCameraView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             UIScreen.main.brightness = savedBrightness
         }
+    }
+
+    private func modeButton(_ title: String, isManual: Bool) -> some View {
+        Button { manual = isManual; applyMode() } label: {
+            Text(title).font(.subheadline.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .foregroundStyle(manual == isManual ? Color.black : Color.white)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(manual == isManual ? Color.white : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(manual == isManual ? .isSelected : [])
+    }
+
+    private var coursePreview: some View {
+        ZStack {
+            CameraPreview(camera: camera)
+            if autoCrop {
+                QuadShape(points: camera.livePoints ?? []).fill(Color.indigo.opacity(0.18))
+                QuadShape(points: camera.livePoints ?? []).stroke(Color.indigo, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+            }
+            if paused {
+                Label("En pause", systemImage: "pause.circle.fill").font(.title3.bold()).foregroundStyle(.white)
+                    .padding(16).glass(RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var shutter: some View {
+        Button { camera.capture(); lastTouch = Date() } label: {
+            Image(systemName: "camera.fill").font(.largeTitle).frame(width: 78, height: 62)
+        }
+        .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
+        .disabled(camera.isCapturing || finishing || direct?.hasUnsavedCapture == true)
+        .accessibilityLabel("Prendre cette diapo maintenant")
     }
 
     private func requestFinish() {

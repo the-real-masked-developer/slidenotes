@@ -20,6 +20,8 @@ struct DirectPhotoView: View {
                                 Text("Sur l'iPad, ouvre ton carnet et choisis « J'écris, les diapos arrivent » dans Mode cours.")
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 Text(service.status).font(.footnote.weight(.medium))
+                                Button("Reconnecter", systemImage: "arrow.clockwise") { service.reconnectNow() }
+                                    .buttonStyle(.bordered)
                             }
                             if let target = service.destination {
                                 VStack(alignment: .leading, spacing: 10) {
@@ -82,8 +84,11 @@ struct DirectPhotoView: View {
                     }
                 }
                 .foregroundStyle(Theme.ink)
+                .background(Theme.panel.ignoresSafeArea())
+                .environment(\.colorScheme, .light)
             }
         }
+        .tint(.primary)
         .interactiveDismissDisabled()
         .onAppear {
             #if DEBUG
@@ -105,13 +110,24 @@ struct DirectPhotoView: View {
         } message: {
             Text("Vérifie que ce code est aussi affiché sur ton iPad :\n\n\(service.pairing?.code ?? "")")
         }
-        .alert("Carnet de destination", isPresented: Binding(
+        .sheet(isPresented: Binding(
             get: { service.offeredDestination != nil }, set: { if !$0 && service.offeredDestination != nil { service.answerDestination(false) } }
         )) {
-            Button("Envoyer vers ce carnet") { service.answerDestination(true) }
-            Button("Annuler", role: .cancel) { service.answerDestination(false) }
-        } message: {
-            Text(service.offeredDestination?.title ?? "")
+            VStack(alignment: .leading, spacing: 20) {
+                Label("Carnet de destination", systemImage: "book.closed").font(.title2.bold())
+                Text(service.offeredDestination?.title ?? "").font(.headline)
+                Button("Envoyer vers ce carnet") { service.answerDestination(true) }
+                    .buttonStyle(.borderedProminent)
+                Button("Annuler", role: .cancel) { service.answerDestination(false) }
+                    .buttonStyle(.bordered)
+            }
+            .foregroundStyle(.primary)
+            .tint(.primary)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .presentationBackground(Color(uiColor: .systemBackground))
+            .presentationDetents([.medium, .large])
         }
     }
 }
@@ -129,6 +145,18 @@ struct DirectCaptureCameraStatus: View {
                 }
                 Spacer()
                 Text("\(service.pendingCount) en attente").font(.caption.monospacedDigit())
+                Menu {
+                    Button("Reconnecter", systemImage: "arrow.clockwise") { service.reconnectNow() }
+                    ForEach(service.peers) { peer in
+                        Button { service.select(peer) } label: {
+                            Label(peer.label, systemImage: service.destination?.device == peer.id ? "checkmark.circle.fill" : "ipad")
+                        }
+                        .disabled(service.hasUnsavedCapture || (service.pendingCount > 0 && service.destination?.device != peer.id))
+                    }
+                } label: {
+                    Image(systemName: "iphone.radiowaves.left.and.right").font(.title3).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Appareils et connexion")
             }
             if service.hasUnsavedCapture {
                 Text(service.captureError ?? "Enregistrement impossible").font(.caption).foregroundStyle(.orange)
@@ -163,6 +191,7 @@ struct DirectCaptureReceiverStatus: View {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
             HStack {
+                Button("Reconnecter", systemImage: "arrow.clockwise") { service.reconnectNow() }.font(.caption)
                 Button("Oublier l'iPhone") { service.forgetReceiverPairing() }
                     .font(.caption)
                 Spacer()

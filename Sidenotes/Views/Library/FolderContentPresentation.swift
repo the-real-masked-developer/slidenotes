@@ -120,7 +120,7 @@ extension FolderContentView {
                         HStack(spacing: 12) {
                         if !Platform.isMac {
                             Button { PhotoMode.shared.showPicker = true } label: {
-                                Label("Mode photo", systemImage: "camera.fill")
+                                Label("Caméra déportée", systemImage: "iphone.radiowaves.left.and.right")
                                     .font(.headline).foregroundStyle(.white)
                                     .padding(.horizontal, 22).padding(.vertical, 16)
                             }
@@ -138,9 +138,10 @@ extension FolderContentView {
                     }
                         HStack(spacing: 10) {
                             if !Platform.isMac {
-                                Button { PhotoMode.shared.showPicker = true } label: { Image(systemName: "camera.fill").frame(width: 44, height: 44) }
+                                Button { PhotoMode.shared.showPicker = true } label: { Image(systemName: "iphone.radiowaves.left.and.right").frame(width: 44, height: 44) }
                                     .glassCapsule(tint: Theme.ink, interactive: true)
-                                    .accessibilityLabel("Mode photo")
+                                    .accessibilityLabel("Caméra déportée")
+                                    .accessibilityIdentifier("library.photoMode")
                             }
                             Button { newNotebookRequest = NewNotebookRequest() } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
                                 .glassCapsule(tint: .indigo, interactive: true)
