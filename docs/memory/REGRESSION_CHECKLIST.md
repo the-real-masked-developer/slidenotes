@@ -187,3 +187,6 @@
 
 
 - RG-119–123 : quatre pages avec couverture, convertir troisième et vérifier les voisines avant/après réouverture ; convertir quatrième, revenir à troisième avec outil initial stylo/gomme/lasso/texte ; glisser troisième entre 1 et 2 avec quatrième active, contrôler ordre/identité, interaction et persistance ; dézoomer, cibler page au centre sous la barre principale (papier/tableau), vérifier portrait/paysage et barre flottante ouverte/fermée ; plusieurs découpes distinctes du même grand trait plume, vérifier pixels, undo/redo et réouverture. Conserver sélection clavier Apple à deux doigts. Vérifier compilation et tous les tests sur SHA exact ; aucun résultat physique présumé.
+
+
+- #85 / COURS-36–37 : appareil iPhone sans carnet et iPad local, hors réseau commun, Wi-Fi actif, permission réseau local autorisée ; jumelage avec codes différents/refus et oubli, reconnexion sans code au même carnet, autre carnet avec confirmation et ancienne file non redirigée ; captures manuelles/automatiques, coupure, redémarrage, ACK perdu, collision UUID/contenu, stockage plein, gestes Pencil/édition texte, ordre et réouverture, arrêt du mode cours et fermeture de l'éditeur, ancien chemin local et synchro iCloud indépendants. Vérifier sur appareils physiques Sideloadly, sans promettre réception arrière-plan. Tests existants et garde de livraison inchangés.

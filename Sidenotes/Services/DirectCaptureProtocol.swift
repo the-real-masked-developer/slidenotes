@@ -87,7 +87,7 @@ struct DirectCaptureOutbox: Sendable {
         try encoder.encode(photo).write(to: dir.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
     func read(_ url: URL, target: DirectCaptureTarget) throws -> DirectCapturePhoto {
-        guard url.deletingLastPathComponent().standardizedFileURL == folder(target).standardizedFileURL else { throw DirectCaptureError.destination }
+        guard url.deletingLastPathComponent().standardizedFileURL.path == folder(target).standardizedFileURL.path else { throw DirectCaptureError.destination }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0, size <= DirectCapturePhoto.maximumBytes + 65536 else { throw DirectCaptureError.invalid }
         let photo = try PropertyListDecoder().decode(DirectCapturePhoto.self, from: Data(contentsOf: url))

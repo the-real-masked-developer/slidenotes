@@ -2,6 +2,7 @@ import SwiftUI
 import PencilKit
 import UniformTypeIdentifiers
 import Observation
+import ImageIO
 
 extension NotebookEditorModel {
     // MARK: Mode cours : pages à cadres
@@ -193,6 +194,16 @@ extension NotebookEditorModel {
                   ShareCrypto.same(digest, photo.digest) else { return false }
             return await confirmDirectPhotoPersistence(photo)
         }
+        // Borner les dimensions avant décodage (les photos iPhone jusqu'à 48 MP restent admissibles).
+        let bounded = await Task.detached(priority: .utility) {
+            guard let source = CGImageSourceCreateWithData(photo.data as CFData, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+                  let height = properties[kCGImagePropertyPixelHeight] as? NSNumber else { return false }
+            let w = width.doubleValue, h = height.doubleValue
+            return w > 0 && h > 0 && w <= 12000 && h <= 12000 && w * h <= 64_000_000
+        }.value
+        guard bounded else { toast = "Photo distante illisible ou trop grande"; return false }
         let enhance = SettingsKeys.enhanceByDefault
         guard let result = await EditorCaptureController.prepare(data: photo.data, autoCrop: photo.autoCrop, enhance: enhance),
               await waitForDirectCaptureIdle(), let reserved = reserveLectureSlot() else { return false }

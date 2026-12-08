@@ -206,7 +206,8 @@ Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, 
 
 - **Dès la création, depuis la bibliothèque** : **＋ › Nouveau cours avec diapos** (ou appui long sur un dossier › *Nouveau cours avec diapos dans ce dossier*, ou *Nouveau carnet › Type de carnet › Cours avec diapos*). Choisis ta page (aperçu en direct) : le carnet s'ouvre sur une page à cadres prête.
 - **Ou plus tard** : dans le carnet, **⋯ › Carnet › Mode cours…** (c'est aussi là qu'on choisit le rôle de l'appareil au début du cours).
-- **Sur l'iPhone qui photographie : Mode photo.** Sur l'accueil, touche **📷 Mode photo** : la caméra du cours démarre sur ton dernier cours (ou choisis-en un autre, ou crée un nouveau cours). Encore plus rapide : **appui long sur l'icône Sidenotes › Mode photo**. Aussi : appui long sur un carnet de cours › *Mode photo sur ce cours*. « Terminer » te ramène dans le carnet.
+- **Sur l'iPad qui reçoit :** ouvre ton carnet, choisis **Mode cours › J'écris, les diapos arrivent › Commencer le cours**. Le bouton Mode cours indique l'état de la réception. Le carnet reste sur l'iPad.
+- **Sur l'iPhone qui photographie : Mode photo.** Depuis l'accueil ou l'appui long sur l'icône Sidenotes, choisis **Photographier vers un autre appareil**, puis sélectionne l'appareil affiché. Au premier jumelage, compare le code sur les deux écrans et confirme sur chacun ; valide le carnet de destination. La caméra s'ouvre. Tu peux reprendre le dernier carnet hors connexion, sans l'avoir dans ta bibliothèque iPhone. Les nouvelles photos restent dans une file locale jusqu'à confirmation de leur sauvegarde sur l'iPad. Une reconnexion au même carnet ne demande pas de nouveau code. **Photographier dans un carnet local** reste disponible, ainsi que l'appui long sur un carnet de cours.
 
 **1. Comment tu travailles ?** (choix propre à chaque appareil)
 
@@ -248,7 +249,7 @@ Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, 
 
 **J'ai le PDF du prof** (même fenêtre) : chaque page du PDF devient une page avec son texte, et le volet IA marche aussi.
 
-Il faut que la bibliothèque soit dans **iCloud Drive** sur les deux appareils (même dossier) pour que les diapos passent de l'iPhone à l'iPad. Les anciens carnets gardent leurs fiches « photo au-dessus » / « photo à gauche » telles quelles.
+**La capture déportée n'exige plus iCloud, une bibliothèque partagée, Internet ni un réseau Wi-Fi commun.** Active le Wi-Fi et autorise le réseau local sur les deux appareils, reste à proximité et laisse Sidenotes ouvert pendant le cours. L'iPad reçoit et traite les photos dans son carnet, sans saut de page imposé ; si un geste est en cours ou la sauvegarde indisponible, la photo reste en attente côté iPhone. En cas de coupure, la reprise automatique conserve l'ordre et évite les doublons. La file est limitée à 500 photos / 512 Mio (32 Mio par photo) ; si l'enregistrement échoue, la caméra s'arrête pour permettre de réessayer la dernière photo, qui reste en mémoire tant que l'app n'est pas quittée de force. Pour vider une file vers un ancien carnet, réouvre ce carnet sur l'iPad. La synchronisation iCloud des bibliothèques reste indépendante et facultative. Les anciens carnets gardent leurs fiches « photo au-dessus » / « photo à gauche » telles quelles. La connexion Wi-Fi directe et la reprise sur deux appareils réels signés Sideloadly restent à vérifier.
 
 ## 🧰 Toutes les fonctions
 
@@ -812,6 +813,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | #85 — Mode photo déporté : envoi direct iPhone–iPad, carnet exclusivement sur l'iPad possible, jumelage chiffré une fois, file persistante et confirmation durable. Ancienne caméra locale conservée. Validation physique nécessaire. |
 | 08/12/2026 | RG-119 à 123 : papier propre à chaque page, retour à l'outil précédent après une page clavier, réordre préservant la page active, ciblage sous la barre fixe et découpes partielles successives. Gestes de sélection clavier Apple inchangés. Validation iPad requise. |
 | 08/12/2026 | RG-117/118 : moins de recalculs inutiles pendant l'écriture et le surlignage ; conservation du bitmap lorsque le zoom ne change pas sa résolution réelle. Qualité des traits et réglages inchangés, autonomie à mesurer sur iPad. |
 | 08/12/2026 | Validation de la livraison : test de création d'une page de cours fiabilisé (défilement jusqu'au réglage des notes), marge de temps du groupe compagnon augmentée. Aucun changement de l'application. |

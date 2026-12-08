@@ -291,7 +291,9 @@ final class DirectCaptureService {
     }
 
     private func sendLoop(_ ch: DirectCaptureChannel, peer: Peer, generation run: UUID) async {
-        var retry = true
+        // Un premier jumelage refusé ne doit pas rouvrir des alertes
+        // automatiquement ; la reconnexion concerne les pairs déjà approuvés.
+        var retry = trusted(peer.id) != nil
         defer {
             if channel === ch {
                 stopConnection()
@@ -326,6 +328,7 @@ final class DirectCaptureService {
             if stored == nil && !Keychain.setData(keys.pair, for: keyName(peer.id)) { throw DirectCaptureError.storage }
             try await confirmTarget(target, ch: ch, run: run)
             try ensure(ch, run: run)
+            retry = true
             connected = true; status = "Connecté directement"
             while true {
                 try ensure(ch, run: run)
@@ -379,11 +382,11 @@ final class DirectCaptureService {
             let hello = try await ch.receive(DirectCaptureHello.self)
             guard hello.version == 1, hello.device != mine, hello.publicKey.count == 65 else { throw DirectCaptureError.invalid }
             let stored = trusted(hello.device)
-            guard hello.paired == (stored != nil) else { throw DirectCaptureError.refused }
             let privateKey = P256.KeyAgreement.PrivateKey(), sn = DirectCaptureCrypto.random()
             let pub = privateKey.publicKey.x963Representation
             let commitment = ShareCrypto.commitment(devicePublic: pub, pcPublic: hello.publicKey, deviceNonce: sn)
             try await ch.send(DirectCaptureHello(version: 1, device: mine, publicKey: pub, paired: stored != nil, commitment: commitment))
+            guard hello.paired == (stored != nil) else { throw DirectCaptureError.refused }
             let cn = try await ch.receive(DirectCaptureNonce.self).data
             guard cn.count == 32 else { throw DirectCaptureError.invalid }
             try await ch.send(DirectCaptureNonce(data: sn))
