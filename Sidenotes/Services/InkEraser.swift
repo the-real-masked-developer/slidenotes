@@ -129,7 +129,15 @@ enum InkEraser {
         kept.reserveCapacity(drawing.strokes.count)
         for stroke in drawing.strokes {
             let b = bounds(stroke)
-            let overlap = b.intersection(zone)
+            let priorMask = partial ? InkMask.visible(stroke) : nil
+            // Une découpe peut modifier les bounds PencilKit : conserver aussi
+            // l'étendue du masque local, y compris les fragments disjoints.
+            var candidate = b
+            if let priorMask {
+                let maskBounds = priorMask.boundingBoxOfPath.applying(stroke.transform)
+                if !maskBounds.isNull && !maskBounds.isInfinite { candidate = candidate.union(maskBounds) }
+            }
+            let overlap = candidate.intersection(zone)
             // En partiel, soustraire la couverture géométrique de chaque trait qui
             // croise la zone, même si le raster PencilKit local ne détecte pas son alpha.
             // Le trait entier conserve son test de contact strict.
@@ -153,11 +161,15 @@ enum InkEraser {
                 continue
             }
             let outer = CGPath(rect: b.insetBy(dx: -4, dy: -4).applying(inverse), transform: nil)
-            let previous = InkMask.visible(stroke) ?? outer
+            let previous = priorMask ?? outer
+            guard !previous.intersection(localCut, using: .winding).isEmpty else {
+                kept.append(stroke)
+                continue
+            }
             let visible = previous.subtracting(localCut, using: .winding)
             if InkMask.equal(previous, visible) { kept.append(stroke); continue }
             changed = true
-            if visible.isEmpty || CGPath(rect: b, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
+            if visible.isEmpty || CGPath(rect: candidate, transform: nil).subtracting(coverage, using: .winding).isEmpty { continue }
             let next = InkMask.setting(visible, on: stroke)
             if GPenMarkerRenderer.supports(next), GPenMarkerRenderer.geometry(next).isEmpty { continue }
             kept.append(next)

@@ -40,6 +40,8 @@ final class GPenTRasterTests: XCTestCase {
             XCTAssertGreaterThan(try pixel(image, x: 210)[3], 0.5)
             source.setDrawing(drawing)
         }
+        let repeated = InkEraser.coverage([CGPoint(x: 125, y: 30)], width: 10)
+        XCTAssertFalse(InkEraser.erase(drawing, coverage: repeated, partial: true).changed)
     }
 
 

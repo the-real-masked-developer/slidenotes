@@ -872,7 +872,7 @@ extension ScanDocument {
         for i in slides.indices where slides[i].paper == nil {
             // Les anciens carnets clavier sont réparés à l'ouverture. Une page
             // non clavier encore implicite ne doit pas devenir éditable par surprise.
-            slides[i].paper = (previous == .keyboard ? PaperStyle.lined : previous).rawValue
+            slides[i].paper = (previous == .keyboard ? PaperStyle.blank : previous).rawValue
         }
         defaultPaper = paper.rawValue
     }

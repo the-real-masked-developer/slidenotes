@@ -9,7 +9,7 @@ final class EditorDomainTests: XCTestCase {
         func page(paper: String? = nil, cover: Bool = false) -> Slide {
             Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full,
                   enhance: false, text: "", ocrText: "", createdAt: date, version: 0,
-                  isCover: cover, paper: paper)
+                  paper: paper, isCover: cover)
         }
         let pages = [page(cover: true), page(), page(paper: PaperStyle.lined.rawValue),
                      page(paper: PaperStyle.grid.rawValue)]
@@ -28,6 +28,12 @@ final class EditorDomainTests: XCTestCase {
         XCTAssertEqual(PaperSpec.of(doc.slides[1], in: doc).style, .lined)
         XCTAssertFalse(doc.changePagePaper(.keyboard, tone: nil, pageID: UUID(),
                                            rememberForNewPages: true))
+        var reordered = doc
+        reordered.slides.swapAt(1, 2)
+        reordered.updatedAt = date.addingTimeInterval(1)
+        XCTAssertTrue(doc.differsOnlyByPageOrder(from: reordered))
+        reordered.slides[1].text = "Changed"
+        XCTAssertFalse(doc.differsOnlyByPageOrder(from: reordered))
     }
 
     func testRG120KeyboardPageRestoresPreviousTool() {
@@ -58,6 +64,7 @@ final class EditorDomainTests: XCTestCase {
         XCTAssertEqual(layout.currentPage, 0)
         XCTAssertEqual(layout.pageIDs[layout.currentPage], d)
         XCTAssertEqual(layout.scrollRequest?.page, d)
+        XCTAssertEqual(layout.scrollRequest?.index, 0)
     }
 
     func testRG122ViewportUsesFixedToolbarBottomAtZoom() {

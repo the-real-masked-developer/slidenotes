@@ -28,6 +28,9 @@ final class EditorLayoutController {
         idIndex = PageIDIndex(ids)
         pageIDs = ids
         if let active, let next = idIndex[active], next != currentPage { currentPage = next }
+        if let request = scrollRequest, let next = idIndex[request.page], next != request.index {
+            scrollRequest = (next, request.token, request.page)
+        }
     }
 
     func index(of id: UUID) -> Int? {
