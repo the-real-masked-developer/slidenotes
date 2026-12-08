@@ -56,6 +56,8 @@ struct DirectPhotoView: View {
                                                 Text(peer.label).font(.subheadline.weight(.semibold))
                                                 if service.connected && service.destination?.device == peer.id {
                                                     Text("Connecté").font(.caption).foregroundStyle(.green)
+                                                } else if service.pairedDevices.contains(peer.id) {
+                                                    Text("Jumelé").font(.caption).foregroundStyle(.secondary)
                                                 }
                                             }
                                             Spacer()
@@ -68,6 +70,23 @@ struct DirectPhotoView: View {
                                     } label: { Image(systemName: "ellipsis.circle").padding(10) }
                                 }
                                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            let offline = service.pairedDevices.filter { id in !service.peers.contains(where: { $0.id == id }) }
+                            if !offline.isEmpty {
+                                Text("Appareils jumelés hors ligne").font(.headline)
+                                ForEach(offline, id: \.self) { id in
+                                    Button { service.selectDevice(id) } label: {
+                                        HStack {
+                                            Label(service.deviceLabel(id), systemImage: "ipad")
+                                            Spacer()
+                                            Text("Reconnecter").font(.caption)
+                                        }
+                                        .padding(12)
+                                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                                    }
+                                    .buttonStyle(PressStyle())
+                                    .disabled(service.hasUnsavedCapture || (service.pendingCount > 0 && service.destination?.device != id))
+                                }
                             }
                             if let error = service.captureError {
                                 Text(error).font(.footnote).foregroundStyle(.red)
@@ -118,6 +137,7 @@ struct DirectPhotoView: View {
                 Text(service.offeredDestination?.title ?? "").font(.headline)
                 Button("Envoyer vers ce carnet") { service.answerDestination(true) }
                     .buttonStyle(.borderedProminent)
+                    .tint(.indigo)
                 Button("Annuler", role: .cancel) { service.answerDestination(false) }
                     .buttonStyle(.bordered)
             }
@@ -134,6 +154,8 @@ struct DirectPhotoView: View {
 
 struct DirectCaptureCameraStatus: View {
     let service: DirectCaptureService
+    let canSwitch: Bool
+    let onSelect: (UUID) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -148,10 +170,16 @@ struct DirectCaptureCameraStatus: View {
                 Menu {
                     Button("Reconnecter", systemImage: "arrow.clockwise") { service.reconnectNow() }
                     ForEach(service.peers) { peer in
-                        Button { service.select(peer) } label: {
+                        Button { onSelect(peer.id) } label: {
                             Label(peer.label, systemImage: service.destination?.device == peer.id ? "checkmark.circle.fill" : "ipad")
                         }
-                        .disabled(service.hasUnsavedCapture || (service.pendingCount > 0 && service.destination?.device != peer.id))
+                        .disabled(!canSwitch || service.hasUnsavedCapture || (service.pendingCount > 0 && service.destination?.device != peer.id))
+                    }
+                    ForEach(service.pairedDevices.filter { id in !service.peers.contains(where: { $0.id == id }) }, id: \.self) { id in
+                        Button { onSelect(id) } label: {
+                            Label(service.deviceLabel(id) + " · hors ligne", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(!canSwitch || service.hasUnsavedCapture || (service.pendingCount > 0 && service.destination?.device != id))
                     }
                 } label: {
                     Image(systemName: "iphone.radiowaves.left.and.right").font(.title3).frame(width: 44, height: 44)

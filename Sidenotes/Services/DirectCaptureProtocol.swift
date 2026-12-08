@@ -19,6 +19,14 @@ enum DirectCaptureError: LocalizedError {
     }
 }
 
+/// L'ancien canal ne peut être remplacé que par le même appareil
+/// muni de sa clé de jumelage ; la promotion suit la confirmation chiffrée.
+enum DirectCaptureReconnectPolicy {
+    static func canReplace(previous: UUID?, candidate: UUID, trusted: Bool, confirmed: Bool) -> Bool {
+        previous == candidate && trusted && confirmed
+    }
+}
+
 struct DirectCaptureTarget: Codable, Equatable, Hashable, Sendable {
     let device: UUID
     let notebook: UUID

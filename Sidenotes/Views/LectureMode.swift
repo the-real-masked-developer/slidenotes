@@ -544,7 +544,15 @@ struct LectureCameraView: View {
                 }
                 .foregroundStyle(.white)
                 if let direct {
-                    DirectCaptureCameraStatus(service: direct)
+                    DirectCaptureCameraStatus(service: direct, canSwitch: !camera.isCapturing && !finishing) { id in
+                        guard !camera.isCapturing, !finishing, !direct.hasUnsavedCapture,
+                              direct.pendingCount == 0 || direct.destination?.device == id else { return }
+                        if direct.destination?.device != id {
+                            camera.autoCapture = false
+                            camera.detectionPaused = true
+                        }
+                        direct.selectDevice(id)
+                    }
                 }
                 HStack(spacing: 10) {
                     HStack(spacing: 3) {
@@ -686,6 +694,15 @@ struct LectureCameraView: View {
         .onChange(of: gallery.filter { $0.pending }.count) { _, count in
             if finishing && count == 0 && !camera.isCapturing { closeCamera() }
         }
+        .onChange(of: direct?.offeredDestination) { _, offered in
+            if offered != nil {
+                camera.autoCapture = false
+                camera.detectionPaused = true
+            } else if !finishing, !suspendedCamera, direct?.hasUnsavedCapture != true {
+                camera.detectionPaused = paused || showingGallery
+                camera.autoCapture = !manual && !camera.detectionPaused
+            }
+        }
         .onChange(of: direct?.hasUnsavedCapture) { _, unsaved in
             if unsaved == false && direct != nil && !finishing {
                 paused = false
@@ -701,7 +718,7 @@ struct LectureCameraView: View {
                 suspendedCamera = false
                 lastTouch = Date()
                 camera.start()
-                camera.detectionPaused = paused || showingGallery || direct?.hasUnsavedCapture == true
+                camera.detectionPaused = paused || showingGallery || direct?.hasUnsavedCapture == true || direct?.offeredDestination != nil
                 camera.autoCapture = !manual && !camera.detectionPaused
             }
         }

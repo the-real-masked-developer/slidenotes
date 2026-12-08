@@ -15,7 +15,7 @@ extension EditorScreen {
                                blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                                toolOptionsOpen: showToolOptions,
                                hoverEnabled: scenePhase == .active && !showPhotoCamera && !showCapture
-                                   && !showLecture && !showLectureCamera && !showFlashcards
+                                   && !showLecture && !showLectureCamera && !showDirectCamera && !showFlashcards
                                    && editing == nil && photoEdit == nil && photoAI == nil && photoText == nil,
                                onDismissToolOptions: { showToolOptions = false },
                                onAddLink: { page, point in

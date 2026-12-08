@@ -72,6 +72,15 @@ final class DirectCaptureTests: XCTestCase {
                                                  transcript: transcript, trusted: DirectCaptureCrypto.random())
         XCTAssertThrowsError(try ShareCrypto.open(sealed, key: wrong.session, direction: 1, counter: 1))
     }
+    func testReconnectRequiresSameAuthenticatedPeer() {
+        let previous = UUID(), stranger = UUID()
+        XCTAssertTrue(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: true, confirmed: true))
+        XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: stranger, trusted: true, confirmed: true))
+        XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: false, confirmed: true))
+        XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: previous, candidate: previous, trusted: true, confirmed: false))
+        XCTAssertFalse(DirectCaptureReconnectPolicy.canReplace(previous: nil, candidate: previous, trusted: true, confirmed: true))
+    }
+
     func testDirectCaptureTargetAndPayloadValidation() throws {
         let t = target()
         XCTAssertTrue(t.sameDestination(as: .init(device: t.device, notebook: t.notebook, title: "Renommé")))

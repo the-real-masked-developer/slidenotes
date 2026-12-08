@@ -569,7 +569,7 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(lectureButton.waitForExistence(timeout: 8))
         XCTAssertTrue(photoButton.waitForExistence(timeout: 8))
         XCTAssertTrue(lectureButton.isHittable && photoButton.isHittable)
-        XCTAssertEqual(lectureButton.label, "Mode cours")
+        XCTAssertEqual(lectureButton.label, "Diapos et notes")
         XCTAssertEqual(photoButton.label, "Photographier une diapo sur cette page")
         XCTAssertLessThanOrEqual(lectureButton.frame.maxX, photoButton.frame.minX)
         lectureButton.tap()
@@ -728,12 +728,9 @@ final class SidenotesUITests: XCTestCase {
         let kind = app.buttons["newNotebook.kind.lecture"].firstMatch
         XCTAssertTrue(kind.waitForExistence(timeout: 5), "COURS-32 : type « Cours avec diapos »")
         XCTAssertTrue(kind.isSelected, "COURS-32 : déjà choisi depuis l'entrée directe")
-        let localRole = app.buttons["lecture.role.both"].firstMatch
-        XCTAssertTrue(localRole.waitForExistence(timeout: 5), "Même choix de rôle à la création")
-        if !localRole.isSelected { localRole.tap() }
-        XCTAssertTrue(localRole.isSelected)
-        app.buttons["lecture.landscape"].firstMatch.tap()
-        app.buttons["lecture.count.2"].firstMatch.tap()
+        selectCreationOption("lecture.role.both")
+        selectCreationOption("lecture.landscape")
+        selectCreationOption("lecture.count.2")
         shot("nouveau-carnet-cours")
         app.buttons["Créer"].tap()
         XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15))
