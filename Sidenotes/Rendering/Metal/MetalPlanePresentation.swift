@@ -71,6 +71,7 @@ private final class MetalPlaneUIView: UIView {
     private var pending = false
     private var worker: Task<Void, Never>?
     private var textures: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]
+    private var rasterOwners: [ObjectIdentifier: UIImage] = [:]
     private var onReady: ((MetalPlaneRequest.Key?) -> Void)?
 
     override init(frame: CGRect) {
@@ -86,6 +87,7 @@ private final class MetalPlaneUIView: UIView {
         onReady = ready
         if requested?.key != request?.key {
             gate.invalidate()
+            worker?.cancel()
             requested = request
             pending = request != nil
             if request == nil { releaseSurfaces() }
@@ -103,6 +105,7 @@ private final class MetalPlaneUIView: UIView {
         super.didMoveToWindow()
         if window == nil {
             gate.invalidate()
+            worker?.cancel()
             pending = requested != nil
             releaseSurfaces()
             Task { @MainActor [weak self] in self?.onReady?(nil) }
@@ -120,6 +123,7 @@ private final class MetalPlaneUIView: UIView {
 
     func suspend() {
         gate.invalidate()
+        worker?.cancel()
         pending = false
         requested = nil
         releaseSurfaces()
@@ -131,6 +135,7 @@ private final class MetalPlaneUIView: UIView {
         surface = nil
         reservation = nil
         textures.removeAll()
+        rasterOwners.removeAll()
     }
 
     private func startIfNeeded() {
@@ -139,8 +144,8 @@ private final class MetalPlaneUIView: UIView {
     }
 
     private func drain() async {
-        defer { worker = nil }
-        while pending, let request = requested, window != nil {
+        defer { worker = nil; startIfNeeded() }
+        while !Task.isCancelled, pending, let request = requested, window != nil {
             pending = false
             let id = gate.token
             do {
@@ -189,12 +194,15 @@ private final class MetalPlaneUIView: UIView {
             target = next
         }
         var items: [MetalAnnotationCompositor.Item] = []
+        try Task.checkCancellation()
         var retained: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]
+        var owners: [ObjectIdentifier: UIImage] = [:]
         for input in request.inputs {
             let resource: MetalAnnotationResources.Texture?
             switch input {
             case .raster(let raster):
-                resource = textures[input.identity] ?? resources.ink(raster.image, device: compositor.device)
+                resource = rasterOwners[input.identity] === raster.image ? textures[input.identity] : resources.ink(raster.image, device: compositor.device)
+                owners[input.identity] = raster.image
             case .tile(let tile):
                 resource = resources.factor(tile)
             }
@@ -213,6 +221,7 @@ private final class MetalPlaneUIView: UIView {
             }
         }
         textures = retained
+        rasterOwners = owners
         // Une allocation de drawable reste comptée si l'UI retire le calque
         // pendant la commande. Les textures sont retenues par les items.
         let lease = reservation
@@ -266,7 +275,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
         let current = eligible ? request : nil
         let displayed = current != nil && ready == current?.key
         ZStack {
-            fallback().opacity(displayed ? 0 : 1)
+            if !displayed { fallback() }
             MetalPlaneRepresentable(request: current, show: displayed) { key in ready = key }
                 .allowsHitTesting(false)
         }

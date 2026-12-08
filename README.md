@@ -1086,3 +1086,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Validation du moteur graphique : protections contre les anciennes images GPU et tests supplémentaires de gomme/ressources (candidat non livré).
 
 - Moteur Metal expérimental (non livré) : cache d'encre par régions, réutilisation des tuiles intactes et priorité au rendu interactif natif pendant les gestes.
+
+- Moteur expérimental : acquisition des surfaces Metal hors interface, annulation des demandes dépassées et suppression du rendu de secours quand la présentation est confirmée (candidat non livré).

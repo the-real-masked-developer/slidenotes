@@ -71,7 +71,11 @@ final class MetalAnnotationCompositor {
         defer { RenderEnergyScheduler.shared.release(permit) }
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
-        guard let drawable = layer.nextDrawable() else { throw Failure.unavailable }
+        let acquisition = MetalDrawableAcquisition(layer: layer)
+        guard let receipt = await acquisition.acquire() else { throw Failure.unavailable }
+        try Task.checkCancellation()
+        guard stillCurrent() else { throw Failure.obsolete }
+        let drawable = receipt.drawable
         let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         residency.addAllocation(drawable.texture)
         for item in items {

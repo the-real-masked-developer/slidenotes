@@ -84,6 +84,7 @@ final class MarkerMetalPageCache {
             if pending != nil || worker != nil {
                 serial &+= 1
                 pending = nil
+                worker?.cancel()
             }
             return
         }
@@ -91,16 +92,21 @@ final class MarkerMetalPageCache {
         // L'ancienne présentation est de toute façon refusée. Libérer sa
         // référence supplémentaire avant la nouvelle allocation.
         snapshot = nil
+        worker?.cancel()
         serial &+= 1
         pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial)
-        if worker == nil {
-            worker = Task(priority: .utility) { [weak self] in await self?.drain() }
-        }
+        startIfNeeded()
+    }
+
+    private func startIfNeeded() {
+        guard worker == nil, pending != nil else { return }
+        worker = Task(priority: .utility) { [weak self] in await self?.drain() }
     }
 
     func suspend() {
         serial &+= 1
         pending = nil
+        worker?.cancel()
         snapshot = nil
         resetResources()
     }
@@ -116,8 +122,8 @@ final class MarkerMetalPageCache {
     }
 
     private func drain() async {
-        defer { worker = nil }
-        while let request = pending {
+        defer { worker = nil; startIfNeeded() }
+        while !Task.isCancelled, let request = pending {
             pending = nil
             do {
                 try await build(request)
