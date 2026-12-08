@@ -39,6 +39,7 @@ extension NotebookEditorModel {
         layout.markChanged()
         if resetUndo { resetHistory() }
         layout.clampCurrentPage()
+        updatePageTool()
     }
 
     @discardableResult

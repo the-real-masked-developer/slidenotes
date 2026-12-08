@@ -104,10 +104,22 @@ extension NotebookEditorModel {
     /// Résoudre les identifiants après saveNow : une fusion iCloud peut avoir déplacé des indices.
     func movePages(_ ids: Set<UUID>, relativeTo target: UUID, after: Bool) {
         let active = currentPageID
+        flushPendingRichEdit?()
         saveNow()
         guard !inkReadBlocked, !store.hasPendingWrites(for: docID) else { return }
+        let before = document
         guard store.moveSlides(ids, relativeTo: target, after: after, in: docID) else { return }
-        reload()
+        if let before, let after = document, selection == nil, !store.hasPendingWrites(for: docID),
+           before.differsOnlyByPageOrder(from: after) {
+            // Le déplacement pur n'invalide ni l'encre ni les miniatures
+            // par UUID. Un conflit distant conserve le chemin complet.
+            layout.replaceOrder(after.slides.map(\.id))
+            rebuildPageGeometry()
+            layout.markChanged()
+            resetHistory()
+        } else {
+            reload()
+        }
         if let active, let index = indexOfPage(active) { scrollTo(index) }
     }
 
@@ -134,7 +146,7 @@ extension NotebookEditorModel {
         saveNow()
         // Le stockage fixe le papier des autres pages et le nouveau défaut
         // dans une seule mutation, puis écrit uniquement les changements.
-        store.setPaper(paper, tone: tone, page: id, in: docID)
+        store.setPaper(paper, tone: tone, page: id, in: docID, rememberForNewPages: true)
         reload()
         if currentPageID == id {
             if paper == .keyboard { startTyping(on: id) }

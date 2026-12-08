@@ -372,15 +372,12 @@ extension LibraryStore {
         return failedDocuments.contains(docID) ? [] : merged
     }
 
-    func setPaper(_ paper: PaperStyle?, tone: PaperTone?, page slideID: UUID, in docID: UUID) {
-        guard let i = index(docID), let j = documents[i].slides.firstIndex(where: { $0.id == slideID }) else { return }
+    func setPaper(_ paper: PaperStyle?, tone: PaperTone?, page slideID: UUID, in docID: UUID,
+                  rememberForNewPages: Bool = false) {
+        guard let i = index(docID) else { return }
         var next = documents[i]
-        if let paper {
-            next.rememberPaperForNewPages(paper)
-            next.slides[j].paper = paper.rawValue
-        }
-        if let tone { next.slides[j].tone = tone.rawValue }
-        guard next != documents[i] else { return }
+        guard next.changePagePaper(paper, tone: tone, pageID: slideID,
+                                   rememberForNewPages: rememberForNewPages) else { return }
         documents[i] = next
         persist(i)
     }

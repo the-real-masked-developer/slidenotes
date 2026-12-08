@@ -876,4 +876,32 @@ extension ScanDocument {
         }
         defaultPaper = paper.rawValue
     }
+
+    /// Une action sur une page conserve le papier effectif des autres.
+    @discardableResult
+    mutating func changePagePaper(_ paper: PaperStyle?, tone: PaperTone?, pageID: UUID,
+                                  rememberForNewPages: Bool) -> Bool {
+        guard let i = slides.firstIndex(where: { $0.id == pageID }) else { return false }
+        let before = self
+        if let paper {
+            if rememberForNewPages { rememberPaperForNewPages(paper) }
+            slides[i].paper = paper.rawValue
+        }
+        if let tone { slides[i].tone = tone.rawValue }
+        return self != before
+    }
+}
+
+
+extension ScanDocument {
+    /// Uniquement un changement d'ordre, pas un conflit de contenu ou de réglage.
+    func differsOnlyByPageOrder(from other: Self) -> Bool {
+        guard slides.count == other.slides.count else { return false }
+        let pages = Dictionary(other.slides.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard pages.count == slides.count, Set(slides.map(\.id)).count == slides.count else { return false }
+        var normalized = other
+        normalized.slides = slides.compactMap { pages[$0.id] }
+        normalized.updatedAt = updatedAt
+        return normalized == self
+    }
 }

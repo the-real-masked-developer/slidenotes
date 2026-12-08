@@ -4,6 +4,76 @@ import UIKit
 
 final class EditorDomainTests: XCTestCase {
     @MainActor
+    func testRG119PaperChangePreservesOtherPagesAndFutureDefault() {
+        let date = Date(timeIntervalSince1970: 1)
+        func page(paper: String? = nil, cover: Bool = false) -> Slide {
+            Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full,
+                  enhance: false, text: "", ocrText: "", createdAt: date, version: 0,
+                  isCover: cover, paper: paper)
+        }
+        let pages = [page(cover: true), page(), page(paper: PaperStyle.lined.rawValue),
+                     page(paper: PaperStyle.grid.rawValue)]
+        var doc = ScanDocument(id: UUID(), title: "Test", createdAt: date, updatedAt: date,
+                               slides: pages, defaultPaper: PaperStyle.lined.rawValue)
+        XCTAssertTrue(doc.changePagePaper(.keyboard, tone: nil, pageID: pages[2].id,
+                                          rememberForNewPages: true))
+        XCTAssertEqual(doc.defaultPaper, PaperStyle.keyboard.rawValue)
+        XCTAssertEqual(doc.slides.map(\.id), pages.map(\.id))
+        XCTAssertEqual(doc.slides.map(\.isKeyboard), [false, false, true, false])
+        XCTAssertEqual(PaperSpec.of(doc.slides[1], in: doc).style, .lined)
+        XCTAssertEqual(PaperSpec.of(doc.slides[3], in: doc).style, .grid)
+        XCTAssertTrue(doc.changePagePaper(.grid, tone: nil, pageID: pages[3].id,
+                                          rememberForNewPages: true))
+        XCTAssertTrue(doc.slides[2].isKeyboard)
+        XCTAssertEqual(PaperSpec.of(doc.slides[1], in: doc).style, .lined)
+        XCTAssertFalse(doc.changePagePaper(.keyboard, tone: nil, pageID: UUID(),
+                                           rememberForNewPages: true))
+    }
+
+    func testRG120KeyboardPageRestoresPreviousTool() {
+        for original in EditorTool.allCases {
+            var state = KeyboardPageToolState()
+            XCTAssertNil(state.transition(isKeyboard: false, tool: original))
+            XCTAssertEqual(state.transition(isKeyboard: true, tool: original), .text)
+            XCTAssertNil(state.transition(isKeyboard: true, tool: .text))
+            XCTAssertEqual(state.transition(isKeyboard: false, tool: .text), original)
+            XCTAssertNil(state.transition(isKeyboard: false, tool: original))
+            XCTAssertNil(state.returnTool)
+        }
+    }
+
+    @MainActor
+    func testRG121ReorderThirdPageWhileFourthIsActive() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let order = [a, b, c, d]
+        let layout = EditorLayoutController(gap: 28, minimumSize: CGSize(width: 100, height: 150))
+        layout.replaceOrder(order)
+        layout.scroll(to: 3)
+        let next = ReorderMath.movingIDs(order, selected: [c], target: b, after: false)
+        XCTAssertEqual(next, [a, c, b, d])
+        layout.replaceOrder(next)
+        XCTAssertEqual(layout.pageIDs[layout.currentPage], d)
+        XCTAssertEqual(layout.scrollRequest?.page, d)
+        layout.replaceOrder([d, a, c, b])
+        XCTAssertEqual(layout.currentPage, 0)
+        XCTAssertEqual(layout.pageIDs[layout.currentPage], d)
+        XCTAssertEqual(layout.scrollRequest?.page, d)
+    }
+
+    func testRG122ViewportUsesFixedToolbarBottomAtZoom() {
+        let geometry = NotebookLayoutGeometry(widths: [100, 100, 100], heights: [150, 150, 150],
+                                               horizontal: false, gap: 28, minimumSize: CGSize(width: 100, height: 150))
+        let offset = CGPoint(x: 0, y: 60)
+        let viewport = CGSize(width: 120, height: 200)
+        let full = PageLayoutIndex.viewportCenter(offset: offset, viewport: viewport, occludedTop: 0, zoom: 0.5)
+        let usable = PageLayoutIndex.viewportCenter(offset: offset, viewport: viewport, occludedTop: 40, zoom: 0.5)
+        XCTAssertEqual(geometry.page(at: full), 1)
+        XCTAssertEqual(geometry.page(at: usable), 2)
+        XCTAssertEqual(usable.y - full.y, 40)
+        XCTAssertEqual(usable.x, full.x)
+    }
+
+    @MainActor
     func testRG85HistoryControllerOwnsUndoRedo() {
         let history = EditorHistoryController(initial: 0)
         XCTAssertFalse(history.canUndo)

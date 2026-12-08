@@ -26,7 +26,7 @@ final class NotebookEditorModel {
     var pullProgress: CGFloat = 0
     var layoutRevision: Int { layout.revision }
     var currentPage: Int { layout.currentPage }
-    var scrollRequest: (index: Int, token: Int)? { layout.scrollRequest }
+    var scrollRequest: (index: Int, token: Int, page: UUID)? { layout.scrollRequest }
 
     // Encre et zones de texte
     /// Encre de chaque page, en coordonnées de page (une toile PencilKit par page).

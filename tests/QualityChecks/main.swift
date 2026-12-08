@@ -912,6 +912,12 @@ require(horizontalNotebook.totalSize == CGSize(width: 328, height: 300), "RG-85 
 require(Array(horizontalNotebook.candidates(in: CGRect(x: 140, y: 0, width: 10, height: 50))) == [1], "RG-85 visibilité")
 require(!horizontalNotebook.matches(widths: [100, 200], heights: [150, 301], horizontal: true), "RG-85 changement de taille")
 require(horizontalNotebook.frame(9) == nil, "RG-85 cadre absent")
+let viewport = CGSize(width: 120, height: 200)
+let viewOffset = CGPoint(x: 0, y: 60)
+let viewportCenter = PageLayoutIndex.viewportCenter(offset: viewOffset, viewport: viewport, occludedTop: 40, zoom: 0.5)
+require(viewportCenter == CGPoint(x: 120, y: 360), "RG-122 centre sous la barre fixe et zoom")
+require(PageLayoutIndex.viewportCenter(offset: viewOffset, viewport: viewport, occludedTop: -10, zoom: 1).y == 160, "RG-122 barre hors écran")
+require(PageLayoutIndex.viewportCenter(offset: viewOffset, viewport: viewport, occludedTop: 400, zoom: 1).y == 260, "RG-122 borne hauteur")
 
 let mediaPageA = UUID(), mediaPageB = UUID()
 var mediaResources = PageResourceCache<Int>()
