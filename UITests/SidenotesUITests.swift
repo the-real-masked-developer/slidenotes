@@ -648,7 +648,7 @@ final class SidenotesUITests: XCTestCase {
 
     private func libraryNotebookIDs() -> Set<String> {
         Set(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.notebook."))
-            .allElementsBoundByIndex.map(\.identifier))
+            .allElementsBoundByIndex.map { $0.identifier })
     }
 
     private func createExactNotebook(previousIDs: Set<String>, expected: [String], screenshot: String) {

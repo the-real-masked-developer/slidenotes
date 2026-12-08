@@ -24,7 +24,7 @@ struct MarkerMetalScene: Equatable {
 final class MarkerMetalPageCache {
     struct Snapshot {
         let scene: MarkerMetalScene
-        let images: [MarkerFactorImage]
+        let tiles: [MetalPlaneTile]
     }
     private struct Request {
         let scene: MarkerMetalScene
@@ -50,9 +50,27 @@ final class MarkerMetalPageCache {
     var gpuSubmissions: Int { renderer?.submissions ?? 0 }
     func awaitIdle() async { await worker?.value }
 
-    func currentImages(for scene: MarkerMetalScene) -> [MarkerFactorImage]? {
+    func currentTiles(for scene: MarkerMetalScene) -> [MetalPlaneTile]? {
         guard let snapshot, snapshot.scene == scene else { return nil }
-        return snapshot.images
+        return snapshot.tiles
+    }
+
+    /// Chemin de référence pour les tests de parité. La présentation Metal
+    /// utilise directement les textures et ne crée pas ces UIImage.
+    func currentImages(for scene: MarkerMetalScene) -> [MarkerFactorImage]? {
+        guard let tiles = currentTiles(for: scene) else { return nil }
+        var result: [MarkerFactorImage] = []
+        for tile in tiles {
+            if let cached = images[tile.key], cached.version == tile.version {
+                result.append(cached.image)
+            } else {
+                guard let surface = tile.resource.surface, let cg = surface.image() else { return nil }
+                let image = MarkerFactorImage(image: UIImage(cgImage: cg, scale: scene.scale, orientation: .up), rect: tile.rect)
+                images[tile.key] = (tile.version, image)
+                result.append(image)
+            }
+        }
+        return result
     }
 
     /// Une seule tâche par page, créée par les événements. Si un geste
@@ -192,27 +210,20 @@ final class MarkerMetalPageCache {
             await Task.yield()
         }
         guard request.serial == serial else { throw Failure.obsolete }
-        var result: [MarkerFactorImage] = []
+        var result: [MetalPlaneTile] = []
         result.reserveCapacity(occupied.count)
         for tile in occupied.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) {
             guard let entry = target.texture(for: address(tile)), let pixels = grid.rect(for: tile) else {
                 throw Failure.incomplete
             }
-            if let cached = images[tile], cached.version == entry.version {
-                result.append(cached.image)
-                continue
-            }
-            guard let surface = entry.resource.surface, let cg = surface.image() else { throw Failure.unavailable }
             let rect = CGRect(x: pixels.minX / scene.scale, y: pixels.minY / scene.scale,
                               width: pixels.width / scene.scale, height: pixels.height / scene.scale)
-            let image = MarkerFactorImage(image: UIImage(cgImage: cg, scale: scene.scale, orientation: .up), rect: rect)
-            images[tile] = (entry.version, image)
-            result.append(image)
+            result.append(.init(key: tile, version: entry.version, resource: entry.resource, rect: rect))
         }
         index = next
         committedPaints = request.paints
         previousScene = scene
-        snapshot = Snapshot(scene: scene, images: result)
+        snapshot = Snapshot(scene: scene, tiles: result)
     }
 
     private static func bounds(_ paint: PageMarkerSource.Paint) -> CGRect {

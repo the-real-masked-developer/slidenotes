@@ -1,0 +1,79 @@
+import Foundation
+
+/// Politique déterministe et sans horloge. Les opérations interactives
+/// passent devant la composition secondaire ; FIFO à priorité égale.
+struct RenderEnergyQueue: Sendable {
+    enum Priority: Int, Sendable { case maintenance, interactive }
+    struct Ticket: Equatable, Sendable {
+        let id: UUID
+        let priority: Priority
+    }
+    private(set) var current: Ticket?
+    private(set) var waiting: [Ticket] = []
+
+    mutating func enqueue(_ ticket: Ticket) -> Ticket? {
+        guard current?.id != ticket.id, !waiting.contains(where: { $0.id == ticket.id }) else { return nil }
+        waiting.append(ticket)
+        return startNext()
+    }
+
+    mutating func finish(_ id: UUID) -> Ticket? {
+        guard current?.id == id else { return nil }
+        current = nil
+        return startNext()
+    }
+
+    mutating func cancelWaiting(_ id: UUID) -> Bool {
+        guard let i = waiting.firstIndex(where: { $0.id == id }) else { return false }
+        waiting.remove(at: i)
+        return true
+    }
+
+    private mutating func startNext() -> Ticket? {
+        guard current == nil, !waiting.isEmpty else { return nil }
+        let i = waiting.firstIndex(where: { $0.priority == .interactive }) ?? waiting.startIndex
+        let next = waiting.remove(at: i)
+        current = next
+        return next
+    }
+}
+
+/// Admission globale, commune au compute et à la présentation. La seule
+/// relance est la remise d'un permis ou une demande explicite ; pas de
+/// timer, polling, file bloquante ou sémaphore sur MainActor.
+@MainActor
+final class RenderEnergyScheduler {
+    static let shared = RenderEnergyScheduler()
+    private var queue = RenderEnergyQueue()
+    private var continuations: [UUID: CheckedContinuation<Bool, Never>] = [:]
+
+    func acquire(_ priority: RenderEnergyQueue.Priority) async throws -> UUID {
+        try Task.checkCancellation()
+        let id = UUID()
+        let accepted = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                continuations[id] = continuation
+                grant(queue.enqueue(.init(id: id, priority: priority)))
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+        guard accepted else { throw CancellationError() }
+        if Task.isCancelled {
+            release(id)
+            throw CancellationError()
+        }
+        return id
+    }
+
+    func release(_ id: UUID) { grant(queue.finish(id)) }
+
+    private func cancel(_ id: UUID) {
+        if queue.cancelWaiting(id) { continuations.removeValue(forKey: id)?.resume(returning: false) }
+    }
+
+    private func grant(_ ticket: RenderEnergyQueue.Ticket?) {
+        guard let ticket else { return }
+        continuations.removeValue(forKey: ticket.id)?.resume(returning: true)
+    }
+}

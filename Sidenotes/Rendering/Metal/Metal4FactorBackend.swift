@@ -70,6 +70,8 @@ final class Metal4FactorBackend {
 
     func compose(_ operations: [Operation]) async throws {
         guard !operations.isEmpty else { return }
+        let permit = try await RenderEnergyScheduler.shared.acquire(.maintenance)
+        defer { RenderEnergyScheduler.shared.release(permit) }
         guard !busy else { throw Failure.busy }
         try Task.checkCancellation()
         func identity(_ texture: any MTLTexture) -> ObjectIdentifier {

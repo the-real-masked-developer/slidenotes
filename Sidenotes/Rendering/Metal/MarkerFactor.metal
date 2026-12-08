@@ -29,3 +29,22 @@ kernel void sidenotes_combine_screen_factors(
     float3 b = float3(delta.read(p).rgb);
     result.write(half4(half3(clamp(a + b - a * b, 0.0f, 1.0f)), half(1)), p);
 }
+
+// Quad sans buffer de sommets : le viewport fournit le rectangle logique.
+// Le pixel format est non-sRGB pour conserver les facteurs non linéaires.
+struct SidenotesPlaneVertex {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex SidenotesPlaneVertex sidenotes_plane_vertex(uint id [[vertex_id]]) {
+    constexpr float2 corners[] = {float2(-1, 1), float2(-1, -1), float2(1, 1), float2(1, -1)};
+    constexpr float2 uv[] = {float2(0, 0), float2(0, 1), float2(1, 0), float2(1, 1)};
+    return {float4(corners[id], 0, 1), uv[id]};
+}
+
+fragment half4 sidenotes_plane_fragment(SidenotesPlaneVertex in [[stage_in]],
+                                       texture2d<half> source [[texture(0)]]) {
+    constexpr sampler filtering(coord::normalized, address::clamp_to_edge, filter::linear);
+    return source.sample(filtering, in.uv);
+}

@@ -1076,3 +1076,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Migration Metal 4 : option expérimentale dans Réglages > Pages pour comparer le surlignage incrémental et le rendu natif. Désactivée par défaut avant validation sur iPad, avec repli automatique. Aucun changement de carnet.
 
 - Validation Metal : le rendu natif désactivé ne crée pas de ressources Metal ; tests de révision, réutilisation des tuiles et budget ajoutés (candidat non livré).
+
+- Migration Metal 4 (non livrée) : ordonnanceur global des travaux graphiques et préparation de la présentation directe des annotations. Le rendu de référence reste disponible.
