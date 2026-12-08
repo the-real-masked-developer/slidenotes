@@ -67,9 +67,9 @@ struct DirectCaptureOutbox {
         let fm = FileManager.default
         let dir = folder(target)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let all = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey])
+        guard let all = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else { throw DirectCaptureError.storage }
         var bytes = 0, count = 0
-        while let url = all?.nextObject() as? URL {
+        while let url = all.nextObject() as? URL {
             guard url.pathExtension == "photo" else { continue }
             bytes += (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
             count += 1

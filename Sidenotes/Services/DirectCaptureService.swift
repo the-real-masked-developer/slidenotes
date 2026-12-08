@@ -29,6 +29,8 @@ final class DirectCaptureService {
     private(set) var pendingCount = 0
     private(set) var deliveredCount = 0
     private(set) var captureError: String?
+    private(set) var hasUnsavedCapture = false
+    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, data: Data, autoCrop: Bool)?
     @ObservationIgnored private var pairAnswer: Bool?
     @ObservationIgnored private var destinationAnswer: Bool?
     @ObservationIgnored private var browser: NWBrowser?
@@ -92,7 +94,10 @@ final class DirectCaptureService {
                     guard let self, self.generation == run, self.channel == nil else { connection.cancel(); return }
                     let ch = DirectCaptureChannel(connection, client: false)
                     self.channel = ch
-                    self.task = Task { [weak self] in await self?.serve(ch, generation: run) }
+                    self.task = Task { [weak self] in
+                        guard let self else { return }
+                        await self.serve(ch, generation: run)
+                    }
                 }
             }
             listener = l
@@ -143,7 +148,7 @@ final class DirectCaptureService {
     }
 
     func select(_ peer: Peer) {
-        guard pendingCount == 0 || destination?.device == peer.id else {
+        guard !hasUnsavedCapture, pendingCount == 0 || destination?.device == peer.id else {
             captureError = "Les photos en attente doivent d'abord rejoindre leur carnet."; return
         }
         stopConnection()
@@ -152,11 +157,13 @@ final class DirectCaptureService {
         connect(peer)
     }
     func forget(_ peer: Peer) {
-        guard pendingCount == 0 else { captureError = "Des photos attendent encore cet appareil."; return }
+        guard !hasUnsavedCapture, pendingCount == 0 || destination?.device == peer.id else {
+            captureError = "Les photos en attente doivent rester associées à leur appareil."; return
+        }
         stopConnection()
         _ = Keychain.setData(nil, for: keyName(peer.id))
         if selectedPeer == peer.id { selectedPeer = nil }
-        if destination?.device == peer.id {
+        if destination?.device == peer.id && pendingCount == 0 {
             destination = nil; UserDefaults.standard.removeObject(forKey: Self.targetKey)
         }
         status = "Jumelage oublié"
@@ -177,7 +184,10 @@ final class DirectCaptureService {
         let run = generation
         let ch = DirectCaptureChannel(NWConnection(to: peer.endpoint, using: parameters()), client: true)
         channel = ch; status = "Connexion à " + peer.label
-        task = Task { [weak self] in await self?.sendLoop(ch, peer: peer, generation: run) }
+        task = Task { [weak self] in
+            guard let self else { return }
+            await self.sendLoop(ch, peer: peer, generation: run)
+        }
     }
     private func tryReconnect() {
         guard channel == nil, browser != nil, let id = selectedPeer,
@@ -239,7 +249,7 @@ final class DirectCaptureService {
         if destination?.sameDestination(as: target) == true {
             destination = target; remember(target); refreshCount(); return
         }
-        guard pendingCount == 0 else { throw DirectCaptureError.destination }
+        guard pendingCount == 0, !hasUnsavedCapture else { throw DirectCaptureError.destination }
         destinationAnswer = nil; offeredDestination = target
         let until = ProcessInfo.processInfo.systemUptime + 60
         while destinationAnswer == nil && ProcessInfo.processInfo.systemUptime < until {
@@ -254,14 +264,25 @@ final class DirectCaptureService {
     /// Ne confirme la capture qu'après écriture de la file locale.
     @discardableResult
     func enqueue(_ data: Data, autoCrop: Bool) -> Bool {
-        guard let target = destination else { captureError = "Choisis un carnet de destination."; return false }
+        guard unsaved == nil, let target = destination else { captureError = "Choisis un carnet de destination ou réessaie la photo en attente."; return false }
+        unsaved = (target, data, autoCrop); hasUnsavedCapture = true
+        return retryUnsavedCapture()
+    }
+    @discardableResult
+    func retryUnsavedCapture() -> Bool {
+        guard let item = unsaved else { return true }
         do {
-            let photo = try DirectCapturePhoto(notebook: target.notebook, autoCrop: autoCrop, data: data)
-            try outbox.append(photo, to: target)
+            let photo = try DirectCapturePhoto(notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data)
+            try outbox.append(photo, to: item.target)
+            unsaved = nil; hasUnsavedCapture = false; captureError = nil
             refreshCount()
             return true
-        } catch { captureError = error.localizedDescription; return false }
+        } catch {
+            captureError = error.localizedDescription
+            return false
+        }
     }
+    func abandonUnsavedCapture() { unsaved = nil; hasUnsavedCapture = false; captureError = nil }
     private func refreshCount() {
         guard let destination else { pendingCount = 0; return }
         do { pendingCount = try outbox.pending(destination).count }
@@ -370,6 +391,10 @@ final class DirectCaptureService {
             guard try await ch.receive(DirectCaptureMessage.self).kind == "confirm" else { throw DirectCaptureError.refused }
             try ensure(ch, run: run)
             if stored == nil && !Keychain.setData(keys.pair, for: keyName(hello.device)) { throw DirectCaptureError.storage }
+            if let raw = UserDefaults.standard.string(forKey: "capture.direct.lastSender"),
+               let old = UUID(uuidString: raw), old != hello.device {
+                _ = Keychain.setData(nil, for: keyName(old))
+            }
             UserDefaults.standard.set(hello.device.uuidString, forKey: "capture.direct.lastSender")
             try await ch.send(DirectCaptureMessage(kind: "ready", target: target))
             connected = true; status = "iPhone connecté"
@@ -377,6 +402,7 @@ final class DirectCaptureService {
                 try ensure(ch, run: run)
                 timeout(ch, seconds: 120)
                 let message = try await ch.receive(DirectCaptureMessage.self)
+                try ensure(ch, run: run)
                 if message.kind == "ping" { try await ch.send(DirectCaptureMessage(kind: "pong")); continue }
                 guard message.kind == "photo", let photo = message.photo, photo.valid(for: target.notebook),
                       receiver === model, model.docID == target.notebook, model.lectureTemplate != nil else { throw DirectCaptureError.destination }
@@ -395,7 +421,14 @@ final class DirectCaptureService {
                 status = ok ? "iPhone connecté" : "Photo en attente d'enregistrement"
             }
         } catch {
-            if channel === ch && generation == run { captureError = error.localizedDescription }
+            if channel === ch && generation == run {
+                if let failure = error as? DirectCaptureError {
+                    switch failure {
+                    case .invalid, .refused, .storage: captureError = error.localizedDescription
+                    default: break
+                    }
+                }
+            }
         }
     }
 }

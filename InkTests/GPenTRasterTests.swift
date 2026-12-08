@@ -6,45 +6,6 @@ import Observation
 @testable import Sidenotes
 
 final class GPenTRasterTests: XCTestCase {
-    /// Trois gestes distincts sur la même plume, avec sérialisation entre les gestes.
-    @MainActor
-    func testRG123SuccessivePartialErasureOfSameFountainStroke() throws {
-        var samples: [(CGPoint, TimeInterval, CGFloat)] = []
-        for i in 0...100 {
-            samples.append((CGPoint(x: CGFloat(20 + i * 2), y: 30), Double(i) * 0.01, 4))
-        }
-        let stroke = GPenTEngine.makeStroke(type: .fountainPen, color: .black, samples: samples, created: Date())
-        var drawing = try PKDrawing(data: PKDrawing(strokes: [stroke]).dataRepresentation())
-        let source = PageMarkerSource()
-        source.setDrawing(drawing)
-        let area = CGRect(x: 0, y: 0, width: 240, height: 60)
-        let cuts = [65, 125, 185]
-        var erased: [Int] = []
-        for x in cuts {
-            let coverage = InkEraser.coverage([CGPoint(x: CGFloat(x), y: 30)], width: 16)
-            source.setErasure(coverage)
-            let previousRaster = try XCTUnwrap(source.writingRaster?.image)
-            let next = InkEraser.erase(drawing, coverage: coverage, partial: true)
-            XCTAssertTrue(next.changed, "Découpe successive à x=\(x)")
-            XCTAssertFalse(EditorInkEquality.same(drawing, next.drawing))
-            source.commitErasure(next.drawing)
-            XCTAssertNil(source.erasure)
-            XCTAssertFalse(source.writingRaster?.image === previousRaster)
-            XCTAssertTrue(source.matchesCommittedDrawing(next.drawing))
-            drawing = try PKDrawing(data: next.drawing.dataRepresentation())
-            XCTAssertEqual(drawing.strokes.count, 1)
-            erased.append(x)
-            let image = drawing.image(from: area, scale: 1)
-            for hole in erased { XCTAssertLessThan(try pixel(image, x: hole)[3], 0.03) }
-            XCTAssertGreaterThan(try pixel(image, x: 35)[3], 0.5)
-            XCTAssertGreaterThan(try pixel(image, x: 210)[3], 0.5)
-            source.setDrawing(drawing)
-        }
-        let repeated = InkEraser.coverage([CGPoint(x: 125, y: 30)], width: 10)
-        XCTAssertFalse(InkEraser.erase(drawing, coverage: repeated, partial: true).changed)
-    }
-
-
     @MainActor
     func testRG117CompositeObservationOnlyChangesAtTransitions() {
         let source = PageMarkerSource()
@@ -641,6 +602,46 @@ final class KeyboardPageMarginTests: XCTestCase {
 
 
 final class PageCompositionTests: XCTestCase {
+    /// Trois gestes distincts sur la même plume, avec sérialisation entre les gestes.
+    @MainActor
+    func testRG123SuccessivePartialErasureOfSameFountainStroke() throws {
+        var samples: [(CGPoint, TimeInterval, CGFloat)] = []
+        for i in 0...100 {
+            samples.append((CGPoint(x: CGFloat(20 + i * 2), y: 30), Double(i) * 0.01, 4))
+        }
+        let stroke = GPenTEngine.makeStroke(type: .fountainPen, color: .black, samples: samples, created: Date())
+        var drawing = try PKDrawing(data: PKDrawing(strokes: [stroke]).dataRepresentation())
+        let source = PageMarkerSource()
+        source.setDrawing(drawing)
+        let area = CGRect(x: 0, y: 0, width: 240, height: 60)
+        let cuts = [65, 125, 185]
+        var erased: [Int] = []
+        for x in cuts {
+            let coverage = InkEraser.coverage([CGPoint(x: CGFloat(x), y: 30)], width: 16)
+            source.setErasure(coverage)
+            let previousRaster = try XCTUnwrap(source.writingRaster?.image)
+            let next = InkEraser.erase(drawing, coverage: coverage, partial: true)
+            XCTAssertTrue(next.changed, "Découpe successive à x=\(x)")
+            XCTAssertFalse(EditorInkEquality.same(drawing, next.drawing))
+            source.commitErasure(next.drawing)
+            XCTAssertNil(source.erasure)
+            XCTAssertFalse(source.writingRaster?.image === previousRaster)
+            XCTAssertTrue(source.matchesCommittedDrawing(next.drawing))
+            drawing = try PKDrawing(data: next.drawing.dataRepresentation())
+            XCTAssertEqual(drawing.strokes.count, 1)
+            erased.append(x)
+            let image = drawing.image(from: area, scale: 1)
+            for hole in erased { XCTAssertLessThan(try pixel(image, x: hole)[3], 0.03) }
+            XCTAssertGreaterThan(try pixel(image, x: 35)[3], 0.5)
+            XCTAssertGreaterThan(try pixel(image, x: 210)[3], 0.5)
+            source.setDrawing(drawing)
+        }
+        let repeated = InkEraser.coverage([CGPoint(x: 125, y: 30)], width: 10)
+        XCTAssertFalse(InkEraser.erase(drawing, coverage: repeated, partial: true).changed)
+    }
+
+
+
     @MainActor
     func testReviewMediaCommitPreflightAndPublicationBoundary() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

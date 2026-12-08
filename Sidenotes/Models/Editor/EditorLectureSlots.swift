@@ -105,8 +105,9 @@ extension NotebookEditorModel {
     /// Nouvelle diapo dans le cadre réservé : fichiers écrits, photo posée, texte lu ensuite (pour l'IA et la recherche).
     @discardableResult
     func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
-                             afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil) async -> Bool {
-        let id = UUID()
+                             afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil,
+                             directPhoto: DirectCapturePhoto? = nil) async -> Bool {
+        let id = directPhoto?.id ?? UUID()
         do {
             guard let template = slide(reserved.page)?.lecture,
                   template.frames.slots.indices.contains(reserved.slot),
@@ -114,6 +115,9 @@ extension NotebookEditorModel {
                   !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot })
             else { throw CocoaError(.fileWriteUnknown) }
             try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.9), id: id)
+            if directPhoto != nil {
+                guard await waitForDirectCaptureIdle(), lectureTemplate != nil else { throw CocoaError(.userCancelled) }
+            }
             guard slide(reserved.page)?.lecture == template,
                   reservedSlots[reserved.page]?.contains(reserved.slot) == true,
                   !(pagePhotos[reserved.page] ?? []).contains(where: { $0.slot == reserved.slot }),
@@ -133,6 +137,17 @@ extension NotebookEditorModel {
         pendingOCR.insert(id)
         commit()
         relayout()
+        if let directPhoto {
+            // Le réseau n'impose jamais de déplacement de la page affichée.
+            // La photo est confirmée uniquement après la persistance du modèle.
+            let saved = await confirmDirectPhotoPersistence(directPhoto)
+            Task { [weak self] in
+                guard let self else { return }
+                await self.recognizeText(of: id, image: cropped)
+                self.scheduleSave()
+            }
+            return saved
+        }
         if let i = indexOfPage(reserved.page) { scrollTo(i) }
         saveNow()                                          // l'autre appareil la reçoit au plus vite
         afterPlaced?()
@@ -140,6 +155,49 @@ extension NotebookEditorModel {
         await recognizeText(of: id, image: cropped)
         saveNow()
         return true
+    }
+
+    /// Une photo distante n'interrompt pas un geste Pencil/lasso/tableau.
+    /// Si le carnet reste occupé, l'émetteur garde la photo et réessaie.
+    func waitForDirectCaptureIdle() async -> Bool {
+        let until = ProcessInfo.processInfo.systemUptime + 12
+        while !Task.isCancelled {
+            guard !inkReadBlocked, !store.newerFormat.contains(docID),
+                  let doc = document, doc.deletedAt == nil, lectureTemplate != nil,
+                  DirectCaptureService.shared.receiverDoc == docID else { return false }
+            if inkGestureActive?() != true && !objectDragging && selection == nil && activeTextView?.isFirstResponder != true {
+                return true
+            }
+            if ProcessInfo.processInfo.systemUptime >= until { return false }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return false
+    }
+
+    private func confirmDirectPhotoPersistence(_ photo: DirectCapturePhoto) async -> Bool {
+        guard await waitForDirectCaptureIdle() else { return false }
+        let saved = await saveNowOffMain()
+        return saved && !store.hasPendingWrites(for: docID) &&
+            document?.slides.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) == true
+    }
+
+    /// UUID réseau = UUID de la photo : une retransmission après interruption
+    /// entre écriture et ACK ne peut pas créer un deuxième cadre.
+    func receiveDirectLecturePhoto(_ photo: DirectCapturePhoto) async -> Bool {
+        guard photo.valid(for: docID), await waitForDirectCaptureIdle() else { return false }
+        if document?.slides.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) == true ||
+            pageIDs.contains(where: { pagePhotos[$0]?.contains(where: { $0.id == photo.id }) == true }) {
+            // Refuser une collision d'UUID avec un original différent.
+            let original = store.paths.photoOriginal(docID, photo.id)
+            guard let digest = try? await StorageIOWorker.perform({ ShareCrypto.sha256(try Data(contentsOf: original)) }),
+                  ShareCrypto.same(digest, photo.digest) else { return false }
+            return await confirmDirectPhotoPersistence(photo)
+        }
+        let enhance = SettingsKeys.enhanceByDefault
+        guard let result = await EditorCaptureController.prepare(data: photo.data, autoCrop: photo.autoCrop, enhance: enhance),
+              await waitForDirectCaptureIdle(), let reserved = reserveLectureSlot() else { return false }
+        return await placeInSlot(reserved, data: photo.data, cropped: result.1, quad: result.0,
+                                 enhance: enhance, directPhoto: photo)
     }
 
     /// Photos validées dans la galerie : insertion strictement dans l'ordre, une à la fois.
