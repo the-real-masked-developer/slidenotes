@@ -125,7 +125,7 @@ struct NotebookCanvas: UIViewRepresentable {
         model.onObjectDrag = { [weak scroll] on in scroll?.panGestureRecognizer.isEnabled = !on }
         model.inkGestureActive = { [weak c] in
             guard let c else { return false }
-            func active(_ recognizer: UIGestureRecognizer) -> Bool {
+            @MainActor func active(_ recognizer: UIGestureRecognizer) -> Bool {
                 recognizer.state == .began || recognizer.state == .changed
             }
             return active(c.gpen.gesture) || active(c.eraserGesture) || c.cells.values.contains {

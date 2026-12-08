@@ -4,7 +4,7 @@ import UIKit
 import os
 
 /// Quadrilatère en coordonnées normalisées (0...1), origine en haut à gauche.
-struct Quad: Codable, Equatable {
+struct Quad: Codable, Equatable, Sendable {
     var topLeft: CGPoint
     var topRight: CGPoint
     var bottomRight: CGPoint

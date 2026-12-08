@@ -68,6 +68,7 @@ enum GalleryAccess {
 }
 
 /// Prévient quand la galerie change (photo prise, accès limité modifié) pour rafraîchir la grille.
+@MainActor
 final class GalleryObserver: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
     @Published var tick = 0
     private var registered = false
@@ -80,8 +81,8 @@ final class GalleryObserver: NSObject, ObservableObject, PHPhotoLibraryChangeObs
 
     deinit { if registered { PHPhotoLibrary.shared().unregisterChangeObserver(self) } }
 
-    func photoLibraryDidChange(_ changeInstance: PHChange) {
-        DispatchQueue.main.async { self.tick += 1 }
+    nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
+        Task { @MainActor [weak self] in self?.tick += 1 }
     }
 }
 

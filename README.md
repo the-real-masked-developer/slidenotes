@@ -1066,3 +1066,5 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 Correction des frontières de concurrence des caches, de l'export et des menus, sans modification volontaire des carnets ou de l'interface. Compilation et tests à confirmer sur GitHub.
 
 Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compatibles. Le moteur visible reste inchangé pendant la migration.
+
+- Migration Swift 6 (candidat non livré) : séparation de la caméra matérielle et de l'interface, correction des notifications de galerie. Validation iPad nécessaire.

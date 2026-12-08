@@ -3,6 +3,7 @@ import UIKit
 import Vision
 import CoreMotion
 
+@MainActor
 final class CameraService: NSObject, ObservableObject {
     @Published var authorized: Bool?
     @Published var livePoints: [CGPoint]?          // coins détectés, en coordonnées de l'aperçu
@@ -12,35 +13,40 @@ final class CameraService: NSObject, ObservableObject {
     @Published var autoCapture = false
 
     var onPhoto: ((Data) -> Void)?
-    var detectionPaused = false
+    var detectionPaused = false { didSet { updateAnalysis() } }
     /// Mode cours : capture chaque NOUVELLE diapo toute seule (une diapo déjà prise n'est pas reprise),
     /// avec des analyses espacées pour économiser la batterie.
-    var continuous = false
-    private let sigLock = NSLock()
-    private var slideBox: CGRect?                // zone de la diapo suivie (repère du capteur), lue par l'analyse vidéo
-    private var currentSignature: [UInt8]?       // empreinte de la diapo visée (dernière analyse)
-    private var shotSignature: [UInt8]?          // empreinte de la dernière diapo prise
-
-    let session = AVCaptureSession()
-    private let sessionQueue = DispatchQueue(label: "sidenotes.session")
-    private let videoQueue = DispatchQueue(label: "sidenotes.video")
-    private let photoOutput = AVCapturePhotoOutput()
-    private let videoOutput = AVCaptureVideoDataOutput()
-    private var device: AVCaptureDevice?
-    private var configured = false
+    var continuous = false { didSet { updateAnalysis() } }
+    private var shotSignature: [UInt8]?
+    private lazy var pipeline = CameraCapturePipeline(
+        onReady: { [weak self] generation, limits in
+            guard let self, self.wantsSession, self.sessionGeneration == generation else { return }
+            self.zoomLimits = limits
+            self.setupRotationIfPossible()
+        },
+        onFrame: { [weak self] generation, epoch, candidates in
+            guard let self, self.pipeline.accepts(generation: generation, epoch: epoch) else { return }
+            self.handleLive(candidates)
+        },
+        onPhoto: { [weak self] request, data in self?.completeCapture(id: request, data: data) }
+    )
+    var session: AVCaptureSession { pipeline.session }
+    private var zoomLimits: CameraCapturePipeline.ZoomLimits?
+    private func updateAnalysis() {
+        pipeline.setAnalysis(generation: sessionGeneration,
+                             paused: detectionPaused || !wantsSession, continuous: continuous)
+    }
     // Les entrées de cycle de vie et le résultat photo sont traités sur le fil principal.
     private var wantsSession = false
     private var sessionGeneration: UInt64 = 0
-    private var activePhotoID: Int64?
+    private var activePhotoID: UUID?
     // Une diapo n'est reconnue comme prise qu'après remise d'une photo valide.
     private var pendingShotSignature: [UInt8]?
-    private var wideFactor: CGFloat = 1
 
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
 
-    private var lastDetection: CFTimeInterval = 0
     private var lastExposureUpdate: CFTimeInterval = 0
     private var lastAutoShot: CFTimeInterval = 0
 
@@ -70,8 +76,8 @@ final class CameraService: NSObject, ObservableObject {
         wantsSession = true
         detectionPaused = false
         resetTracking()
-        sigLock.lock(); currentSignature = nil; slideBox = nil; sigLock.unlock()
         sessionGeneration &+= 1
+        updateAnalysis()
         let generation = sessionGeneration
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
@@ -98,7 +104,7 @@ final class CameraService: NSObject, ObservableObject {
         pendingShotSignature = nil
         isCapturing = false
         motion.stopGyroUpdates()
-        sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
+        pipeline.stop()
     }
 
     /// Le téléphone tourne-t-il (main qui bouge, on vise) ? Pas de capture automatique pendant ce temps.
@@ -112,71 +118,19 @@ final class CameraService: NSObject, ObservableObject {
             motion.gyroUpdateInterval = 1.0 / 30
             motion.startGyroUpdates()
         }
-        sessionQueue.async {
-            if !self.configured { self.configure() }
-            if !self.session.isRunning { self.session.startRunning() }
-        }
-    }
-
-    private func configure() {
-        session.beginConfiguration()
-        session.sessionPreset = .photo
-
-        // Caméra virtuelle multi-objectifs : bascule seule vers le téléobjectif quand on zoome.
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
-            mediaType: .video, position: .back)
-        guard let device = discovery.devices.first,
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else {
-            session.commitConfiguration()
-            return
-        }
-        self.device = device
-        session.addInput(input)
-
-        if device.deviceType == .builtInTripleCamera || device.deviceType == .builtInDualWideCamera {
-            wideFactor = device.virtualDeviceSwitchOverVideoZoomFactors.first.map { CGFloat(truncating: $0) } ?? 1
-        }
-
-        if (try? device.lockForConfiguration()) != nil {
-            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
-            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
-            device.isSubjectAreaChangeMonitoringEnabled = true
-            // Écran de projection lumineux dans une salle sombre : on sous-expose légèrement.
-            device.setExposureTargetBias(-0.3, completionHandler: nil)
-            device.videoZoomFactor = wideFactor
-            device.unlockForConfiguration()
-        }
-
-        if session.canAddOutput(photoOutput) {
-            session.addOutput(photoOutput)
-            photoOutput.maxPhotoQualityPrioritization = .quality
-            let dims = device.activeFormat.supportedMaxPhotoDimensions
-                .filter { Int($0.width) * Int($0.height) <= 13_000_000 }
-            if let best = dims.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
-                photoOutput.maxPhotoDimensions = best
-            }
-        }
-
-        videoOutput.alwaysDiscardsLateVideoFrames = true
-        videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
-        videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
-        if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
-
-        session.commitConfiguration()
-        configured = true
-        DispatchQueue.main.async { self.setupRotationIfPossible() }
+        pipeline.start(generation: sessionGeneration)
     }
 
     private func setupRotationIfPossible() {
-        guard rotationCoordinator == nil, let device, let layer = previewLayer else { return }
+        guard rotationCoordinator == nil, zoomLimits != nil, let layer = previewLayer,
+              let device = session.inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         rotationCoordinator = coordinator
         layer.connection?.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
         rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] c, _ in
-            DispatchQueue.main.async {
-                self?.previewLayer?.connection?.videoRotationAngle = c.videoRotationAngleForHorizonLevelPreview
+            let angle = c.videoRotationAngleForHorizonLevelPreview
+            Task { @MainActor [weak self] in
+                self?.previewLayer?.connection?.videoRotationAngle = angle
             }
         }
     }
@@ -184,46 +138,20 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Actions
 
     func capture() {
-        guard wantsSession, !isCapturing, configured else { return }
-        let settings = AVCapturePhotoSettings()
-        let id = settings.uniqueID
+        guard wantsSession, !isCapturing, zoomLimits != nil else { return }
+        let id = UUID()
         activePhotoID = id
-        if continuous {
-            sigLock.lock(); pendingShotSignature = currentSignature; sigLock.unlock()
-        } else { pendingShotSignature = nil }
+        pendingShotSignature = continuous ? pipeline.currentSignature() : nil
         isCapturing = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        // Orientation physique du téléphone (fonctionne même si l'interface est bloquée en portrait).
         let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
-        sessionQueue.async {
-            guard self.session.isRunning, let connection = self.photoOutput.connection(with: .video), connection.isActive else {
-                DispatchQueue.main.async { self.completeCapture(id: id, data: nil) }
-                return
-            }
-            if let conn = self.photoOutput.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
-                conn.videoRotationAngle = angle
-            }
-            settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
-            settings.photoQualityPrioritization = .balanced
-            // Flash : désactivé par défaut (il se reflète sur l'écran de projection).
-            let raw = UserDefaults.standard.integer(forKey: SettingsKeys.flashMode)
-            let mode = AVCaptureDevice.FlashMode(rawValue: raw) ?? .off
-            settings.flashMode = self.photoOutput.supportedFlashModes.contains(mode) ? mode : .off
-            self.photoOutput.capturePhoto(with: settings, delegate: self)
-        }
+        pipeline.capture(request: id, angle: angle, flashRaw: UserDefaults.standard.integer(forKey: SettingsKeys.flashMode))
     }
 
     func setZoom(_ display: CGFloat) {
-        guard let device else { return }
-        let target = display * wideFactor
-        let maxZ = min(device.maxAvailableVideoZoomFactor, wideFactor * 15)
-        let clamped = max(device.minAvailableVideoZoomFactor, min(target, maxZ))
-        sessionQueue.async {
-            guard (try? device.lockForConfiguration()) != nil else { return }
-            device.videoZoomFactor = clamped
-            device.unlockForConfiguration()
-        }
-        zoom = clamped / wideFactor
+        guard let zoomLimits else { return }
+        zoom = zoomLimits.clamp(display)
+        pipeline.setZoom(zoom)
     }
 
     func focus(at layerPoint: CGPoint) {
@@ -238,19 +166,7 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     private func setPointOfInterest(_ p: CGPoint, focus: Bool) {
-        guard let device else { return }
-        sessionQueue.async {
-            guard (try? device.lockForConfiguration()) != nil else { return }
-            if focus, device.isFocusPointOfInterestSupported {
-                device.focusPointOfInterest = p
-                device.focusMode = .continuousAutoFocus
-            }
-            if device.isExposurePointOfInterestSupported {
-                device.exposurePointOfInterest = p
-                device.exposureMode = .continuousAutoExposure
-            }
-            device.unlockForConfiguration()
-        }
+        pipeline.setPointOfInterest(p, focus: focus)
     }
 
     // MARK: Détection live
@@ -309,14 +225,12 @@ final class CameraService: NSObject, ObservableObject {
             let xs = shown.points.map(\.x), ys = shown.points.map(\.y)
             let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 1) - (xs.min() ?? 0),
                              height: (ys.max() ?? 1) - (ys.min() ?? 0))
-            sigLock.lock(); slideBox = box; sigLock.unlock()
+            pipeline.setBox(box)
         }
         if autoCapture, stability >= 1, !isCapturing, now - lastAutoShot > 2.5 {
             if continuous {
                 // Mode cours : seulement si la diapo a changé depuis la dernière prise.
-                sigLock.lock()
-                let current = currentSignature, previous = shotSignature
-                sigLock.unlock()
+                let current = pipeline.currentSignature(), previous = shotSignature
                 guard let current else { return }
                 if let previous, !SlideChange.differs(current, previous) {
                     lastAutoShot = now                  // même diapo : on revérifie un peu plus tard
@@ -329,74 +243,15 @@ final class CameraService: NSObject, ObservableObject {
             capture()
         }
     }
-}
 
-extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard !detectionPaused else { return }
-        let now = CACurrentMediaTime()
-        // ≈ 15 analyses/s ; 8/s en mode Économie d'énergie ; 4/s en mode cours (la caméra tourne longtemps).
-        let interval = continuous ? 0.25 : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
-        guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        lastDetection = now
-        if continuous {
-            sigLock.lock(); let box = slideBox; sigLock.unlock()
-            if let box, let sig = Self.signature(buffer, box: box) {
-                sigLock.lock(); currentSignature = sig; sigLock.unlock()
-            }
-        }
-        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
-        DispatchQueue.main.async { self.handleLive(candidates) }
-    }
-}
-
-extension CameraService {
-    /// Empreinte de la diapo : luminosité moyenne de 24 × 16 cases dans sa zone (plan de luminance de l'image).
-    static func signature(_ buffer: CVPixelBuffer, box: CGRect) -> [UInt8]? {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard CVPixelBufferGetPlaneCount(buffer) > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
-        let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
-        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-        guard w > 8, h > 8 else { return nil }
-        let px = base.assumingMemoryBound(to: UInt8.self)
-        let x0 = max(0, min(w - 2, Int(box.minX * CGFloat(w)))), x1 = max(x0 + 1, min(w - 1, Int(box.maxX * CGFloat(w))))
-        let y0 = max(0, min(h - 2, Int(box.minY * CGFloat(h)))), y1 = max(y0 + 1, min(h - 1, Int(box.maxY * CGFloat(h))))
-        let gx = 24, gy = 16
-        var out = [UInt8](repeating: 0, count: gx * gy)
-        for j in 0..<gy {
-            for i in 0..<gx {
-                let cx = x0 + (2 * i + 1) * (x1 - x0) / (2 * gx)
-                let cy = y0 + (2 * j + 1) * (y1 - y0) / (2 * gy)
-                var sum = 0, n = 0
-                for dy in -1...1 {
-                    for dx in -1...1 {
-                        let x = min(max(cx + dx * 2, 0), w - 1), y = min(max(cy + dy * 2, 0), h - 1)
-                        sum += Int(px[y * row + x]); n += 1
-                    }
-                }
-                out[j * gx + i] = UInt8(sum / n)
-            }
-        }
-        return out
-    }
-}
-
-extension CameraService: AVCapturePhotoCaptureDelegate {
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let data = error == nil ? photo.fileDataRepresentation() : nil
-        let id = photo.resolvedSettings.uniqueID
-        DispatchQueue.main.async { self.completeCapture(id: id, data: data) }
-    }
-
-    private func completeCapture(id: Int64, data: Data?) {
+    private func completeCapture(id: UUID, data: Data?) {
         guard wantsSession, activePhotoID == id else { return }
         activePhotoID = nil
         // Le résultat est remis avant le signal de fin, pour que Terminer
         // ne ferme pas une session dont la dernière photo n'est pas encore remise.
         if let data {
             if let signature = pendingShotSignature {
-                sigLock.lock(); shotSignature = signature; sigLock.unlock()
+                shotSignature = signature
             }
             onPhoto?(data)
         }

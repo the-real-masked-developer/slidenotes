@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import GameController
 
 // MARK: - Mode cours : réglages

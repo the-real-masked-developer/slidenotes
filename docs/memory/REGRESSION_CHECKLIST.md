@@ -196,3 +196,5 @@
 - M02 : invalider anciennes/nouvelles empreintes, version exacte, aucune soumission GPU au repos, une commande en vol, éliminer caches invisibles et anciens résultats ; reconstruction canonique après gomme/undo/éviction, équivalence clair/sombre et Pencil physique. Aucun backend visible activé avant tests de parité.
 
 - M03 : caches UI isolés, export transféré sans cache partagé, contrôles médias inchangés, annulation, menus iPad sur MainActor, mêmes seuils du cache de mesures. Les contrôles Metal 4 physiques ne sont pas remplacés par des assertions simulateur ; conserver tous les tests historiques et Swift 6 complet.
+
+- M03.3 : caméra auto/manuelle, démarrage/stop rapide, changement d'autorisation, verrouillage/reprise, capture tardive, galerie ouverte/fermée, rotation/zoom/focus, nouvelle diapo après échec, déduplication et ACK. Vérifier que Vision reste hors MainActor et cadence inchangée.
