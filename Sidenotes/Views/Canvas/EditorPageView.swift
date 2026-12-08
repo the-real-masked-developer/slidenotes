@@ -142,7 +142,17 @@ struct EditorPageView: View {
 private struct PageCompositedInk: View {
     let source: PageMarkerSource
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        #if !targetEnvironment(simulator)
+        if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
+            MetalInkOverlay(source: source)
+        } else { native }
+        #else
+        native
+        #endif
+    }
+
+    private var native: some View {
         ErasableInkLayer(erasure: source.erasure) {
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -159,13 +169,9 @@ private struct PageCompositedMarkers: View {
     let source: PageMarkerSource
     let pageID: UUID
     let dark: Bool
-    #if !targetEnvironment(simulator)
-    @AppStorage("render.metal4.experimental") private var metalEnabled = false
-    #endif
-
     @ViewBuilder var body: some View {
         #if !targetEnvironment(simulator)
-        if metalEnabled, #available(iOS 26.0, macCatalyst 26.0, *) {
+        if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
             MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
         } else {
             nativeOverlay

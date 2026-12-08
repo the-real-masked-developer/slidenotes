@@ -1080,3 +1080,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Migration Metal 4 (non livrée) : ordonnanceur global des travaux graphiques et préparation de la présentation directe des annotations. Le rendu de référence reste disponible.
 
 - Migration Metal 4 (non livrée) : gestionnaire commun des textures d'encre, de surlignage et de masque ; compositor direct préparé pour validation.
+
+- Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur normal est le réglage par défaut ; le chemin Metal compose encre, masque et surlignages validés et revient au rendu natif si nécessaire. Candidat non livré, à valider sur iPad.

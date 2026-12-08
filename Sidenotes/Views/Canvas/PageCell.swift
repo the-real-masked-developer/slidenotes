@@ -46,7 +46,15 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     var isPreparingNativeInk: Bool { pendingNativeInk != nil }
 
     init(model: NotebookEditorModel, pageID: UUID) {
-        let source = PageMarkerSource()
+        #if !targetEnvironment(simulator)
+        let useMetal: Bool
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            useMetal = UserDefaults.standard.bool(forKey: "render.metal4.experimental") && MetalAnnotationCompositor.shared != nil
+        } else { useMetal = false }
+        #else
+        let useMetal = false
+        #endif
+        let source = PageMarkerSource(experimentalMetal: useMetal)
         markerSource = source
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source))
         frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID))
@@ -151,7 +159,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
               model?.inkGestureActive?() != true,
               markerSource.matchesCommittedDrawing(drawing) else { return }
         // Avec des surligneurs, la composition reste le moteur normal.
-        if markerSource.committedCount > 0 {
+        if markerSource.committedCount > 0 || markerSource.experimentalMetal {
             cancelNativeInkHandoff()
             markerSource.releaseObjectErasePresentation()
             return

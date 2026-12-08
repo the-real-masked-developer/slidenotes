@@ -1,0 +1,308 @@
+#if !targetEnvironment(simulator)
+import SwiftUI
+import Metal
+import QuartzCore
+import Combine
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+struct MetalPlaneRequest {
+    enum Kind: Int, Sendable { case ink, multiply, screen }
+    enum Input {
+        case raster(PageInkRaster)
+        case tile(MetalPlaneTile)
+
+        var identity: ObjectIdentifier {
+            switch self {
+            case .raster(let raster): return ObjectIdentifier(raster.image)
+            case .tile(let tile): return ObjectIdentifier(tile.resource.texture)
+            }
+        }
+        var rect: CGRect {
+            switch self {
+            case .raster(let raster): return raster.rect
+            case .tile(let tile): return tile.rect
+            }
+        }
+    }
+
+    struct ItemKey: Equatable, Sendable {
+        let identity: ObjectIdentifier
+        let rect: CGRect
+    }
+    struct Key: Equatable, Sendable {
+        let kind: Kind
+        let size: CGSize
+        let scale: CGFloat
+        let items: [ItemKey]
+        let mask: ObjectIdentifier?
+    }
+
+    let kind: Kind
+    let size: CGSize
+    let scale: CGFloat
+    let inputs: [Input]
+    let erasure: CGPath?
+    var key: Key {
+        Key(kind: kind, size: size, scale: scale,
+            items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect) },
+            mask: erasure.map(ObjectIdentifier.init))
+    }
+
+    var clear: MTLClearColor {
+        switch kind {
+        case .ink: return MTLClearColorMake(0, 0, 0, 0)
+        case .multiply: return MTLClearColorMake(1, 1, 1, 1)
+        case .screen: return MTLClearColorMake(0, 0, 0, 1)
+        }
+    }
+}
+
+/// Calque de présentation à la demande. Le chemin de référence reste
+/// visible tant que le GPU ET le drawable ne sont pas confirmés pour la
+/// requête exacte. Pas de CADisplayLink, ni d'attente de GPU sur MainActor.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+private final class MetalPlaneUIView: UIView {
+    private var surface: CAMetalLayer?
+    private var reservation: MarkerSurfaceBudget.Lease?
+    private var requested: MetalPlaneRequest?
+    private var token = UUID()
+    private var pending = false
+    private var worker: Task<Void, Never>?
+    private var gpuDone = false
+    private var drawableDone = false
+    private var textures: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]
+    private var onReady: ((MetalPlaneRequest.Key) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ request: MetalPlaneRequest?, ready: @escaping (MetalPlaneRequest.Key) -> Void) {
+        onReady = ready
+        guard requested?.key != request?.key else { return }
+        token = UUID()
+        requested = request
+        gpuDone = false
+        drawableDone = false
+        surface?.opacity = 0
+        pending = request != nil
+        if request == nil { releaseSurfaces() }
+        startIfNeeded()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { suspend() }
+        else { startIfNeeded() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        surface?.frame = bounds
+        CATransaction.commit()
+        startIfNeeded()
+    }
+
+    func suspend() {
+        token = UUID()
+        pending = false
+        requested = nil
+        gpuDone = false
+        drawableDone = false
+        releaseSurfaces()
+    }
+
+    private func releaseSurfaces() {
+        surface?.opacity = 0
+        surface?.removeFromSuperlayer()
+        surface = nil
+        reservation = nil
+        textures.removeAll()
+    }
+
+    private func startIfNeeded() {
+        guard worker == nil, pending, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        worker = Task(priority: .userInitiated) { [weak self] in await self?.drain() }
+    }
+
+    private func drain() async {
+        defer { worker = nil }
+        while pending, let request = requested, window != nil {
+            pending = false
+            let id = token
+            do {
+                try await render(request, id: id)
+            } catch {
+                if id == token {
+                    gpuDone = false
+                    drawableDone = false
+                    releaseSurfaces()
+                }
+                // Une erreur ne programme jamais de retry automatique.
+            }
+        }
+    }
+
+    private func render(_ request: MetalPlaneRequest, id: UUID) async throws {
+        guard let compositor = MetalAnnotationCompositor.shared,
+              request.scale.isFinite, request.scale > 0 else { throw MetalAnnotationCompositor.Failure.unavailable }
+        let w = ceil(request.size.width * request.scale), h = ceil(request.size.height * request.scale)
+        guard w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
+              w * h <= 8_000_000 else { throw MetalAnnotationCompositor.Failure.unavailable }
+        let drawableSize = CGSize(width: w, height: h)
+        let resources = MetalAnnotationResources.shared
+        let target: CAMetalLayer
+        if let existing = surface, existing.drawableSize == drawableSize {
+            target = existing
+        } else {
+            releaseSurfaces()
+            guard let lease = resources.reserveDrawables(width: Int(w), height: Int(h)) else {
+                throw MetalAnnotationCompositor.Failure.unavailable
+            }
+            let next = CAMetalLayer()
+            next.device = compositor.device
+            next.pixelFormat = .bgra8Unorm
+            next.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+            next.framebufferOnly = true
+            next.isOpaque = false
+            next.maximumDrawableCount = 2
+            next.allowsNextDrawableTimeout = true
+            next.drawableSize = drawableSize
+            next.frame = bounds
+            next.opacity = 0
+            layer.addSublayer(next)
+            surface = next
+            reservation = lease
+            target = next
+        }
+        var items: [MetalAnnotationCompositor.Item] = []
+        var retained: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]
+        for input in request.inputs {
+            let resource: MetalAnnotationResources.Texture?
+            switch input {
+            case .raster(let raster):
+                resource = textures[input.identity] ?? resources.ink(raster.image, device: compositor.device)
+            case .tile(let tile):
+                resource = resources.factor(tile)
+            }
+            guard let resource else { throw MetalAnnotationCompositor.Failure.unavailable }
+            retained[input.identity] = resource
+            items.append(.init(resource: resource, rect: input.rect))
+        }
+        if let erasure = request.erasure {
+            let page = CGRect(origin: .zero, size: request.size)
+            if erasure.boundingBoxOfPath.intersects(page) {
+                guard let (resource, rect) = resources.mask(erasure, page: page, scale: request.scale,
+                                                           device: compositor.device) else {
+                    throw MetalAnnotationCompositor.Failure.unavailable
+                }
+                items.append(.init(resource: resource, rect: rect, erases: true))
+            }
+        }
+        textures = retained
+        // Une allocation de drawable reste comptée si l'UI retire le calque
+        // pendant la commande. Les textures sont retenues par les items.
+        let lease = reservation
+        try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
+            stillCurrent: { self.token == id && self.window != nil && self.surface === target },
+            presented: { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.token == id else { return }
+                    self.drawableDone = true
+                    self.publishIfReady()
+                }
+            })
+        withExtendedLifetime(lease) {}
+        guard token == id else { return }
+        gpuDone = true
+        publishIfReady()
+    }
+
+    private func publishIfReady() {
+        guard gpuDone, drawableDone, let request = requested, let surface, window != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        surface.opacity = 1
+        CATransaction.commit()
+        onReady?(request.key)
+    }
+}
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+private struct MetalPlaneRepresentable: UIViewRepresentable {
+    let request: MetalPlaneRequest?
+    let ready: (MetalPlaneRequest.Key) -> Void
+    func makeUIView(context: Context) -> MetalPlaneUIView { MetalPlaneUIView(frame: .zero) }
+    func updateUIView(_ uiView: MetalPlaneUIView, context: Context) { uiView.update(request, ready: ready) }
+    static func dismantleUIView(_ uiView: MetalPlaneUIView, coordinator: ()) { uiView.suspend() }
+}
+
+/// Repli instantané si révision, géométrie, visibilité ou état thermique
+/// changent. La seule différence entre les deux moteurs est l'affichage.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+struct MetalPlanePresentation<Fallback: View>: View {
+    let request: MetalPlaneRequest?
+    let visible: Bool
+    @ViewBuilder let fallback: () -> Fallback
+    @Environment(\.scenePhase) private var phase
+    @State private var thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    @State private var memorySuspended = false
+    @State private var ready: MetalPlaneRequest.Key?
+
+    var body: some View {
+        let eligible = visible && phase == .active && thermalOK && !memorySuspended
+        let current = eligible ? request : nil
+        let displayed = current != nil && ready == current?.key
+        ZStack {
+            fallback().opacity(displayed ? 0 : 1)
+            MetalPlaneRepresentable(request: current) { key in ready = key }
+                .allowsHitTesting(false)
+        }
+        .onChange(of: request?.key) { _, _ in memorySuspended = false }
+        .onChange(of: visible) { _, _ in memorySuspended = false; ready = nil }
+        .onChange(of: eligible) { _, allowed in if !allowed { ready = nil } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).receive(on: DispatchQueue.main)) { _ in
+            memorySuspended = true
+            ready = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+struct MetalInkOverlay: View {
+    let source: PageMarkerSource
+
+    var body: some View {
+        GeometryReader { geometry in
+            let rasters = [source.writingRaster, source.previewRaster].compactMap { $0 }
+            let request = rasters.isEmpty ? nil : MetalPlaneRequest(kind: .ink, size: geometry.size,
+                scale: source.markerScale, inputs: rasters.map { .raster($0) }, erasure: source.erasure)
+            MetalPlanePresentation(request: request, visible: source.markerVisible) {
+                ErasableInkLayer(erasure: source.erasure) {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        if let ink = source.writingRaster { ink.view }
+                        if let preview = source.previewRaster { preview.view }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif

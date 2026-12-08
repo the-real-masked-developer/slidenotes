@@ -138,6 +138,9 @@ final class PageMarkerSource {
         case raster(UIImage, CGRect)
     }
 
+    let experimentalMetal: Bool
+    init(experimentalMetal: Bool = false) { self.experimentalMetal = experimentalMetal }
+
     private(set) var paints: [Paint] = []
     private(set) var markerRevision: UInt64 = 0
     @ObservationIgnored private(set) var appendedFrom: (revision: UInt64, index: Int)?
@@ -167,7 +170,7 @@ final class PageMarkerSource {
     // pas invalider le corps SwiftUI de la page entière.
     private(set) var needsComposite = false
     private var requiresComposite: Bool {
-        committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
+        experimentalMetal || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
     }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {
@@ -342,6 +345,7 @@ struct PageMarkerOverlay: View {
     var erasure: CGPath? = nil
     var activePaints: [PageMarkerSource.Paint] = []
     var committedTiles: [MarkerFactorImage]? = nil
+    var applyFinalBlend = true
 
     var body: some View {
         if !paints.isEmpty || !activePaints.isEmpty {
@@ -367,7 +371,7 @@ struct PageMarkerOverlay: View {
                     }
                 }
             }
-            .blendMode(dark ? .screen : .multiply)
+            .blendMode(applyFinalBlend ? (dark ? .screen : .multiply) : .normal)
             .allowsHitTesting(false)
         }
     }
