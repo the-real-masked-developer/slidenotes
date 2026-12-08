@@ -32,6 +32,8 @@ final class CameraService: NSObject, ObservableObject {
     private var wantsSession = false
     private var sessionGeneration: UInt64 = 0
     private var activePhotoID: Int64?
+    // Une diapo n'est reconnue comme prise qu'après remise d'une photo valide.
+    private var pendingShotSignature: [UInt8]?
     private var wideFactor: CGFloat = 1
 
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
@@ -67,6 +69,8 @@ final class CameraService: NSObject, ObservableObject {
         guard !wantsSession else { return }
         wantsSession = true
         detectionPaused = false
+        resetTracking()
+        sigLock.lock(); currentSignature = nil; slideBox = nil; sigLock.unlock()
         sessionGeneration &+= 1
         let generation = sessionGeneration
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -91,6 +95,7 @@ final class CameraService: NSObject, ObservableObject {
         sessionGeneration &+= 1
         detectionPaused = true
         activePhotoID = nil
+        pendingShotSignature = nil
         isCapturing = false
         motion.stopGyroUpdates()
         sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
@@ -183,6 +188,9 @@ final class CameraService: NSObject, ObservableObject {
         let settings = AVCapturePhotoSettings()
         let id = settings.uniqueID
         activePhotoID = id
+        if continuous {
+            sigLock.lock(); pendingShotSignature = currentSignature; sigLock.unlock()
+        } else { pendingShotSignature = nil }
         isCapturing = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         // Orientation physique du téléphone (fonctionne même si l'interface est bloquée en portrait).
@@ -314,7 +322,6 @@ final class CameraService: NSObject, ObservableObject {
                     lastAutoShot = now                  // même diapo : on revérifie un peu plus tard
                     return
                 }
-                sigLock.lock(); shotSignature = current; sigLock.unlock()
             }
             lastAutoShot = now
             stableSince = nil
@@ -387,7 +394,13 @@ extension CameraService: AVCapturePhotoCaptureDelegate {
         activePhotoID = nil
         // Le résultat est remis avant le signal de fin, pour que Terminer
         // ne ferme pas une session dont la dernière photo n'est pas encore remise.
-        if let data { onPhoto?(data) }
+        if let data {
+            if let signature = pendingShotSignature {
+                sigLock.lock(); shotSignature = signature; sigLock.unlock()
+            }
+            onPhoto?(data)
+        }
+        pendingShotSignature = nil
         isCapturing = false
     }
 }

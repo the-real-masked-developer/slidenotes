@@ -760,6 +760,24 @@ final class SidenotesUITests: XCTestCase {
         shot("mode-photo-directCamera")
         app.buttons["Fermer"].firstMatch.tap()
         XCTAssertTrue(photoMode.waitForExistence(timeout: 8))
+
+        // Le même rôle caméra depuis la création rejoint un carnet existant
+        // sans ajouter de carnet à la bibliothèque de l'iPhone.
+        let prior = libraryNotebookIDs()
+        app.buttons["Ajouter"].firstMatch.tap()
+        let newCourse = app.buttons["Nouveau cours avec diapos"].firstMatch
+        XCTAssertTrue(newCourse.waitForExistence(timeout: 5))
+        newCourse.tap()
+        selectCreationOption("lecture.role.camera")
+        let pair = app.buttons["newNotebook.create"].firstMatch
+        XCTAssertEqual(pair.label, "Jumeler")
+        pair.tap()
+        XCTAssertTrue(app.staticTexts["Appareils à proximité"].waitForExistence(timeout: 8))
+        app.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(pair.waitForExistence(timeout: 8))
+        app.buttons["Annuler"].firstMatch.tap()
+        XCTAssertTrue(photoMode.waitForExistence(timeout: 8))
+        XCTAssertEqual(libraryNotebookIDs(), prior, "La caméra seule ne crée aucun carnet local")
     }
 
     /// CAR-16 / COURS-34 / COURS-35 : la nouvelle page ressemble à la précédente ; « Page de cours » quand le mode cours

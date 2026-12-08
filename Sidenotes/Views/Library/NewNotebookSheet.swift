@@ -44,7 +44,18 @@ struct NewNotebookSheet: View {
                             kindTile("Cours avec diapos", detail: "Diapos dans des cadres, notes à côté", icon: "doc.text.image", on: lecture) { lecture = true }
                                 .accessibilityIdentifier("newNotebook.kind.lecture")
                         }
-                        if lecture {
+
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Titre", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        TextField("ex. : Droit constitutionnel", text: $title)
+                            .font(.title3)
+                            .padding(12)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.ink.opacity(0.15)))
+                    }
+                    if lecture {
+                        card {
                             LectureRolePicker(role: $lectureRole)
                             LecturePageConfiguration(template: $lectureTemplate, appearance: $lectureAppearance,
                                                      role: lectureRole, keyboardConnected: GCKeyboard.coalesced != nil)
@@ -56,14 +67,6 @@ struct NewNotebookSheet: View {
                                  : "Pendant le cours, chaque diapo va dans le cadre suivant. Ces réglages restent accessibles dans Diapos et notes.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Titre", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        TextField("ex. : Droit constitutionnel", text: $title)
-                            .font(.title3)
-                            .padding(12)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.ink.opacity(0.15)))
                     }
                     card {
                         Toggle(isOn: $cover.animation(Motion.snappy)) {

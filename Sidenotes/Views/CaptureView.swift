@@ -17,6 +17,8 @@ struct CaptureView: View {
     @State private var insertingBatch = false
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var suspendedCamera = false
     @StateObject private var camera = CameraService()
     @State private var review: ReviewModel?
     @State private var processing = false
@@ -75,6 +77,16 @@ struct CaptureView: View {
                 d.set(true, forKey: "flash.offByDefault")
             }
             camera.start()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                suspendedCamera = true
+                camera.stop()
+            } else if phase == .active && suspendedCamera {
+                suspendedCamera = false
+                camera.start()
+                camera.detectionPaused = processing || insertingBatch || showBatch || discardBatch || pendingSelection != nil || review != nil
+            }
         }
         .onDisappear { camera.stop(); if !insertingBatch { batch.forEach { $0.discardTemporary() } } }
         .sheet(isPresented: $showBatch, onDismiss: { camera.detectionPaused = false }) {
