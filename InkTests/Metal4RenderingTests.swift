@@ -39,6 +39,14 @@ final class Metal4RenderingTests: XCTestCase {
 
     @MainActor
     func testM02Metal4FactorProductAndNoWorkAtIdle() async throws {
+        #if targetEnvironment(simulator)
+        // Les protocoles MTL4 ne sont pas déclarés dans ce SDK simulateur.
+        // Vérifier le contrat événementiel de repli, pas une exécution GPU fictive.
+        var demand = RenderDemand()
+        XCTAssertFalse(demand.hasWork)
+        XCTAssertNil(demand.begin(maxTiles: 4))
+        print("M02: Metal 4 à valider sur appareil physique ; repli simulateur")
+        #else
         guard #available(iOS 26.0, macCatalyst 26.0, *) else { return }
         // Sur simulateur / ancien GPU, le chemin de référence reste actif.
         // Pas de mesure GPU revendiquée quand cette capacité manque.
@@ -81,6 +89,7 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertFalse(renderer.hasWork)
         XCTAssertEqual(renderer.cacheBytes, 0)
         XCTAssertNil(renderer.texture(for: key))
+        #endif
     }
 
     @MainActor

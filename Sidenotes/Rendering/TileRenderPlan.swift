@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Repère entier en pixels de rendu, indépendant de UIKit et du stockage.
 struct RenderTile: Hashable, Sendable {

@@ -1,3 +1,4 @@
+#if !targetEnvironment(simulator)
 import Foundation
 import Metal
 
@@ -158,3 +159,4 @@ final class Metal4TileRenderer {
         if let old = entries.removeValue(forKey: key) { cacheBytes -= old.cost }
     }
 }
+#endif

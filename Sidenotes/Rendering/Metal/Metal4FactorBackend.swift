@@ -1,3 +1,4 @@
+#if !targetEnvironment(simulator)
 import Foundation
 import Metal
 
@@ -107,7 +108,7 @@ final class Metal4FactorBackend {
             arguments.setTexture(job.delta.gpuResourceID, index: 1)
             arguments.setTexture(job.output.gpuResourceID, index: 2)
             encoder.setArgumentTable(arguments)
-            encoder.dispatchThreads(MTLSize(width: job.output.width, height: job.output.height, depth: 1),
+            encoder.dispatchThreads(threadsPerGrid: MTLSize(width: job.output.width, height: job.output.height, depth: 1),
                                     threadsPerThreadgroup: group)
         }
         encoder.endEncoding()
@@ -122,3 +123,4 @@ final class Metal4FactorBackend {
         guard !Task.isCancelled else { throw Failure.cancelled }
     }
 }
+#endif

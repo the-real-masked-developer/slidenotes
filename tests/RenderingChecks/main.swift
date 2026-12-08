@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 func require(_ value: @autoclosure () -> Bool, _ label: String) {
     guard value() else { fatalError(label) }
