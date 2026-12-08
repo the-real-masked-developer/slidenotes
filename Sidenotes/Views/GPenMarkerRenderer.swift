@@ -99,19 +99,26 @@ enum GPenMarkerRenderer {
 struct PageInkRaster {
     let image: UIImage
     let rect: CGRect
+    let resolution: CGFloat
 
     @MainActor static func make(_ drawing: PKDrawing, scale: CGFloat, pixelBudget: CGFloat = 12_000_000) -> Self? {
         guard !drawing.strokes.isEmpty else { return nil }
         let rect = drawing.bounds.insetBy(dx: -4, dy: -4)
-        guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
-        let resolution = min(scale, 4096 / max(rect.width, rect.height),
-                             sqrt(pixelBudget / (rect.width * rect.height)))
-        guard resolution.isFinite, resolution > 0 else { return nil }
+        guard let resolution = effectiveResolution(rect: rect, scale: scale, pixelBudget: pixelBudget) else { return nil }
         var image = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
             image = drawing.image(from: rect, scale: resolution)
         }
-        return .init(image: image, rect: rect)
+        return .init(image: image, rect: rect, resolution: resolution)
+    }
+
+    /// La résolution réelle peut rester identique quand le plafond de pixels
+    /// ou de dimensions est atteint, même si le zoom nominal augmente.
+    static func effectiveResolution(rect: CGRect, scale: CGFloat, pixelBudget: CGFloat = 12_000_000) -> CGFloat? {
+        guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
+        let resolution = min(scale, 4096 / max(rect.width, rect.height),
+                             sqrt(pixelBudget / (rect.width * rect.height)))
+        return resolution.isFinite && resolution > 0 ? resolution : nil
     }
 
     var view: some View {
@@ -144,7 +151,12 @@ final class PageMarkerSource {
     @ObservationIgnored private var rasterScale: CGFloat = 2
     @ObservationIgnored var onPresentationChanged: (() -> Void)?
 
-    var needsComposite: Bool { committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation }
+    // Une transition de présentation est rare ; les points du geste ne doivent
+    // pas invalider le corps SwiftUI de la page entière.
+    private(set) var needsComposite = false
+    private var requiresComposite: Bool {
+        committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
+    }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {
         strokes.flatMap { stroke -> [Paint] in
@@ -160,23 +172,29 @@ final class PageMarkerSource {
         }
     }
 
-    private func refresh(_ before: Bool) {
-        if needsComposite {
-            if writingRaster == nil { writingRaster = PageInkRaster.make(writing, scale: rasterScale) }
+    private func refresh() {
+        let next = requiresComposite
+        if next {
+            if writingRaster == nil, !writing.strokes.isEmpty,
+               let raster = PageInkRaster.make(writing, scale: rasterScale) {
+                writingRaster = raster
+            }
         } else {
-            writingRaster = nil
-            previewRaster = nil
+            if writingRaster != nil { writingRaster = nil }
+            if previewRaster != nil { previewRaster = nil }
         }
-        if before != needsComposite { onPresentationChanged?() }
+        if needsComposite != next {
+            needsComposite = next
+            onPresentationChanged?()
+        }
     }
 
     func setDrawing(_ drawing: PKDrawing, holdingObjectErase: Bool = false) {
-        let before = needsComposite
         if holdingObjectErase && !holdsObjectErasePresentation { holdsObjectErasePresentation = true }
         // Un dessin identique ne requiert pas de nouveau raster, sauf lors
         // de l'entrée en composition. Ne pas perdre cette transition.
         if let lastDrawing, EditorInkEquality.same(lastDrawing, drawing) {
-            if before != needsComposite { refresh(before) }
+            if needsComposite != requiresComposite { refresh() }
             return
         }
         lastDrawing = drawing
@@ -194,22 +212,22 @@ final class PageMarkerSource {
         let ink = PKDrawing(strokes: opaque)
         if !EditorInkEquality.same(writing, ink) {
             writing = ink
-            writingRaster = nil
+            if writingRaster != nil { writingRaster = nil }
         }
-        refresh(before)
+        refresh()
     }
 
     func setActive(_ stroke: PKStroke?) {
         if stroke == nil && active.isEmpty { return }
-        let before = needsComposite
         active = Self.prepare(stroke.map { [$0] } ?? [])
-        refresh(before)
+        refresh()
     }
 
     func setPreviewInk(_ stroke: PKStroke?) {
-        previewRaster = stroke.flatMap {
+        let next = stroke.flatMap {
             PageInkRaster.make(PKDrawing(strokes: [$0]), scale: rasterScale, pixelBudget: 2_000_000)
         }
+        if next != nil || previewRaster != nil { previewRaster = next }
     }
 
     /// Valider d'abord le dessin définitif, puis retirer le masque transitoire.
@@ -227,24 +245,27 @@ final class PageMarkerSource {
     /// native masquée ne peut pas réafficher un ancien dessin à chaque levée.
     func releaseObjectErasePresentation() {
         guard holdsObjectErasePresentation else { return }
-        let before = needsComposite
         holdsObjectErasePresentation = false
-        refresh(before)
+        refresh()
     }
 
     func setErasure(_ path: CGPath?) {
         if path == nil && erasure == nil { return }
-        let before = needsComposite
         erasure = path
-        refresh(before)
+        refresh()
     }
 
     func setDisplayScale(_ scale: CGFloat) {
         let next = min(8, max(2, ceil(scale)))
         guard next != rasterScale else { return }
         rasterScale = next
-        writingRaster = nil
-        refresh(needsComposite)
+        if let raster = writingRaster {
+            if PageInkRaster.effectiveResolution(rect: raster.rect, scale: next) == raster.resolution {
+                return
+            }
+            writingRaster = nil
+        }
+        if needsComposite { refresh() }
     }
 }
 

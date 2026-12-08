@@ -181,3 +181,6 @@
 - RG-111–116 : écrire, effacer le dernier trait, changer d'outil pendant la composition, undo/redo, lasso mixte, déplacer une photo entre pages de cours, texte libre, focus clavier et tableau sur deux pages, suppression/restauration, fermeture/réouverture et aller-retour caméra, iCloud et sauvegarde interrompue ; vérifier les mêmes données et le même rendu. Catalogue : déplacement, corbeille, restauration, dates identiques, ordre stable et dossier ancêtre masqué. Conserver les suites et vérifier la tête exacte ; pas de gain physique sans mesure.
 
 - COURS-35 (08/12/2026) : la recherche AX peut ne pas exposer les options hors écran. Faire défiler le formulaire identifié, exiger présence et interaction réelle avant setSwitch, vérifier le choix OFF et continuer le scénario CAR-16/COURS-34. Ne pas supprimer le test, ni ignorer les erreurs de simulateur ou un groupe annulé.
+
+
+- RG-117/118 : vérifier que les aperçus ne modifient pas l'état de présentation hors transition, que le raster est réutilisé à résolution effective identique et régénéré sur changement réel de résolution/dessin. Vérifier plume et marqueur, gomme normale/partielle, dernier trait, zoom, annuler/rétablir, thème clair/sombre et exports ; ne pas changer les modes de fusion ni le plafond de pixels. Comparer énergie et fluidité sur iPad réel ; aucune amélioration physique présumée.

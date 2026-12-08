@@ -327,3 +327,6 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 
 
 - 08/12/2026 — CI : intégrer le workflow UI aux entrées déclenchant la livraison (barrière exacte main) ; marge 45 min uniquement pour compagnon-couvertures, suite intégrale inchangée. COURS-35 : rendre le test robuste au contrôle hors écran sans réduire les assertions ni changer le produit. Pas de preuve du diagnostic avant campagne verte.
+
+
+- 08/12/2026 — Étape 2 confirmée : priorité d'optimisation = meilleure économie d'énergie sous contrainte de fluidité optimale et fidélité du rendu existant ; pas de réduction arbitraire des FPS, de la qualité des traits, des exports ou des protections de données. RG-117/118 : isoler les lectures transitoires SwiftUI et réutiliser les rasters strictement équivalents plutôt que changer le moteur ou forcer le GPU. Aucune mesure énergétique acquise ; valider sur iPad et comparer à la base 1fc4508. Les profils manuels existants restent inchangés.

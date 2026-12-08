@@ -91,3 +91,6 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 - #59 — Précision utilisateur : Tableau et Galerie appartiennent au groupe central défilant, y compris en largeur compacte (ne pas les reléguer dans les options). Groupe gauche fixe : Pages, Sauvegarder (disquette), Rechercher. Groupe droit fixe : Cours puis Photo, à l'extrémité. Préserver les autres commandes ; le volet Pages reste joint au chrome fixe.
 
 - #59 : maquette V2 validée explicitement ; implémenter toutes les demandes. Aucun changement de thème ni de barre flottante demandé.
+
+
+- 08/12/2026 — Préférence durable confirmée pour les performances : rechercher la meilleure économie d'énergie tout en conservant une fluidité optimale ; préserver la qualité visuelle, la fidélité de l'encre, l'intégrité des données et les comportements approuvés. Priorité au travail évité plutôt qu'à un usage permanent des ressources graphiques. Étape 2 (optimisation du rendu) prioritaire.

@@ -2,9 +2,88 @@ import XCTest
 import UIKit
 import SwiftUI
 import PencilKit
+import Observation
 @testable import Sidenotes
 
 final class GPenTRasterTests: XCTestCase {
+
+    @MainActor
+    func testRG117CompositeObservationOnlyChangesAtTransitions() {
+        let source = PageMarkerSource()
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [
+            (CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 80, y: 30), 0.1, 4)
+        ]
+        let stroke = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                          samples: points, created: Date())
+        let entering = expectation(description: "Première entrée en composition")
+        withObservationTracking { _ = source.needsComposite } onChange: { entering.fulfill() }
+        source.setActive(stroke)
+        XCTAssertTrue(source.needsComposite)
+        wait(for: [entering], timeout: 0.1)
+
+        let stable = expectation(description: "Les points du surligneur ne modifient pas la présentation")
+        stable.isInverted = true
+        let paint = expectation(description: "Le plan du surligneur reçoit son aperçu")
+        // Une observation est one-shot et peut survivre à l'attente inversée.
+        // Utiliser un témoin distinct pour la sortie ci-dessous.
+        withObservationTracking { _ = source.needsComposite } onChange: { stable.fulfill() }
+        withObservationTracking { _ = source.active } onChange: { paint.fulfill() }
+        source.setActive(stroke)
+        source.setDrawing(PKDrawing(strokes: [stroke]))
+        source.setActive(nil)
+        XCTAssertTrue(source.needsComposite)
+        wait(for: [paint, stable], timeout: 0.1)
+
+        let exitingSource = PageMarkerSource()
+        exitingSource.setDrawing(PKDrawing(strokes: [stroke]))
+        let leaving = expectation(description: "Dernier surligneur supprimé")
+        withObservationTracking { _ = exitingSource.needsComposite } onChange: { leaving.fulfill() }
+        exitingSource.setDrawing(PKDrawing())
+        XCTAssertFalse(exitingSource.needsComposite)
+        wait(for: [leaving], timeout: 0.1)
+    }
+
+    @MainActor
+    func testRG118RasterReuseAtEffectiveResolutionCap() throws {
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [
+            (CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 2210, y: 30), 0.1, 4)
+        ]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let source = PageMarkerSource()
+        source.setDrawing(PKDrawing(strokes: [pen]), holdingObjectErase: true)
+        let first = try XCTUnwrap(source.writingRaster)
+        XCTAssertLessThan(first.resolution, 2)
+        source.setDisplayScale(7)
+        let same = try XCTUnwrap(source.writingRaster)
+        XCTAssertTrue(first.image === same.image)
+        XCTAssertEqual(first.resolution, same.resolution)
+        XCTAssertEqual(first.rect, same.rect)
+        source.releaseObjectErasePresentation()
+        XCTAssertNil(source.writingRaster)
+        source.setDrawing(PKDrawing(), holdingObjectErase: true)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertNil(source.writingRaster)
+    }
+
+    @MainActor
+    func testRG118RasterRegeneratedForRealScaleAndInkChanges() throws {
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [
+            (CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 80, y: 30), 0.1, 4)
+        ]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let source = PageMarkerSource()
+        source.setDrawing(PKDrawing(strokes: [pen]), holdingObjectErase: true)
+        let first = try XCTUnwrap(source.writingRaster)
+        source.setDisplayScale(3)
+        let second = try XCTUnwrap(source.writingRaster)
+        XCTAssertEqual(second.resolution, 3)
+        XCTAssertFalse(first.image === second.image)
+        source.setDisplayScale(3)
+        XCTAssertTrue(second.image === source.writingRaster?.image)
+        source.commitErasure(PKDrawing())
+        XCTAssertNil(source.writingRaster)
+        XCTAssertTrue(source.needsComposite)
+    }
 
     /// RG-91 : plusieurs traits effacés l'un après l'autre, sans quitter la gomme.
     /// La composition ne doit jamais redonner la main à une toile native périmée.

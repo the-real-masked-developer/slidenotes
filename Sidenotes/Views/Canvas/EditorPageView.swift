@@ -31,21 +31,13 @@ struct EditorPageView: View {
         if source.needsComposite {
             pageBody(raw: raw, prepared: prepared)
                 .overlay(alignment: .topLeading) {
-                    ErasableInkLayer(erasure: source.erasure) {
-                        ZStack(alignment: .topLeading) {
-                            Color.clear
-                            if let ink = source.writingRaster { ink.view }
-                            if let preview = source.previewRaster { preview.view }
-                        }
-                    }
-                    .allowsHitTesting(false)
+                    PageCompositedInk(source: source)
                 }
                 .overlay(alignment: .topLeading) {
                     PageObjectsLayer(content: raw, plane: 2)
                 }
                 .overlay {
-                    PageMarkerOverlay(paints: source.paints, dark: prepared.tone.isDark,
-                                      erasure: source.erasure, activePaints: source.active)
+                    PageCompositedMarkers(source: source, dark: prepared.tone.isDark)
                 }
                 .compositingGroup()
         } else {
@@ -141,3 +133,34 @@ struct EditorPageView: View {
     }
 }
 
+
+
+/// Les données transitoires du Pencil sont lues dans leurs propres sous-vues.
+/// Ni la page (texte/PDF/photos) ni l'autre plan d'encre ne doivent s'abonner
+/// aux points de l'aperçu. L'ordre des calques et la composition sont inchangés.
+@MainActor
+private struct PageCompositedInk: View {
+    let source: PageMarkerSource
+
+    var body: some View {
+        ErasableInkLayer(erasure: source.erasure) {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if let ink = source.writingRaster { ink.view }
+                if let preview = source.previewRaster { preview.view }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+@MainActor
+private struct PageCompositedMarkers: View {
+    let source: PageMarkerSource
+    let dark: Bool
+
+    var body: some View {
+        PageMarkerOverlay(paints: source.paints, dark: dark,
+                          erasure: source.erasure, activePaints: source.active)
+    }
+}

@@ -812,6 +812,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | RG-117/118 : moins de recalculs inutiles pendant l'écriture et le surlignage ; conservation du bitmap lorsque le zoom ne change pas sa résolution réelle. Qualité des traits et réglages inchangés, autonomie à mesurer sur iPad. |
 | 08/12/2026 | Validation de la livraison : test de création d'une page de cours fiabilisé (défilement jusqu'au réglage des notes), marge de temps du groupe compagnon augmentée. Aucun changement de l'application. |
 | 07/12/2026 | Consolidation : branche principale unique, compilation et tests complets avant publication. |
 | 07/12/2026 | RG-111–116 : optimisations ciblées de l'écriture, des objets, du focus et de la bibliothèque, sans changement des outils ni des fichiers. |
