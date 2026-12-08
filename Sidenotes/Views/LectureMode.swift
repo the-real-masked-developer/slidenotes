@@ -571,12 +571,7 @@ struct LectureCameraView: View {
                     .glassCapsule(tint: autoCrop ? .indigo : nil, interactive: true)
                     .accessibilityLabel(autoCrop ? "Rognage automatique activé" : "Rognage automatique désactivé : photo entière")
                 }
-                if sideShutter {
-                    HStack(spacing: 16) {
-                        coursePreview
-                        shutter.frame(width: 88)
-                    }
-                } else { coursePreview }
+                CameraPreviewLayout(sideShutter: sideShutter, preview: coursePreview, shutter: shutter)
                 Text(manual ? (direct == nil ? "Touche le déclencheur : la photo rejoint le carnet." : "Touche le déclencheur : la photo rejoint l'iPad dès que possible.")
                      : paused ? "Reprends quand le cours recommence."
                      : (camera.livePoints == nil ? "Vise l'écran du prof" : "Diapo suivie : chaque nouvelle diapo est prise toute seule"))

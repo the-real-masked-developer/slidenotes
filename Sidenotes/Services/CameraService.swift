@@ -61,8 +61,22 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Cycle de vie
 
     func attach(_ layer: AVCaptureVideoPreviewLayer) {
+        guard previewLayer !== layer else { return }
+        // Un nouvel aperçu (réouverture/reconstruction réelle) nécessite
+        // son propre coordinateur et ne doit pas recevoir les anciens callbacks.
+        rotationObservation?.invalidate()
+        rotationObservation = nil
+        rotationCoordinator = nil
         previewLayer = layer
         setupRotationIfPossible()
+    }
+
+    func detach(_ layer: AVCaptureVideoPreviewLayer) {
+        guard previewLayer === layer else { return }
+        rotationObservation?.invalidate()
+        rotationObservation = nil
+        rotationCoordinator = nil
+        previewLayer = nil
     }
 
     func start() {
@@ -173,12 +187,21 @@ final class CameraService: NSObject, ObservableObject {
         guard rotationCoordinator == nil, let device, let layer = previewLayer else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         rotationCoordinator = coordinator
-        layer.connection?.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
-        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] c, _ in
+        applyPreviewRotation(coordinator, layer: layer)
+        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self, weak layer] c, _ in
             DispatchQueue.main.async {
-                self?.previewLayer?.connection?.videoRotationAngle = c.videoRotationAngleForHorizonLevelPreview
+                guard let self, let layer else { return }
+                self.applyPreviewRotation(c, layer: layer)
             }
         }
+    }
+
+    private func applyPreviewRotation(_ coordinator: AVCaptureDevice.RotationCoordinator, layer: AVCaptureVideoPreviewLayer) {
+        guard rotationCoordinator === coordinator, previewLayer === layer,
+              let connection = layer.connection else { return }
+        let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+        guard connection.videoRotationAngle != angle, connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
     }
 
     // MARK: Actions

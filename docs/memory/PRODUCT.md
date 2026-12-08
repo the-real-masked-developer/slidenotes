@@ -104,3 +104,5 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 ### 08/12/2026 — Retours photo et gomme
 Gomme partielle répétée sur plume encore en échec après RG-123. Capture : reconnexion automatique après verrouillage indépendant, réessai manuel et liste appareils depuis caméra de cours ; contraste segments et destination, fond modal opaque, Auto, bouton validation en haut à droite, déclencheur centré portrait / droite iPad paysage, Sélection absente hors cours. Configuration commune carnet/création, accueil raccourci de jumelage vers carnet existant. Nom et icône explicites. Préserver données, cadres et file durable.
+
+- 08/12/2026 — RG-129 : l'utilisateur constate un quasi-gel de l'interface en tournant l'iPad de portrait à paysage en mode photo. Exigence : rotation fluide dans les modes photo classique et cours, aperçu vidéo et contrôles réactifs, déclencheur à droite en paysage et en bas en portrait, aucune perte de photo ni redémarrage de session imposé.

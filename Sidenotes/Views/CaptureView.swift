@@ -46,12 +46,7 @@ struct CaptureView: View {
                 let sideShutter = UIDevice.current.userInterfaceIdiom == .pad && geometry.size.width > geometry.size.height
                 VStack(spacing: 14) {
                     topBar
-                    if sideShutter {
-                        HStack(spacing: 16) {
-                            preview
-                            shutter.frame(width: 88)
-                        }
-                    } else { preview }
+                    CameraPreviewLayout(sideShutter: sideShutter, preview: preview, shutter: shutter)
                     hint
                     bottomBar(sideShutter: sideShutter)
                 }
@@ -379,6 +374,23 @@ struct QuadShape: Shape {
     }
 }
 
+/// Le contenu vidéo conserve son identité SwiftUI pendant la rotation.
+/// Seule la largeur réservée au déclencheur change ; l'aperçu UIKit ne
+/// traverse jamais une branche conditionnelle portrait/paysage.
+struct CameraPreviewLayout<Preview: View, Shutter: View>: View {
+    let sideShutter: Bool
+    let preview: Preview
+    let shutter: Shutter
+
+    var body: some View {
+        preview
+            .padding(.trailing, sideShutter ? 104 : 0)
+            .overlay(alignment: .trailing) {
+                if sideShutter { shutter.frame(width: 88) }
+            }
+    }
+}
+
 final class PreviewUIView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
@@ -394,7 +406,11 @@ struct CameraPreview: UIViewRepresentable {
         camera.attach(v.previewLayer)
         return v
     }
+    func makeCoordinator() -> CameraService { camera }
     func updateUIView(_ uiView: PreviewUIView, context: Context) {}
+    static func dismantleUIView(_ uiView: PreviewUIView, coordinator: CameraService) {
+        coordinator.detach(uiView.previewLayer)
+    }
 }
 
 /// Sélection d'une photo figée : Pencil pour le cadre, doigts pour naviguer.
