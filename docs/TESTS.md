@@ -831,3 +831,5 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 
 
 - 08/12/2026 — #85 / COURS-36–37 : `testDirectCaptureOutboxPersistsOrderAndDestination`, `testDirectCaptureReceiptSurvivesReopeningAndRejectsChangedContent`, `testDirectCaptureAuthenticatedSessionFreshKeysAndReplayRejection`, `testDirectCaptureTargetAndPayloadValidation` (file, ACK, séparation des destinations, identité, chiffrement et anti-rejeu). testLectureNotebookAtCreation couvre l'entrée caméra directe et conserve le parcours local. Les tests UI d'exemple n'activent pas la découverte réseau réelle (évite l'autorisation iOS sur simulateur) ; tests physiques COURS-36/37 obligatoires sur deux appareils Sideloadly, mode local indépendant et sans réseau commun. Correction de compilation RG-123 : le test pixel est rattaché à PageCompositionTests, où le helper pixel est défini ; mêmes assertions.
+
+- 08/12/2026 — #85 : correction du conflit de nom local `direct` dans `testLectureNotebookAtCreation` (build-tests 147190759702). Identifiant AX et assertions inchangés.

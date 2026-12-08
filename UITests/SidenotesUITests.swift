@@ -753,13 +753,13 @@ final class SidenotesUITests: XCTestCase {
         let photoMode = app.buttons["library.photoMode"].firstMatch
         XCTAssertTrue(photoMode.waitForExistence(timeout: 5), "COURS-33 : bouton Mode photo sur l'accueil")
         photoMode.tap()
-        let direct = app.buttons["photoMode.direct"].firstMatch
-        XCTAssertTrue(direct.waitForExistence(timeout: 8), "COURS-36 : caméra indépendante du carnet")
-        direct.tap()
+        let directCamera = app.buttons["photoMode.direct"].firstMatch
+        XCTAssertTrue(directCamera.waitForExistence(timeout: 8), "COURS-36 : caméra indépendante du carnet")
+        directCamera.tap()
         XCTAssertTrue(app.staticTexts["Appareils à proximité"].waitForExistence(timeout: 8))
-        shot("mode-photo-direct")
+        shot("mode-photo-directCamera")
         app.buttons["Fermer"].firstMatch.tap()
-        XCTAssertTrue(direct.waitForExistence(timeout: 8))
+        XCTAssertTrue(directCamera.waitForExistence(timeout: 8))
         let start = app.buttons["photoMode.start"].firstMatch
         for _ in 0..<3 where !start.isHittable { app.swipeUp() }
         XCTAssertTrue(start.waitForExistence(timeout: 5) && start.isHittable, "COURS-33 : le dernier cours local est proposé")
