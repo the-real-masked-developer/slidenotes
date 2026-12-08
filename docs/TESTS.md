@@ -847,3 +847,6 @@ RG-85 XCTest : EditorDomainTests exerce les contrôleurs réels (historique, ord
 - RG-128 complément : verrouiller pendant déclenchement Auto avant livraison du fichier, rouvrir en visant la même diapo, vérifier nouvelle tentative sans doublon si la photo avait déjà été remise ; vérifier aussi la caméra simple après retour actif. COURS-32/33 : testLectureNotebookAtCreation vérifie que le rôle caméra seul ouvre le jumelage et ne crée aucun carnet.
 
 - 08/12/2026 — RG-128, correction compilation : testReconnectRequiresSameAuthenticatedPeer couvre également le champ de jumelage facultatif absent (nil => refus). IPA et XCTest de b17e450 ont échoué avant exécution sur le type Bool? ; relancer l'intégralité sur la nouvelle tête, sans désactiver de contrôle.
+
+
+- M01 : compiler IPA et XCTest avec toolchain stable sélectionnée, vérifier version Swift/XcodeGen et .NET, conserver suites et barrière de livraison. Tester Windows/Catalyst et compatibilité iOS 17 ; vérifier diagnostics Swift 6 et ne pas désactiver les erreurs. Aucun résultat présumé.

@@ -811,6 +811,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+> Candidat de migration non livré : toolchain Swift 6 et .NET 10 LTS. Les versions diffusées restent inchangées jusqu'à validation intégrale.
+
 | Date | Nouveautés |
 |---|---|
 | 08/12/2026 | RG-128 — Correction de compilation de la reconnexion ; un statut de jumelage absent est refusé. |

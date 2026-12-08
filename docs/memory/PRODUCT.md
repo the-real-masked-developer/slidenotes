@@ -104,3 +104,6 @@ Un **cahier de prise de notes** façon GoodNotes, pensé pour les cours avec dia
 
 ### 08/12/2026 — Retours photo et gomme
 Gomme partielle répétée sur plume encore en échec après RG-123. Capture : reconnexion automatique après verrouillage indépendant, réessai manuel et liste appareils depuis caméra de cours ; contraste segments et destination, fond modal opaque, Auto, bouton validation en haut à droite, déclencheur centré portrait / droite iPad paysage, Sélection absente hors cours. Configuration commune carnet/création, accueil raccourci de jumelage vers carnet existant. Nom et icône explicites. Préserver données, cadres et file durable.
+
+
+- 08/12/2026 — Metal 4 souhaité, architecture moderne maintenable et modulable, économie énergétique maximale à fluidité et fidélité conservées. Migrer les composants, puis composition incrémentale, ressources GPU, planification événementielle et activité minimale. Branche temporaire explicitement autorisée ; pas de publication ou fusion demandée.

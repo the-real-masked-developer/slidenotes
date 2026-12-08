@@ -9,6 +9,10 @@ Sidenotes a été développé par Claude et ChatGPT pour un seul utilisateur, é
 - Toute publication stable est conditionnée à la compilation IPA, l'intégrité de l'artefact, la campagne XCTest intégrale et la CI modulaire vertes pour le SHA exact de main. Une nouvelle tête ou un échec bloque la publication ; validation physique reste nécessaire.
 - Les campagnes QA approfondies et benchmarks supplémentaires à la demande restent séparées.
 
+## Exception temporaire — 08/12/2026
+- L'utilisateur demande explicitement une branche de migration Swift/Metal : `chatgpt/migration-swift-metal` est autorisée pour ce chantier seulement. `main` reste la branche durable et ne doit pas recevoir ces modifications avant validation et autorisation. Aucune publication depuis la branche.
+- Architecture maintenable et moderne, priorité énergie sous contrainte de fluidité et de fidélité ; Metal 4 lorsque disponible, repli natif conservé. Composition incrémentale, gestion bornée des ressources GPU, planification événementielle sans boucle au repos.
+
 ## Avant d'intervenir
 1. Lire **ce fichier**, `CLAUDE.md` et la mémoire du projet dans `docs/memory/` :
    - [`PRODUCT.md`](docs/memory/PRODUCT.md) : vision, exigences et préférences de l'utilisateur ;

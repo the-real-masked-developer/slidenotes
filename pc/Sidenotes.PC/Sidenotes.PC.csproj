@@ -2,11 +2,11 @@
   <!-- Sidenotes pour PC (Windows 10/11) : compilé par GitHub (runner Windows), exe autonome. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>12</LangVersion>
+    <LangVersion>14</LangVersion>
     <AssemblyName>Sidenotes</AssemblyName>
     <RootNamespace>Sidenotes.PC</RootNamespace>
     <ApplicationIcon>Sidenotes.ico</ApplicationIcon>

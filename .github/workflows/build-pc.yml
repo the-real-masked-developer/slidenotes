@@ -6,7 +6,7 @@ name: Compiler l'app PC
 on:
   push:
     branches: [main, 'chatgpt/**', 'claude/**']
-    paths: ['pc/**', 'tests/vectors/**', 'scripts/pc/**', 'docs/design/PARTAGE_PC.md', '.github/workflows/build-pc.yml']
+    paths: ['pc/**', 'global.json', 'tests/vectors/**', 'scripts/pc/**', 'docs/design/PARTAGE_PC.md', '.github/workflows/build-pc.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,8 +24,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: .NET disponible
-        run: dotnet --list-sdks
+      - name: Installer le SDK .NET 10 verrouillé
+        shell: pwsh
+        run: |
+          $version = (Get-Content global.json | ConvertFrom-Json).sdk.version
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP/dotnet-install.ps1"
+          & "$env:RUNNER_TEMP/dotnet-install.ps1" -Version $version -InstallDir "$env:RUNNER_TEMP/dotnet"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:RUNNER_TEMP/dotnet" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Vérifier SDK .NET
+        run: dotnet --version
       - name: Tester la logique (vecteurs communs, mDNS, jumelage, copie)
         run: dotnet run -c Release --project pc/Sidenotes.Core.Checks
       - name: Compiler Sidenotes pour PC
@@ -74,6 +82,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Installer le SDK .NET 10 verrouillé
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')
+          curl --fail --location --retry 3 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --version "$version" --install-dir "$RUNNER_TEMP/dotnet"
+          echo "$RUNNER_TEMP/dotnet" >> "$GITHUB_PATH"
       - name: Annoncer un faux iPad avec Avahi
         run: |
           sudo apt-get install -y -q avahi-daemon > /dev/null

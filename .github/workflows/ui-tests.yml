@@ -4,7 +4,7 @@ name: Tests de l'interface (iPad simulé)
 # Les contrôles de partition, les assertions et les captures restent intacts.
 on:
   push:
-    branches: [main]
+    branches: [main, 'chatgpt/migration-swift-metal']
     paths:
       - 'Sidenotes/**'
       - 'UITests/**'
@@ -54,26 +54,18 @@ jobs:
 
   build-tests:
     needs: plan
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Choisir Xcode 26
-        run: |
-          set -euo pipefail
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          test -n "$XCODE"
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-          mkdir -p test-package
-          basename "$XCODE" > test-package/xcode-app.txt
-          xcodebuild -version | tee test-package/xcode-version.txt
-          uname -m > test-package/architecture.txt
+      - name: Sélectionner la toolchain Apple stable
+        run: bash scripts/select_apple_toolchain.sh
       - name: Générer le projet Xcode
         run: |
-          brew install xcodegen
-          xcodegen generate
+          bash scripts/install_xcodegen.sh
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Compiler une seule fois
         run: |
           set -euo pipefail
@@ -119,7 +111,7 @@ jobs:
   ui-tests:
     needs: [plan, build-tests]
     name: Tests / ${{ matrix.group }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     # Les huit tests compagnon ont réussi en 19 min 25 s, mais le job
     # (boot, collecte et transfert compris) a été annulé après les tests.
     timeout-minutes: ${{ matrix.group == 'compagnon-couvertures' && 45 || 30 }}
@@ -145,6 +137,8 @@ jobs:
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version | diff - test-package/xcode-version.txt
           uname -m | diff - test-package/architecture.txt
+      - name: Sélectionner la toolchain Apple stable
+        run: bash scripts/select_apple_toolchain.sh
       - name: Choisir un iPad simulé
         run: |
           python3 - <<'PY' >> "$GITHUB_ENV"

@@ -2,7 +2,7 @@ name: Compiler l'app (IPA)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'chatgpt/migration-swift-metal']
     # Les XCTest restent exécutés par ui-tests.yml. Une modification de ce
     # workflow relance aussi la livraison : la barrière exige le SHA exact.
     paths:
@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -57,15 +57,8 @@ jobs:
       - name: Vérifier les frontières des domaines de l'éditeur
         run: python3 -m unittest discover -s scripts -p 'test_editor_boundaries.py'
 
-      - name: Choisir Xcode 26 (nécessaire pour Liquid Glass)
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then
-            echo "Xcode 26 introuvable"; ls -d /Applications/Xcode*.app
-            exit 1
-          fi
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
+      - name: Sélectionner la toolchain Apple stable
+        run: bash scripts/select_apple_toolchain.sh
 
       - name: Tester les fonctions Swift de fiabilité
         run: |
@@ -76,8 +69,8 @@ jobs:
 
       - name: Générer le projet Xcode
         run: |
-          brew install xcodegen
-          xcodegen generate
+          bash scripts/install_xcodegen.sh
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Compiler (sans signature)
         run: |

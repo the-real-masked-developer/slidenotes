@@ -4,7 +4,7 @@ name: CI modulaire (retour rapide, pilote)
 # Cette voie de retour rapide ne publie rien et ne remplace aucun contrôle.
 on:
   push:
-    branches: [main]
+    branches: [main, 'chatgpt/migration-swift-metal']
   workflow_dispatch:
 
 permissions:
@@ -65,19 +65,14 @@ jobs:
   swift-checks:
     needs: plan
     if: needs.plan.outputs.quality == 'true' || needs.plan.outputs.share == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Choisir Xcode 26
-        run: |
-          set -euo pipefail
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          test -n "$XCODE"
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
+      - name: Sélectionner la toolchain Apple stable
+        run: bash scripts/select_apple_toolchain.sh
       - name: Calculer les clés exactes par cible
         id: keys
         env:
