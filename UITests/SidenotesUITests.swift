@@ -240,7 +240,8 @@ final class SidenotesUITests: XCTestCase {
     }
 
     /// RG-13, CLA-05 : en grosse taille, le texte déborde sur la page suivante sans rien perdre.
-    @MainActor func testKeyboardOverflowKeepsEverything() {
+    @MainActor
+    func testKeyboardOverflowKeepsEverything() {
         XCTAssertTrue(createNotebook(unique("Débordement"), keyboard: true))
         let textTool = app.buttons["Texte"].firstMatch
         if !textTool.isSelected { textTool.tap() }

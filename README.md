@@ -1096,3 +1096,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Moteur expérimental : réglage des ressources selon mémoire, température, mode économie d'énergie et activité ; suspension des travaux secondaires pendant l'écriture (candidat non livré).
 
 - Moteur expérimental : protections supplémentaires contre les travaux inutiles pendant un geste et les budgets dépassés, tests de réutilisation mémoire. Candidat non livré.
+
+- Validation du candidat Metal : maintien du test de débordement clavier dans la campagne Swift 6.
