@@ -25,20 +25,40 @@ struct MetalMarkerOverlay: View {
                                          dark: dark, revision: source.markerRevision)
             let eligible = phase == .active && thermalOK && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
-            // Ne pas retesseller le geste actif à une fréquence arbitraire :
-            // son aperçu natif reste la référence ; le masque GPU s'applique
-            // aux facteurs validés tant que leur révision est exacte.
-            let tiles = eligible && source.active.isEmpty ? cache.currentTiles(for: scene) : nil
-            let frame = tiles.map {
-                MetalPlaneRequest(kind: dark ? .screen : .multiply, size: geometry.size,
-                                  scale: source.markerScale, inputs: $0.map { .tile($0) }, erasure: source.erasure)
+            let exact = eligible && cache.currentTiles(for: scene) != nil
+            let showTiles = exact && source.active.isEmpty && source.erasure == nil
+            let snapshot = cache.snapshot
+            ZStack(alignment: .topLeading) {
+                if let snapshot, eligible {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        ForEach(snapshot.tiles, id: \.key) { tile in
+                            let r = tile.rect
+                            let request = MetalPlaneRequest(kind: dark ? .screen : .multiply,
+                                size: r.size, scale: snapshot.scene.scale, inputs: [.tile(tile)],
+                                erasure: nil, origin: r.origin)
+                            MetalPlanePresentation(request: request,
+                                visible: source.markerViewport.intersects(r),
+                                allowsNewWork: showTiles && source.markerWorkAllowed) {
+                                if showTiles, let image = cache.image(for: tile, scale: snapshot.scene.scale) {
+                                    Image(uiImage: image.image).resizable()
+                                }
+                            }
+                            .frame(width: r.width, height: r.height)
+                            .position(x: r.midX, y: r.midY)
+                        }
+                    }
+                    .compositingGroup()
+                    .opacity(showTiles ? 1 : 0)
+                    .blendMode(dark ? .screen : .multiply)
+                }
+                // Pendant le geste ou une reconstruction, la composition
+                // native exacte (y compris les bords du masque) fait foi.
+                if !showTiles {
+                    PageMarkerOverlay(paints: source.paints, dark: dark,
+                                      erasure: source.erasure, activePaints: source.active)
+                }
             }
-            MetalPlanePresentation(request: frame, visible: eligible) {
-                // Fusion appliquée au ZStack complet une seule fois.
-                PageMarkerOverlay(paints: source.paints, dark: dark, erasure: source.erasure,
-                                  activePaints: source.active, applyFinalBlend: false)
-            }
-            .blendMode(dark ? .screen : .multiply)
                 .onChange(of: demand, initial: true) { _, next in
                     cache.schedule(scene: next.scene, paints: source.paints, appendedFrom: source.appendedFrom,
                                    eligible: next.eligible, allowsWork: next.allowsWork)

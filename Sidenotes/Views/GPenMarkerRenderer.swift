@@ -146,9 +146,11 @@ final class PageMarkerSource {
     @ObservationIgnored private(set) var appendedFrom: (revision: UInt64, index: Int)?
     private(set) var markerScale: CGFloat = 2
     private(set) var markerVisible = false
+    private(set) var markerViewport: CGRect = .null
     private(set) var markerWorkAllowed = true
-    func setMarkerVisible(_ value: Bool) {
+    func setMarkerVisible(_ value: Bool, viewport: CGRect = .null) {
         if markerVisible != value { markerVisible = value }
+        if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
     }
     private func refreshMarkerWork() {
         let allowed = active.isEmpty && previewRaster == nil && erasure == nil

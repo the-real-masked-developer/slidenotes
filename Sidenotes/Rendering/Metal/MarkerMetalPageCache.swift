@@ -59,18 +59,16 @@ final class MarkerMetalPageCache {
     /// utilise directement les textures et ne crée pas ces UIImage.
     func currentImages(for scene: MarkerMetalScene) -> [MarkerFactorImage]? {
         guard let tiles = currentTiles(for: scene) else { return nil }
-        var result: [MarkerFactorImage] = []
-        for tile in tiles {
-            if let cached = images[tile.key], cached.version == tile.version {
-                result.append(cached.image)
-            } else {
-                guard let surface = tile.resource.surface, let cg = surface.image() else { return nil }
-                let image = MarkerFactorImage(image: UIImage(cgImage: cg, scale: scene.scale, orientation: .up), rect: tile.rect)
-                images[tile.key] = (tile.version, image)
-                result.append(image)
-            }
-        }
-        return result
+        let result = tiles.compactMap { image(for: $0, scale: scene.scale) }
+        return result.count == tiles.count ? result : nil
+    }
+
+    func image(for tile: MetalPlaneTile, scale: CGFloat) -> MarkerFactorImage? {
+        if let cached = images[tile.key], cached.version == tile.version { return cached.image }
+        guard let surface = tile.resource.surface, let cg = surface.image() else { return nil }
+        let image = MarkerFactorImage(image: UIImage(cgImage: cg, scale: scale, orientation: .up), rect: tile.rect)
+        images[tile.key] = (tile.version, image)
+        return image
     }
 
     /// Une seule tâche par page, créée par les événements. Si un geste
@@ -89,9 +87,8 @@ final class MarkerMetalPageCache {
             return
         }
         guard snapshot?.scene != scene else { return }
-        // L'ancienne présentation est de toute façon refusée. Libérer sa
-        // référence supplémentaire avant la nouvelle allocation.
-        snapshot = nil
+        // Garder les calques stables masqués pendant la reconstruction.
+        // Seule la révision exacte est affichable.
         worker?.cancel()
         serial &+= 1
         pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial)
@@ -130,7 +127,7 @@ final class MarkerMetalPageCache {
             } catch {
                 // Ne jamais présenter une scène incomplète. Aucun retry
                 // automatique : attendre un nouvel événement utilisateur.
-                if snapshot?.scene != request.scene { snapshot = nil }
+                snapshot = nil
                 resetResources()
             }
         }

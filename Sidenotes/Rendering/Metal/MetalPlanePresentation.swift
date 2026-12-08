@@ -43,9 +43,10 @@ struct MetalPlaneRequest {
     let scale: CGFloat
     let inputs: [Input]
     let erasure: CGPath?
+    var origin: CGPoint = .zero
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
-            items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect) },
+            items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y)) },
             mask: erasure.map { ObjectIdentifier($0) })
     }
 
@@ -208,16 +209,16 @@ private final class MetalPlaneUIView: UIView {
             }
             guard let resource else { throw MetalAnnotationCompositor.Failure.unavailable }
             retained[input.identity] = resource
-            items.append(.init(resource: resource, rect: input.rect))
+            items.append(.init(resource: resource, rect: input.rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y)))
         }
         if let erasure = request.erasure {
-            let page = CGRect(origin: .zero, size: request.size)
+            let page = CGRect(origin: request.origin, size: request.size)
             if erasure.boundingBoxOfPath.intersects(page) {
                 guard let (resource, rect) = resources.mask(erasure, page: page, scale: request.scale,
                                                            device: compositor.device) else {
                     throw MetalAnnotationCompositor.Failure.unavailable
                 }
-                items.append(.init(resource: resource, rect: rect, erases: true))
+                items.append(.init(resource: resource, rect: rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y), erases: true))
             }
         }
         textures = retained
@@ -264,6 +265,7 @@ private struct MetalPlaneRepresentable: UIViewRepresentable {
 struct MetalPlanePresentation<Fallback: View>: View {
     let request: MetalPlaneRequest?
     let visible: Bool
+    var allowsNewWork = true
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.scenePhase) private var phase
     @State private var thermalOK = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
@@ -272,7 +274,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
 
     var body: some View {
         let eligible = visible && phase == .active && thermalOK && !memorySuspended
-        let current = eligible ? request : nil
+        let current = eligible && (allowsNewWork || ready == request?.key) ? request : nil
         let displayed = current != nil && ready == current?.key
         ZStack {
             if !displayed { fallback() }
@@ -299,24 +301,31 @@ struct MetalInkOverlay: View {
     let source: PageMarkerSource
 
     var body: some View {
-        GeometryReader { geometry in
-            let committed = source.writingTiles?.map(\.raster) ?? [source.writingRaster].compactMap { $0 }
-            // Ne jamais soumettre l'aperçu à deux moteurs simultanément.
-            // Le chemin interactif natif conserve la latence et la fidélité.
-            let request = committed.isEmpty || !source.markerWorkAllowed ? nil : MetalPlaneRequest(kind: .ink, size: geometry.size,
-                scale: source.markerScale, inputs: committed.map { .raster($0) }, erasure: nil)
-            MetalPlanePresentation(request: request, visible: source.markerVisible) {
-                ErasableInkLayer(erasure: source.erasure) {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        if let tiles = source.writingTiles {
-                            ForEach(tiles, id: \.key) { tile in tile.raster.view }
-                        } else if let ink = source.writingRaster { ink.view }
-                        if let preview = source.previewRaster { preview.view }
-                    }
+        GeometryReader { _ in
+            ErasableInkLayer(erasure: source.erasure) {
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    if let tiles = source.writingTiles {
+                        ForEach(tiles, id: \.key) { tile in
+                            let r = tile.raster
+                            let request = MetalPlaneRequest(kind: .ink, size: r.rect.size,
+                                scale: r.resolution, inputs: [.raster(r)], erasure: nil, origin: r.rect.origin)
+                            // Une tuile stable garde son drawable pendant le
+                            // geste. L'aperçu natif est un plan distinct.
+                            MetalPlanePresentation(request: request,
+                                visible: source.markerVisible && source.markerViewport.intersects(r.rect),
+                                allowsNewWork: source.markerWorkAllowed) {
+                                Image(uiImage: r.image).resizable()
+                            }
+                            .frame(width: r.rect.width, height: r.rect.height)
+                            .position(x: r.rect.midX, y: r.rect.midY)
+                        }
+                    } else if let ink = source.writingRaster { ink.view }
+                    if let preview = source.previewRaster { preview.view }
                 }
             }
         }
+        .allowsHitTesting(false)
     }
 }
 #endif

@@ -1088,3 +1088,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Moteur Metal expérimental (non livré) : cache d'encre par régions, réutilisation des tuiles intactes et priorité au rendu interactif natif pendant les gestes.
 
 - Moteur expérimental : acquisition des surfaces Metal hors interface, annulation des demandes dépassées et suppression du rendu de secours quand la présentation est confirmée (candidat non livré).
+
+- Moteur expérimental : présentation régionale des annotations, tuiles intactes et zone visible uniquement (candidat non livré).

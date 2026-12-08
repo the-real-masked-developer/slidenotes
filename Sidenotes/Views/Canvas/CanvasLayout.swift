@@ -86,7 +86,8 @@ extension NotebookCanvas.Coordinator {
                 setInk(cell.ink)
             }
             // Pas de travail Metal sur les pages seulement préchargées.
-            cell.markerSource.setMarkerVisible(frame.intersects(viewport))
+            let local = frame.intersection(viewport).offsetBy(dx: -frame.minX, dy: -frame.minY)
+            cell.markerSource.setMarkerVisible(frame.intersects(viewport), viewport: local)
         }
         for (id, cell) in cells where !visible.contains(id) {
             cell.markerSource.setMarkerVisible(false)
