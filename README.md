@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 08/12/2026 | M10.2 (candidat) — Collage contextuel via la commande native iPadOS, sans changer l'emplacement choisi ni les types de contenu acceptés. |
 | 08/12/2026 | M10.1 (candidat) — Correction de compilation Swift 6 du test de collage, sans modification de l'application. |
 | 08/12/2026 | M10 (candidat) — Stabilisation du premier toucher des pages clavier et fermeture du clavier du titre par Terminé. Contrôles de sélection et de collage adaptés au simulateur récent. |
 | 08/12/2026 | M09 (candidat) — Stabilisation de la réutilisation des traits et des tuiles ; vérification des découpes successives avec le rendu réellement affiché. |

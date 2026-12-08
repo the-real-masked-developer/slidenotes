@@ -81,19 +81,47 @@ extension NotebookCanvas.Coordinator {
                 directMediaPress = (id, p)
                 return
             }
+            let session = UUID()
             menuPage = (id, point)
-            pageMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: g.location(in: scroll)))
+            menuSession = session
+            usesNativePagePaste = scroll.preparePagePaste { [weak self] in
+                guard let self, self.menuSession == session else { return }
+                self.model.paste(on: id, at: point)
+            }
+            pageMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: session, sourcePoint: g.location(in: scroll)))
             return
         }
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard let (page, point) = menuPage else { return nil }
+        guard let (page, point) = menuPage, let session = menuSession,
+              configuration.identifier == AnyHashable(session) else { return nil }
+        // Conserver seulement la commande native Coller, pas les autres
+        // commandes système (la page n'est pas une zone de texte sélectionnée).
+        func nativePaste(in elements: [UIMenuElement]) -> UICommand? {
+            for element in elements {
+                if let command = element as? UICommand,
+                   command.action == #selector(NotebookScrollView.paste(_:)) { return command }
+                if let submenu = element as? UIMenu, let command = nativePaste(in: submenu.children) { return command }
+            }
+            return nil
+        }
+        let paste: UIMenuElement
+        if usesNativePagePaste {
+            paste = nativePaste(in: suggestedActions) ?? UICommand(
+                title: "Coller", image: UIImage(systemName: "doc.on.clipboard"),
+                action: #selector(NotebookScrollView.paste(_:)))
+        } else {
+            // Si UIKit refuse de donner le focus (fenêtre non clé), garder
+            // le chemin historique, uniquement après le choix explicite.
+            paste = UIAction(title: "Coller", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+                guard let self, self.menuSession == session else { return }
+                self.model.paste(on: page, at: point)
+            }
+        }
         var actions: [UIMenuElement] = [
-            UIAction(title: "Coller", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
-                self?.model.paste(on: page, at: point)
-            },
+            paste,
             UIAction(title: "Ajouter un lien", image: UIImage(systemName: "link")) { [weak self] _ in
                 self?.onAddLink?(page, point)
             }
@@ -120,6 +148,19 @@ extension NotebookCanvas.Coordinator {
             ]))
         }
         return UIMenu(children: actions)
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                             willDismissMenuFor configuration: UIEditMenuConfiguration,
+                             animator: any UIEditMenuInteractionAnimating) {
+        guard let session = menuSession, configuration.identifier == AnyHashable(session) else { return }
+        animator.addCompletion { [weak self] in
+            guard let self, self.menuSession == session else { return }
+            self.scroll?.clearPagePaste()
+            self.menuPage = nil
+            self.menuSession = nil
+            self.usesNativePagePaste = false
+        }
     }
 
     @objc func undoTap(_ g: UITapGestureRecognizer) {

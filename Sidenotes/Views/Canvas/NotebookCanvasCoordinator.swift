@@ -33,6 +33,8 @@ extension NotebookCanvas {
         let hoverCursor = PencilHoverCursorView(frame: .zero)
         var hoverEnabled = true
         var menuPage: (UUID, CGPoint)?
+        var menuSession: UUID?
+        var usesNativePagePaste = false
         var directMediaPress: (page: UUID, start: CGPoint)?
         var toolOptionsOpen = false
         var onDismissToolOptions: (() -> Void)?

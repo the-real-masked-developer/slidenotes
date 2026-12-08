@@ -222,3 +222,5 @@
 - M10 : vérifier premier toucher clavier, changement de page et de taille, sélection native et IME, frappe et débordement sans perte, table/photo/caption restent interactifs, Terminé sur titre ne crée pas le carnet, choix paysage réel et nouvelle page identique, collage avec/sans permission et contenu après réouverture. Aucune régression des 119 tests M09.
 
 - M10.1 : vérifier build-for-testing Swift 6 et découverte/exécution des quatre groupes ; maintenir les assertions de focus, orientation, collage et persistance M10.
+
+- M10.2 : OBJ-11 confirmation et persistance, contenu texte/image/interne, fermeture de menu sans collage puis nouvelle destination, aucun focus capturé hors menu, pas de lecture anticipée du presse-papiers, sélection et saisie UITextView conservées. Tester autorisation et refus sur appareil.

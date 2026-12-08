@@ -960,3 +960,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 - M10 : RG-13/CLA-05 exigent explicitement le focus natif du champ après un toucher réel (pas d'injection). COURS-35/RG-86 : Terminé ferme le clavier du titre, hit-point natif XCTest après stabilisation, sélection obligatoire. Collage : observer simultanément confirmation et éventuelle permission, conserver intégralement la recherche après réouverture. Captures diagnostiques si échec. Aucun test retiré.
 
 - M10.1 : compilation du test de collage sous Swift 6 strict ; créer un NSPredicate indépendant pour chacune des deux requêtes AX, mêmes libellés, mêmes assertions et même recherche de persistance. Aucun test désactivé. Rejouer la campagne intégrale.
+
+- M10.2 : OBJ-11 exige un presse-papiers externe de type texte avant le geste, accepte le libellé système Coller/Paste selon localisation, conserve confirmation et recherche après réouverture ; capture et hiérarchie en cas d'échec. Vérifier également collage image/sélection interne, menu fermé/rouvert sur autre page, texte natif, annulation et refus de permission sur iPad réel.

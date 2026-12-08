@@ -479,11 +479,13 @@ final class SidenotesUITests: XCTestCase {
         let notebookTitle = unique("Coller")
         XCTAssertTrue(createNotebook(notebookTitle))
         UIPasteboard.general.string = "Texte collé par le test automatique"
+        XCTAssertTrue(UIPasteboard.general.hasStrings, "Le presse-papiers externe contient bien du texte")
         openMore()
         XCTAssertFalse(app.buttons["notebook.paste"].exists, "Coller n'est plus dans les options")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).tap()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 0.9)
-        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Coller")).firstMatch
+        let paste = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label IN %@", ["Coller", "Paste"])).firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 8), "Coller reste dans le menu contextuel de la page")
         paste.tap()
         // iOS peut demander l'autorisation de lire le presse-papiers externe.
@@ -504,7 +506,13 @@ final class SidenotesUITests: XCTestCase {
             else if allow.exists && allow.isHittable { allow.tap() }
             return toast.exists
         }
-        if !confirmed { shot("collage-confirmation-absente") }
+        if !confirmed {
+            shot("collage-confirmation-absente")
+            let hierarchy = XCTAttachment(string: app.debugDescription)
+            hierarchy.name = "collage-hierarchie-accessibilite"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+        }
         XCTAssertTrue(confirmed, "Message « Texte collé »")
         shot("carnet-colle")
         // Désélectionner en quittant puis rouvrir le carnet : vérifier aussi le texte persistant.
