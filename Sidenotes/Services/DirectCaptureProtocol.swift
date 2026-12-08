@@ -1,0 +1,220 @@
+import Foundation
+import CryptoKit
+import Network
+
+// Capture directe v1. Aucun droit de lecture/écriture de la bibliothèque distante.
+// Le protocole est distinct de celui du partage PC.
+enum DirectCaptureError: LocalizedError {
+    case invalid, disconnected, refused, destination, storage, full, timeout
+    var errorDescription: String? {
+        switch self {
+        case .invalid: return "Message ou photo invalide."
+        case .disconnected: return "Connexion interrompue."
+        case .refused: return "Jumelage refusé ou incompatible."
+        case .destination: return "Le carnet de destination a changé."
+        case .storage: return "Enregistrement non confirmé."
+        case .full: return "File d'attente pleine : reconnecte l'iPad avant de continuer."
+        case .timeout: return "Délai de connexion dépassé."
+        }
+    }
+}
+
+struct DirectCaptureTarget: Codable, Equatable, Hashable {
+    let device: UUID
+    let notebook: UUID
+    let title: String
+    func sameDestination(as other: Self) -> Bool { device == other.device && notebook == other.notebook }
+}
+
+struct DirectCapturePhoto: Codable {
+    static let maximumBytes = 32 * 1024 * 1024
+    let id: UUID
+    let notebook: UUID
+    let autoCrop: Bool
+    let data: Data
+    let digest: Data
+
+    init(id: UUID = UUID(), notebook: UUID, autoCrop: Bool, data: Data) throws {
+        guard !data.isEmpty, data.count <= Self.maximumBytes else { throw DirectCaptureError.invalid }
+        self.id = id; self.notebook = notebook; self.autoCrop = autoCrop
+        self.data = data; digest = ShareCrypto.sha256(data)
+    }
+
+    func valid(for notebook: UUID) -> Bool {
+        self.notebook == notebook && !data.isEmpty && data.count <= Self.maximumBytes &&
+        ShareCrypto.same(digest, ShareCrypto.sha256(data))
+    }
+}
+
+/// File durable, strictement séparée par destination ; aucun transfert vers un autre carnet.
+/// Un fichier atomique contient la photo originale et ses métadonnées.
+struct DirectCaptureOutbox {
+    let root: URL
+    static let maxBytes = 512 * 1024 * 1024
+    static let maxCount = 500
+    private func folder(_ target: DirectCaptureTarget) -> URL {
+        root.appendingPathComponent(target.device.uuidString, isDirectory: true)
+            .appendingPathComponent(target.notebook.uuidString, isDirectory: true)
+    }
+    func pending(_ target: DirectCaptureTarget) throws -> [URL] {
+        let dir = folder(target)
+        guard FileManager.default.fileExists(atPath: dir.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "photo" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+    func append(_ photo: DirectCapturePhoto, to target: DirectCaptureTarget) throws {
+        guard photo.valid(for: target.notebook) else { throw DirectCaptureError.invalid }
+        let fm = FileManager.default
+        let dir = folder(target)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let all = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey])
+        var bytes = 0, count = 0
+        while let url = all?.nextObject() as? URL {
+            guard url.pathExtension == "photo" else { continue }
+            bytes += (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+            count += 1
+        }
+        guard count < Self.maxCount, bytes + photo.data.count + 4096 <= Self.maxBytes else { throw DirectCaptureError.full }
+        let previous = try pending(target)
+        let last = previous.last.flatMap { Int64($0.lastPathComponent.prefix(20)) } ?? 0
+        let sequence = max(last + 1, Int64(Date().timeIntervalSince1970 * 1_000_000))
+        let name = String(format: "%020lld", sequence) + "-" + photo.id.uuidString + ".photo"
+        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+        try encoder.encode(photo).write(to: dir.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    func read(_ url: URL, target: DirectCaptureTarget) throws -> DirectCapturePhoto {
+        guard url.deletingLastPathComponent().standardizedFileURL == folder(target).standardizedFileURL else { throw DirectCaptureError.destination }
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size > 0, size <= DirectCapturePhoto.maximumBytes + 65536 else { throw DirectCaptureError.invalid }
+        let photo = try PropertyListDecoder().decode(DirectCapturePhoto.self, from: Data(contentsOf: url))
+        guard photo.valid(for: target.notebook) else { throw DirectCaptureError.invalid }
+        return photo
+    }
+    func acknowledge(_ url: URL, id: UUID, target: DirectCaptureTarget) throws {
+        guard try read(url, target: target).id == id else { throw DirectCaptureError.invalid }
+        try FileManager.default.removeItem(at: url)
+    }
+}
+
+/// Accusés durables indépendants de l'encre, de l'undo et du déplacement d'une photo.
+/// Un identifiant ne peut jamais être acquitté pour un autre contenu.
+struct DirectCaptureReceipts {
+    let root: URL
+    private func url(_ photo: DirectCapturePhoto, sender: UUID) -> URL {
+        root.appendingPathComponent(photo.notebook.uuidString, isDirectory: true)
+            .appendingPathComponent(sender.uuidString + "-" + photo.id.uuidString)
+    }
+    func contains(_ photo: DirectCapturePhoto, sender: UUID) throws -> Bool {
+        let file = url(photo, sender: sender)
+        guard FileManager.default.fileExists(atPath: file.path) else { return false }
+        guard ShareCrypto.same(try Data(contentsOf: file), photo.digest) else { throw DirectCaptureError.invalid }
+        return true
+    }
+    func record(_ photo: DirectCapturePhoto, sender: UUID) throws {
+        if try contains(photo, sender: sender) { return }
+        let file = url(photo, sender: sender)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try photo.digest.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}
+
+/// Messages de jumelage de taille bornée ; les noms/carnets ne sont transmis qu'après authentification.
+struct DirectCaptureHello: Codable {
+    let version: Int
+    let device: UUID
+    let publicKey: Data
+    let paired: Bool?
+    let commitment: Data?
+}
+struct DirectCaptureMessage: Codable {
+    let kind: String
+    var target: DirectCaptureTarget? = nil
+    var photo: DirectCapturePhoto? = nil
+    var id: UUID? = nil
+    var accepted: Bool? = nil
+}
+
+/// Séparation cryptographique du partage PC, même primitives déjà éprouvées.
+/// La clé de session dépend d'un ECDH frais, des nonces et des deux identités.
+enum DirectCaptureCrypto {
+    static func random() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
+    static func transcript(client: UUID, server: UUID, clientPublic: Data, serverPublic: Data,
+                           clientNonce: Data, serverNonce: Data) -> Data {
+        ShareCrypto.sha256(Data("Sidenotes-capture-v1".utf8), Data(client.uuidString.utf8),
+                           Data(server.uuidString.utf8), clientPublic, serverPublic, clientNonce, serverNonce)
+    }
+    static func keys(privateKey: P256.KeyAgreement.PrivateKey, peerPublic: Data,
+                     clientNonce: Data, serverNonce: Data, transcript: Data, trusted: Data?) throws -> (pair: Data, session: Data) {
+        let shared = try ShareCrypto.pairingKey(privateKey: privateKey, peerPublic: peerPublic,
+                                                pcNonce: clientNonce, deviceNonce: serverNonce)
+        let pair = trusted ?? ShareCrypto.hmac(shared, Data("capture-pair".utf8), transcript)
+        let session = ShareCrypto.hmac(pair, Data("capture-session".utf8), shared, transcript)
+        return (pair, session)
+    }
+    static func code(_ transcript: Data) -> String {
+        let n = transcript.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        return ShareCrypto.codeText(Int(n % 1_000_000))
+    }
+}
+
+/// TCP avec framing borné. Un appel de lecture et un d'écriture à la fois.
+/// Les callbacks ne mutent aucun état observable hors de l'acteur principal.
+@MainActor
+final class DirectCaptureChannel {
+    let connection: NWConnection
+    private var sendCounter: UInt64 = 0
+    private var receiveCounter: UInt64 = 0
+    private var key: Data?
+    private let client: Bool
+    private static let maximumFrame = DirectCapturePhoto.maximumBytes + 131072
+
+    init(_ connection: NWConnection, client: Bool) {
+        self.connection = connection; self.client = client
+        connection.start(queue: .global(qos: .userInitiated))
+    }
+    func close() { connection.cancel() }
+    func authenticate(_ key: Data) { self.key = key }
+
+    private func exact(_ count: Int) async throws -> Data {
+        var result = Data()
+        while result.count < count {
+            let remaining = count - result.count
+            let part: Data = try await withCheckedThrowingContinuation { continuation in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: min(remaining, 1 << 20)) { data, _, _, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if let data, !data.isEmpty { continuation.resume(returning: data) }
+                    else { continuation.resume(throwing: DirectCaptureError.disconnected) }
+                }
+            }
+            result.append(part)
+        }
+        return result
+    }
+    func send<T: Encodable>(_ value: T) async throws {
+        let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
+        var data = try encoder.encode(value)
+        if let key {
+            sendCounter += 1
+            data = try ShareCrypto.seal(data, key: key, direction: client ? 1 : 2, counter: sendCounter)
+        }
+        guard !data.isEmpty, data.count <= (key == nil ? 4096 : Self.maximumFrame) else { throw DirectCaptureError.invalid }
+        let frame = ShareCrypto.framed(data)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: frame, completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            })
+        }
+    }
+    func receive<T: Decodable>(_ type: T.Type) async throws -> T {
+        let header = try await exact(4)
+        let size = header.reduce(0) { ($0 << 8) | Int($1) }
+        guard size > 0, size <= (key == nil ? 4096 : Self.maximumFrame) else { throw DirectCaptureError.invalid }
+        var body = try await exact(size)
+        if let key {
+            receiveCounter += 1
+            body = try ShareCrypto.open(body, key: key, direction: client ? 2 : 1, counter: receiveCounter)
+        }
+        return try PropertyListDecoder().decode(type, from: body)
+    }
+}

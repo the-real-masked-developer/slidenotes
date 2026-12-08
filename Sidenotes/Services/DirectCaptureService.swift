@@ -1,0 +1,401 @@
+import Foundation
+import SwiftUI
+import Network
+import CryptoKit
+import Observation
+
+/// Une seule session photo par appareil, active uniquement à la demande.
+/// Le carnet ne quitte jamais l'appareil récepteur.
+@MainActor @Observable
+final class DirectCaptureService {
+    static let shared = DirectCaptureService()
+    static let serviceType = "_sidenotes-photo._tcp"
+    struct Peer: Identifiable {
+        let id: UUID
+        let endpoint: NWEndpoint
+        var label: String { "Appareil · " + id.uuidString.prefix(6) }
+    }
+    struct Pairing: Identifiable {
+        let id = UUID()
+        let code: String
+    }
+    private(set) var peers: [Peer] = []
+    private(set) var pairing: Pairing?
+    private(set) var receiverDoc: UUID?
+    private(set) var destination: DirectCaptureTarget?
+    private(set) var offeredDestination: DirectCaptureTarget?
+    private(set) var connected = false
+    private(set) var status = "Prêt"
+    private(set) var pendingCount = 0
+    private(set) var deliveredCount = 0
+    private(set) var captureError: String?
+    @ObservationIgnored private var pairAnswer: Bool?
+    @ObservationIgnored private var destinationAnswer: Bool?
+    @ObservationIgnored private var browser: NWBrowser?
+    @ObservationIgnored private var listener: NWListener?
+    @ObservationIgnored private var channel: DirectCaptureChannel?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var reconnect: Task<Void, Never>?
+    @ObservationIgnored private var deadline: Task<Void, Never>?
+    @ObservationIgnored private var selectedPeer: UUID?
+    @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private weak var receiver: NotebookEditorModel?
+    private var ownID: UUID? {
+        let name = "capture.direct.identity"
+        if let data = Keychain.data(name), let id = String(data: data, encoding: .utf8).flatMap(UUID.init(uuidString:)) { return id }
+        let id = UUID()
+        return Keychain.setData(Data(id.uuidString.utf8), for: name) ? id : nil
+    }
+    private func keyName(_ id: UUID) -> String { "capture.direct.peer." + id.uuidString }
+    private func trusted(_ id: UUID) -> Data? { Keychain.data(keyName(id)) }
+    private var root: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DirectCapture", isDirectory: true)
+    }
+    private var outbox: DirectCaptureOutbox { .init(root: root.appendingPathComponent("Outbox", isDirectory: true)) }
+    private var receipts: DirectCaptureReceipts { .init(root: root.appendingPathComponent("Receipts", isDirectory: true)) }
+    private static let targetKey = "capture.direct.target"
+    private func remember(_ value: DirectCaptureTarget) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: Self.targetKey) }
+    }
+    private var remembered: DirectCaptureTarget? {
+        UserDefaults.standard.data(forKey: Self.targetKey).flatMap { try? JSONDecoder().decode(DirectCaptureTarget.self, from: $0) }
+    }
+    private func parameters() -> NWParameters {
+        let p = NWParameters.tcp
+        p.includePeerToPeer = true
+        return p
+    }
+    var receiverLabel: String { ownID.map { "Appareil · " + $0.uuidString.prefix(6) } ?? "Identité indisponible" }
+
+    func startReceiving(_ model: NotebookEditorModel) {
+        stop()
+        guard let id = ownID, model.lectureTemplate != nil else { status = "Carnet ou identité indisponible"; return }
+        receiver = model; receiverDoc = model.docID; deliveredCount = 0
+        let run = generation
+        do {
+            let l = try NWListener(using: parameters())
+            l.service = NWListener.Service(name: id.uuidString, type: Self.serviceType)
+            l.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor in
+                    guard let self, self.generation == run else { return }
+                    switch state {
+                    case .ready: self.status = "En attente de l'iPhone"
+                    case .failed(let error): self.status = error.localizedDescription; self.stopConnection()
+                    case .waiting(let error): self.status = "Réseau local : " + error.localizedDescription
+                    default: break
+                    }
+                }
+            }
+            l.newConnectionHandler = { [weak self] connection in
+                Task { @MainActor in
+                    guard let self, self.generation == run, self.channel == nil else { connection.cancel(); return }
+                    let ch = DirectCaptureChannel(connection, client: false)
+                    self.channel = ch
+                    self.task = Task { [weak self] in await self?.serve(ch, generation: run) }
+                }
+            }
+            listener = l
+            status = "Recherche de connexion directe…"
+            l.start(queue: .global(qos: .utility))
+        } catch { status = error.localizedDescription; receiverDoc = nil; receiver = nil }
+    }
+
+    func stopReceiving(notebook: UUID) {
+        if receiverDoc == notebook { stop() }
+    }
+
+    func startBrowsing() {
+        stop()
+        guard ownID != nil else { status = "Identité indisponible"; return }
+        deliveredCount = 0
+        destination = remembered
+        selectedPeer = destination?.device
+        refreshCount()
+        let run = generation
+        let b = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: parameters())
+        b.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.generation == run else { return }
+                switch state {
+                case .failed(let error), .waiting(let error): self.status = "Réseau local : " + error.localizedDescription
+                case .ready: if !self.connected { self.status = "Recherche d'un iPad à proximité…" }
+                default: break
+                }
+            }
+        }
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            Task { @MainActor in
+                guard let self, self.generation == run else { return }
+                var byID: [UUID: Peer] = [:]
+                for result in results {
+                    if case let .service(name, _, _, _) = result.endpoint,
+                       let id = UUID(uuidString: name), id != self.ownID {
+                        byID[id] = Peer(id: id, endpoint: result.endpoint)
+                    }
+                }
+                self.peers = byID.values.sorted { $0.id.uuidString < $1.id.uuidString }
+                self.tryReconnect()
+            }
+        }
+        browser = b; status = "Recherche d'un iPad à proximité…"
+        b.start(queue: .global(qos: .utility))
+    }
+
+    func select(_ peer: Peer) {
+        guard pendingCount == 0 || destination?.device == peer.id else {
+            captureError = "Les photos en attente doivent d'abord rejoindre leur carnet."; return
+        }
+        stopConnection()
+        selectedPeer = peer.id
+        if destination?.device != peer.id { destination = nil }
+        connect(peer)
+    }
+    func forget(_ peer: Peer) {
+        guard pendingCount == 0 else { captureError = "Des photos attendent encore cet appareil."; return }
+        stopConnection()
+        _ = Keychain.setData(nil, for: keyName(peer.id))
+        if selectedPeer == peer.id { selectedPeer = nil }
+        if destination?.device == peer.id {
+            destination = nil; UserDefaults.standard.removeObject(forKey: Self.targetKey)
+        }
+        status = "Jumelage oublié"
+    }
+    func forgetReceiverPairing() {
+        // Le récepteur n'autorise qu'une connexion à la fois ; oubli explicite
+        // du dernier appareil jumelé (y compris si la clé de l'autre côté a disparu).
+        guard let raw = UserDefaults.standard.string(forKey: "capture.direct.lastSender"),
+              let id = UUID(uuidString: raw) else { return }
+        stopConnection()
+        _ = Keychain.setData(nil, for: keyName(id))
+        UserDefaults.standard.removeObject(forKey: "capture.direct.lastSender")
+        status = "Jumelage oublié · en attente"
+    }
+
+    private func connect(_ peer: Peer) {
+        guard channel == nil, browser != nil else { return }
+        let run = generation
+        let ch = DirectCaptureChannel(NWConnection(to: peer.endpoint, using: parameters()), client: true)
+        channel = ch; status = "Connexion à " + peer.label
+        task = Task { [weak self] in await self?.sendLoop(ch, peer: peer, generation: run) }
+    }
+    private func tryReconnect() {
+        guard channel == nil, browser != nil, let id = selectedPeer,
+              let peer = peers.first(where: { $0.id == id }) else { return }
+        connect(peer)
+    }
+    private func scheduleReconnect() {
+        reconnect?.cancel()
+        let run = generation
+        reconnect = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self, self.generation == run else { return }
+            self.tryReconnect()
+        }
+    }
+    private func timeout(_ ch: DirectCaptureChannel, seconds: Int) {
+        deadline?.cancel()
+        deadline = Task { [weak ch] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            ch?.close()
+        }
+    }
+    private func ensure(_ ch: DirectCaptureChannel, run: UUID) throws {
+        guard generation == run, channel === ch, !Task.isCancelled else { throw DirectCaptureError.disconnected }
+    }
+    private func stopConnection() {
+        deadline?.cancel(); deadline = nil
+        reconnect?.cancel(); reconnect = nil
+        task?.cancel(); task = nil
+        channel?.close(); channel = nil
+        connected = false; pairing = nil; offeredDestination = nil
+        pairAnswer = nil; destinationAnswer = nil
+    }
+    func stop() {
+        generation = UUID(); stopConnection()
+        browser?.cancel(); browser = nil
+        listener?.cancel(); listener = nil
+        receiver = nil; receiverDoc = nil
+        peers = []; selectedPeer = nil
+        destination = nil; pendingCount = 0
+        status = "Prêt"
+    }
+
+    func answerPairing(_ answer: Bool) { pairAnswer = answer; pairing = nil }
+    func answerDestination(_ answer: Bool) { destinationAnswer = answer; offeredDestination = nil }
+    func clearError() { captureError = nil }
+    private func confirmPair(_ code: String, ch: DirectCaptureChannel, run: UUID) async throws {
+        pairAnswer = nil; pairing = Pairing(code: code)
+        let until = ProcessInfo.processInfo.systemUptime + 60
+        while pairAnswer == nil && ProcessInfo.processInfo.systemUptime < until {
+            try ensure(ch, run: run)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        pairing = nil
+        guard pairAnswer == true else { throw DirectCaptureError.refused }
+    }
+    private func confirmTarget(_ target: DirectCaptureTarget, ch: DirectCaptureChannel, run: UUID) async throws {
+        if destination?.sameDestination(as: target) == true {
+            destination = target; remember(target); refreshCount(); return
+        }
+        guard pendingCount == 0 else { throw DirectCaptureError.destination }
+        destinationAnswer = nil; offeredDestination = target
+        let until = ProcessInfo.processInfo.systemUptime + 60
+        while destinationAnswer == nil && ProcessInfo.processInfo.systemUptime < until {
+            try ensure(ch, run: run)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        offeredDestination = nil
+        guard destinationAnswer == true else { throw DirectCaptureError.destination }
+        destination = target; remember(target); refreshCount()
+    }
+
+    /// Ne confirme la capture qu'après écriture de la file locale.
+    @discardableResult
+    func enqueue(_ data: Data, autoCrop: Bool) -> Bool {
+        guard let target = destination else { captureError = "Choisis un carnet de destination."; return false }
+        do {
+            let photo = try DirectCapturePhoto(notebook: target.notebook, autoCrop: autoCrop, data: data)
+            try outbox.append(photo, to: target)
+            refreshCount()
+            return true
+        } catch { captureError = error.localizedDescription; return false }
+    }
+    private func refreshCount() {
+        guard let destination else { pendingCount = 0; return }
+        do { pendingCount = try outbox.pending(destination).count }
+        catch { captureError = error.localizedDescription; pendingCount = max(1, pendingCount) }
+    }
+
+    private func sendLoop(_ ch: DirectCaptureChannel, peer: Peer, generation run: UUID) async {
+        var retry = true
+        defer {
+            if channel === ch {
+                stopConnection()
+                if retry && generation == run { scheduleReconnect() }
+                else { selectedPeer = nil }
+            }
+        }
+        do {
+            timeout(ch, seconds: 100)
+            guard let mine = ownID else { throw DirectCaptureError.storage }
+            let privateKey = P256.KeyAgreement.PrivateKey()
+            let pub = privateKey.publicKey.x963Representation
+            let stored = trusted(peer.id)
+            try await ch.send(DirectCaptureHello(version: 1, device: mine, publicKey: pub, paired: stored != nil, commitment: nil))
+            let hello = try await ch.receive(DirectCaptureHello.self)
+            guard hello.version == 1, hello.device == peer.id, hello.paired == (stored != nil),
+                  hello.publicKey.count == 65, let commitment = hello.commitment, commitment.count == 32 else { throw DirectCaptureError.refused }
+            let cn = DirectCaptureCrypto.random()
+            try await ch.send(cn)
+            let sn = try await ch.receive(Data.self)
+            guard sn.count == 32, ShareCrypto.same(commitment, ShareCrypto.commitment(devicePublic: hello.publicKey, pcPublic: pub, deviceNonce: sn)) else { throw DirectCaptureError.invalid }
+            let transcript = DirectCaptureCrypto.transcript(client: mine, server: peer.id, clientPublic: pub,
+                serverPublic: hello.publicKey, clientNonce: cn, serverNonce: sn)
+            let keys = try DirectCaptureCrypto.keys(privateKey: privateKey, peerPublic: hello.publicKey,
+                clientNonce: cn, serverNonce: sn, transcript: transcript, trusted: stored)
+            ch.authenticate(keys.session)
+            if stored == nil { try await confirmPair(DirectCaptureCrypto.code(transcript), ch: ch, run: run) }
+            try ensure(ch, run: run)
+            try await ch.send(DirectCaptureMessage(kind: "confirm"))
+            let response = try await ch.receive(DirectCaptureMessage.self)
+            guard response.kind == "ready", let target = response.target, target.device == peer.id else { throw DirectCaptureError.refused }
+            if stored == nil && !Keychain.setData(keys.pair, for: keyName(peer.id)) { throw DirectCaptureError.storage }
+            try await confirmTarget(target, ch: ch, run: run)
+            try ensure(ch, run: run)
+            connected = true; status = "Connecté directement"
+            while true {
+                try ensure(ch, run: run)
+                timeout(ch, seconds: 120)
+                if let file = try outbox.pending(target).first {
+                    let photo = try outbox.read(file, target: target)
+                    try await ch.send(DirectCaptureMessage(kind: "photo", photo: photo))
+                    let ack = try await ch.receive(DirectCaptureMessage.self)
+                    guard ack.kind == "ack", ack.id == photo.id else { throw DirectCaptureError.invalid }
+                    if ack.accepted == true {
+                        try outbox.acknowledge(file, id: photo.id, target: target)
+                        deliveredCount += 1; refreshCount(); status = "Connecté directement"
+                    } else {
+                        status = "Photo conservée · iPad occupé ou enregistrement en attente"
+                        try await Task.sleep(for: .seconds(3))
+                    }
+                } else {
+                    try await ch.send(DirectCaptureMessage(kind: "ping"))
+                    guard try await ch.receive(DirectCaptureMessage.self).kind == "pong" else { throw DirectCaptureError.invalid }
+                    try await Task.sleep(for: .seconds(2))
+                }
+            }
+        } catch {
+            if channel === ch && generation == run {
+                status = error.localizedDescription
+                if let e = error as? DirectCaptureError {
+                    switch e {
+                    case .refused, .destination, .invalid: retry = false; captureError = error.localizedDescription
+                    default: break
+                    }
+                }
+            }
+        }
+    }
+
+    private func serve(_ ch: DirectCaptureChannel, generation run: UUID) async {
+        defer {
+            if channel === ch {
+                stopConnection()
+                if generation == run && listener != nil { status = "En attente de l'iPhone" }
+            }
+        }
+        do {
+            timeout(ch, seconds: 100)
+            guard let mine = ownID, let model = receiver, let doc = model.document else { throw DirectCaptureError.destination }
+            let target = DirectCaptureTarget(device: mine, notebook: doc.id, title: doc.title)
+            let hello = try await ch.receive(DirectCaptureHello.self)
+            guard hello.version == 1, hello.device != mine, hello.publicKey.count == 65 else { throw DirectCaptureError.invalid }
+            let stored = trusted(hello.device)
+            guard hello.paired == (stored != nil) else { throw DirectCaptureError.refused }
+            let privateKey = P256.KeyAgreement.PrivateKey(), sn = DirectCaptureCrypto.random()
+            let pub = privateKey.publicKey.x963Representation
+            let commitment = ShareCrypto.commitment(devicePublic: pub, pcPublic: hello.publicKey, deviceNonce: sn)
+            try await ch.send(DirectCaptureHello(version: 1, device: mine, publicKey: pub, paired: stored != nil, commitment: commitment))
+            let cn = try await ch.receive(Data.self)
+            guard cn.count == 32 else { throw DirectCaptureError.invalid }
+            try await ch.send(sn)
+            let transcript = DirectCaptureCrypto.transcript(client: hello.device, server: mine, clientPublic: hello.publicKey,
+                serverPublic: pub, clientNonce: cn, serverNonce: sn)
+            let keys = try DirectCaptureCrypto.keys(privateKey: privateKey, peerPublic: hello.publicKey,
+                clientNonce: cn, serverNonce: sn, transcript: transcript, trusted: stored)
+            ch.authenticate(keys.session)
+            if stored == nil { try await confirmPair(DirectCaptureCrypto.code(transcript), ch: ch, run: run) }
+            guard try await ch.receive(DirectCaptureMessage.self).kind == "confirm" else { throw DirectCaptureError.refused }
+            try ensure(ch, run: run)
+            if stored == nil && !Keychain.setData(keys.pair, for: keyName(hello.device)) { throw DirectCaptureError.storage }
+            UserDefaults.standard.set(hello.device.uuidString, forKey: "capture.direct.lastSender")
+            try await ch.send(DirectCaptureMessage(kind: "ready", target: target))
+            connected = true; status = "iPhone connecté"
+            while true {
+                try ensure(ch, run: run)
+                timeout(ch, seconds: 120)
+                let message = try await ch.receive(DirectCaptureMessage.self)
+                if message.kind == "ping" { try await ch.send(DirectCaptureMessage(kind: "pong")); continue }
+                guard message.kind == "photo", let photo = message.photo, photo.valid(for: target.notebook),
+                      receiver === model, model.docID == target.notebook, model.lectureTemplate != nil else { throw DirectCaptureError.destination }
+                let already = try receipts.contains(photo, sender: hello.device)
+                let ok: Bool
+                if already { ok = true }
+                else {
+                    ok = await model.receiveDirectLecturePhoto(photo)
+                    if ok {
+                        try receipts.record(photo, sender: hello.device)
+                        deliveredCount += 1
+                    }
+                }
+                try ensure(ch, run: run)
+                try await ch.send(DirectCaptureMessage(kind: "ack", id: photo.id, accepted: ok))
+                status = ok ? "iPhone connecté" : "Photo en attente d'enregistrement"
+            }
+        } catch {
+            if channel === ch && generation == run { captureError = error.localizedDescription }
+        }
+    }
+}
