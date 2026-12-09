@@ -19,19 +19,30 @@ final class SidenotesUITests: XCTestCase {
 
     /// Premier lancement : on garde la bibliothèque dans l'app (pas d'explorateur de fichiers dans les tests).
     private func passSetup() {
-        let later = app.buttons["Plus tard : garder dans l'app"]
-        let home = app.buttons["Nouveau carnet"].firstMatch
-        // Une seule attente : l'accueil peut être présent derrière l'overlay
-        // de configuration, donc il doit être réellement accessible au toucher.
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (later.exists && later.isHittable) || (home.exists && home.isHittable)
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 21), .completed, "L'accueil ou la configuration s'affiche")
-        if later.exists && later.isHittable {
-            later.tap()
-            XCTAssertTrue(waitUntil(25) {
-                !later.exists && home.exists && home.isHittable
-            }, "L'accueil est accessible après la configuration")
+        let setupLabel = "Plus tard : garder dans l'app"
+        let homeLabel = "Nouveau carnet"
+        // isHittable vérifie déjà l'existence. Une requête combinée évite
+        // les quatre instantanés AX séquentiels de l'ancienne condition.
+        // LibraryView masque l'accueil à AX pendant la configuration.
+        let ready = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+                                                       setupLabel, homeLabel)).firstMatch
+        guard ready.wait(for: \.isHittable, toEqual: true, timeout: 60) else {
+            shot("setup-accueil-inaccessible")
+            XCTFail("L'accueil ou la configuration doit être accessible au toucher après lancement")
+            return
+        }
+        let label = ready.label
+        if label == setupLabel {
+            ready.tap()
+            let home = app.buttons[homeLabel].firstMatch
+            guard home.wait(for: \.isHittable, toEqual: true, timeout: 60) else {
+                shot("setup-accueil-apres-configuration-inaccessible")
+                XCTFail("L'accueil est accessible après la configuration")
+                return
+            }
+            XCTAssertFalse(app.buttons[setupLabel].exists, "La configuration est fermée")
+        } else {
+            XCTAssertEqual(label, homeLabel, "L'accueil est accessible au toucher")
         }
     }
 
