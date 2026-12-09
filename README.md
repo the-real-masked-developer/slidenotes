@@ -1135,3 +1135,5 @@ En mode Diapos et notes, le volet s'ouvre par défaut à droite, aligné avec ce
 - 09/12/2026 — RG-137c : toucher ailleurs réinitialise le filtre puis ferme le volet au toucher suivant ; si Toutes est déjà affiché, le volet se ferme directement.
 
 - 09/12/2026 — CI-07 : stabilisation des tests du formulaire de création lors des lenteurs du simulateur ; aucune modification visible de l'application ni réduction des vérifications de sauvegarde.
+
+- 09/12/2026 — CI-08 : les tests d'interaction IA initialisent le mode de navigation au doigt indépendamment du test de dessin ; recherches d'accessibilité redondantes réduites dans le test de réordre. Aucun changement de comportement de l'application.

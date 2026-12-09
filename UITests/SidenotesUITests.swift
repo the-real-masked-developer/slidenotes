@@ -551,6 +551,12 @@ final class SidenotesUITests: XCTestCase {
     func testLectureModeAndAIPanel() {
         XCTAssertTrue(createNotebook(unique("Cours")))
         openMore()
+        // testDrawUndoRedo active une préférence persistante du doigt.
+        // Reproduire le mode iPad Pencil + navigation au doigt : un tap
+        // au stylo avec dessin au doigt actif appartient au moteur d'encre.
+        let finger = app.switches["Dessiner avec le doigt"].firstMatch
+        XCTAssertTrue(finger.waitForExistence(timeout: 5))
+        setSwitch(finger, on: false, "RG-137c : le doigt navigue, le Pencil écrit")
         let lecture = app.buttons["Diapos et notes…"]
         XCTAssertTrue(lecture.waitForExistence(timeout: 5))
         lecture.tap()
@@ -591,8 +597,9 @@ final class SidenotesUITests: XCTestCase {
         // Dans la marge interne (24 pt au zoom ajusté), pas au bord système de l'écran.
         let outside = canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 20, dy: canvas.frame.height * 0.68))
         outside.tap()
-        XCTAssertTrue(waitUntilGone(app.buttons["lecture.ai.all"].firstMatch, timeout: 10),
-                      "RG-137c : un toucher ailleurs efface le filtre")
+        let cleared = waitUntilGone(app.buttons["lecture.ai.all"].firstMatch, timeout: 10)
+        if !cleared { shot("rg137c-filtre-non-efface") }
+        XCTAssertTrue(cleared, "RG-137c : un toucher ailleurs efface le filtre")
         XCTAssertTrue(panelTitle.exists, "Le premier toucher ne ferme pas le volet")
         XCTAssertTrue(app.staticTexts["lecture.ai.scope"].label.hasPrefix("Toutes les diapos"))
         outside.tap()
@@ -950,13 +957,15 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 8))
         for index in 2...3 {
             let menu = app.buttons["Page \(index), options"].firstMatch
-            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            // L'option suivante est déjà vérifiée au début de l'itération
+            // suivante. Éviter la double attente AX sur la même Page 3.
+            XCTAssertTrue(waitUntil(12) { menu.isHittable }, "Menu de la page \(index) utilisable")
             menu.tap()
             let add = app.buttons["Ajouter une page après"].firstMatch
             XCTAssertTrue(add.waitForExistence(timeout: 5))
             add.tap()
-            XCTAssertTrue(app.buttons["Page \(index + 1), options"].firstMatch.waitForExistence(timeout: 12))
         }
+        XCTAssertTrue(app.buttons["Page 4, options"].firstMatch.waitForExistence(timeout: 12))
         func thumb(_ index: Int) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(
                 format: "identifier BEGINSWITH %@ AND label == %@", "pages.thumbnail.", "Page \(index)")).firstMatch
