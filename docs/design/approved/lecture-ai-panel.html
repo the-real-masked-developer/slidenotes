@@ -13,6 +13,6 @@ function toggleAI(force){const canvas=document.querySelector('.canvas'),button=d
 function selectSlide(i){selected=i;render()}function jump(i){selectSlide(i);document.getElementById('slide'+i).scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
 document.getElementById('work').innerHTML=[0,1,2].map(p=>'<article class="page">'+[p*2+1,p*2+2].map(i=>'<button id="slide'+i+'" data-id="'+i+'" class="slide" onclick="selectSlide('+i+')"><small>DIAPO '+i+'</small><h3>'+titles[i-1]+'</h3>Exemple de contenu du cours</button><div class="paper"></div>').join('')+'</article>').join('');
 document.getElementById('checks').innerHTML=categories.map((s,i)=>'<label><input type="checkbox" value="'+i+'" '+(i===0?'checked':'')+'> '+s+'</label>').join('');
-document.getElementById('work').addEventListener('click',e=>{if(!e.target.closest('.slide'))selectSlide(null)});
+document.getElementById('work').addEventListener('click',e=>{if(e.target.closest('.slide')||document.querySelector('.canvas').classList.contains('ai-closed'))return;if(selected!==null)selectSlide(null);else toggleAI(false)});
 function compileNotes(){const choices=[...document.querySelectorAll('#checks input:checked')].map(e=>Number(e.value));if(!choices.length)return;document.getElementById('compiled').value=titles.map((t,i)=>'Diapo '+(i+1)+' — '+t+'\n'+choices.map(c=>categories[c]+'\n'+entries[c]).join('\n\n')).join('\n\n');document.getElementById('export').close();document.getElementById('result').showModal()}render();
 </script></body></html>

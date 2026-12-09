@@ -3,6 +3,7 @@ import UIKit
 @testable import Sidenotes
 
 final class LectureAINotesTests: XCTestCase {
+    @MainActor
     func testRG137cOutsideTapTransitionsOneStepAtATime() {
         XCTAssertEqual(LectureAIOutsideTap.action(visible: true, filtered: true), .showAll)
         XCTAssertEqual(LectureAIOutsideTap.action(visible: true, filtered: false), .close)
