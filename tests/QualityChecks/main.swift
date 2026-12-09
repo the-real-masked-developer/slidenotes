@@ -530,7 +530,33 @@ func horizonsChecks() {
 }
 horizonsChecks()
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard, new page like previous, Horizons collection")
+/// AUTO-22 : 50 pictogrammes « Sciences » (petit langage de dessin partagé avec la planche HTML).
+func scienceGlyphChecks() {
+    let all = ScienceGlyphs.all
+    require(all.count == 50, "50 pictogrammes de sciences")
+    require(Set(all.map(\.id)).count == 50 && all.allSatisfy { $0.id.hasPrefix("sci.") }, "identifiants uniques « sci. »")
+    require(Set(all.map(\.name)).count == 50 && all.allSatisfy { !$0.name.isEmpty }, "noms uniques (lus par VoiceOver)")
+    require(ScienceGlyphs.groups.map(\.name) == ["Biologie", "Anatomie", "Chimie", "Physique", "Terre et univers", "Mathématiques"],
+            "six groupes, dans l'ordre")
+    require(ScienceGlyphs.groups.flatMap(\.ids) == all.map(\.id), "chaque pictogramme dans un seul groupe")
+    require(ScienceGlyphs.elements.count == 50, "les 50 dessins sont lisibles")
+    for glyph in all {
+        guard let elements = ScienceGlyphs.elements[glyph.id] else { require(false, "dessin lisible : \(glyph.id)"); continue }
+        require(elements.contains { !$0.clear }, "\(glyph.id) dessine quelque chose")
+        let box = ScienceGlyphs.extent(elements)
+        require(box.minX >= -0.5 && box.minY >= -0.5 && box.maxX <= 24.5 && box.maxY <= 24.5, "\(glyph.id) reste dans son carré 24 × 24")
+        require(max(box.maxX - box.minX, box.maxY - box.minY) >= 14, "\(glyph.id) occupe assez de place pour être lisible")
+    }
+    require(ScienceGlyphs.commands("M1 2 H5 V7 Z") == [.move(1, 2), .line(5, 2), .line(5, 7), .close], "H et V depuis le point courant")
+    require(ScienceGlyphs.commands("M1 2 3 4") == [.move(1, 2), .line(3, 4)], "couples après M : lignes")
+    require(ScienceGlyphs.commands("M1 2 Q3") == nil && ScienceGlyphs.parse("C 1 2") == nil && ScienceGlyphs.parse("W 1") == nil,
+            "dessin mal écrit refusé")
+    require(ScienceGlyphs.parse("XC 1 2 3")?.first == .init(figure: .circle(1, 2, 3), stroke: nil, clear: true), "X : effacer")
+    require(ScienceGlyphs.parse("S 1.5 M0 0 L1 1")?.first?.stroke == 1.5, "épaisseur de trait")
+}
+scienceGlyphChecks()
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard, new page like previous, Horizons collection, science glyphs")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)

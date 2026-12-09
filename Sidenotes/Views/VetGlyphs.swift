@@ -37,7 +37,7 @@ enum FolderSymbols {
                                                    "airplane", "cup.and.saucer.fill", "fork.knife", "dumbbell.fill",
                                                    "figure.mind.and.body", "bubble.left.and.bubble.right.fill",
                                                    "character.bubble.fill", "laptopcomputer"]),
-    ]
+    ] + ScienceGlyphs.groups.map { Group(id: $0.name, names: $0.ids) }   // 50 pictogrammes « sci. » (Horizons 2026)
 
     static var all: [String] { groups.flatMap(\.names) }
 }
@@ -48,6 +48,8 @@ struct FolderGlyph: View {
     var body: some View {
         if name.hasPrefix("vet.") {
             VetGlyph(name: name).aspectRatio(1, contentMode: .fit)
+        } else if name.hasPrefix("sci.") {
+            ScienceGlyph(name: name).aspectRatio(1, contentMode: .fit)
         } else {
             Image(systemName: name).resizable().scaledToFit()
         }

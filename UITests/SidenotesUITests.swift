@@ -820,6 +820,9 @@ final class SidenotesUITests: XCTestCase {
         shot("horizons-formes-dossier")
         pick("folderStyle.box")
         shot("horizons-dossier-boite")
+        // ACC-15 : les 50 icônes de sciences, en bas de la fiche du dossier.
+        for _ in 0..<10 { app.swipeUp() }
+        shot("horizons-icones-sciences")
     }
 
     func testCreateExactPortraitLectureNotebook() {

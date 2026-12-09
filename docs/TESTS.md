@@ -52,6 +52,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-19 | Garde de version des carnets (`NotebookFormat`) : carnet ancien ou du même format modifiable ; carnet d'une version plus récente en lecture seule (aucune écriture). |
 | AUTO-20 | Nouvelle page comme la précédente (`NewPageRule`) : clavier Nuit → clavier Nuit avec sa marge ; quadrillé paysage → quadrillé paysage ; page de cours → mêmes cadres ; papier hérité → papier du carnet ; après une couverture, une page de PDF ou rien : réglages du carnet. |
 | AUTO-21 | Collection Horizons 2026 (`Collection2026`, `HexColor`) : 5 familles de 8 couleurs de couverture sans doublon (ni de teinte ni de nom, 12 historiques comprises), 6 palettes d'encres à 8 teintes distinctes au contraste ≥ 4,5:1 sur blanc **et** ivoire, encres de nuit ≥ 7:1 sur papier Nuit, 10 surligneurs ; titre des styles Aurore, Topographie et Onde lisible (≥ 3:1) sur les 52 couleurs ; styles papier en encre foncée ; Auto = sans étiquette ; Studio inchangé et à sa place, 6 styles et 6 étiquettes ajoutés en fin de liste ; icône de dossier blanche sur les 12 couleurs historiques ; forme de dossier inconnue = classique ; mélange, rotation de teinte et contraste exacts. |
+| AUTO-22 | 50 pictogrammes de sciences (`ScienceGlyphs`) : identifiants « sci. » et noms uniques, six groupes dans l'ordre (chaque icône une seule fois), les 50 dessins lisibles par l'analyseur, chacun dessine quelque chose, reste dans son carré 24 × 24 et occupe au moins 14 unités ; H et V depuis le point courant, couples après M en lignes, dessin mal écrit refusé, effacement « X » et épaisseur de trait lus. |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -80,7 +81,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testKeyboardOverflowKeepsEverything | CLA-05, RG-13, RG-19 (égalité exacte du texte, ordre et espaces) |
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
-| testHorizonsCollectionGallery | PAG-07, PAG-08, ACC-14 (collection Horizons 2026 : captures des six couvertures, des six étiquettes, d'une couverture créée et des formes de dossier) |
+| testHorizonsCollectionGallery | PAG-07, PAG-08, ACC-14, ACC-15 (collection Horizons 2026 : captures des six couvertures, des six étiquettes, d'une couverture créée et des formes de dossier) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testCompanionDance | COMP-09, COMP-10 (captures disco, yoga : tapis / soleil / pince, chenille dépliée / qui rampe / qui se réenroule) |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |
@@ -132,6 +133,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | ACC-12 | P2 | Corbeille : supprimer un carnet, ouvrir la corbeille, le restaurer. | Le carnet revient intact. |
 | ACC-13 | P3 | Tirer l'accueil vers le bas. | Rafraîchissement sans erreur. |
 | ACC-14 | P2 | *(Horizons 2026)* Modifier un dossier › **Forme** : Classique, Pochette, Onglets, Classeur, Galet, Boîte ; couleurs de chaque famille, dont *Nuage* et *Glacier* ; icône symbole, pictogramme vétérinaire, emoji, groupe *Matières et passions*. OK. | La forme choisie s'affiche à l'accueil, dans *Déplacer vers…* et dans la fiche ; l'icône est centrée et lisible (foncée sur couleur claire, sur l'étiquette pour la Boîte) ; *Classique* reste identique à avant. Sur un appareil plus ancien (synchro), le dossier s'affiche en classique sans erreur. |
+| ACC-15 | P2 | *(Horizons 2026)* Fiche d'un dossier : descendre jusqu'aux groupes **Biologie, Anatomie, Chimie, Physique, Terre et univers, Mathématiques** ; choisir une icône de chaque groupe, sur chaque forme de dossier, avec une couleur foncée puis claire (*Nuage*). | 50 icônes nettes et reconnaissables, identiques à la planche ; trous visibles (yeux du crâne, fenêtre de la fusée…) ; blanches sur couleur foncée, foncées sur couleur claire ; VoiceOver lit leur nom. |
 
 ## 4. Carnet : navigation, onglets, volet des pages (CAR)
 
@@ -519,6 +521,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 09/12/2026 | 50 icônes de sciences (Horizons 2026) : ACC-15, AUTO-22 ; capture « horizons-icones-sciences » ajoutée à testHorizonsCollectionGallery. |
 | 09/12/2026 | Collection Horizons 2026 (candidate) : ACC-14 (formes de dossier), COU-04 (palettes), PAG-07 à PAG-09 (couvertures, étiquettes, PDF), AUTO-21 ; AUTO-10 adapté (Studio vérifié à sa place, ajouts Horizons en fin de liste). Audit énergétique du rendu : `docs/AUDIT_ENERGIE_RENDU.md` (mesures à mener selon son § 6, aucun test modifié). |
 | 07/12/2026 | RG-111–116 : mutations, encre, focus, durée de vie, catalogue incrémental et benchmark. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
