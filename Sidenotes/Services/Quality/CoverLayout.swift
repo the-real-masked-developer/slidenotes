@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// Couverture : étiquette du titre réellement utilisée et couleur du texte (règles testées en CI).
 enum CoverLayout {
-    /// Collection Studio (validée) puis collection Horizons 2026 (candidate, `Collection2026`).
+    /// Collection Studio (validée) puis collection Horizons 2026 (validée le 09/12/2026, `Collection2026`).
     static let studioLabels: [String] = ["cartouche", "finePill"]
     static let studioStyles: [String] = ["edition", "silence", "colophon", "intervalle"]
     static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none"] + studioLabels + Collection2026.labels

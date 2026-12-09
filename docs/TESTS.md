@@ -522,7 +522,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 | Date | Modification |
 |---|---|
 | 09/12/2026 | 50 icônes de sciences (Horizons 2026) : ACC-15, AUTO-22 ; capture « horizons-icones-sciences » ajoutée à testHorizonsCollectionGallery. |
-| 09/12/2026 | Collection Horizons 2026 (candidate) : ACC-14 (formes de dossier), COU-04 (palettes), PAG-07 à PAG-09 (couvertures, étiquettes, PDF), AUTO-21 ; AUTO-10 adapté (Studio vérifié à sa place, ajouts Horizons en fin de liste). Audit énergétique du rendu : `docs/AUDIT_ENERGIE_RENDU.md` (mesures à mener selon son § 6, aucun test modifié). |
+| 09/12/2026 | Collection Horizons 2026 (validée par l'utilisateur le 09/12) : ACC-14 (formes de dossier), COU-04 (palettes), PAG-07 à PAG-09 (couvertures, étiquettes, PDF), AUTO-21 ; AUTO-10 adapté (Studio vérifié à sa place, ajouts Horizons en fin de liste). Audit énergétique du rendu : `docs/AUDIT_ENERGIE_RENDU.md` (mesures à mener selon son § 6, aucun test modifié). |
 | 07/12/2026 | RG-111–116 : mutations, encre, focus, durée de vie, catalogue incrémental et benchmark. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
 | 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |

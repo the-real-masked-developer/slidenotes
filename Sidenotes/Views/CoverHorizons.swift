@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Collection Horizons 2026 (candidate) : fonds de couverture, formes d'étiquette et formes de dossier.
+// Collection Horizons 2026 (validée le 09/12/2026) : fonds de couverture, formes d'étiquette et formes de dossier.
 // Maquette de référence : docs/design/proposals/collection-2026.html (mêmes coordonnées, page A4 595 × 842 pt).
 // Tout est vectoriel (formes SwiftUI) : la couverture reste nette en PDF à tous les zooms.
 

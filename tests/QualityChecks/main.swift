@@ -693,9 +693,9 @@ require(CoverLayout.studioStyles == ["edition", "silence", "colophon", "interval
 require(CoverLayout.studioLabels == ["cartouche", "finePill"] &&
         Array(CoverLayout.labels[6..<8]) == CoverLayout.studioLabels, "deux étiquettes Studio approuvées, à leur place")
 require(CoverLayout.styles.count == 16 && Array(CoverLayout.styles.suffix(6)) == Collection2026.styles,
-        "collection Horizons (candidate) : six styles ajoutés en fin de liste, aucun retiré")
+        "collection Horizons (validée) : six styles ajoutés en fin de liste, aucun retiré")
 require(CoverLayout.labels.count == 14 && Array(CoverLayout.labels.suffix(6)) == Collection2026.labels,
-        "collection Horizons (candidate) : six étiquettes ajoutées, aucune retirée")
+        "collection Horizons (validée) : six étiquettes ajoutées, aucune retirée")
 require(CoverLayout.studioCartoucheRadius(width: 190) == 5, "cartouche 5 px à la taille de référence")
 require(CoverLayout.studioCartoucheRadius(width: 380) == 10, "proportions conservées")
 require(CoverLayout.studioLightText("#34433e") && !CoverLayout.studioLightText("#eeeeee"), "contraste Studio")

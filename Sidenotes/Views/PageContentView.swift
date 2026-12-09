@@ -541,7 +541,7 @@ enum PaperGrain {
 enum CoverStyle: String, CaseIterable, Identifiable {
     case classic, minimal, band, framed, gradient, notebook
     case edition, silence, colophon, intervalle
-    // Collection Horizons 2026 (candidate, maquette docs/design/proposals/collection-2026.html)
+    // Collection Horizons 2026 (validée, maquette docs/design/proposals/collection-2026.html)
     case aurora, bauhaus, topo, arch, wave, riso
     var id: String { rawValue }
     var label: String {
@@ -775,7 +775,7 @@ struct CoverPageView: View {
         }
     }
 
-    // MARK: Collection Horizons 2026 (candidate)
+    // MARK: Collection Horizons 2026
 
     /// Où se pose le titre : marge latérale, distance au haut OU au bas de la page (maquette HTML).
     private var horizonsAnchor: (inset: CGFloat, top: CGFloat?, bottom: CGFloat?) {

@@ -1,40 +1,207 @@
-# Audit énergétique du rendu : moteur Metal 4 vs rendu natif
+# Mode Metal économe : ce qu'il faut changer
 
-> 09/12/2026 — Claude, branche `claude/audit-energie-collection-2026`, base `main` d206a60 (dernière tête compilée, IPA + tests UI verts).
-> Audit **statique** : lecture du code, modèle de coût (pixels rasterisés, octets copiés, passes GPU, calques). Aucune mesure sur iPad
-> n'était possible depuis l'environnement d'audit. Les ordres de grandeur ci-dessous sont des **estimations de travail**, pas des watts.
-> Aucun code applicatif n'est modifié par cet audit. Compléments : `docs/PERFORMANCE_METAL.md` (protocole M07/M08/RG-136),
-> `docs/memory/ENERGY_AUDIT.md` (EN-01 à EN-14, hors moteur graphique).
+> 09/12/2026 — Claude, base `main` d206a60, revu après la demande de l'utilisateur : « que faut-il modifier pour que, lorsque je choisis
+> l'option Metal dans les réglages, l'application devienne ultra économe en énergie tout en restant ultra performante et fluide ».
+> Audit **statique** : lecture du code et modèle de coût (pixels dessinés, octets copiés, passes GPU, calques, réveils). Aucune mesure
+> sur iPad n'a été possible ici. Les ordres de grandeur sont des **estimations de travail**, pas des watts.
+> Aucun code applicatif n'est modifié par ce document. Compléments : `docs/PERFORMANCE_METAL.md` (protocole de mesure M07/M08/RG-136),
+> `docs/memory/ENERGY_AUDIT.md` (EN-01 à EN-14 : sauvegardes, synchro, caméra, IA).
 
 ## En bref (pour l'utilisateur)
 
-- Le **mode « Metal 4 (expérimental) »** ne dessine pas l'encre avec le GPU : l'encre est d'abord **dessinée par le processeur**
-  (en tuiles d'images), puis Metal ne sert qu'à **assembler le surligneur**. Le rendu **natif** (PencilKit), lui, dessine déjà
-  l'encre sur le GPU, sans recopier d'images.
-- Résultat probable : **pour écrire au stylo, le mode Metal coûte plus que le mode Normal** (le processeur travaille à chaque trait
-  et à chaque image de l'aperçu). Il peut être **plus économe pour les pages très surlignées**, parce qu'il ne recalcule que les
-  morceaux modifiés.
-- Le plus gros gain possible n'est pas « tout Metal » ni « tout natif » : c'est un **moteur hybride**. PencilKit natif garde
-  l'encre, Metal reste réservé au surligneur, et l'aperçu pendant le geste ne redessine que ce qui change.
-- 3 chantiers prioritaires (P0), sans perte de confort :
-  1. ne plus forcer le mode composé sur toutes les pages en mode Metal ;
-  2. un aperçu de trait qui ne redessine que la fin du trait ;
-  3. un surligneur en cours qui ne redessine plus toute la page à chaque image.
-- Ce qu'il ne faut **pas** faire : baisser la cadence du stylet, la netteté, ou le 120 Hz pendant l'écriture. Les économies
-  viennent du travail inutile supprimé, pas de la qualité.
+- **But** : le réglage *Moteur graphique › Metal* devient le **mode économe** de Sidenotes. Avec lui, l'app :
+  - ne fait **rien** quand rien ne bouge ;
+  - dessine tout sur la **carte graphique**, sans recopies d'images par le processeur ;
+  - ne redessine **que ce qui change** : les derniers points du trait, les morceaux de page touchés ;
+  - garde le **120 Hz** et la netteté pendant l'écriture, le défilement et le zoom ;
+  - éteint les effets coûteux quand ils ne servent à rien.
+- **Aujourd'hui, ce n'est pas le cas.** Le mode Metal fait dessiner l'encre par le processeur, puis Metal assemble le surligneur
+  (annexe A). Choisir Metal coûte donc probablement **plus** de batterie que le mode Normal pour écrire.
+- **Ce qu'il faut construire** (§ 3) : six briques.
+  1. Un **trait en direct dessiné par Metal**, par petits morceaux.
+  2. Un **cache de page sur la carte graphique** (tuiles), que le défilement ne fait que déplacer.
+  3. Un **surligneur calculé dans la même passe** que l'encre.
+  4. Une **gomme et un lasso** traités par la carte graphique.
+  5. Un **zoom** qui redessine d'abord l'écran visible.
+  6. Une **politique d'énergie pour toute l'app** quand Metal est choisi.
+- **Ordre conseillé** (§ 5) :
+  1. lot 0 : des gains immédiats sans risque ;
+  2. lot 1 : le trait en direct, le plus gros gain à l'écriture ;
+  3. lot 2 : le cache de page ;
+  4. lot 3 : gomme, lasso, zoom, miniatures ;
+  5. lot 4 : la politique d'énergie et la décision de défaut, mesures à l'appui.
+- **Garde-fous** : PencilKit reste le format des carnets (aucun changement de fichier), le moteur Normal reste le repli instantané,
+  et l'on ne touche jamais à la latence du stylet, au 120 Hz pendant l'écriture ni à la résolution finale.
 
-## 1. Méthode et limites
+## 1. Le contrat du mode Metal
 
-- Chemins lus : `Sidenotes/Rendering/**` (Metal 4, budgets, ordonnanceur), `Views/Canvas/PageCell.swift`,
-  `Views/Canvas/EditorPageView.swift`, `Views/GPenMarkerRenderer.swift`, `Views/GPenTEngine.swift`, `Services/InkEraser.swift`
-  (`MaskedInkRaster`), `Views/Glass.swift`, `Views/CompanionView.swift`, `Views/Canvas/PDFTileView.swift`.
-- Hypothèses de calcul : iPad Pro 11 pouces, écran ×2, page A4 595 × 842 pt, zoom « largeur » ≈ 1,4. `setDisplayScale` donne alors une
-  échelle raster `ceil(1,4 × 2) = 3`. Une page entière fait 1 785 × 2 526 px ≈ **4,5 Mpx** : **18 Mo** en 8 bits/canal, **36 Mo** en
-  demi-flottants (RGBA16F).
-- Le coût énergétique réel dépend de la puce, de l'iPadOS et du contenu : chaque constat indique **comment le mesurer** (§ 6).
-  Ne pas annoncer de pourcentage d'autonomie avant mesure.
+Quand Metal est choisi, chaque partie de l'app respecte ces sept règles. Elles servent de critères d'acceptation.
 
-## 2. Cartographie : qui dessine quoi
+| # | Règle | Ce que ça veut dire concrètement |
+|---|---|---|
+| R1 | **Zéro travail au repos** | Aucun `CADisplayLink`, minuterie ou boucle quand rien ne bouge. Aucune soumission GPU, aucun réveil du processeur. Déjà vrai pour le moteur actuel : à conserver. |
+| R2 | **Tout reste sur la carte graphique** | Pas d'aller-retour GPU → mémoire → GPU. Exemples : `PKDrawing.image` puis texture, ou `CGImage` recopié dans un tampon. Compteur cible : **0 lecture GPU → CPU** et **0 raster CPU d'encre** en mode Metal. |
+| R3 | **Travail proportionnel au changement** | Une image d'aperçu ne coûte que les nouveaux points. Un trait validé ne coûte que ses tuiles. Un défilement ne coûte que le déplacement de calques déjà prêts. |
+| R4 | **Une passe, peu de calques** | Encre + surligneur + gomme composés dans **une** passe par tuile. Pas de `CAMetalLayer` par tuile, pas de groupe hors écran inutile. |
+| R5 | **Peu d'octets** | Formats 8 bits (`bgra8Unorm`, `r8Unorm` pour les couvertures de trait). Textures `private` avec **compression sans perte**. Intermédiaires **memoryless**, qui restent dans la mémoire tuile du GPU Apple. Chargement et stockage `dontCare` dès que possible. |
+| R6 | **Cadence utile** | 120 Hz (ProMotion) seulement pendant le stylet, le défilement et le zoom, avec une latence minimale. Sinon aucune image n'est produite. Les animations d'interface sont finies, jamais en boucle. |
+| R7 | **Même rendu, même données** | Parité visuelle prouvée par les tests de rendu (RG-91/92/117/118/126, M09) ; PencilKit reste canonique ; repli Normal immédiat en cas d'indisponibilité, de chaleur critique ou de mémoire basse. |
+
+## 2. Pourquoi « Metal » n'économise pas encore
+
+Résumé de l'annexe A, constats ME-01 à ME-15 :
+
+| Où | Ce qui se passe en mode Metal aujourd'hui | Règle violée |
+|---|---|---|
+| Encre validée | Composition forcée sur **toutes** les pages (`requiresComposite` contient `experimentalMetal`). L'encre est rasterisée par le CPU en tuiles de 512 px (`PKDrawing.image`) puis affichée en images. | R2, R3 |
+| Trait en cours (stylo) | À chaque image (60/120 Hz), **tout le trait** est reconstruit (`PKStroke`) puis rasterisé sur CPU (`setPreviewInk` → `PageInkRaster.make`, jusqu'à 2 Mpx). | R2, R3 |
+| Surligneur en cours | À chaque image, un `Canvas` SwiftUI **pleine page** repeint tous les surlignages et le trait actif. Les tuiles Metal sont masquées. | R3, R4 |
+| Surligneurs validés | Facteurs RGBA16F rasterisés par CoreGraphics **en flottant** (CPU). Ensuite : produit sur GPU, **un `CAMetalLayer` + 2 drawables par tuile de 256 px**, recopie, groupe hors écran + fusion. | R2, R4, R5 |
+| Zoom | Changement d'échelle entière, puis **toutes** les tuiles rasterisées de nouveau, sur CPU. | R2, R3 |
+| Interface | Fond flouté en temps réel (rayon 90), photo floutée (rayon 50), clignement du compagnon sans condition, verre au-dessus d'un canevas qui change. | R1, R6 |
+
+## 3. Architecture cible du mode Metal
+
+Le carnet reste stocké en **PencilKit** : `PKDrawing` et `PKStroke` sont la source de vérité, inchangée. Le mode Metal n'est qu'une autre
+façon de **dessiner** ces données.
+
+### M-A — Cache de page sur la carte graphique (tuiles)
+
+- Chaque page visible a des **tuiles de 512 px** à l'échelle d'affichage : textures GPU, encre + surligneur déjà composés. Elles sont
+  exposées à Core Animation **sans copie**, par l'une de ces deux voies :
+  - (a) textures adossées à des `IOSurface`, données comme contenu de calque (à valider sur iPadOS 26 avec l'option Xcode « Color Copied
+    Images ») ;
+  - (b) à défaut, **un seul `CAMetalLayer` par page visible**, redessiné seulement quand une tuile change.
+- **Défilement** : Core Animation déplace des calques déjà prêts. Aucune passe Metal, aucune rasterisation.
+- **Invalidation exacte**, déjà prévue par `RenderTileGrid.changed(from:to:)` : seules les tuiles touchées par un trait, une gomme, un
+  lasso ou une annulation sont redessinées, viewport d'abord.
+- Budget mémoire : `RenderEnergyProfile` et `MarkerSurfaceBudget` existants. Éviction LRU des pages hors écran, libération en arrière-plan.
+
+### M-B — Trait en direct dessiné par Metal
+
+- Pendant le geste seulement, un **petit `CAMetalLayer` superposé**, limité aux bornes du trait (plus une marge), et rien d'autre.
+- **`CAMetalDisplayLink`** (iOS 17+) ou `CADisplayLink`, préférence 120 Hz **uniquement quand de nouveaux points arrivent**, en pause sinon.
+  C'est déjà le principe du `CADisplayLink` de GPen T.
+- **Incrémental** : les segments stabilisés sont dessinés **une fois** dans une texture d'accumulation (chargement `load`, découpe aux
+  bornes du nouveau segment). Seule la queue vivante (les derniers points, qui peuvent encore être lissés) est redessinée à chaque image.
+  Les surligneurs translucides gardent un passage unique par geste grâce à une couverture « maximum » dans un tampon R8 *memoryless*,
+  appliquée une fois.
+- **Au lever** : le trait est ajouté au `PKDrawing` (inchangé), les tuiles concernées de M-A sont mises à jour sur GPU, et le calque
+  superposé disparaît. Il n'y a ni `PKCanvasView` d'aperçu, ni `PKDrawing.image`.
+
+### M-C — Tracé GPU des traits
+
+- Chaque trait est converti en **ruban de triangles** : points, épaisseurs et pression de GPen T (`GPenTMath`, déjà calculés), bouts ronds.
+  L'anticrénelage est analytique, par distance au bord dans le fragment shader, net à tout zoom sans suréchantillonnage.
+- Nibs **bille, plume, pinceau, surligneur** : géométrie déjà calibrée par GPen T, rendue telle quelle.
+- **Repli par trait** : un type d'encre non reproduit à l'identique (texture crayon, aquarelle, ancien trait PencilKit particulier) est
+  rasterisé par PencilKit **une seule fois**, dans sa tuile, puis gardé en texture. Il ne passe jamais par l'aperçu image par image.
+- Parité mesurée par les tests de rendu existants (comparaison des traits M09), avec seuil par nib.
+
+### M-D — Surligneur dans la même passe
+
+- **Fusion programmable** des GPU Apple : le fragment shader lit la couleur déjà présente (`[[color(0)]]`) et applique multiply (papier
+  clair) ou screen (papier Nuit) **dans la passe de la tuile**. Cela supprime la recopie, le calque par tuile, le groupe hors écran et les
+  facteurs RGBA16F rasterisés par le CPU.
+- Un geste = un passage : la couverture du geste (`max` des disques, R8) est calculée puis appliquée une fois. La couleur finale est
+  calculée en float32 dans le shader : plus de demi-flottants stockés.
+
+### M-E — Gomme et lasso sur GPU
+
+- Gomme objet et gomme partielle : masque de couverture R8 sur GPU (déjà le modèle `InkMask` côté données), appliqué en *destination-out*
+  dans la passe des tuiles touchées. Le lasso et le surlignage de sélection sont dessinés en GPU dans le calque superposé.
+- Les masques persistants (fragments, RG-130) restent dans les données. Leur rendu passe par la même passe GPU.
+
+### M-F — Zoom et rotation
+
+- Pendant le pincement : transformation seule, comme aujourd'hui.
+- Après : les tuiles **visibles d'abord** sont redessinées à la nouvelle échelle **sur GPU**, en quelques millisecondes par tuile. L'ancien
+  niveau reste affiché, agrandi, jusqu'à ce que le nouveau soit prêt. Une hystérésis évite de tout refaire si l'on revient à l'échelle
+  précédente en moins de 0,5 s.
+
+### M-G — Miniatures, export, PDF
+
+- Miniatures du volet des pages et de l'accueil : réduction GPU du cache de tuiles (blit + mipmaps), regroupée 2 s après la dernière
+  modification, au lieu d'un `ImageRenderer` CPU.
+- Export PDF et Goodnotes : inchangé (vectoriel, PencilKit/CoreGraphics), car ponctuel. PDF importés : `CATiledLayer` (déjà efficace).
+
+### M-H — Politique d'énergie de toute l'app quand Metal est choisi
+
+Ces réglages rendent l'interface « sobre » sans la rendre moins agréable. Ils sont actifs avec Metal, et aussi avec le Mode économie
+d'énergie d'iOS.
+
+| Élément | En mode Metal |
+|---|---|
+| Fond de l'accueil et des fiches (`AppBackground`) | Dégradés radiaux identiques, **sans flou en temps réel** (ME-09) |
+| Photo floutée de l'éditeur | Flou calculé **une fois** sur une image réduite (ME-10) |
+| Compagnon | Endormi pendant le contact du stylet, hors scène active, avec « Réduire les animations » (ME-11) |
+| Verre au-dessus du carnet | Verre au repos ; capsule opaque pendant un geste ou un défilement continu (ME-12) |
+| Animations d'attente | Finies (`.repeat(3)`) ou liées à un événement, jamais en boucle (ME-13) |
+| Miniatures | Recalcul regroupé, 2 s après la dernière modification |
+| Travaux de fond | Ceux de `ENERGY_AUDIT.md` : sauvegardes regroupées (EN-01), synchro par événements (EN-08), caméra arrêtée en pause (EN-09), OCR mis en cache (EN-12) |
+| Chaleur ou mémoire critique | Repli Normal automatique, comme aujourd'hui (`RenderEnergyProfile`) |
+
+## 4. Ce que l'utilisateur gagne (attendu, à mesurer)
+
+| Scénario | Aujourd'hui (Metal) | Cible (Metal économe) |
+|---|---|---|
+| Écrire 10 min | CPU à chaque image (raster du trait entier), encre de page rasterisée par le CPU | GPU seulement, travail par image indépendant de la longueur du trait |
+| Surligner une page déjà annotée | Page entière repeinte à chaque image, puis calques par tuile | Seul le geste est dessiné ; au lever, quelques tuiles mises à jour |
+| Faire défiler 20 pages | Images CPU à afficher, nombreux calques | Calques déjà prêts déplacés par Core Animation |
+| Zoomer | Toutes les tuiles rasterisées par le CPU | Tuiles visibles redessinées sur GPU, ancien niveau conservé |
+| Lire sans toucher | Aucun travail | Aucun travail, y compris dans l'interface : pas de flou ni d'animation en boucle |
+
+Aucun pourcentage d'autonomie n'est promis avant les mesures du § 6.
+
+## 5. Modifications à effectuer, par lots
+
+| Lot | Modifications | Fichiers principaux | Risque | Validation |
+|---|---|---|---|---|
+| **0** — immédiat | En mode Metal, encre native (`PKCanvasView`) hors composition (ME-01). Ensembles de résidence persistants (ME-08). Retrait de l'import d'encre inutilisé (ME-14). Interface sobre M-H (ME-09 à ME-13). | `GPenMarkerRenderer.swift` (`requiresComposite`), `MetalAnnotationCompositor.swift`, `Metal4FactorBackend.swift`, `Glass.swift`, `PageEditorView.swift`, `CompanionView.swift` | Faible | Parité RG existante, CI verte, Power Profiler Normal vs Metal (écriture 10 min) |
+| **1** — trait en direct | M-B + M-C pour les nibs GPen T. Calque superposé, `CAMetalDisplayLink`, accumulation incrémentale, queue vivante, couverture R8 du surligneur. Plus d'aperçu image par image (ME-02, ME-07). | Nouveau `Rendering/Metal/LiveStrokeRenderer.swift`, shaders `LiveStroke.metal`, `GPenTEngine.swift` (sortie de géométrie), `PageCell.swift` | Moyen | Latence stylet (vidéo 240 i/s), hitches p95/p99, temps CPU par image, comparaison pixel au lever |
+| **2** — cache de page | M-A + M-D : tuiles GPU, fusion programmable du surligneur, exposition sans copie (IOSurface ou un `CAMetalLayer` par page). Retrait des facteurs RGBA16F CPU et des calques par tuile (ME-03 à ME-05). | `MarkerMetalPageCache.swift`, `Metal4TileRenderer.swift`, `MetalPlanePresentation.swift`, `RegionalInkRasterCache.swift` (remplacé en mode Metal) | Moyen à élevé | Parité RG-91/92/117/118/126, Metal System Trace, mémoire (M08) |
+| **3** — gomme, lasso, zoom, miniatures | M-E, M-F (ME-06), M-G | `InkEraser.swift`, `CanvasEraser.swift`, `CanvasLasso.swift`, `PageCell.setDisplayScale`, miniatures | Moyen | RG-130 (fragments), zoom répété, miniatures identiques |
+| **4** — décision | Campagne de mesures du § 6, réglage par défaut décidé sur preuves, texte du réglage mis à jour (« Metal — économe ») | `ExperimentalMetalSettingsSection`, README | Faible | Mesures physiques |
+
+Chaque lot est livrable seul, avec repli Normal intact. Le moteur Normal reste le réglage par défaut jusqu'au lot 4.
+
+## 6. Mesurer
+
+- Protocole : `docs/PERFORMANCE_METAL.md` § 2. Même iPad, même build Release, mêmes carnets 10/100/500 pages, Normal puis Metal, 5 fois
+  en alterné. Outils : Power Profiler, Metal System Trace, Time Profiler, Animation Hitches, HUD Metal (`MTL_HUD_ENABLED=1`), options
+  « Color Copied Images » et « Color Offscreen-Rendered ».
+- Compteurs locaux (signposts `os_signpost`, sans télémétrie) :
+  - lectures GPU → CPU (cible 0) ;
+  - rasters CPU d'encre (cible 0 en mode Metal) ;
+  - pixels dessinés par image d'aperçu (indépendants de la longueur du trait) ;
+  - tuiles redessinées par geste ;
+  - soumissions et drawables par minute au repos (cible 0) ;
+  - calques Metal montés par page (cible ≤ 1).
+- Critères d'activation par défaut :
+  - **au moins aussi économe que Normal dans tous les scénarios**, et nettement plus en écriture longue et sur pages surlignées ;
+  - latence et hitches p95 égaux ou meilleurs ;
+  - parité visuelle prouvée ;
+  - aucune perte de données.
+
+## 7. Références Apple
+
+- Reducing your app's battery use : https://developer.apple.com/documentation/xcode/reducing-your-app-s-battery-use
+- Measuring your app's power use with Power Profiler : https://developer.apple.com/documentation/xcode/measuring-your-app-s-power-use-with-power-profiler
+- Understanding the Metal 4 core API : https://developer.apple.com/documentation/metal/understanding-the-metal-4-core-api
+- Tailor your apps for Apple GPUs and tile-based deferred rendering : https://developer.apple.com/documentation/metal/tailor-your-apps-for-apple-gpus-and-tile-based-deferred-rendering
+- Choosing a resource storage mode for Apple GPUs (memoryless, private) : https://developer.apple.com/documentation/metal/choosing-a-resource-storage-mode-for-apple-gpus
+- CAMetalDisplayLink : https://developer.apple.com/documentation/quartzcore/cametaldisplaylink
+- Metal Best Practices Guide (load/store actions, drawables) : https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/
+
+---
+
+## Annexe A — État actuel du mode Metal (constats détaillés)
+
+Première version de l'audit (même date), qui compare le moteur Metal actuel au rendu natif. Ses constats ME-01 à ME-15 alimentent le
+§ 2 et les lots du § 5. Le « moteur hybride » qu'elle recommande (PencilKit pour l'encre, Metal pour le surligneur) est seulement le
+**lot 0**. La cible du mode Metal est l'architecture tout-GPU du § 3.
+
+### A.1 Cartographie : qui dessine quoi aujourd'hui
 
 | Contenu | Mode Normal (natif) | Mode Metal 4 actuel |
 |---|---|---|
@@ -51,7 +218,7 @@ travaille qu'à la demande, avec permis, budgets mémoire et repli thermique/éc
 il n'y a plus de recopie Metal de l'encre au défilement. Le PDF est tuilé, l'ombre des pages a un `shadowPath`, et les miniatures
 attendent 700 ms.
 
-## 3. Verdict par scénario (estimation)
+### A.2 Verdict par scénario aujourd'hui (estimation)
 
 | Scénario | Plus économe aujourd'hui | Pourquoi |
 |---|---|---|
@@ -63,15 +230,15 @@ attendent 700 ms.
 | Au repos | Égalité | Aucun travail dans les deux modes |
 
 Conclusion : **garder le mode Normal par défaut**. Le mode Metal ne doit pas être activé par défaut dans sa forme actuelle.
-Le restructurer en hybride (§ 4, ME-01 à ME-05) peut le rendre plus économe que le natif sur les pages surlignées sans le rendre
+Le restructurer en hybride (§ A.3, ME-01 à ME-05) peut le rendre plus économe que le natif sur les pages surlignées sans le rendre
 plus coûteux ailleurs.
 
-## 4. Constats et recommandations
+### A.3 Constats détaillés (ME-01 à ME-15)
 
 Priorité : **P0** = gain important probable, risque faible ; **P1** = gain notable, à prototyper ; **P2** = petit gain ou interface.
 Chaque recommandation conserve la parité de rendu (traits, masques, ordre des calques, couleurs) et la latence du stylet.
 
-### P0
+#### P0
 
 **ME-01 — Le mode Metal désactive PencilKit pour toute l'encre.**
 `GPenMarkerRenderer.swift:202` : `requiresComposite` vaut vrai dès que `experimentalMetal` est vrai. Toutes les pages passent par
@@ -106,7 +273,7 @@ le shader `sidenotes_combine_marker_factors`.
 *Risque* : bords antialiasés à vérifier pixel par pixel (tests RG-91/92 existants). *Mesure* : hitches et CPU pendant 20 surlignages
 sur une page qui en contient déjà 50.
 
-### P1
+#### P1
 
 **ME-04 — Un `CAMetalLayer` avec 2 drawables pour chaque tuile de 256 px.**
 `MetalMarkerOverlay.swift:35-61` + `MetalPlanePresentation.swift:192-207`. Pour chaque tuile, on a :
@@ -154,7 +321,7 @@ morceaux superposés y doubleraient l'opacité aux jointures.
 *À faire* : un ensemble persistant par moteur, avec `addAllocation`/`removeAllocation` à l'insertion et à l'éviction du cache, puis
 `commit()` seulement si l'ensemble a changé. Petit gain CPU par soumission, sans effet sur le rendu.
 
-### P2 — Interface et animations (les deux modes)
+#### P2 — Interface et animations (les deux modes)
 
 **ME-09 — Fond d'application flouté en temps réel.** `Glass.swift:72/76` : deux cercles de 300–320 pt flous, rayon 90, sur l'accueil,
 l'éditeur photo et les fiches. Le filtre de flou est recalculé dès que quelque chose bouge au-dessus (défilement de la bibliothèque,
@@ -176,7 +343,7 @@ déjà dans `glass(_:)`). Au repos et en mode normal, rien ne change.
 **ME-13 — Animations répétées pendant une attente.** Exemple : `.symbolEffect(.pulse, options: .repeating)` pendant la rédaction IA
 (`PageContentView.swift:267`). *À faire* : `options: .repeat(3)`, ou un pulse lié à l'arrivée de chaque morceau de texte.
 
-### Nettoyage
+#### Nettoyage
 
 **ME-14 — Import d'encre vers Metal sans appelant.** `MetalAnnotationResources.ink(_:)` (copie CPU du `CGImage` dans un tampon
 linéaire) et l'entrée `.raster` de `MetalPlaneRequest` ne sont plus utilisées par `MetalInkOverlay` depuis RG-136. Les retirer réduit la
@@ -185,7 +352,7 @@ surface de code, ou les garder documentés comme interdits pour l'encre opaque.
 **ME-15 — Le repli et le plan Metal restent montés ensemble pendant la préparation** (`MetalPlanePresentation.swift:326`). La double
 composition est bornée dans le temps. Elle est acceptable, mais doit compter dans les mesures « tuiles par seconde ».
 
-## 5. Plan d'action proposé (par lots, sans perte de confort)
+### A.4 Premier plan par lots (remplacé par le § 5)
 
 | Lot | Contenu | Pourquoi d'abord | Validation |
 |---|---|---|---|
@@ -204,7 +371,7 @@ Mode adaptatif proposé, avec le profil `EnergyProfile` existant et le Mode éco
   - aperçu marqueur à 60 Hz (déjà le cas hors Performance) ;
   - moteur Metal coupé, ce que fait déjà `RenderEnergyProfile` en profil compact, en préférant le natif.
 
-## 6. Mesurer avant d'affirmer
+### A.5 Mesurer avant d'affirmer
 
 1. Même iPad, même SHA en Release, même carnet de test (10/100/500 pages : encre dense, 0/50/200 surlignages, PDF, photos),
    luminosité fixe, hors charge, température revenue au repos. Le protocole détaillé est dans `docs/PERFORMANCE_METAL.md` § 2.
@@ -224,7 +391,7 @@ Mode adaptatif proposé, avec le profil `EnergyProfile` existant et le Mode éco
    - aucune régression de parité, de latence perçue ni de hitches p95 ;
    - gain d'énergie prouvé sur au moins 2 scénarios avant d'activer quoi que ce soit par défaut.
 
-## 7. Sources
+### A.6 Sources
 
 - Apple — Reducing your app's battery use : https://developer.apple.com/documentation/xcode/reducing-your-app-s-battery-use
 - Apple — Measuring your app's power use with Power Profiler : https://developer.apple.com/documentation/xcode/measuring-your-app-s-power-use-with-power-profiler
