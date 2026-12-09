@@ -576,7 +576,7 @@ struct CompanionOverlay: View {
                     }
                     buddy
                         .position(pos)
-                        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .local)
+                        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                             .onChanged { v in
                                 dragging = true
                                 drag = v.translation
@@ -585,7 +585,9 @@ struct CompanionOverlay: View {
                                 // Posé où on l'a lâché, et retenu (en part de l'écran : il garde sa place en tournant l'iPad).
                                 let end = clamped(CGPoint(x: home.x + v.translation.width, y: home.y + v.translation.height), in: area)
                                 let spanX = max(area.width - size.width, 1), spanY = max(area.height - size.height, 1)
-                                withAnimation(Motion.bouncy) {
+                                var transaction = Transaction(animation: nil)
+                                transaction.disablesAnimations = true
+                                withTransaction(transaction) {
                                     xFraction = Double(min(max((end.x - area.minX - size.width / 2) / spanX, 0), 1))
                                     yFraction = Double(min(max((end.y - area.minY - size.height / 2) / spanY, 0), 1))
                                     drag = .zero
@@ -665,7 +667,7 @@ struct CompanionOverlay: View {
     }
 
     private func clamped(_ p: CGPoint, in area: CGRect) -> CGPoint {
-        CGPoint(x: min(max(p.x, area.minX + 16), area.maxX - 16),
+        CGPoint(x: min(max(p.x, area.minX + size.width / 2), area.maxX - size.width / 2),
                 y: min(max(p.y, area.minY + size.height / 2), area.maxY - size.height / 2))
     }
 

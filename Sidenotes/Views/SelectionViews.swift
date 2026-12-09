@@ -84,6 +84,8 @@ struct SelectionLayer: View {
                         .rotationEffect(.radians(angle))
                         .shadow(color: .black.opacity(model.directDragPreview == nil ? 0 : 0.18), radius: 4, y: 2)
                         .position(x: rect.midX, y: rect.midY)
+                        .transition(.identity)
+                        .transaction { $0.animation = nil }
                         .allowsHitTesting(false)
                 }
                 if model.directDragPreview == nil {
@@ -199,7 +201,7 @@ struct SelectionLayer: View {
         }
         .onPreferenceChange(SelectionMenuSizeKey.self) { menuSize = $0 }
         .onDisappear { model.setObjectDrag(false) }
-        .animation(Motion.bouncy, value: model.selection(on: pageID) != nil)
+        // Un changement de plan de sélection ne doit pas animer la géométrie.
         .coordinateSpace(name: "selpage")
     }
 

@@ -49,7 +49,9 @@ extension NotebookEditorModel {
         if s.originalObjectOrder != nil, s.photos.contains(where: { $0.slot != nil }) { s.lectureSourcePage = s.pageID }
         s.bounds = selectionBounds(of: s)
         selection = s
-        keepSelectionInPage()                    // collé, dupliqué : dans la page (réduit s'il est trop grand)
+        // Une sélection d'objets existants conserve sa géométrie exacte.
+        // Collage et duplication gardent leur placement ajusté.
+        if s.originalObjectOrder == nil { keepSelectionInPage() }
         invalidateThumbnails()
         renderPreview()
         UISelectionFeedbackGenerator().selectionChanged()

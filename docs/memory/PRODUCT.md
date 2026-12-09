@@ -117,3 +117,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 08/12/2026 — M08 : demande d'amélioration du coût PencilKit sur thread principal, des calques graphiques, de l'encodage GPU et de la mémoire réelle. Préserver RG-130, qualité, format, interactions et Normal par défaut ; comparer sur iPad réel.
 
 - 08/12/2026 — L'utilisateur autorise explicitement la fusion de toute la refonte et la release après validation. Candidat RG-131 intégralement vert sur simulateur ; préserver le mode Normal par défaut et l'option Metal expérimentale, les données et le rendu. Aucune promesse de gain énergétique sans mesure physique.
+
+- 09/12/2026 — v1.0.289 très stable selon l'utilisateur, titre ULTRA STABLE VERSION. Retours confirmés : supprimer déplacement parasite au toucher photo et ressort de déplacement du trombone ; progression auto caméra déportée comme sur tablette ; zoom pincé et choix d'objectif dans tous modes photo.

@@ -228,3 +228,5 @@
 - RG-131 : callback réel off-main, générations/zoom et pixels, document de dessin indépendant, création et réouverture de couvertures/cours/PDF, aucun trap d'isolation, aucune zone blanche ni réutilisation de calque périmé, libération à sortie de page. Repli SwiftUI si lecture de source impossible. RG-05 focus natif et style Titre persistant ; OBJ-11 reste bloquant.
 
 - Validation 08/12 : les 143 tests du candidat RG-131, incluant OBJ-11 et RG-131, sont réussis. Rejouer la campagne intégrale sur main final et les contrôles isolés de rendu. Vérifications physiques et benchmarks toujours requis ; ne pas relâcher les critères de publication.
+
+- RG-132/134 : sélection média sans déplacement de centre/taille/page/viewport ; drag trombone sans ressort, position persistée et bornes cohérentes ; collage/duplication et autres animations préservés.

@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 09/12/2026 | Sélection des photos sans déplacement parasite et trombone sans ressort au lâcher (RG-132/134). À vérifier sur appareil. |
 | 08/12/2026 | Refonte Swift 6 / Metal 4 — intégration du candidat validé (143 XCTest réussis), optimisations de rendu et mémoire, correction des découpes de gomme, du clavier, du collage et des crashs PDF. Metal 4 reste expérimental ; la version normale est sélectionnée par défaut. Publication après validation du commit final. |
 | 08/12/2026 | RG-131 (candidat) — Correctif du crash Swift 6 à l'ouverture des couvertures et pages PDF ; affichage vectoriel par tuiles conservé. |
 | 08/12/2026 | M10.2 (candidat) — Collage contextuel via la commande native iPadOS, sans changer l'emplacement choisi ni les types de contenu acceptés. |
