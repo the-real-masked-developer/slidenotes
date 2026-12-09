@@ -76,12 +76,6 @@ extension EditorScreen {
                           tip: "Ajouter une image de la galerie. Touche-la ensuite pour lire son texte, comme une diapo.") {
                     model.saveNow(); openGallery(asSlides: false)
                 }
-                if model.aiInPanel {
-                    barButton("sparkles.rectangle.stack", label: "Volet IA",
-                              tip: "Notes de l'IA et questions sur la page affichée, dans un volet à droite.") {
-                        withAnimation(Motion.snappy) { showAIPanel.toggle() }
-                    }
-                }
             }
         )
     }
@@ -89,6 +83,13 @@ extension EditorScreen {
     private var captureTools: AnyView {
         AnyView(
             HStack(spacing: compact ? 0 : 4) {
+                barButton("sparkles.rectangle.stack", label: "Volet IA",
+                          tip: model.hasLectureMode ? "Afficher toutes les diapositives dans le volet permanent." : "Ouvrir ou fermer le volet IA.") {
+                    if model.hasLectureMode { model.aiPanelPhotoID = nil }
+                    else { withAnimation(Motion.snappy) { showAIPanel.toggle(); if !showAIPanel { model.aiPanelPhotoID = nil } } }
+                }
+                .accessibilityIdentifier("editor.toolbar.ai")
+                .accessibilityAddTraits(aiPanelVisible ? .isSelected : [])
                 Button { showLecture = true } label: {
                     Image(systemName: "doc.text.image")
                         .font(.system(size: 18, weight: .semibold))

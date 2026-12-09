@@ -815,7 +815,7 @@ struct LectureCameraView: View {
 
 /// Volet IA à droite : notes de l'IA de la diapo affichée et questions-réponses, comme une conversation.
 /// S'ouvre et se ferme ; tout se copie, s'exporte ou se pose dans la page.
-struct LectureAIPanel: View {
+struct LectureAIChatPanel: View {
     @Bindable var model: NotebookEditorModel
     let onClose: () -> Void
     @State private var question = ""
@@ -830,7 +830,6 @@ struct LectureAIPanel: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
-                            notes(page)
                             ForEach(model.chat(page)) { m in bubble(m, page: page).id(m.id) }
                             if model.chatBusy.contains(page) {
                                 HStack(spacing: 8) { ProgressView(); Text("L'IA réfléchit…").font(.caption) }
@@ -849,8 +848,7 @@ struct LectureAIPanel: View {
                     .frame(maxHeight: .infinity)
             }
         }
-        .frame(width: 340)
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
         .tint(Theme.ink)
         .background(Theme.panel)
@@ -889,37 +887,6 @@ struct LectureAIPanel: View {
             .accessibilityLabel("Fermer le volet IA")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-    }
-
-    @ViewBuilder
-    private func notes(_ page: UUID) -> some View {
-        let photos = model.pagePhotos[page] ?? []
-        ForEach(photos) { p in
-            if model.pendingNotes.contains(p.id) {
-                Label("L'IA rédige les notes…", systemImage: "sparkles").font(.caption.weight(.semibold))
-                    .symbolEffect(.pulse, options: .repeating)
-            } else if p.notes.isEmpty {
-                Button { model.generateNotes(for: p.id) } label: {
-                    Label("Générer les notes de cette diapo", systemImage: "wand.and.stars")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
-                }
-                .buttonStyle(PressStyle())
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                ForEach(p.notes) { n in
-                    SideNoteCard(note: n, scale: 1, fontSize: 13)
-                        .contextMenu {
-                            Button("Copier", systemImage: "doc.on.doc") {
-                                UIPasteboard.general.string = Self.plain(NotebookEditorModel.notesText([n]))
-                            }
-                        }
-                }
-            }
-        }
-        if photos.isEmpty && model.chat(page).isEmpty {
-            Text("Pose une question sur cette page : l'IA s'appuie sur son texte (diapo, PDF, tes zones de texte).")
-                .font(.caption).foregroundStyle(Theme.ink.opacity(0.6))
-        }
     }
 
     private func bubble(_ m: AIChatMessage, page: UUID) -> some View {

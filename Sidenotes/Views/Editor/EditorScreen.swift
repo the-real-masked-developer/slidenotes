@@ -71,6 +71,9 @@ struct EditorScreen: View {
 
     var title: String { model.notebookMetadata?.title ?? "" }
     var compact: Bool { hSize == .compact }
+    var aiPanelVisible: Bool { model.hasLectureMode || showAIPanel }
+    func aiPanelWidth(_ width: CGFloat) -> CGFloat { min(340, max(120, width * 0.43)) }
+    func pagesPanelWidth(_ width: CGFloat) -> CGFloat { aiPanelVisible ? min(300, width * 0.44) : 300 }
 
 
     private var inkReadProtection: AnyView {

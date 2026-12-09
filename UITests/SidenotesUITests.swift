@@ -573,13 +573,22 @@ final class SidenotesUITests: XCTestCase {
         shot("mode-cours-page-cadres")
         let panelButton = app.buttons["Volet IA"].firstMatch
         XCTAssertTrue(panelButton.waitForExistence(timeout: 8), "Bouton ✨ Volet IA dans la barre")
+        let panelTitle = app.staticTexts["lecture.ai.title"].firstMatch
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 10), "RG-137 : volet permanent sans toucher le bouton")
+        let lectureButton = app.buttons["editor.toolbar.lecture"].firstMatch
+        XCTAssertLessThanOrEqual(panelButton.frame.maxX, lectureButton.frame.minX)
+        for category in ["transcription", "explanation", "complement", "correction"] {
+            XCTAssertTrue(app.buttons["lecture.ai.tab.\(category)"].exists, "Catégorie \(category)")
+        }
+        let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "lecture.ai.slide.")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 25), "Une diapo d'exemple dans le volet")
+        entry.tap()
+        XCTAssertTrue(app.buttons["lecture.ai.all"].waitForExistence(timeout: 8), "Filtre par diapo")
+        app.buttons["lecture.ai.all"].tap()
+        XCTAssertTrue(panelTitle.exists)
         panelButton.tap()
-        // Le cours commence sur une nouvelle page à cadres (après la première page du carnet).
-        let panelTitle = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "IA · page")).firstMatch
-        XCTAssertTrue(panelTitle.waitForExistence(timeout: 5), "IA-08 : volet de la page affichée")
+        XCTAssertTrue(panelTitle.exists, "En mode cours, le bouton ne ferme pas le volet")
         shot("volet-ia")
-        app.buttons["Fermer le volet IA"].tap()
-        XCTAssertTrue(waitUntilGone(panelTitle, timeout: 3), "Le volet se ferme")
     }
 
     /// COURS-32 : carnet créé « Cours avec diapos » : sa première page est une page à cadres, et le mode cours la reprend.

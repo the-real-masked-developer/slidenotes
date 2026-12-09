@@ -8,6 +8,7 @@ struct PagesSidebar: View {
     let onExport: (ExportFormat, [UUID]) -> Void
     let onOpenCopy: (UUID) -> Void
     let onClose: () -> Void
+    var width: CGFloat = 300
     @Environment(LibraryStore.self) private var store
 
     @State private var selecting = false
@@ -75,7 +76,7 @@ struct PagesSidebar: View {
                     .font(.caption2).foregroundStyle(Theme.ink.opacity(0.6)).padding(8)
             }
         }
-        .frame(width: 300)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
         .tint(Theme.ink)

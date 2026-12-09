@@ -11,6 +11,7 @@ extension EditorScreen {
         AnyView(
             ZStack(alignment: .top) {
                 Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+                GeometryReader { g in
                 NotebookCanvas(model: model, topInset: chromeHeight + 10, headerBottom: headerHeight,
                                blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                                toolOptionsOpen: showToolOptions,
@@ -21,7 +22,10 @@ extension EditorScreen {
                                onAddLink: { page, point in
                                    linkURL = ""; linkTitle = ""; linkLocation = (page, point)
                                })
-                    .ignoresSafeArea()
+                    .padding(.trailing, aiPanelVisible ? aiPanelWidth(g.size.width) : 0)
+                    .padding(.leading, showPages && aiPanelVisible && g.size.width >= 950 ? pagesPanelWidth(g.size.width) : 0)
+                }
+                .ignoresSafeArea()
                 // Bouclier sous les barres du haut : aucun toucher (doigt ou Pencil) ne traverse jusqu'à la page.
                 Color.white.opacity(0.001)
                     .frame(height: headerHeight)
@@ -157,8 +161,10 @@ extension EditorScreen {
             editorWithPhotoSheets
             .overlayPreferenceValue(FixedHeaderBoundsKey.self) { bounds in
                 // Résoudre l'ancre dans le repère du volet, sans conversion globale ni état différé.
-                if showPages, let bounds {
+                if (showPages || aiPanelVisible), let bounds {
                     GeometryReader { g in
+                        ZStack {
+                        if showPages {
                         PagesSidebar(model: model,
                                  onSelect: { index in
                                      model.scrollTo(index)
@@ -173,23 +179,23 @@ extension EditorScreen {
                                          tabs.select(doc)
                                      }
                                  },
-                                 onClose: { withAnimation(Motion.snappy) { showPages = false } })
+                                 onClose: { withAnimation(Motion.snappy) { showPages = false } },
+                                 width: pagesPanelWidth(g.size.width))
                         .environment(store)
-                        // Le bord supérieur du volet coïncide avec le bord inférieur du chrome fixe.
-                        .padding(.top, max(0, g[bounds].maxY))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .transition(.move(edge: .leading))
+                        }
+                        if aiPanelVisible {
+                            LectureAIPanel(model: model, width: aiPanelWidth(g.size.width),
+                                           onClose: model.hasLectureMode ? nil : { withAnimation(Motion.snappy) { showAIPanel = false; model.aiPanelPhotoID = nil } })
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                .transition(.move(edge: .trailing))
+                        }
+                        }
+                        // Même ancre et mêmes limites verticales pour les deux volets.
+                        .padding(.top, max(0, g[bounds].maxY))
                     }
                     .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(.move(edge: .leading))
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                // Volet IA de la page, à droite (mode cours) : s'ouvre et se ferme avec ✨.
-                if showAIPanel {
-                    LectureAIPanel(model: model) { withAnimation(Motion.snappy) { showAIPanel = false } }
-                        .padding(.top, headerHeight)
-                        .ignoresSafeArea()
-                        .transition(.move(edge: .trailing))
                 }
             }
             .overlay(alignment: .bottom) {
@@ -231,7 +237,7 @@ extension EditorScreen {
             }
             .overlay {
                 // Compagnon : petit trombone flottant (déplaçable), options de la dernière diapo et bulles de temps en temps.
-                if !showAIPanel && !showPages {
+                if !aiPanelVisible && !showPages {
                     CompanionOverlay(model: model, topInset: chromeHeight + 6, bottomInset: 90,
                                      onCamera: { if Platform.isMac { showRemoteCapture = true } else { showCapture = true } })
                         .ignoresSafeArea(.container, edges: .vertical)
