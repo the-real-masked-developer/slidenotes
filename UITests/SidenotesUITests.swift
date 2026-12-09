@@ -678,11 +678,11 @@ final class SidenotesUITests: XCTestCase {
             return
         }
 
-        // RG-86 : les requêtes AX du simulateur peuvent prendre plusieurs secondes.
-        // Une attente XCTest de 12 s ne garantissait même pas trois échantillons.
-        // Lire le cadre une seule fois par échantillon, conserver la marge utile,
-        // exiger trois positions stables et ne jamais retoucher une option.
-        let deadline = ProcessInfo.processInfo.systemUptime + 45
+        // RG-86 / CI-07 : une seule recherche AX a pris 21 s lors de RG-137c,
+        // suivie d'un second défilement à la fin du budget de 45 s.
+        // Conserver trois positions stables et un seul tap, avec un budget
+        // borné pour permettre le défilement ET l'observation après le geste.
+        let deadline = ProcessInfo.processInfo.systemUptime + 90
         var viewport = form.frame.insetBy(dx: 6, dy: 30)
         var previousFrame: CGRect?
         var stableSamples = 0
@@ -725,8 +725,16 @@ final class SidenotesUITests: XCTestCase {
                     && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))
                 if !centerInside && scrolls < 12 {
                     let above = exists && !frame.isNull && frame.midY < viewport.minY
-                    let from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.25 : 0.78))
-                    let to = form.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: above ? 0.78 : 0.25))
+                    // Le contenu est centré et plafonné à 760 pt. À x=96 %,
+                    // le doigt peut tomber dans la gouttière extérieure sur iPad.
+                    // Viser l'intérieur de la colonne, en alternant deux lignes
+                    // de geste pour éviter un contrôle de défilement imbriqué.
+                    let formFrame = form.frame
+                    let contentWidth = min(formFrame.width, 760)
+                    let x = 0.5 + (scrolls.isMultiple(of: 2) ? 0.36 : 0.23)
+                        * contentWidth / max(formFrame.width, 1)
+                    let from = form.coordinate(withNormalizedOffset: CGVector(dx: x, dy: above ? 0.25 : 0.78))
+                    let to = form.coordinate(withNormalizedOffset: CGVector(dx: x, dy: above ? 0.78 : 0.25))
                     from.press(forDuration: 0.05, thenDragTo: to)
                     scrolls += 1
                     viewport = form.frame.insetBy(dx: 6, dy: 30)
