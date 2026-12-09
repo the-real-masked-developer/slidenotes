@@ -104,7 +104,9 @@ enum NotebookFormat {
     /// 1 : jusqu'à la v1.0.147 (sans numéro). 2 : pages à cadres du mode cours (modèle, cadre de chaque diapo). 3 : plans d'image, police de texte libre et lasso par carnet.
     // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
     // 5 : choix typographiques propres au carnet, protégés des clients antérieurs.
-    static let current = 5
+    // 6 : retranscription IA distincte du texte OCR ; les carnets sans ce champ restent au format 5.
+    static let current = 6
+    static func required(hasAITranscription: Bool) -> Int { hasAITranscription ? 6 : 5 }
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

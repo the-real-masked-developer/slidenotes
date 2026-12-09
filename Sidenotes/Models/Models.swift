@@ -123,7 +123,8 @@ struct Slide: Codable, Identifiable, Equatable {
 
     /// Tout le texte lisible de la page (diapo, photos, zones de texte, blocs IA) : recherche, flashcards.
     var allText: [String] {
-        [text] + photos.map(\.text) + photos.flatMap { $0.notes.map(\.text) }
+        let photoText = photos.map(\.text) + photos.compactMap(\.aiTranscription)
+        return [text] + photoText + photos.flatMap { $0.notes.map(\.text) }
             + textBoxes.map(\.text) + blocks.filter { $0.kind == .text }.map(\.text)
             + (isKeyboard ? [RichText.plainText(richText)] : [])
             + (isPDF ? [ocrText] : [])                     // texte du PDF importé (recherche, flashcards, IA)
@@ -145,6 +146,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var enhance = true
     var version = 0
     var notes: [SideNote] = []          // notes en marge générées par l'IA
+    var aiTranscription: String?        // lecture fidèle de l'image par IA, distincte de l'OCR et du texte édité
     var showNotes = true
     var diagram: DiagramSpec?           // schéma refait à neuf (structure + texte exact de la diapo)
     var rotation: Double?               // radians (pivoter)
@@ -391,7 +393,7 @@ extension SideNote {
 extension SlidePhoto {
     private enum CodingKeys: String, CodingKey {
         case id, origin, width, aspect, text, ocrText, showText, quad, detectedQuad, enhance, version, notes, showNotes, diagram, rotation
-        case textSize, notesSize, notesInBox, slot, slotFrameAspect
+        case textSize, notesSize, notesInBox, slot, slotFrameAspect, aiTranscription
     }
 
     init(from decoder: Decoder) throws {
@@ -408,6 +410,7 @@ extension SlidePhoto {
         enhance = try c.decodeIfPresent(Bool.self, forKey: .enhance) ?? true
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
         notes = try c.decodeIfPresent([SideNote].self, forKey: .notes) ?? []
+        aiTranscription = try c.decodeIfPresent(String.self, forKey: .aiTranscription)
         showNotes = try c.decodeIfPresent(Bool.self, forKey: .showNotes) ?? true
         diagram = try c.decodeIfPresent(DiagramSpec.self, forKey: .diagram)
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation)
@@ -431,6 +434,7 @@ extension SlidePhoto {
         try c.encode(showText, forKey: .showText); try c.encode(quad, forKey: .quad)
         try c.encode(detectedQuad, forKey: .detectedQuad); try c.encode(enhance, forKey: .enhance)
         try c.encode(version, forKey: .version); try c.encode(notes, forKey: .notes)
+        try c.encodeIfPresent(aiTranscription, forKey: .aiTranscription)
         try c.encode(showNotes, forKey: .showNotes)
         try c.encodeIfPresent(diagram, forKey: .diagram)
         try c.encodeIfPresent(rotation, forKey: .rotation)

@@ -14,7 +14,7 @@ extension NotebookEditorModel {
 
     /// Notes de l'IA dans le volet à côté de la page (et non sur la page).
     var aiInPanel: Bool {
-        get { document?.aiInPanel ?? false }
+        get { hasLectureMode || (document?.aiInPanel ?? false) }
         set { store.setAIInPanel(newValue, for: docID) }
     }
 

@@ -148,24 +148,49 @@ extension NotebookEditorModel {
     }
 
     /// Notes en marge (complément, réexplication, schéma, correction) : une seule requête IA par photo.
-    func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds) {
-        guard !pendingNotes.contains(id), !kinds.isEmpty, let p = photo(id) else { return }
+    func generateNotes(for id: UUID, kinds: [SideNote.Kind] = SideNotes.enabledKinds,
+                       includeTranscription: Bool? = nil) {
+        guard !inkReadBlocked, !store.newerFormat.contains(docID),
+              !pendingNotes.contains(id), let p = photo(id) else { return }
+        let panel = hasLectureMode || aiInPanel || includeTranscription == true
+        let wantsTranscription = (includeTranscription ?? panel) && p.aiTranscription == nil
+        guard !kinds.isEmpty || wantsTranscription else { return }
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
+        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
+        guard !wantsTranscription || image != nil else { toast = "Image indisponible pour la retranscription IA"; return }
         guard captureState.beginNotes(photo: id) else { return }
         invalidateThumbnails()
-        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
-        let prompt = SideNotes.prompt(slideText: p.text, kinds: kinds)
+        let sourceText = p.ocrText.isEmpty ? p.text : p.ocrText
+        let prompt = SideNotes.prompt(slideText: sourceText, kinds: kinds,
+                                      includeTranscription: wantsTranscription, detailed: panel)
+        let system = AIPrompts.sideNotesSystem + (wantsTranscription
+            ? " Exception à la langue et à la concision des notes : le champ transcription reproduit intégralement le texte de la photo dans la langue originale. Ne le traduis ni ne le résume." : "")
         Task {
             defer { captureState.finishNotes(photo: id); invalidateThumbnails() }
             do {
-                let r = try await AIText.complete(system: AIPrompts.sideNotesSystem, prompt: prompt, image: image,
-                                                  job: .sideNotes(slideText: p.text))
+                let r = try await AIText.complete(system: system, prompt: prompt, image: image,
+                                                  job: .sideNotes(slideText: sourceText))
                 if let note = r.modelNote, GeminiRouter.mode == .auto { toast = "Notes en marge · \(note)" }
-                let notes = SideNotes.parse(r.text, kinds: kinds)
+                guard let current = photo(id), current.version == p.version,
+                      !inkReadBlocked, !store.newerFormat.contains(docID) else { return }
+                var notes = SideNotes.parse(r.text, kinds: kinds)
+                if panel, kinds.contains(.correction), !notes.contains(where: { $0.kind == .correction }),
+                   SideNotes.explicitlyNoCorrection(r.text) {
+                    notes.append(SideNote(kind: .correction, text: "Aucune correction proposée par l'IA."))
+                }
                 let diagram = kinds.contains(.schema) && SideNotes.diagramMode != .explain ? SideNotes.parseDiagram(r.text) : nil
-                guard !notes.isEmpty || diagram != nil else { toast = "Notes IA illisibles : réessaie depuis ✨ sur la photo"; return }
-                updatePhoto(id) { $0.notes = notes; $0.diagram = diagram; $0.showNotes = true }
-                if aiInPanel {
+                let transcription = wantsTranscription ? SideNotes.parseTranscription(r.text) : nil
+                guard !notes.isEmpty || diagram != nil || transcription != nil else { toast = "Réponse IA illisible : réessaie depuis le volet"; return }
+                updatePhoto(id) { photo in
+                    for note in notes {
+                        photo.notes.removeAll { $0.kind == note.kind }
+                        photo.notes.append(note)
+                    }
+                    if let diagram { photo.diagram = diagram }
+                    if let transcription { photo.aiTranscription = transcription }
+                    if !notes.isEmpty || diagram != nil { photo.showNotes = true }
+                }
+                if panel {
                     // Mode volet : les notes restent dans le volet IA, la page reste libre pour écrire.
                     updatePhoto(id) { $0.showNotes = false }
                 } else if !notes.isEmpty {
@@ -174,6 +199,9 @@ extension NotebookEditorModel {
                 }
                 commit()
                 relayout()
+                if wantsTranscription && transcription == nil {
+                    toast = "Notes reçues · retranscription manquante, réessaie depuis le volet"
+                }
             } catch {
                 toast = "Notes IA : \(error.localizedDescription)"
             }

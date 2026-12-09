@@ -212,6 +212,8 @@ extension LibraryStore {
         var candidate = documents[i]
         var mergedMetadata = false
         var meta = StoredNotebook(candidate, rev: SyncIO.newRev())
+        // Ne pas rétrograder le format si une page synchronisée n'est pas encore téléchargée.
+        meta.format = max(meta.format ?? 1, base.meta.format ?? 1)
         meta.pageOrder = Self.order(ours: candidate.slides.map(\.id), base: base.meta.pageOrder, deleted: deleted)
         if !base.meta.rev.isEmpty, let disk = SyncIO.read(StoredNotebook.self, at: SyncIO.metaURL(dir)), disk.rev != base.meta.rev {
             mergedMetadata = true

@@ -66,7 +66,9 @@ struct StoredNotebook: Codable, Equatable {
         pressureCurve = d.pressureCurve
         lectureNoteAppearance = d.lectureNoteAppearance
         typingFont = d.typingFont; typingSize = d.typingSize
-        format = NotebookFormat.current
+        format = NotebookFormat.required(hasAITranscription: d.slides.contains { page in
+            page.photos.contains { $0.aiTranscription != nil }
+        })
         self.rev = rev; device = SyncIO.deviceID
     }
 
