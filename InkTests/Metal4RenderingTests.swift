@@ -245,6 +245,36 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRG136ScrollPreservesRegionalInkImages() throws {
+        let source = PageMarkerSource(experimentalMetal: true)
+        let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 20, y: 80), 0, 4), (CGPoint(x: 350, y: 80), 0.1, 4)], created: Date())
+        let drawing = PKDrawing(strokes: [stroke])
+        source.setDrawing(drawing)
+        let initial = try XCTUnwrap(source.writingTiles)
+        XCTAssertGreaterThanOrEqual(initial.count, 2)
+        XCTAssertEqual(source.committedCount, 0)
+        for x in stride(from: 0, through: 500, by: 25) {
+            source.setMarkerVisible(true, viewport: CGRect(x: CGFloat(x), y: 0, width: 120, height: 200))
+            let current = try XCTUnwrap(source.writingTiles)
+            XCTAssertEqual(current.map(\.key), initial.map(\.key))
+            XCTAssertEqual(current.count, initial.count)
+            for (a, b) in zip(initial, current) {
+                XCTAssertTrue(a.raster.image === b.raster.image)
+            }
+        }
+        source.setMarkerVisible(false)
+        source.setMarkerVisible(true, viewport: CGRect(x: 0, y: 0, width: 120, height: 200))
+        let returned = try XCTUnwrap(source.writingTiles)
+        XCTAssertEqual(returned.map(\.key), initial.map(\.key))
+        for (a, b) in zip(initial, returned) {
+            XCTAssertTrue(a.raster.image === b.raster.image)
+        }
+        XCTAssertTrue(source.matchesCommittedDrawing(drawing))
+        source.endExperimentalInteraction()
+    }
+
+    @MainActor
     func testM05ResourceIdentityAndMaskCoverage() throws {
         #if targetEnvironment(simulator)
         let budget = MarkerSurfaceBudget(limit: 100)

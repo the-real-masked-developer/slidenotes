@@ -177,7 +177,11 @@ private struct PageCompositedMarkers: View {
     @ViewBuilder var body: some View {
         #if !targetEnvironment(simulator)
         if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
-            MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
+            // Ne pas monter un cache/ordonnanceur de facteurs pour une page
+            // qui ne contient que de l'encre opaque.
+            if source.committedCount > 0 || !source.active.isEmpty {
+                MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
+            }
         } else {
             nativeOverlay
         }

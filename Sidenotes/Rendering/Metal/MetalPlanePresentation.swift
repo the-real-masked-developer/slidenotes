@@ -344,19 +344,14 @@ struct MetalInkOverlay: View {
                 ZStack(alignment: .topLeading) {
                     Color.clear
                     if let tiles = source.writingTiles {
+                        // Ces tuiles sont déjà rasterisées à la résolution de référence.
+                        // Une passe Metal source-over sans autre entrée ne fait que
+                        // recopier leurs pixels. Garder la composition Core Animation
+                        // stable pendant le scroll, sans lire le viewport ni acquérir
+                        // un drawable par tuile. Les facteurs de surlignage gardent
+                        // leur chemin Metal incrémental.
                         ForEach(tiles, id: \.key) { tile in
-                            let r = tile.raster
-                            let request = MetalPlaneRequest(kind: .ink, size: r.rect.size,
-                                scale: r.resolution, inputs: [.raster(r)], erasure: nil, origin: r.rect.origin)
-                            // Une tuile stable garde son drawable pendant le
-                            // geste. L'aperçu natif est un plan distinct.
-                            MetalPlanePresentation(request: request,
-                                visible: source.markerVisible && source.markerViewport.intersects(r.rect),
-                                allowsNewWork: source.markerWorkAllowed) {
-                                Image(uiImage: r.image).resizable()
-                            }
-                            .frame(width: r.rect.width, height: r.rect.height)
-                            .position(x: r.rect.midX, y: r.rect.midY)
+                            tile.raster.view
                         }
                     } else if let ink = source.writingRaster { ink.view }
                     if let preview = source.previewRaster { preview.view }

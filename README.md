@@ -1080,7 +1080,7 @@ Réunit les protections RG-76/78–82 et les optimisations RG-83–89 : l’encr
 ### Migration Swift 6 — candidat non livré (08/12/2026)
 Correction des frontières de concurrence des caches, de l'export et des menus, sans modification volontaire des carnets ou de l'interface. Compilation et tests à confirmer sur GitHub.
 
-Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compatibles. Le moteur visible reste inchangé pendant la migration.
+Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compatibles. Le mode expérimental conserve les rasters régionaux d'encre déjà calculés pour éviter leur recopie dans des surfaces Metal ; les facteurs de surlignage restent calculés par Metal. Le mode Normal reste le réglage par défaut. La fluidité et l'autonomie doivent être vérifiées sur iPad.
 
 - Migration Swift 6 (candidat non livré) : séparation de la caméra matérielle et de l'interface, correction des notifications de galerie. Validation iPad nécessaire.
 
@@ -1113,3 +1113,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - Moteur expérimental : protections supplémentaires contre les travaux inutiles pendant un geste et les budgets dépassés, tests de réutilisation mémoire. Candidat non livré.
 
 - Validation du candidat Metal : maintien du test de débordement clavier dans la campagne Swift 6.
+
+- 09/12/2026 — RG-136 (candidat) : le défilement Metal évite de recréer une surface GPU pour une image d'encre déjà prête et ne démarre pas le cache Metal de surlignage sur une page sans surligneur. Aucune réduction de résolution ; tests et confirmation sur iPad nécessaires.
