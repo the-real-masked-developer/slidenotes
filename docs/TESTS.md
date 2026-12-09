@@ -80,6 +80,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | testKeyboardOverflowKeepsEverything | CLA-05, RG-13, RG-19 (égalité exacte du texte, ordre et espaces) |
 | testDrawUndoRedo | ANN-01 (au doigt), STY-16, RG-18 |
 | testPasteTextFromOtherApp | OBJ-11 (texte) |
+| testHorizonsCollectionGallery | PAG-07, PAG-08, ACC-14 (collection Horizons 2026 : captures des six couvertures, des six étiquettes, d'une couverture créée et des formes de dossier) |
 | testCompanionMenu | COMP-01, COMP-02, COMP-06 |
 | testCompanionDance | COMP-09, COMP-10 (captures disco, yoga : tapis / soleil / pince, chenille dépliée / qui rampe / qui se réenroule) |
 | testCoverLabelChoice | PAG-04, PAG-05, RG-17 |

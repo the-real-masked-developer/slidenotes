@@ -785,6 +785,43 @@ final class SidenotesUITests: XCTestCase {
         shot(screenshot + "-reouvert")
     }
 
+    /// Choisit une vignette d'un sélecteur (y compris dans une rangée horizontale : XCTest la fait défiler).
+    private func pick(_ id: String) {
+        let option = app.buttons[id].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 8), "Option proposée : \(id)")
+        if !option.isSelected { option.tap() }
+        XCTAssertTrue(waitUntil(10) { option.exists && option.isSelected }, "Option sélectionnée : \(id)")
+    }
+
+    /// PAG-07, PAG-08, ACC-14 — collection Horizons 2026 (candidate) : six couvertures, six étiquettes,
+    /// une couverture créée en grand et les formes de dossier, en captures pour comparer à la planche.
+    func testHorizonsCollectionGallery() {
+        app.buttons["Nouveau carnet"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("Physiologie animale")
+        let sw = app.switches["Page de couverture"].firstMatch
+        if sw.waitForExistence(timeout: 3) { setSwitch(sw, on: true, "Avec page de couverture") }
+        pick("coverColor.13")                                   // Lagune, famille Sarcelle
+        for style in ["aurora", "bauhaus", "topo", "arch", "wave", "riso"] { pick("coverStyle.\(style)") }
+        shot("horizons-styles")
+        for label in ["tab", "stamp", "ticket", "sticky", "frost", "underline"] { pick("coverLabel.\(label)") }
+        shot("horizons-etiquettes")
+        pick("coverLabel.auto")
+        app.buttons["Créer"].tap()
+        XCTAssertTrue(app.buttons["Plus d'options"].waitForExistence(timeout: 15), "PAG-07 : le carnet s'ouvre sur sa couverture")
+        Thread.sleep(forTimeInterval: 1.5)                          // rendu de la couverture avant la capture
+        shot("horizons-couverture-risographie")
+        goHome()
+        app.buttons["Nouveau dossier"].firstMatch.tap()
+        let box = app.buttons["folderStyle.box"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 8), "ACC-14 : formes de dossier proposées")
+        shot("horizons-formes-dossier")
+        pick("folderStyle.box")
+        shot("horizons-dossier-boite")
+    }
+
     func testCreateExactPortraitLectureNotebook() {
         let before = libraryNotebookIDs()
         app.buttons["Nouveau carnet"].firstMatch.tap()
