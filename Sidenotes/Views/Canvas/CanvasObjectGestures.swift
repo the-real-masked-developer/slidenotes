@@ -204,7 +204,13 @@ extension NotebookCanvas.Coordinator {
             let p = g.location(in: cell)
             guard cell.bounds.contains(p) else { continue }
             if let selection = model.selection, model.objectMode {
-                if selection.pageID != id { model.dismissSelection() }
+                if selection.pageID != id {
+                    model.dismissSelection()
+                    let point = CGPoint(x: p.x / zoom, y: p.y / zoom)
+                    if model.hasLectureMode, (model.photosOnPage(id) ?? []).contains(where: { $0.frame.contains(point) }) {
+                        model.touchPhoto(at: point, on: id)
+                    }
+                }
                 return
             }
             let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)

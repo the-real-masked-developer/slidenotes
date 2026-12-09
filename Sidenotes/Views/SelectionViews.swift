@@ -440,6 +440,9 @@ struct SelectionLayer: View {
                 model.beginCaptionEdit(id, page: pageID, at: p)
             } else {
                 model.dismissSelection()
+                if model.hasLectureMode, (model.photosOnPage(pageID) ?? []).contains(where: { $0.frame.contains(p) }) {
+                    model.touchPhoto(at: p, on: pageID)
+                }
             }
         } else {
             model.touchPhoto(at: p, on: pageID)

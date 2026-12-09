@@ -106,6 +106,7 @@ final class NotebookEditorModel {
         set { captureState.pendingOCR = newValue }
     }
     var pendingNotes: Set<UUID> { captureState.pendingNotes }
+    var aiPanelPhotoID: UUID?                 // filtre d'inspecteur indépendant de la sélection d'objets
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 

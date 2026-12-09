@@ -132,6 +132,16 @@ struct EditorPageView: View {
                     TableEditorLayer(model: model, pageID: pageID)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if model.hasLectureMode, let id = model.aiPanelPhotoID, let photo = model.photo(id, on: pageID) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(Theme.ink.opacity(0.85), lineWidth: 2 / max(model.viewZoom, 0.1))
+                        .frame(width: photo.width, height: photo.imageHeight)
+                        .position(x: photo.origin.x + photo.width / 2, y: photo.origin.y + photo.imageHeight / 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .coordinateSpace(name: "tablepage")
     }
 }

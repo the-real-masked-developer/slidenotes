@@ -162,6 +162,7 @@ extension NotebookEditorModel {
     }
 
     func beginCaptionEdit(_ id: UUID, page: UUID, at p: CGPoint) {
+        if hasLectureMode { aiPanelPhotoID = id }
         finalizeSelection()
         captionEdit = CaptionEdit(photo: id, page: page, point: p)
     }

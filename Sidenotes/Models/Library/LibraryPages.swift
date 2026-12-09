@@ -121,6 +121,25 @@ extension LibraryStore {
         return slide.id
     }
 
+    /// Un seul lot de nouvelles pages clavier déjà paginées ; aucune page source n'est réécrite.
+    func appendCompiledAINotes(to docID: UUID, pages: [Data]) -> [UUID] {
+        guard !pages.isEmpty, let i = index(docID), !newerFormat.contains(docID),
+              !hasInkReadIssue(for: docID), !hasPendingWrites(for: docID) else { return [] }
+        let landscape = documents[i].landscape == true
+        let added = pages.map { data -> Slide in
+            var page = Slide(id: UUID(), hasPhoto: false, quad: .full, detectedQuad: .full,
+                             enhance: false, text: "", ocrText: "", createdAt: .now, version: 0,
+                             paper: PaperStyle.keyboard.rawValue)
+            page.landscape = landscape ? true : nil
+            page.richText = data
+            return page
+        }
+        documents[i].slides.append(contentsOf: added)
+        persist(i, changedPages: Set(added.map(\.id)))
+        // Si l'écriture échoue, le dépôt conserve le lot en mémoire pour réessai.
+        return added.map(\.id)
+    }
+
     @discardableResult
     func duplicatePage(_ slideID: UUID, in docID: UUID) -> UUID? {
         finishAsyncInkWrite()

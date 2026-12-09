@@ -12,6 +12,7 @@ final class EditorLayoutController {
     private(set) var currentPage = 0
     private(set) var scrollRequest: (index: Int, token: Int, page: UUID)?
     @ObservationIgnored private var scrollToken = 0
+    private(set) var scrollTarget: CGRect?
     private let gap: CGFloat
     private let minimumSize: CGSize
 
@@ -61,8 +62,9 @@ final class EditorLayoutController {
         if next != currentPage { currentPage = next }
     }
 
-    func scroll(to index: Int) {
+    func scroll(to index: Int, target: CGRect? = nil) {
         guard pageIDs.indices.contains(index) else { return }
+        scrollTarget = target
         scrollToken += 1
         scrollRequest = (index, scrollToken, pageIDs[index])
         currentPage = index

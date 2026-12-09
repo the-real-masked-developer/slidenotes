@@ -138,7 +138,15 @@ extension NotebookCanvas.Coordinator {
         // Une page petite à l'écran est centrée ; une grande conserve l'ancrage en haut.
         let animated = !(model.tool == .text && model.richFocus?.page == page)
         let offset: CGPoint
-        if model.layoutHorizontal {
+        if model.scrollRequest?.token == token, let target = model.layout.scrollTarget {
+            // Centre de la diapo dans la zone disponible, sans changer zoom ni géométrie.
+            let x = (frame.minX + target.midX) * z - scroll.bounds.width / 2
+            let y = (frame.minY + target.midY) * z - (occludedHeaderHeight + scroll.bounds.height) / 2
+            let minX = -scroll.contentInset.left, minY = -scroll.contentInset.top
+            let maxX = max(scroll.contentSize.width - scroll.bounds.width + scroll.contentInset.right, minX)
+            let maxY = max(scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom, minY)
+            offset = CGPoint(x: min(max(x, minX), maxX), y: min(max(y, minY), maxY))
+        } else if model.layoutHorizontal {
             let x = frame.width * z < scroll.bounds.width
                 ? frame.midX * z - scroll.bounds.width / 2
                 : frame.minX * z - scroll.contentInset.left
