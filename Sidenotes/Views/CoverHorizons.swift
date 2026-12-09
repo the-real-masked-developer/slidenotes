@@ -83,8 +83,8 @@ struct HorizonsCoverBackground: View {
     private var riso: some View {
         ZStack(alignment: .topLeading) {
             Color(hex: Collection2026.risoPaper)
-            Rectangle().fill(color).frame(width: 499, height: 523).position(x: 297.5, y: 328.5)
-            CoverHalftone().fill(tone("#000000", 0.4).opacity(0.55))
+            RisoPrintBlock(color: color, ink: tone("#000000", 0.4).opacity(0.55))
+                .position(x: RisoPrintBlock.bounds.midX, y: RisoPrintBlock.bounds.midY)
             Image(uiImage: PaperGrain.texture).resizable(resizingMode: .tile).opacity(0.5)
         }
     }
@@ -132,15 +132,33 @@ struct CoverWave: Shape {
     }
 }
 
-/// Trame de points (Risographie) : points qui grossissent vers le bas du bloc de couleur.
+/// Le bloc imprimé et sa trame partagent le même cadre. Le grain du papier reste indépendant.
+struct RisoPrintBlock: View {
+    static let bounds = CGRect(x: 48, y: 67, width: 499, height: 523)
+    let color: Color
+    let ink: Color
+
+    var body: some View {
+        ZStack {
+            color
+            CoverHalftone().fill(ink)
+        }
+        .frame(width: Self.bounds.width, height: Self.bounds.height)
+        .clipped()
+    }
+}
+
+/// Trame dans le repère local du bloc : mêmes centres, pas et rayons que la planche.
 struct CoverHalftone: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        var y = 74.0
-        while y < 590 {
-            let r = Collection2026.halftoneRadius(progress: (y - 67) / 523)
-            var x = 55.0
-            while x < 547 {
+        let width = Double(rect.width), height = Double(rect.height)
+        guard width > 0, height > 0 else { return p }
+        var y = 7.0
+        while y < height {
+            let r = Collection2026.halftoneRadius(progress: y / height)
+            var x = 7.0
+            while x < width {
                 p.addEllipse(in: CGRect(x: rect.minX + x - r, y: rect.minY + y - r, width: 2 * r, height: 2 * r))
                 x += 14
             }

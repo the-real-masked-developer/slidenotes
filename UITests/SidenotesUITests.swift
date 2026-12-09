@@ -819,6 +819,12 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(box.waitForExistence(timeout: 8), "ACC-14 : formes de dossier proposées")
         shot("horizons-formes-dossier")
         pick("folderStyle.box")
+        let folderPreview = app.descendants(matching: .any)["folder.preview"].firstMatch
+        let folderName = app.textFields["folder.name"].firstMatch
+        XCTAssertTrue(folderPreview.waitForExistence(timeout: 8), "RG-138 : aperçu accessible")
+        XCTAssertTrue(folderName.waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(folderName.frame.minY - folderPreview.frame.maxY, 12,
+                                    "RG-138 : espace entre l'aperçu Boîte et le champ du nom")
         shot("horizons-dossier-boite")
         // ACC-15 : les 50 icônes de sciences, en bas de la fiche du dossier.
         for _ in 0..<10 { app.swipeUp() }

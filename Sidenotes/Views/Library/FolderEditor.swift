@@ -37,11 +37,17 @@ struct FolderEditor: View {
                 Section {
                     HStack {
                         Spacer()
-                        FolderIcon(folder: folder).frame(width: 120, height: 100)
+                        FolderIcon(folder: folder)
+                            .frame(width: 120, height: 100)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Aperçu du dossier")
+                            .accessibilityIdentifier("folder.preview")
                         Spacer()
                     }
-                    .padding(.vertical, 6)
+                    // Réserver de l'air autour du dessin et de son ombre, y compris Boîte.
+                    .padding(.vertical, 12)
                     TextField("Nom du dossier", text: $folder.name)
+                        .accessibilityIdentifier("folder.name")
                 }
                 Section("Forme") {
                     ScrollView(.horizontal, showsIndicators: false) {

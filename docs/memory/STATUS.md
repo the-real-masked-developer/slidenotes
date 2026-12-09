@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RG-138 — Finitions Horizons et release (09/12/2026)
+- Demande utilisateur : corriger les deux défauts visuels signalés et livrer. Base main `4179df9e6bb08a2dd7d8273bd4ab876c7dc957b1` (collection de Claude intégrée avec CI-08) ; CI modulaire 48352181430 réussie, IPA 48352181227 en cours, XCTest 48352181328 en attente au relevé avant correction.
+- Risographie : centre final x=545, rayon pouvant approcher 6 pt, bord droit du bloc à x=547. Le rectangle et la trame partagent maintenant un cadre de 499 × 523 pt rogné, même grille et mêmes rayons, position inchangée et grain indépendant. Planche HTML synchronisée uniquement sur ce rognage. Aperçu dossier : espacement vertical 12 au lieu de 6 pt autour du grand aperçu, identifiants AX pour mesurer l'écart au champ du nom ; géométrie des icônes de bibliothèque inchangée.
+- Tests ajoutés : rendu RG-138 (marges transparentes et dernière colonne conservée) et assertion géométrique du scénario Horizons existant. Relecture statique ; Xcode, campagne complète, validation du PDF et vérification physique non effectuées à ce checkpoint. Nouvelle tête main : gate automatique exact-SHA inchangé ; publication autorisée par utilisateur uniquement si tous les contrôles réussissent. Aucune nouvelle dépendance, modification du volet IA, du moteur Metal, ni du format de données.
+
 ## Intégration Horizons 2026 + RG-137c / CI-08 — 09/12/2026
 - Autorisation utilisateur : intégrer à main le volet IA et les nouveaux carnets, couleurs, formes/icônes de dossiers et pictogrammes monochromes de Claude. Base main `200e4c5d2bbafe02f06b8b385773d2f5cd8ac0fb` ; candidat Claude `326dcf322ba6bfa4e82fa1d2362c031b34a41cf5`, cinq commits descendants directs, aucun conflit ni retrait du correctif IA. Intégration par avance rapide avec contrôle de la tête, sans PR ni force-push.
 - CI-08 sur la base : IPA 48321456227 compilation/intégrité réussies mais publication initialement bloquée par annulation de compagnon-couvertures ; CI modulaire 48321456288 verte ; relance XCTest 48321456233 réussie (tous les groupes et validation globale, dont navigation-outils et navigation-pages). Dernière release vérifiée avant intégration : v1.0.298.
