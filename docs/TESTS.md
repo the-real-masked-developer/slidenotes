@@ -971,3 +971,5 @@ Sources : https://www.swift.org/migration/documentation/swift-6-concurrency-migr
 
 - RG-132 : importer une photo de galerie, toucher/désélectionner à plusieurs zooms en Normal/Metal : centre, taille, page et viewport inchangés, pas de translation animée. Déplacement/rotation volontaires et collage/duplication restent fonctionnels.
 - RG-134 : déplacer le trombone à gauche/droite et près des bords ; aucun ressort au lâcher, position persistée cohérente après rotation/réouverture ; figures et bulles intactes. Vérification visuelle sur appareil requise.
+
+- RG-133 : `testRG133CameraLensStopsMatchAvailableHardware` (0,5/1/3, mono-objectif, plage contrainte, limites et valeur non finie). Sur matériel : photo simple/multiple/sélection, cours et caméra déportée, pincement répété/annulé, sélection des objectifs, rotation/verrouillage RG-129, capture au zoom choisi. Progression conforme à la stabilité, pas de capture pendant zoom, pas de cercle pour diapo déjà prise ou pause. File durable et anti-doublon préservés.

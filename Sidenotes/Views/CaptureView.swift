@@ -23,7 +23,6 @@ struct CaptureView: View {
     @State private var review: ReviewModel?
     @State private var processing = false
     @State private var flash = false
-    @State private var pinchBase: CGFloat = 1
     @State private var focusPoint: CGPoint?
     @State private var lastInserted: UUID?
     /// Mode Sélection : après la photo, on entoure soi-même la zone à garder (diapo en partie masquée…).
@@ -201,22 +200,7 @@ struct CaptureView: View {
             withAnimation { focusPoint = loc }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { withAnimation { focusPoint = nil } }
         }
-        .gesture(MagnifyGesture()
-            .onChanged { camera.setZoom(pinchBase * $0.magnification) }
-            .onEnded { _ in pinchBase = camera.zoom })
-        .overlay(alignment: .bottom) {
-            Button {
-                let next: CGFloat = camera.zoom < 1.9 ? 2 : (camera.zoom < 2.9 ? 3 : 1)
-                camera.setZoom(next); pinchBase = next
-            } label: {
-                Text(String(format: camera.zoom < 10 ? "%.1f×" : "%.0f×", camera.zoom))
-                    .font(.footnote.weight(.bold)).monospacedDigit()
-                    .frame(width: 48, height: 32)
-            }
-            .buttonStyle(PressStyle())
-            .glassCapsule(interactive: true)
-            .padding(.bottom, 12)
-        }
+        .modifier(CameraZoomControls(camera: camera))
     }
 
     private var hint: some View {
@@ -271,17 +255,13 @@ struct CaptureView: View {
         Button { camera.capture() } label: {
             ZStack {
                 Circle().stroke(.white.opacity(0.35), lineWidth: 4)
-                Circle()
-                    .trim(from: 0, to: camera.autoCapture ? camera.stability : 0)
-                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.1), value: camera.stability)
+                CameraAutoProgressRing(progress: camera.automaticProgress, tint: .indigo, lineWidth: 4)
                 Circle().fill(.white).padding(8)
             }
             .frame(width: 80, height: 80)
         }
         .buttonStyle(PressStyle())
-        .disabled(camera.isCapturing || processing || insertingBatch)
+        .disabled(camera.isCapturing || camera.isZooming || processing || insertingBatch)
         .accessibilityLabel("Prendre une photo")
     }
 
@@ -377,6 +357,92 @@ struct QuadShape: Shape {
 /// Le contenu vidéo conserve son identité SwiftUI pendant la rotation.
 /// Seule la largeur réservée au déclencheur change ; l'aperçu UIKit ne
 /// traverse jamais une branche conditionnelle portrait/paysage.
+struct CameraAutoProgressRing: View {
+    let progress: Double
+    var tint: Color = .white
+    var lineWidth: CGFloat = 3
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: min(1, max(0, progress)))
+            .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .animation(.linear(duration: 0.1), value: progress)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Contrôles communs : zoom AVFoundation, jamais scaleEffect sur la vidéo.
+struct CameraZoomControls: ViewModifier {
+    @ObservedObject var camera: CameraService
+    var onInteract: () -> Void = {}
+    @GestureState private var pinching = false
+    @State private var base: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .gesture(MagnifyGesture()
+                .updating($pinching) { _, state, _ in state = true }
+                .onChanged { value in
+                    guard camera.canZoom else { return }
+                    if base == nil {
+                        base = camera.zoom
+                        camera.beginZoomInteraction()
+                    }
+                    onInteract()
+                    camera.setZoom((base ?? camera.zoom) * value.magnification)
+                }
+                .onEnded { _ in finishPinch() })
+            .onChange(of: pinching) { _, active in
+                if !active { finishPinch() }
+            }
+            .onDisappear { finishPinch() }
+            .overlay(alignment: .bottom) {
+                if !camera.lensStops.isEmpty {
+                    HStack(spacing: 3) {
+                        ForEach(camera.lensStops, id: \.self) { factor in
+                            let selected = abs(camera.zoom - factor) < 0.05
+                            Button {
+                                onInteract()
+                                camera.setZoom(factor)
+                            } label: {
+                                Text(Self.label(factor))
+                                    .font(.footnote.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(selected ? Color.black : Color.white)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .background(selected ? Color.white : Color.clear, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Objectif " + Self.label(factor))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                        if !camera.lensStops.contains(where: { abs(camera.zoom - $0) < 0.05 }) {
+                            Text(Self.label(camera.zoom)).font(.footnote.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(.white).padding(.horizontal, 8)
+                                .accessibilityLabel("Zoom " + Self.label(camera.zoom))
+                        }
+                    }
+                    .padding(3)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .glassCapsule()
+                    .disabled(!camera.canZoom || camera.isZooming)
+                    .padding(.bottom, 12)
+                }
+            }
+    }
+
+    private func finishPinch() {
+        guard base != nil else { return }
+        base = nil
+        camera.endZoomInteraction()
+    }
+
+    private static func label(_ factor: CGFloat) -> String {
+        String(format: abs(factor.rounded() - factor) < 0.05 ? "%.0f×" : "%.1f×", factor)
+    }
+}
+
 struct CameraPreviewLayout<Preview: View, Shutter: View>: View {
     let sideShutter: Bool
     let preview: Preview

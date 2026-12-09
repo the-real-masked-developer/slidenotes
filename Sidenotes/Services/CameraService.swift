@@ -10,10 +10,24 @@ final class CameraService: NSObject, ObservableObject {
     @Published var stability: Double = 0           // 0...1, pour la capture auto
     @Published var isCapturing = false
     @Published var zoom: CGFloat = 1               // facteur affiché (1× = objectif grand-angle)
-    @Published var autoCapture = false
+    @Published var autoCapture = false {
+        didSet {
+            if oldValue != autoCapture { stableSince = nil; stability = 0; automaticProgress = 0 }
+        }
+    }
+    @Published private(set) var automaticProgress: Double = 0
+    @Published private(set) var isZooming = false
+    private var pinchActive = false
+    private var zoomInFlight = false
+    private var desiredZoom: CGFloat?
 
     var onPhoto: ((Data) -> Void)?
-    var detectionPaused = false { didSet { updateAnalysis() } }
+    var detectionPaused = false {
+        didSet {
+            if detectionPaused && !oldValue { resetTracking() }
+            updateAnalysis()
+        }
+    }
     /// Mode cours : capture chaque NOUVELLE diapo toute seule (une diapo déjà prise n'est pas reprise),
     /// avec des analyses espacées pour économiser la batterie.
     var continuous = false { didSet { updateAnalysis() } }
@@ -22,6 +36,7 @@ final class CameraService: NSObject, ObservableObject {
         onReady: { [weak self] generation, limits in
             guard let self, self.wantsSession, self.sessionGeneration == generation else { return }
             self.zoomLimits = limits
+            if let limits { self.zoom = limits.clamp(limits.current) }
             self.setupRotationIfPossible()
         },
         onFrame: { [weak self] generation, epoch, candidates in
@@ -31,10 +46,12 @@ final class CameraService: NSObject, ObservableObject {
         onPhoto: { [weak self] request, data in self?.completeCapture(id: request, data: data) }
     )
     var session: AVCaptureSession { pipeline.session }
-    private var zoomLimits: CameraCapturePipeline.ZoomLimits?
+    @Published private var zoomLimits: CameraCapturePipeline.ZoomLimits?
+    var lensStops: [CGFloat] { zoomLimits?.lensStops ?? [] }
+    var canZoom: Bool { wantsSession && zoomLimits != nil && !isCapturing }
     private func updateAnalysis() {
         pipeline.setAnalysis(generation: sessionGeneration,
-                             paused: detectionPaused || !wantsSession, continuous: continuous)
+                             paused: detectionPaused || isZooming || !wantsSession, continuous: continuous)
     }
     // Les entrées de cycle de vie et le résultat photo sont traités sur le fil principal.
     private var wantsSession = false
@@ -118,6 +135,11 @@ final class CameraService: NSObject, ObservableObject {
         wantsSession = false
         sessionGeneration &+= 1
         detectionPaused = true
+        pinchActive = false
+        zoomInFlight = false
+        desiredZoom = nil
+        isZooming = false
+        resetTracking()
         activePhotoID = nil
         pendingShotSignature = nil
         zoomLimits = nil
@@ -166,7 +188,10 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Actions
 
     func capture() {
-        guard wantsSession, !isCapturing, zoomLimits != nil else { return }
+        guard wantsSession, !isCapturing, !isZooming, zoomLimits != nil else { return }
+        stableSince = nil
+        stability = 0
+        automaticProgress = 0
         let id = UUID()
         activePhotoID = id
         pendingShotSignature = continuous ? pipeline.currentSignature() : nil
@@ -176,10 +201,56 @@ final class CameraService: NSObject, ObservableObject {
         pipeline.capture(request: id, angle: angle, flashRaw: UserDefaults.standard.integer(forKey: SettingsKeys.flashMode))
     }
 
+    func beginZoomInteraction() {
+        guard canZoom else { return }
+        pinchActive = true
+        suspendForZoom()
+    }
+
+    func endZoomInteraction() {
+        pinchActive = false
+        finishZoomIfIdle()
+    }
+
+    private func suspendForZoom() {
+        guard !isZooming else { return }
+        isZooming = true
+        resetTracking()
+        target = nil
+        targetUntil = 0
+        updateAnalysis()
+    }
+
+    private func finishZoomIfIdle() {
+        guard isZooming, !pinchActive, !zoomInFlight, desiredZoom == nil else { return }
+        isZooming = false
+        resetTracking()
+        updateAnalysis()
+    }
+
     func setZoom(_ display: CGFloat) {
-        guard let zoomLimits else { return }
-        zoom = zoomLimits.clamp(display)
-        pipeline.setZoom(zoom)
+        guard canZoom, let zoomLimits, display.isFinite else { return }
+        let next = zoomLimits.clamp(display)
+        guard abs(next - zoom) > 0.001 else { return }
+        suspendForZoom()
+        zoom = next
+        desiredZoom = next
+        submitZoomIfNeeded()
+    }
+
+    // Une seule mutation device en vol ; le pincement remplace la demande
+    // en attente plutôt que d'empiler des locks AVFoundation par frame.
+    private func submitZoomIfNeeded() {
+        guard !zoomInFlight, let requested = desiredZoom else { finishZoomIfIdle(); return }
+        desiredZoom = nil
+        zoomInFlight = true
+        let generation = sessionGeneration
+        pipeline.setZoom(requested, generation: generation) { [weak self] actual in
+            guard let self, self.wantsSession, self.sessionGeneration == generation else { return }
+            self.zoomInFlight = false
+            if self.desiredZoom == nil, let actual { self.zoom = actual }
+            self.submitZoomIfNeeded()
+        }
     }
 
     func focus(at layerPoint: CGPoint) {
@@ -200,11 +271,11 @@ final class CameraService: NSObject, ObservableObject {
     // MARK: Détection live
 
     private func resetTracking() {
-        tracked = nil; stableSince = nil; stability = 0; livePoints = nil
+        tracked = nil; stableSince = nil; stability = 0; automaticProgress = 0; livePoints = nil
     }
 
     private func handleLive(_ candidates: [Quad]) {
-        guard wantsSession, !detectionPaused, zoomLimits != nil, let layer = previewLayer else { return }
+        guard wantsSession, !detectionPaused, !isZooming, zoomLimits != nil, let layer = previewLayer else { return }
         let now = CACurrentMediaTime()
         guard !candidates.isEmpty else {
             // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).
@@ -255,19 +326,24 @@ final class CameraService: NSObject, ObservableObject {
                              height: (ys.max() ?? 1) - (ys.min() ?? 0))
             pipeline.setBox(box)
         }
-        if autoCapture, stability >= 1, !isCapturing, now - lastAutoShot > 2.5 {
+        let ready = autoCapture && !isCapturing && now - lastAutoShot > 2.5
+        let current = continuous && ready ? pipeline.currentSignature() : nil
+        let isNewSlide = !continuous || (current.map { signature in
+            shotSignature.map { SlideChange.differs(signature, $0) } ?? true
+        } ?? false)
+        // Le cercle reflète le même état que le déclenchement, pas une
+        // minuterie indépendante qui promettrait une photo déjà prise.
+        let progress = ready && isNewSlide ? stability : 0
+        if automaticProgress != progress { automaticProgress = progress }
+        if ready, stability >= 1 {
             if continuous {
-                // Mode cours : seulement si la diapo a changé depuis la dernière prise.
-                let current = pipeline.currentSignature(), previous = shotSignature
-                guard let current else { return }
-                if let previous, !SlideChange.differs(current, previous) {
-                    lastAutoShot = now                  // même diapo : on revérifie un peu plus tard
+                guard current != nil else { return }
+                if !isNewSlide {
+                    lastAutoShot = now
                     return
                 }
             }
             lastAutoShot = now
-            stableSince = nil
-            stability = 0
             capture()
         }
     }

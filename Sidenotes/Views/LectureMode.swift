@@ -754,14 +754,21 @@ struct LectureCameraView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(CameraZoomControls(camera: camera, onInteract: { lastTouch = Date() }))
     }
 
     private var shutter: some View {
         Button { camera.capture(); lastTouch = Date() } label: {
             Image(systemName: "camera.fill").font(.largeTitle).frame(width: 78, height: 62)
+                .overlay {
+                    if camera.autoCapture && !paused {
+                        CameraAutoProgressRing(progress: camera.automaticProgress)
+                            .frame(width: 54, height: 54)
+                    }
+                }
         }
         .buttonStyle(PressStyle()).glassCapsule(tint: .indigo, interactive: true)
-        .disabled(camera.isCapturing || finishing || direct?.hasUnsavedCapture == true)
+        .disabled(camera.isCapturing || camera.isZooming || finishing || direct?.hasUnsavedCapture == true)
         .accessibilityLabel("Prendre cette diapo maintenant")
     }
 

@@ -4,6 +4,21 @@ import UIKit
 @testable import Sidenotes
 
 final class CameraPreviewTests: XCTestCase {
+    func testRG133CameraLensStopsMatchAvailableHardware() {
+        let triple = CameraCapturePipeline.ZoomLimits(minimum: 1, maximum: 30, wide: 2,
+                                                     switchFactors: [2, 6], current: 1)
+        XCTAssertEqual(triple.lensStops, [0.5, 1, 3])
+        XCTAssertEqual(triple.clamp(0.1), 0.5)
+        XCTAssertEqual(triple.clamp(20), 15)
+        XCTAssertEqual(triple.clamp(2.4), 2.4, accuracy: 0.0001)
+        let single = CameraCapturePipeline.ZoomLimits(minimum: 1, maximum: 5, wide: 1)
+        XCTAssertEqual(single.lensStops, [1])
+        let dual = CameraCapturePipeline.ZoomLimits(minimum: 2, maximum: 4, wide: 2, switchFactors: [2, 6])
+        XCTAssertEqual(dual.lensStops, [1])
+        XCTAssertEqual(dual.clamp(0.5), 1)
+        XCTAssertEqual(dual.clamp(.infinity), 1)
+    }
+
     /// Sans matériel caméra : faire réellement relayout du UIViewRepresentable,
     /// sans démarrer la session ni demander d'autorisation au simulateur.
     @MainActor

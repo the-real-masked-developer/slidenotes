@@ -230,3 +230,5 @@
 - Validation 08/12 : les 143 tests du candidat RG-131, incluant OBJ-11 et RG-131, sont réussis. Rejouer la campagne intégrale sur main final et les contrôles isolés de rendu. Vérifications physiques et benchmarks toujours requis ; ne pas relâcher les critères de publication.
 
 - RG-132/134 : sélection média sans déplacement de centre/taille/page/viewport ; drag trombone sans ressort, position persistée et bornes cohérentes ; collage/duplication et autres animations préservés.
+
+- RG-133 : objectifs réels et clamp, zoom sans recréation de session, pincement annulé/terminé, pause jusqu'au retour device, aucune capture auto au zoom, progression cohérente, anti-doublon, rotation RG-129, file déportée et reconnexion. Vérifications physiques indispensables.

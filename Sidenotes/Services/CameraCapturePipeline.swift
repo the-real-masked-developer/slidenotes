@@ -16,8 +16,26 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         let minimum: CGFloat
         let maximum: CGFloat
         let wide: CGFloat
+        var switchFactors: [CGFloat] = []
+        var current: CGFloat = 1
+
         func clamp(_ display: CGFloat) -> CGFloat {
-            max(minimum, min(display * wide, maximum)) / wide
+            let value = display.isFinite ? display : 1
+            return max(minimum, min(value * wide, maximum)) / wide
+        }
+
+        // Les seuils de la caméra virtuelle correspondent aux champs de
+        // vision natifs, pas à une liste d'objectifs codée en dur.
+        var lensStops: [CGFloat] {
+            var result: [CGFloat] = []
+            for value in ([CGFloat(1)] + switchFactors).sorted()
+                where value.isFinite && value >= minimum && value <= maximum {
+                let display = value / wide
+                if result.last.map({ abs($0 - display) > 0.001 }) ?? true {
+                    result.append(display)
+                }
+            }
+            return result.isEmpty ? [clamp(1)] : result
         }
     }
 
@@ -86,7 +104,9 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
             let limits: ZoomLimits? = session.isRunning ? device.map {
                 ZoomLimits(minimum: $0.minAvailableVideoZoomFactor,
                            maximum: min($0.maxAvailableVideoZoomFactor, wideFactor * 15),
-                           wide: wideFactor)
+                           wide: wideFactor,
+                           switchFactors: $0.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat(truncating: $0) },
+                           current: $0.videoZoomFactor / wideFactor)
             } : nil
             let ready = onReady
             DispatchQueue.main.async { ready(generation, limits) }
@@ -170,13 +190,26 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         }
     }
 
-    func setZoom(_ display: CGFloat) {
+    func setZoom(_ display: CGFloat, generation: UInt64,
+                 completion: @escaping @MainActor @Sendable (CGFloat?) -> Void) {
         sessionQueue.async { [self] in
-            guard let device, (try? device.lockForConfiguration()) != nil else { return }
-            let target = display * wideFactor
-            let maximum = min(device.maxAvailableVideoZoomFactor, wideFactor * 15)
-            device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(target, maximum))
-            device.unlockForConfiguration()
+            guard analysis.withLock({ $0.generation == generation }), let device else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            if (try? device.lockForConfiguration()) != nil {
+                let maximum = min(device.maxAvailableVideoZoomFactor, wideFactor * 15)
+                device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(display * wideFactor, maximum))
+                device.unlockForConfiguration()
+            }
+            let actual = device.videoZoomFactor / wideFactor
+            analysis.withLock { state in
+                guard state.generation == generation else { return }
+                state.box = nil
+                state.signature = nil
+                state.epoch &+= 1
+            }
+            DispatchQueue.main.async { completion(actual) }
         }
     }
 
