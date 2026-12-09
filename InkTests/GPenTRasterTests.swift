@@ -22,10 +22,16 @@ final class GPenTRasterTests: XCTestCase {
             XCTAssertFalse(source.needsComposite)
             XCTAssertNil(source.writingTiles)
             XCTAssertNil(source.writingRaster)
+            XCTAssertFalse(source.hasRegionalInkCache)
         }
+        source.setLiveGestureActive(true)
+        XCTAssertFalse(source.markerWorkAllowed, "Un geste natif bloque aussi la maintenance Metal")
+        source.setLiveGestureActive(false)
+        XCTAssertTrue(source.markerWorkAllowed)
         source.setActive(marker)
         XCTAssertTrue(source.needsComposite)
         XCTAssertNotNil(source.writingTiles)
+        XCTAssertTrue(source.hasRegionalInkCache)
         source.setDrawing(PKDrawing(strokes: [pen, marker]))
         source.setActive(nil)
         XCTAssertTrue(source.needsComposite)
@@ -36,6 +42,7 @@ final class GPenTRasterTests: XCTestCase {
         XCTAssertFalse(source.needsComposite)
         XCTAssertNil(source.writingTiles)
         XCTAssertNil(source.writingRaster)
+        XCTAssertFalse(source.hasRegionalInkCache)
         XCTAssertTrue(source.matchesCommittedDrawing(drawing))
     }
 

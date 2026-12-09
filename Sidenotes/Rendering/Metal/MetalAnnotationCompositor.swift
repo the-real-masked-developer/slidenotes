@@ -17,6 +17,12 @@ final class MetalAnnotationCompositor {
         var erases: Bool = false
     }
 
+    // La sélection du moteur ne doit pas créer les queues, pipelines et
+    // allocateurs Metal à l'ouverture d'une page d'encre native.
+    static let hardwareSupported: Bool = {
+        guard let device = MTLCreateSystemDefaultDevice() else { return false }
+        return device.hasUnifiedMemory && device.supportsFamily(.metal4)
+    }()
     static let shared: MetalAnnotationCompositor? = MetalAnnotationCompositor()
     let device: any MTLDevice
     private let queue: any MTL4CommandQueue

@@ -6,6 +6,7 @@
 ## RTI-A1 — Rush to Idle, moteur graphique (09/12/2026)
 - Demande confirmée : chantier A, RTI-01 à RTI-07 ; base main `c951fb6fee63337f4e8c53c773055f9c35a45b43`. IPA/intégrité, XCTest et CI modulaire de RG-139 terminés avec succès au relevé.
 - Premier lot : RTI-01 chemin PencilKit natif si aucune composition nécessaire, garde du handoff de gomme dans PageCell, zoom sans raster opaque inutile ; RTI-02 cache du préfixe stabilisé des points PencilKit (même fabrique/calibration, queue recalculée, formes et marqueurs inchangés). Tests RTI-01/02 ajoutés, M05 et RG-136 adaptés au contrat sans perdre leur vérification de gomme et d'identité régionale. RTI-05/07 bénéficient du chemin natif lorsque possible.
+- Consolidation A1 : pas d'initialisation du compositor à l'ouverture d'une page simple ; test de capacité matérielle uniquement, initialisation différée des pipelines et repli existant. Cache régional créé seulement si nécessaire et libéré au retour natif, y compris si writingTiles avait déjà été invalidé. Le geste natif GPen T signale explicitement son activité pour préserver l'admission du rendu secondaire ; tests étendus.
 - Restent RTI-02 vrai trait Metal incrémental, RTI-03 cache GPU opaque, RTI-04 fusion du surligneur, RTI-05 masques/lasso GPU, RTI-06 présentation unifiée, RTI-07 viewport/miniatures. Ne pas déclarer le chantier A terminé. Aucun changement de format, de design, de dépendance ni de cadence. Mode Normal par défaut ; CI exacte et appareil requis, aucune mesure physique.
  
 ## RG-139 — Décalage Pencil en mode cours (09/12/2026)

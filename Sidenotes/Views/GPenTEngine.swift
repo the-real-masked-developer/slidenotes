@@ -325,6 +325,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementPoint = first.point
         pressureEstimate = first.pressure
         dest.preview.drawing = PKDrawing()
+        dest.markerSource.setLiveGestureActive(true)
         startFrameLink()
         append(first)
         show([])
@@ -473,6 +474,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         if let final { onFinish?(final, dest.ink, shape) }
         dest.markerSource.setActive(nil)
         dest.markerSource.setPreviewInk(nil)
+        dest.markerSource.setLiveGestureActive(false)
         CATransaction.commit()
         let preview = dest.preview
         let wasMarker = c.nib == .marker
@@ -488,6 +490,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         target?.preview.drawing = PKDrawing()
         target?.markerSource.setActive(nil)
         target?.markerSource.setPreviewInk(nil)
+        target?.markerSource.setLiveGestureActive(false)
         config = nil
         target = nil
         real.removeAll(keepingCapacity: true)

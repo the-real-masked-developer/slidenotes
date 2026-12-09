@@ -172,8 +172,18 @@ final class PageMarkerSource {
             RenderEnergyScheduler.drawableAdmission.setInteraction(interactionID, active: false)
         }
     }
+    @ObservationIgnored private var liveGestureActive = false
+
+    /// Une page native ne produit plus de previewRaster. Le contact GPen T
+    /// doit néanmoins suspendre le travail Metal secondaire des autres pages.
+    func setLiveGestureActive(_ value: Bool) {
+        guard experimentalMetal, liveGestureActive != value else { return }
+        liveGestureActive = value
+        refreshMarkerWork()
+    }
+
     private func refreshMarkerWork() {
-        let allowed = active.isEmpty && previewRaster == nil && erasure == nil
+        let allowed = !liveGestureActive && active.isEmpty && previewRaster == nil && erasure == nil
         if allowed != markerWorkAllowed {
             markerWorkAllowed = allowed
             updateExperimentalInteraction()
@@ -182,7 +192,8 @@ final class PageMarkerSource {
     private(set) var active: [Paint] = []
     private(set) var writingRaster: PageInkRaster?
     private(set) var writingTiles: [InkRasterTile]?
-    @ObservationIgnored private lazy var inkRegions = RegionalInkRasterCache()
+    @ObservationIgnored private var inkRegions: RegionalInkRasterCache?
+    var hasRegionalInkCache: Bool { inkRegions != nil }
     @ObservationIgnored private let interactionID = UUID()
     private(set) var previewRaster: PageInkRaster?
     private(set) var erasure: CGPath?
@@ -223,15 +234,27 @@ final class PageMarkerSource {
         let next = requiresComposite
         if next {
             if writingRaster == nil, writingTiles == nil, !writing.strokes.isEmpty {
-                if experimentalMetal, let tiles = inkRegions.update(writing, scale: rasterScale) {
-                    writingTiles = tiles
+                if experimentalMetal {
+                    let cache = inkRegions ?? RegionalInkRasterCache()
+                    inkRegions = cache
+                    if let tiles = cache.update(writing, scale: rasterScale) {
+                        writingTiles = tiles
+                    } else {
+                        // Une limite ou une géométrie refusée ne laisse aucun
+                        // cache régional inutile en plus du raster de repli.
+                        inkRegions = nil
+                        writingRaster = PageInkRaster.make(writing, scale: rasterScale)
+                    }
                 } else {
                     writingRaster = PageInkRaster.make(writing, scale: rasterScale)
                 }
             }
         } else {
             if writingRaster != nil { writingRaster = nil }
-            if writingTiles != nil { writingTiles = nil; inkRegions.reset() }
+            if writingTiles != nil { writingTiles = nil }
+            // setDrawing peut avoir invalidé writingTiles juste avant ce
+            // handoff. Libérer le cache même dans ce cas, sans l'initialiser.
+            if inkRegions != nil { inkRegions = nil }
             if previewRaster != nil { previewRaster = nil; refreshMarkerWork() }
         }
         if needsComposite != next {
@@ -280,7 +303,7 @@ final class PageMarkerSource {
             hasMaskedWriting = opaque.contains(where: MaskedInkRaster.hasMask)
             if writingRaster != nil { writingRaster = nil }
             if writingTiles != nil { writingTiles = nil }
-            if experimentalMetal, ink.strokes.isEmpty { inkRegions.reset() }
+            if ink.strokes.isEmpty { inkRegions = nil }
         }
         refresh()
     }

@@ -50,7 +50,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         #if !targetEnvironment(simulator)
         let useMetal: Bool
         if #available(iOS 26.0, macCatalyst 26.0, *) {
-            useMetal = UserDefaults.standard.bool(forKey: "render.metal4.experimental") && MetalAnnotationCompositor.shared != nil
+            useMetal = UserDefaults.standard.bool(forKey: "render.metal4.experimental") && MetalAnnotationCompositor.hardwareSupported
         } else { useMetal = false }
         #else
         let useMetal = false
