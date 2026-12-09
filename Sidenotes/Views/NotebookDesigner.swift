@@ -62,27 +62,44 @@ struct DesignerSection<Content: View>: View {
     }
 }
 
+/// Couleurs par famille (« Classiques », puis la collection Horizons 2026). L'identifiant d'accessibilité
+/// garde l'index global dans `Swatches.covers` (les 12 couleurs historiques d'abord).
 struct CoverColorPicker: View {
     @Binding var hex: String
     var body: some View {
-        DesignerSection(title: "Couleur de la couverture", icon: "paintpalette") {
-            ForEach(Swatches.covers.indices, id: \.self) { i in
-                let h = Swatches.covers[i]
-                Button { withAnimation(Motion.snappy) { hex = h } } label: {
-                    VStack(spacing: 5) {
-                        Circle().fill(Color(hex: h)).frame(width: 40, height: 40)
-                            .overlay(Circle().stroke(Theme.ink, lineWidth: hex == h ? 3 : 0).padding(-4))
-                        Text(Swatches.coverNames.indices.contains(i) ? Swatches.coverNames[i] : "")
-                            .font(.caption2).foregroundStyle(Theme.ink.opacity(0.8)).lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Couleur de la couverture", systemImage: "paintpalette").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            ForEach(Array(Swatches.coverFamilies.enumerated()), id: \.offset) { f, family in
+                let start = Swatches.coverFamilies.prefix(f).reduce(0) { $0 + $1.hexes.count }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(family.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink.opacity(0.7))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(family.hexes.indices, id: \.self) { j in
+                                swatch(family.hexes[j], name: family.names[j], index: start + j)
+                            }
+                        }
+                        .padding(.vertical, 4).padding(.horizontal, 2)
                     }
-                    .frame(width: 58)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityIdentifier("coverColor.\(i)")
-                .accessibilityAddTraits(hex == h ? .isSelected : [])
             }
         }
+    }
+
+    private func swatch(_ h: String, name: String, index i: Int) -> some View {
+        Button { withAnimation(Motion.snappy) { hex = h } } label: {
+            VStack(spacing: 5) {
+                Circle().fill(Color(hex: h)).frame(width: 40, height: 40)
+                    .overlay(Circle().stroke(Color.black.opacity(0.12), lineWidth: 1))
+                    .overlay(Circle().stroke(Theme.ink, lineWidth: hex == h ? 3 : 0).padding(-4))
+                Text(name).font(.caption2).foregroundStyle(Theme.ink.opacity(0.8)).lineLimit(1)
+            }
+            .frame(width: 58)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier("coverColor.\(i)")
+        .accessibilityAddTraits(hex == h ? .isSelected : [])
     }
 }
 

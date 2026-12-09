@@ -8,8 +8,21 @@ import UniformTypeIdentifiers
 struct FolderIcon: View {
     let folder: LibraryFolder
     var body: some View {
+        let style = Collection2026.folderStyle(folder.style)
+        if style == "classic" {
+            classic
+        } else {
+            FolderShapeIcon(folder: folder, style: style)
+        }
+    }
+
+    /// Dossier historique. Sur une couleur claire de la collection 2026, l'icône passe en foncé
+    /// (les 12 couleurs historiques gardent leur icône blanche).
+    private var classic: some View {
         let color = Color(hex: folder.colorHex)
-        ZStack {
+        let glyphColor = Collection2026.folderGlyphIsDark(folder.colorHex)
+            ? Color(hex: HexColor.mix(folder.colorHex, "#000000", 0.62)) : Color.white.opacity(0.95)
+        return ZStack {
             Image(systemName: "folder.fill")
                 .resizable().scaledToFit()
                 .foregroundStyle(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.75)], startPoint: .top, endPoint: .bottom))
@@ -21,7 +34,7 @@ struct FolderIcon: View {
                     } else {
                         FolderGlyph(name: folder.icon)
                             .fontWeight(.semibold)
-                            .foregroundStyle(.white.opacity(0.95))
+                            .foregroundStyle(glyphColor)
                             .frame(width: g.size.width * 0.3, height: g.size.width * 0.3)
                     }
                 }

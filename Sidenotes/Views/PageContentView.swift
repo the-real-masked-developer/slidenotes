@@ -541,6 +541,8 @@ enum PaperGrain {
 enum CoverStyle: String, CaseIterable, Identifiable {
     case classic, minimal, band, framed, gradient, notebook
     case edition, silence, colophon, intervalle
+    // Collection Horizons 2026 (candidate, maquette docs/design/proposals/collection-2026.html)
+    case aurora, bauhaus, topo, arch, wave, riso
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -554,6 +556,12 @@ enum CoverStyle: String, CaseIterable, Identifiable {
         case .silence: return "Silence"
         case .colophon: return "Colophon"
         case .intervalle: return "Intervalle"
+        case .aurora: return "Aurore"
+        case .bauhaus: return "Bauhaus"
+        case .topo: return "Topographie"
+        case .arch: return "Arche"
+        case .wave: return "Onde"
+        case .riso: return "Risographie"
         }
     }
 }
@@ -562,6 +570,7 @@ enum CoverStyle: String, CaseIterable, Identifiable {
 enum CoverLabel: String, CaseIterable, Identifiable {
     case card, capsule, tag, ribbon, outline
     case cartouche, finePill
+    case tab, stamp, ticket, sticky, frost, underline   // collection Horizons 2026
     case noLabel = "none"                 // pas d'étiquette : le titre seul
     var id: String { rawValue }
     var label: String {
@@ -573,6 +582,12 @@ enum CoverLabel: String, CaseIterable, Identifiable {
         case .outline: return "Cadre"
         case .cartouche: return "Cartouche"
         case .finePill: return "Pastille fine"
+        case .tab: return "Onglet"
+        case .stamp: return "Tampon"
+        case .ticket: return "Ticket"
+        case .sticky: return "Post-it"
+        case .frost: return "Givre"
+        case .underline: return "Trait"
         case .noLabel: return "Aucune"
         }
     }
@@ -597,6 +612,8 @@ struct CoverPageView: View {
     var body: some View {
         if isStudio {
             studioCover
+        } else if isHorizons {
+            horizonsCover
         } else if let label = chosenLabel {
             ZStack {
                 styleBackground
@@ -617,10 +634,14 @@ struct CoverPageView: View {
         }
     }
 
+    private var isHorizons: Bool { Collection2026.styles.contains(style.rawValue) }
+
     private var studioInk: Color {
         switch style {
         case .edition: return Color(hex: "#282D28")
         case .intervalle: return Color(hex: "#252923")
+        case .aurora, .bauhaus, .topo, .arch, .wave, .riso:
+            return Color(hex: Collection2026.titleInk(style: style.rawValue, hex: cover.colorHex))
         default: return studioOnColor
         }
     }
@@ -747,7 +768,172 @@ struct CoverPageView: View {
                 }
         case .ribbon: title.background(paper)
         case .outline: title.overlay(RoundedRectangle(cornerRadius: 10).stroke(studioInk, lineWidth: 2))
+        case .tab, .stamp, .ticket, .sticky, .frost, .underline:
+            modernLabel(label, ink: studioInk, accent: Color(hex: cover.colorHex),
+                        onPaper: style == .edition || style == .intervalle, centered: centered)
         default: studioTitle(label, width: w, centered: centered)
+        }
+    }
+
+    // MARK: Collection Horizons 2026 (candidate)
+
+    /// Où se pose le titre : marge latérale, distance au haut OU au bas de la page (maquette HTML).
+    private var horizonsAnchor: (inset: CGFloat, top: CGFloat?, bottom: CGFloat?) {
+        switch style {
+        case .bauhaus: return (56, 630, nil)
+        case .arch: return (70, 560, nil)
+        case .wave: return (56, 110, nil)
+        case .riso: return (48, 625, nil)
+        default: return (56, nil, 70)          // Aurore, Topographie : en bas à gauche
+        }
+    }
+
+    private var horizonsCover: some View {
+        let w = PageMetrics.width, h = PageMetrics.minHeight
+        let raw = style.rawValue
+        let ink = Color(hex: Collection2026.titleInk(style: raw, hex: cover.colorHex))
+        let onPaper = Collection2026.paperStyles.contains(raw)
+        let label = chosenLabel ?? .noLabel
+        let centered = style == .arch
+        let anchor = horizonsAnchor
+        let maxTitle = anchor.top.map { h - $0 - 40 } ?? h * 0.42
+        return ZStack(alignment: .topLeading) {
+            HorizonsCoverBackground(style: style, hex: cover.colorHex)
+            Text("Carnet · " + cover.date.formatted(.dateTime.year()))
+                .font(.system(size: 13, weight: .medium))
+                .tracking(3)
+                .textCase(.uppercase)
+                .foregroundStyle(onPaper ? Color(hex: Collection2026.paperInk) : ink)
+                .opacity(0.72)
+                .offset(x: 56, y: 46)
+            VStack(spacing: 0) {
+                if let top = anchor.top { Color.clear.frame(height: top) } else { Spacer(minLength: 0) }
+                Group {
+                    if label == .noLabel {
+                        horizonsText(size: 52, centered: centered, ink: ink)
+                    } else if Collection2026.labels.contains(label.rawValue) {
+                        modernLabel(label, ink: ink, accent: Color(hex: cover.colorHex), onPaper: onPaper, centered: centered)
+                    } else {
+                        // Étiquettes historiques et Studio : leurs formes habituelles.
+                        studioHistoricalLabel(label, width: w, centered: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: maxTitle, alignment: anchor.top == nil ? .bottom : .top)
+                if let bottom = anchor.bottom { Color.clear.frame(height: bottom) } else { Spacer(minLength: 0) }
+            }
+            .padding(.horizontal, anchor.inset)
+            .frame(width: w, height: h)
+        }
+        .frame(width: w, height: h)
+        .clipped()
+        .environment(\.colorScheme, .light)
+    }
+
+    private func horizonsText(size: CGFloat, centered: Bool, ink: Color) -> some View {
+        VStack(alignment: centered ? .center : .leading, spacing: 12) {
+            Text(cover.title)
+                .font(titleFont(size))
+                .tracking(-size * 0.02)
+                .multilineTextAlignment(centered ? .center : .leading)
+                .lineLimit(4)
+                .minimumScaleFactor(0.4)
+            Text(date.uppercased())
+                .font(.system(size: 13, weight: .medium))
+                .tracking(2)
+                .opacity(0.78)
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+    }
+
+    /// Six étiquettes Horizons, utilisables sur tous les styles. `ink` : couleur du titre posé sur la couverture
+    /// (Tampon, Trait) ; les étiquettes pleines ont leur propre encre foncée (claire sur papier Nuit).
+    @ViewBuilder
+    private func modernLabel(_ label: CoverLabel, ink: Color, accent: Color, onPaper: Bool, centered: Bool) -> some View {
+        let paper = Color(hex: tone.hex)
+        let paperText: Color = tone == .night ? .white : Color(hex: "#1F2328")
+        let dark = Color(hex: "#1F2328")
+        switch label {
+        case .tab:
+            horizonsText(size: 36, centered: false, ink: paperText)
+                .padding(.horizontal, 34).padding(.vertical, 30)
+                .background(paper, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .topLeading) {
+                    Text("Carnet")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(3)
+                        .textCase(.uppercase)
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 16).padding(.top, 9)
+                        .frame(width: 150, height: 34, alignment: .topLeading)
+                        .background(paper, in: UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
+                        .offset(y: -24)
+                }
+                .padding(.top, 24)
+        case .stamp:
+            VStack(spacing: 10) {
+                Text(cover.title.uppercased())
+                    .font(titleFont(28))
+                    .tracking(3)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.5)
+                Text(date.uppercased()).font(.system(size: 12, weight: .medium)).tracking(3)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 22).padding(.vertical, 20)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(ink, lineWidth: 1))
+            .padding(6)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(ink, lineWidth: 2.5))
+            .rotationEffect(.degrees(-4))
+            .frame(maxWidth: .infinity)
+        case .ticket:
+            VStack(spacing: 0) {
+                Text(cover.title)
+                    .font(titleFont(34))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.5)
+                CoverLineShape()
+                    .stroke(accent.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                    .frame(height: 2)
+                    .padding(.top, 16).padding(.bottom, 12)
+                Text(date.uppercased()).font(.system(size: 13, weight: .medium)).tracking(2).opacity(0.8)
+            }
+            .foregroundStyle(paperText)
+            .padding(.horizontal, 40).padding(.vertical, 28)
+            .frame(maxWidth: .infinity)
+            .background(CoverTicketShape().fill(paper))
+        case .sticky:
+            horizonsText(size: 34, centered: false, ink: dark)
+                .padding(.horizontal, 34).padding(.top, 34).padding(.bottom, 40)
+                .background(CoverStickyShape(fold: 34).fill(Color(hex: HexColor.mix(cover.colorHex, "#FFFFFF", 0.82))))
+                .overlay(alignment: .bottomTrailing) {
+                    CoverFoldShape().fill(Color(hex: HexColor.mix(cover.colorHex, "#FFFFFF", 0.55))).frame(width: 34, height: 34)
+                }
+                .shadow(color: .black.opacity(0.18), radius: 4, y: 4)
+                .rotationEffect(.degrees(2.5))
+        case .frost:
+            horizonsText(size: 36, centered: true, ink: dark)
+                .padding(.horizontal, 34).padding(.vertical, 30)
+                .background(LinearGradient(colors: [.white.opacity(0.82), .white.opacity(0.62)], startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: 24))
+                .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.9), lineWidth: 1.5))
+        default:   // .underline
+            VStack(alignment: centered ? .center : .leading, spacing: 0) {
+                Text(cover.title)
+                    .font(titleFont(44))
+                    .tracking(-0.9)
+                    .multilineTextAlignment(centered ? .center : .leading)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.4)
+                Capsule().fill(onPaper ? accent : ink).opacity(0.9)
+                    .frame(width: 120, height: 6)
+                    .padding(.top, 16).padding(.bottom, 14)
+                Text(date.uppercased()).font(.system(size: 13, weight: .medium)).tracking(2).opacity(0.8)
+            }
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
         }
     }
 
@@ -807,6 +993,8 @@ struct CoverPageView: View {
             Rectangle().fill(studioOnColor.opacity(0.65))
                 .frame(width: PageMetrics.width * 0.13, height: PageMetrics.width / 240)
                 .position(x: PageMetrics.width * 0.175, y: PageMetrics.minHeight * 0.414)
+        case .aurora, .bauhaus, .topo, .arch, .wave, .riso:
+            HorizonsCoverBackground(style: style, hex: cover.colorHex)
         }
     }
 
@@ -864,6 +1052,10 @@ struct CoverPageView: View {
                     .padding(.vertical, PageMetrics.width * 0.04)
                     .overlay(RoundedRectangle(cornerRadius: PageMetrics.width * 0.08).stroke(ink, lineWidth: PageMetrics.width / 190))
                     .padding(.horizontal, PageMetrics.width * 0.10)
+            case .tab, .stamp, .ticket, .sticky, .frost, .underline:
+                modernLabel(label, ink: ink, accent: color,
+                            onPaper: !CoverLayout.titleOnColor(style: style.rawValue, label: label.rawValue), centered: true)
+                    .padding(.horizontal, 60)
             case .noLabel:
                 text.padding(.horizontal, 60)
             }
@@ -976,6 +1168,8 @@ struct CoverPageView: View {
                 .offset(x: -20, y: -140)
             case .edition, .silence, .colophon, .intervalle:
                 studioCover
+            case .aurora, .bauhaus, .topo, .arch, .wave, .riso:
+                horizonsCover
             }
         }
         .frame(width: PageMetrics.width, height: PageMetrics.minHeight)

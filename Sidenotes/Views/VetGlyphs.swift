@@ -26,6 +26,17 @@ enum FolderSymbols {
                                                  "chevron.left.forwardslash.chevron.right", "paintpalette.fill", "music.note",
                                                  "theatermasks.fill", "camera.fill", "quote.bubble.fill", "person.2.fill",
                                                  "gearshape.fill"]),
+        // Collection Horizons 2026 : matières et passions (symboles Apple présents depuis iOS 16).
+        Group(id: "Matières et passions", names: ["microbe.fill", "fossil.shell.fill", "mountain.2.fill", "sun.max.fill",
+                                                   "moon.stars.fill", "flame.fill", "snowflake", "paperplane.fill",
+                                                   "puzzlepiece.fill", "binoculars.fill", "sparkles", "wand.and.stars",
+                                                   "hammer.fill", "wrench.and.screwdriver.fill", "ruler.fill", "cube.fill",
+                                                   "chart.pie.fill", "doc.text.fill", "newspaper.fill", "archivebox.fill",
+                                                   "checklist", "hourglass", "target", "trophy.fill",
+                                                   "film.fill", "gamecontroller.fill", "headphones", "guitars.fill",
+                                                   "airplane", "cup.and.saucer.fill", "fork.knife", "dumbbell.fill",
+                                                   "figure.mind.and.body", "bubble.left.and.bubble.right.fill",
+                                                   "character.bubble.fill", "laptopcomputer"]),
     ]
 
     static var all: [String] { groups.flatMap(\.names) }

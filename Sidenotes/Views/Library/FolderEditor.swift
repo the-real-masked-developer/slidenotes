@@ -21,6 +21,15 @@ struct FolderEditor: View {
                           "quote.bubble.fill", "person.2.fill", "star.fill", "lightbulb.fill", "calendar",
                           "clock.fill", "flag.fill", "bolt.fill", "gearshape.fill"]
     private let grid = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+    static let shapes: [(id: String, name: String)] = [("classic", "Classique"), ("pochette", "Pochette"), ("tabs", "Onglets"),
+                                                       ("binder", "Classeur"), ("pebble", "Galet"), ("box", "Boîte")]
+
+    /// Le dossier en cours d'édition, dans une autre forme (aperçu du sélecteur).
+    private func preview(_ style: String) -> LibraryFolder {
+        var copy = folder
+        copy.style = style == "classic" ? nil : style
+        return copy
+    }
 
     var body: some View {
         NavigationStack {
@@ -34,15 +43,44 @@ struct FolderEditor: View {
                     .padding(.vertical, 6)
                     TextField("Nom du dossier", text: $folder.name)
                 }
-                Section("Couleur") {
-                    LazyVGrid(columns: grid, spacing: 10) {
-                        ForEach(Self.colors, id: \.self) { hex in
-                            Circle().fill(Color(hex: hex)).frame(width: 32, height: 32)
-                                .overlay(Circle().stroke(Color.primary, lineWidth: folder.colorHex == hex ? 2.5 : 0).padding(-4))
-                                .onTapGesture { folder.colorHex = hex }
+                Section("Forme") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(Self.shapes, id: \.id) { shape in
+                                let selected = Collection2026.folderStyle(folder.style) == shape.id
+                                Button {
+                                    folder.style = shape.id == "classic" ? nil : shape.id
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        FolderIcon(folder: preview(shape.id)).frame(width: 64, height: 52)
+                                        Text(shape.name).font(.caption).foregroundStyle(.primary).lineLimit(1)
+                                    }
+                                    .padding(6)
+                                    .background(selected ? Color.indigo.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("folderStyle.\(shape.id)")
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
                         }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.vertical, 6)
+                }
+                Section("Couleur") {
+                    ForEach(Array(Swatches.coverFamilies.enumerated()), id: \.offset) { _, family in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(family.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            LazyVGrid(columns: grid, spacing: 10) {
+                                ForEach(family.hexes, id: \.self) { hex in
+                                    Circle().fill(Color(hex: hex)).frame(width: 32, height: 32)
+                                        .overlay(Circle().stroke(Color.black.opacity(0.12), lineWidth: 1))
+                                        .overlay(Circle().stroke(Color.primary, lineWidth: folder.colorHex == hex ? 2.5 : 0).padding(-4))
+                                        .onTapGesture { folder.colorHex = hex }
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
                 ForEach(FolderSymbols.groups) { group in
                     Section(group.id) {

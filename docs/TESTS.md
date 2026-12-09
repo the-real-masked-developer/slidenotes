@@ -51,6 +51,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-18 | Mode cours, pages à cadres (`LectureGrid`) : portrait et paysage, 1 à 4 diapos, 16:9 / 4:3 / portrait, grande ou compacte : cadres dans la page, sans chevauchement, notes alignées (à droite en portrait, dessous en paysage), marges réduites dès 2 diapos, colonne ou rangée remplie, une grande diapo dans la moitié haute ; photo d'un autre format ajustée et centrée ; diapo lâchée sur un cadre ou dans les notes ; cadre suivant après le dernier rempli. |
 | AUTO-19 | Garde de version des carnets (`NotebookFormat`) : carnet ancien ou du même format modifiable ; carnet d'une version plus récente en lecture seule (aucune écriture). |
 | AUTO-20 | Nouvelle page comme la précédente (`NewPageRule`) : clavier Nuit → clavier Nuit avec sa marge ; quadrillé paysage → quadrillé paysage ; page de cours → mêmes cadres ; papier hérité → papier du carnet ; après une couverture, une page de PDF ou rien : réglages du carnet. |
+| AUTO-21 | Collection Horizons 2026 (`Collection2026`, `HexColor`) : 5 familles de 8 couleurs de couverture sans doublon (ni de teinte ni de nom, 12 historiques comprises), 6 palettes d'encres à 8 teintes distinctes au contraste ≥ 4,5:1 sur blanc **et** ivoire, encres de nuit ≥ 7:1 sur papier Nuit, 10 surligneurs ; titre des styles Aurore, Topographie et Onde lisible (≥ 3:1) sur les 52 couleurs ; styles papier en encre foncée ; Auto = sans étiquette ; Studio inchangé et à sa place, 6 styles et 6 étiquettes ajoutés en fin de liste ; icône de dossier blanche sur les 12 couleurs historiques ; forme de dossier inconnue = classique ; mélange, rotation de teinte et contraste exacts. |
 | AUTO-13 | Yoga du compagnon : mains jointes quand il tient le tapis, en prière et bras vers le soleil ; mains au-dessus de la tête bras levés, vers le sol en pince avant ; étapes bornées ; aucune main ne saute d'une pose à l'autre. |
 | AUTO-12 | Compagnon qui se déplie : fil du trombone de la bonne longueur, de A à B ; au départ exactement le trombone, à la fin tout à plat sur le sol (140 de long, la tête à droite) ; toujours posé sur le sol, sans saut. |
 | AUTO-11 | Compagnon en chenille : à plat au départ, 3 pas en avant, demi-tour, revenu exactement à sa place ; corps jamais étiré ni écrasé, aucun saut. |
@@ -129,6 +130,7 @@ appareils, batterie, installation Sideloadly : ces tests restent à faire sur te
 | ACC-11 | P2 | Nouveau carnet : titre, vignettes de couleur, style, police, papier, ton, portrait/paysage, défilement. Créer. | Grande fenêtre lisible (mode sombre compris : texte foncé sur fond clair) ; toutes les vignettes réagissent ; le carnet créé respecte les choix. |
 | ACC-12 | P2 | Corbeille : supprimer un carnet, ouvrir la corbeille, le restaurer. | Le carnet revient intact. |
 | ACC-13 | P3 | Tirer l'accueil vers le bas. | Rafraîchissement sans erreur. |
+| ACC-14 | P2 | *(Horizons 2026)* Modifier un dossier › **Forme** : Classique, Pochette, Onglets, Classeur, Galet, Boîte ; couleurs de chaque famille, dont *Nuage* et *Glacier* ; icône symbole, pictogramme vétérinaire, emoji, groupe *Matières et passions*. OK. | La forme choisie s'affiche à l'accueil, dans *Déplacer vers…* et dans la fiche ; l'icône est centrée et lisible (foncée sur couleur claire, sur l'étiquette pour la Boîte) ; *Classique* reste identique à avant. Sur un appareil plus ancien (synchro), le dossier s'affiche en classique sans erreur. |
 
 ## 4. Carnet : navigation, onglets, volet des pages (CAR)
 
@@ -195,6 +197,7 @@ Faire ces tests avec **GPen T**. Vérifier la migration de l'ancien choix Natif 
 | COU-01 | P2 | Toucher une couleur, puis la retoucher. | Choisie ; au 2ᵉ toucher, la fenêtre des couleurs s'ouvre. |
 | COU-02 | P2 | Barre flottante : maintenir une couleur, la glisser. | Un **trait vertical** montre où elle ira (pas de « + ») ; elle y est déposée ; un simple toucher ne la déplace jamais. |
 | COU-03 | P3 | Fenêtre des couleurs : ajouter, supprimer, réorganiser, appliquer une palette, enregistrer sa palette. | Chaque action fonctionne ; une palette intégrée modifiée crée « Ma palette ». |
+| COU-04 | P2 | *(Horizons 2026)* Fenêtre des couleurs › palettes standards › *Voir toutes* : *Sarcelle 2026*, *Bleu lumineux 2027*, *Terre radiante 2028*, *Chromatique*, *Éditorial*, *Fruits et fleurs*, *Néon doux (nuit)*, *Surligneurs 2026*. Appliquer chacune ; écrire sur papier blanc, crème et Nuit. | 8 couleurs par palette d'encres (10 pour les surligneurs) ; encres bien lisibles sur papier clair, *Néon doux* lisible sur papier Nuit ; une palette standard modifiée crée « Ma palette ». |
 
 ## 8. Objets, sélection, copier/coller (OBJ)
 
@@ -340,6 +343,9 @@ Nécessite une clé IA (Réglages › IA).
 | PAG-04 | P1 | Nouveau carnet avec couverture : « Étiquette du titre » › Auto, Carte, Pastille, Étiquette, Ruban, Cadre, Aucune (avec chaque style). | Chaque vignette montre la couverture telle qu'elle sera ; l'aperçu en haut suit le choix ; le carnet créé a cette étiquette. Auto = la couverture d'avant, inchangée. |
 | PAG-05 | P2 | Carnet ouvert : ⋯ › Carnet › Étiquette du titre ; et accueil › ⋯ › Personnaliser la couverture. | La couverture change tout de suite ; même choix sur l'autre appareil (synchro). |
 | PAG-06 | P1 | Zoomer fort sur la couverture (titre, date, étiquette). | Le titre reste **net** à tous les zooms (plus pixellisé). |
+| PAG-07 | P1 | *(Horizons 2026)* Nouveau carnet avec couverture : styles **Aurore, Bauhaus, Topographie, Arche, Onde, Risographie**, avec une couleur de chaque famille (profonde et claire, ex. *Sarcelle profonde*, *Nuage*, *Citron vert*), titre court puis long (4 lignes). | Aperçu fidèle à la planche `docs/design/proposals/collection-2026.html` ; titre toujours lisible (clair sur fond foncé, foncé sur fond clair ou papier) et jamais coupé (il rétrécit) ; aucune vignette vide. |
+| PAG-08 | P1 | *(Horizons 2026)* Étiquettes **Onglet, Tampon, Ticket, Post-it, Givre, Trait** sur un style historique (Classique, Bandeau), un style Studio (Édition) et un style Horizons (Onde, Bauhaus), papier blanc puis Nuit. | Chaque étiquette s'affiche entière et à sa place ; Tampon et Trait prennent la couleur du texte de la couverture ; les étiquettes pleines restent lisibles (texte clair sur papier Nuit). |
+| PAG-09 | P2 | *(Horizons 2026)* Exporter en PDF un carnet à couverture Topographie puis Risographie ; zoomer fort sur la couverture dans l'app. | Courbes, vagues et trame nettes (vectorielles) ; le grain reste discret ; titre net. |
 
 ## 17. Annuler / rétablir (ANN)
 
@@ -512,6 +518,7 @@ Une ligne par campagne (test rapide ou complète). Indiquer les **ID en échec**
 
 | Date | Modification |
 |---|---|
+| 09/12/2026 | Collection Horizons 2026 (candidate) : ACC-14 (formes de dossier), COU-04 (palettes), PAG-07 à PAG-09 (couvertures, étiquettes, PDF), AUTO-21 ; AUTO-10 adapté (Studio vérifié à sa place, ajouts Horizons en fin de liste). Audit énergétique du rendu : `docs/AUDIT_ENERGIE_RENDU.md` (mesures à mener selon son § 6, aucun test modifié). |
 | 07/12/2026 | RG-111–116 : mutations, encre, focus, durée de vie, catalogue incrémental et benchmark. |
 | 07/12/2026 | RG-104 : observation locale des objets par page. |
 | 07/12/2026 | RG-103 : index de bibliothèque dérivé en mémoire. |

@@ -3,8 +3,11 @@ import CoreGraphics
 
 /// Couverture : étiquette du titre réellement utilisée et couleur du texte (règles testées en CI).
 enum CoverLayout {
-    static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none", "cartouche", "finePill"]
-    static let styles: [String] = ["classic", "minimal", "band", "framed", "gradient", "notebook", "edition", "silence", "colophon", "intervalle"]
+    /// Collection Studio (validée) puis collection Horizons 2026 (candidate, `Collection2026`).
+    static let studioLabels: [String] = ["cartouche", "finePill"]
+    static let studioStyles: [String] = ["edition", "silence", "colophon", "intervalle"]
+    static let labels: [String] = ["card", "capsule", "tag", "ribbon", "outline", "none"] + studioLabels + Collection2026.labels
+    static let styles: [String] = ["classic", "minimal", "band", "framed", "gradient", "notebook"] + studioStyles + Collection2026.styles
 
     /// Rayon de 5 px sur la vignette de référence HTML de 190 px.
     static func studioCartoucheRadius(width: CGFloat) -> CGFloat { width * 5 / 190 }
@@ -24,6 +27,7 @@ enum CoverLayout {
         switch style ?? "classic" {
         case "classic", "notebook": return "card"
         case "minimal", "band", "framed", "gradient", "edition", "silence", "colophon", "intervalle": return "none"
+        case let s where Collection2026.styles.contains(s): return "none"
         default: return "card"
         }
     }
@@ -37,8 +41,8 @@ enum CoverLayout {
     /// Le titre est-il posé directement sur la couleur du carnet (texte blanc) ? Sinon : sur le papier
     /// (étiquette pleine, ou style à fond papier) avec un texte foncé — clair si le papier est « Nuit ».
     static func titleOnColor(style: String?, label: String) -> Bool {
-        guard label == "none" || label == "outline" || label == "finePill" else { return false }
-        return !["framed", "edition", "intervalle"].contains(style ?? "classic")
+        guard label == "none" || label == "outline" || label == "finePill" || Collection2026.unfilledLabels.contains(label) else { return false }
+        return !["framed", "edition", "intervalle"].contains(style ?? "classic") && !Collection2026.paperStyles.contains(style ?? "classic")
     }
 
     /// Couleur du texte : clair sur la couleur du carnet ou sur un papier sombre, foncé sinon.

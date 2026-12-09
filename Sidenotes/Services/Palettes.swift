@@ -47,10 +47,17 @@ enum Swatches {
     }
 
     /// Couvertures et dossiers : teintes douces et modernes.
-    static let covers = ["#4F6D8F", "#1F6F5C", "#8FA98A", "#C4704F", "#8A6A55", "#9C8FC9",
-                         "#E3A5AE", "#D9A441", "#1F5F66", "#6F7D4E", "#D8C3A0", "#2B3240"]
-    static let coverNames = ["Ardoise", "Phtalo", "Sauge", "Terracotta", "Moka", "Lavande",
-                             "Rose poudré", "Ocre", "Pétrole", "Olive", "Sable", "Encre"]
+    /// Les 12 couleurs historiques (l'index 0 reste la couleur par défaut).
+    static let classicCovers = ["#4F6D8F", "#1F6F5C", "#8FA98A", "#C4704F", "#8A6A55", "#9C8FC9",
+                                "#E3A5AE", "#D9A441", "#1F5F66", "#6F7D4E", "#D8C3A0", "#2B3240"]
+    static let classicCoverNames = ["Ardoise", "Phtalo", "Sauge", "Terracotta", "Moka", "Lavande",
+                                    "Rose poudré", "Ocre", "Pétrole", "Olive", "Sable", "Encre"]
+    /// Couleurs de couverture et de dossier par famille : « Classiques », puis la collection Horizons 2026.
+    static let coverFamilies: [(name: String, hexes: [String], names: [String])] =
+        [("Classiques", classicCovers, classicCoverNames)] +
+        Collection2026.coverFamilies.map { ($0.name, $0.hexes, $0.names) }
+    static let covers = coverFamilies.flatMap(\.hexes)
+    static let coverNames = coverFamilies.flatMap(\.names)
 }
 
 @MainActor @Observable
@@ -79,7 +86,16 @@ final class PaletteStore {
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B8")!, name: "Jardin japonais", colors: ["#41564B","#617343","#28736E","#436B89","#75629D","#A3546D","#9F5C42","#685349"], builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000B9")!, name: "Boréal", colors: ["#253C5A","#365A82","#436D98","#316F86","#217871","#527465","#57628F","#6C547F"], builtIn: true),
         UserPalette(id: UUID(uuidString: "00000000-0000-0000-0000-0000000000BA")!, name: "Encres Nuit claire", colors: ["#E9E7F5","#A9CBF5","#8FE0DC","#A4DBA8","#EAD393","#F0B39C","#F1A7C6","#C7B4F1"], builtIn: true)
-    ]
+    ] + horizons
+
+    /// Collection Horizons 2026 : identifiants fixes (C0…C7), jamais réutilisés.
+    private static let horizons: [UserPalette] = {
+        let families = Collection2026.inkPalettes + [Collection2026.nightInks, Collection2026.highlighters]
+        return families.enumerated().map { i, family in
+            UserPalette(id: UUID(uuidString: String(format: "00000000-0000-0000-0000-0000000000C%X", i))!,
+                        name: family.name, colors: family.hexes, builtIn: true)
+        }
+    }()
 
     private(set) var custom: [UserPalette] = []
     var selectedID: UUID { didSet { UserDefaults.standard.set(selectedID.uuidString, forKey: selectedKey) } }

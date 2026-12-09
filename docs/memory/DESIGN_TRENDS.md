@@ -79,3 +79,8 @@ Statut : recherche et propositions, pas une refonte approuvée. Périmètre : we
 ## Décision finale et intégration — 01/12/2026
 - Utilisateur : géométrie Knowledge Flow originale, les trois palettes exactes, finition verre, Lavande par défaut. Réglages du thème et de l’icône indépendants, validés. [Référence approuvée](../design/approved/knowledge-flow-appearance.html) et [palettes](../design/approved/knowledge-flow-palettes.json).
 - Implémentation iOS compilée (PR #9, run 46610323632) ; build commun distribution et CI Node 24 verts (46610696440 et 46612246951). PNG verre précalculés, pas de fichier Icon Composer multicouche. Tests physiques à faire. Les sections antérieures conservent l’historique des propositions, et ne remplacent pas cette décision.
+
+## Collection Horizons 2026 — 09/12/2026 (Claude, candidate)
+- Demande : couvertures, étiquettes, icônes de dossiers et palettes modernes, harmonieuses, variées, tendances 2026 et futur. Signaux utilisés : sarcelle (WGSN × Coloro 2026), bleu lumineux (2027), terre radiante (2028), blancs cassés type Cloud Dancer (Pantone 2026), géométrie Bauhaus, courbes organiques, grain risographie, arches éditoriales.
+- Planche HTML/CSS : [collection-2026.html](../design/proposals/collection-2026.html) — aperçu en direct (couleur, étiquette, titre), contrastes affichés. Vérifiée sous Chromium à 1280 et 390 px, sans débordement ni erreur. Implémentation candidate sur la branche `claude/audit-energie-collection-2026` ; aucun choix validé par l'utilisateur à ce stade.
+

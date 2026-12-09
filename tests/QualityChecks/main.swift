@@ -214,7 +214,7 @@ require(CoverLayout.label(style: "gradient", chosen: "inconnue") == "none", "val
 for st in CoverLayout.styles {
     for lb in CoverLayout.labels {
         require(CoverLayout.label(style: st, chosen: lb) == lb, "toute combinaison style × étiquette est possible")
-        let filled: Bool = lb != "none" && lb != "outline" && lb != "finePill"
+        let filled: Bool = lb != "none" && lb != "outline" && lb != "finePill" && !Collection2026.unfilledLabels.contains(lb)
         if filled { require(!CoverLayout.titleOnColor(style: st, label: lb), "étiquette pleine : texte sur le papier") }
     }
 }
@@ -477,7 +477,60 @@ func newPageChecks() {
 }
 newPageChecks()
 
-print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard, new page like previous")
+/// AUTO-21 : collection Horizons 2026 (couleurs, palettes, lisibilité des titres, formes de dossier).
+func horizonsChecks() {
+    require(HexColor.mix("#000000", "#FFFFFF", 0.5) == "#808080", "mélange à mi-chemin")
+    require(HexColor.hueShift("#FF0000", degrees: 120) == "#00FF00", "rotation de teinte (rouge → vert)")
+    require(HexColor.hueShift("#3A7BD5", degrees: 360) == "#3A7BD5", "un tour complet ne change rien")
+    require(abs(HexColor.contrast("#000000", "#FFFFFF") - 21) < 0.01, "contraste noir / blanc = 21")
+    let classic = ["#4F6D8F", "#1F6F5C", "#8FA98A", "#C4704F", "#8A6A55", "#9C8FC9",
+                   "#E3A5AE", "#D9A441", "#1F5F66", "#6F7D4E", "#D8C3A0", "#2B3240"]
+    let classicNames = ["Ardoise", "Phtalo", "Sauge", "Terracotta", "Moka", "Lavande",
+                        "Rose poudré", "Ocre", "Pétrole", "Olive", "Sable", "Encre"]
+    let covers = Collection2026.coverFamilies
+    require(covers.count == 5 && covers.allSatisfy { $0.swatches.count == 8 }, "5 familles de 8 couleurs de couverture")
+    let allHex = classic + covers.flatMap(\.hexes), allNames = classicNames + covers.flatMap(\.names)
+    require(Set(allHex).count == allHex.count, "aucune couleur de couverture en double")
+    require(Set(allNames).count == allNames.count, "aucun nom de couleur en double (le nom s'affiche sous la pastille)")
+    require(allHex.allSatisfy { HexColor.rgb($0) != nil }, "couleurs hexadécimales valides")
+    require(classic.allSatisfy { !Collection2026.folderGlyphIsDark($0) }, "les 12 couleurs historiques gardent l'icône blanche")
+    require(Collection2026.folderGlyphIsDark("#F0EEE9") && !Collection2026.folderGlyphIsDark("#035256"), "icône foncée sur couleur claire")
+    for family in Collection2026.inkPalettes {
+        require(family.swatches.count == 8 && Set(family.hexes).count == 8, "palette \(family.name) : 8 encres distinctes")
+        for ink in family.swatches {
+            require(HexColor.contrast(ink.hex, Collection2026.whitePaper) >= 4.5 &&
+                    HexColor.contrast(ink.hex, Collection2026.ivoryPaper) >= 4.5,
+                    "encre \(ink.name) (\(family.name)) lisible sur blanc et ivoire")
+        }
+    }
+    require(Collection2026.nightInks.hexes.allSatisfy { HexColor.contrast($0, Collection2026.nightPaper) >= 7 },
+            "encres de nuit : contraste ≥ 7:1 sur le papier Nuit")
+    require(Collection2026.highlighters.swatches.count == 10, "10 surligneurs 2026")
+    for hex in allHex {
+        for style in ["aurora", "topo", "wave"] {
+            let ink = Collection2026.titleInk(style: style, hex: hex)
+            require(HexColor.contrast(ink, Collection2026.titleBackground(style: style, hex: hex)) >= 3.0,
+                    "titre lisible (≥ 3:1) sur \(style) \(hex)")
+        }
+        require(Collection2026.waveTones(hex).count == 3, "trois vagues")
+    }
+    for style in ["bauhaus", "arch", "riso"] {
+        require(Collection2026.titleInk(style: style, hex: "#1D2229") == Collection2026.paperInk, "style papier : titre foncé")
+    }
+    require(Collection2026.styles.allSatisfy { CoverLayout.styleDefault($0) == "none" }, "Auto : pas d'étiquette sur les styles Horizons")
+    require(!CoverLayout.titleOnColor(style: "bauhaus", label: "stamp"), "tampon sur papier : texte foncé")
+    require(CoverLayout.titleOnColor(style: "wave", label: "underline"), "trait sur couleur : texte sur la couleur")
+    require(!CoverLayout.titleOnColor(style: "wave", label: "tab"), "onglet : texte sur le papier")
+    require(CoverLayout.label(style: "aurora", chosen: "ticket") == "ticket", "étiquette Horizons acceptée")
+    require(Collection2026.halftoneRadius(progress: 0) == 0.4 && abs(Collection2026.halftoneRadius(progress: 1) - 6) < 1e-9,
+            "trame : de 0,4 à 6 pt")
+    require(Collection2026.waveY(0, baseline: 500, amplitude: 20, wavelength: 300, phase: 0) == 500, "vague : départ sur la ligne de base")
+    require(Collection2026.folderStyle(nil) == "classic" && Collection2026.folderStyle("inconnue") == "classic" &&
+            Collection2026.folderStyle("box") == "box", "forme de dossier inconnue : classique")
+}
+horizonsChecks()
+
+print("PASS: lossless text chunks, Unicode, limits, line boundaries, backup destinations, width scale, ink smoothing, scribble detection, color reordering, lecture slide change, slide shape, cover labels, inchworm walk, paperclip unfold, yoga poses, capture requests, secret placement, lecture frames, notebook format guard, new page like previous, Horizons collection")
 
 // GPen T : le lissage est borné, indépendant du futur lointain, sans altération à 0 %.
 let gpA = CGPoint(x: 0, y: 0), gpB = CGPoint(x: 1, y: 0.6), gpC = CGPoint(x: 2, y: 0)
@@ -609,8 +662,14 @@ require(ObjectLayerOrder.move(planes, selected: [frontID], action: .back) == [fr
 require(ObjectLayerOrder.move(planes, selected: [behindID], action: .front) == [ObjectLayerOrder.keyboardBoundary, middleID, ObjectLayerOrder.inkBoundary, frontID, behindID], "image devant texte et encre")
 require(ObjectLayerOrder.move(planes, selected: [frontID], action: .backward) == [behindID, ObjectLayerOrder.keyboardBoundary, middleID, frontID, ObjectLayerOrder.inkBoundary], "reculer franchit l'encre")
 require(ObjectLayerOrder.moveWithinPlanes(planes, selected: [frontID, middleID], action: .back) == planes, "sélection mixte garde ses plans")
-require(CoverLayout.styles.suffix(4) == ["edition", "silence", "colophon", "intervalle"], "collection approuvée uniquement")
-require(CoverLayout.labels.suffix(2) == ["cartouche", "finePill"], "deux étiquettes approuvées")
+require(CoverLayout.studioStyles == ["edition", "silence", "colophon", "intervalle"] &&
+        Array(CoverLayout.styles[6..<10]) == CoverLayout.studioStyles, "collection Studio approuvée, à sa place")
+require(CoverLayout.studioLabels == ["cartouche", "finePill"] &&
+        Array(CoverLayout.labels[6..<8]) == CoverLayout.studioLabels, "deux étiquettes Studio approuvées, à leur place")
+require(CoverLayout.styles.count == 16 && Array(CoverLayout.styles.suffix(6)) == Collection2026.styles,
+        "collection Horizons (candidate) : six styles ajoutés en fin de liste, aucun retiré")
+require(CoverLayout.labels.count == 14 && Array(CoverLayout.labels.suffix(6)) == Collection2026.labels,
+        "collection Horizons (candidate) : six étiquettes ajoutées, aucune retirée")
 require(CoverLayout.studioCartoucheRadius(width: 190) == 5, "cartouche 5 px à la taille de référence")
 require(CoverLayout.studioCartoucheRadius(width: 380) == 10, "proportions conservées")
 require(CoverLayout.studioLightText("#34433e") && !CoverLayout.studioLightText("#eeeeee"), "contraste Studio")

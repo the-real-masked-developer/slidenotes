@@ -258,10 +258,14 @@ Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, 
 - **Ranger par glisser-déposer** : **maintiens** un carnet ou un dossier, puis **glisse-le sur un dossier** (il s'entoure) et relâche. Si plusieurs éléments sont sélectionnés, ils partent tous. Dans un dossier, une zone « Dépose ici pour sortir » apparaît en haut pendant le glissé.
 - **En haut à droite, en un toucher** : 📁＋ **nouveau dossier**, ⬇︎📄 **importer un PDF**, 🃏 **flashcards** (choisis un carnet et révise sans l'ouvrir), puis ＋ (nouveau carnet, importer un .sidenotes) et ⚙️ Réglages.
 - **Dossiers et sous-dossiers** avec couleur et **icône au centre** : symboles d'études et de sciences, et tout un groupe **médecine vétérinaire** (patte, chien, chat, cheval, vache, chèvre, lapin, oiseau, poisson, tortue, bactérie, virus, cœur, cerveau, poumons, stéthoscope, tube à essai, fiole, seringue, pilules, perfusion, thermomètre, ECG, blouse, fiche de soin, sonde d'écho, radiographie…), tous en monochrome. Ou n'importe quel emoji.
+- **Forme des dossiers** *(collection Horizons 2026, proposition à valider)* : dans la fiche d'un dossier, choisis **Classique** (le dossier habituel), **Pochette** (rabat et bouton pression), **Onglets** (intercalaires qui dépassent), **Classeur** (dos et anneaux), **Galet** (tuile douce façon icône d'app) ou **Boîte** d'archives (l'icône se pose sur son étiquette). Les couleurs sont rangées par famille ; sur une couleur claire, l'icône passe en foncé pour rester lisible. Nouveau groupe d'icônes **Matières et passions** (microbe, fossile, montagne, soleil, puzzle, jumelles, trophée, cinéma, musique, sport, café…).
 - **Créer au bon endroit** : appui long sur un dossier › *Nouveau carnet dans ce dossier* ou *Nouveau sous-dossier*. Dans un dossier, le bouton ＋ propose aussi *Nouveau sous-dossier*.
 - **Carnets** en couvertures colorées, avec une **police de titre** au choix (14 polices soignées, toutes intégrées à l'iPhone/iPad : SF, New York, Avenir Next, Charter, Georgia, Didot, Noteworthy…).
 - **Nouveau carnet** : une grande fenêtre avec **aperçu en direct** de la couverture et de la première page. Tout se choisit en **vignettes** : couleur, style, **étiquette du titre** et police de couverture, **type de page** (ligné par défaut, vierge, quadrillé, pointillé ou **écriture clavier**), couleur du papier, **orientation** (portrait/paysage) et **sens de défilement**.
-- **Étiquette du titre de la couverture** : *Auto* (celle du style, comme avant), **Carte**, **Pastille**, **Étiquette** (à bagage), **Ruban**, **Cadre**, **Aucune** (titre seul), **Cartouche** ou **Pastille fine**. La collection Studio ajoute Édition, Silence, Colophon et Intervalle aux six couvertures historiques. Chaque vignette montre la couverture telle qu'elle sera ; se change aussi plus tard (*Personnaliser la couverture…* ou, dans le carnet, *⋯ › Carnet*). Le titre de la couverture reste **net à tous les zooms**.
+- **Étiquette du titre de la couverture** : *Auto* (celle du style, comme avant), **Carte**, **Pastille**, **Étiquette** (à bagage), **Ruban**, **Cadre**, **Aucune** (titre seul), **Cartouche** ou **Pastille fine**. La collection Studio ajoute Édition, Silence, Colophon et Intervalle aux six couvertures historiques. **Collection Horizons 2026** *(proposition à valider, [voir la planche](docs/design/proposals/collection-2026.html))* :
+  - six couvertures en plus : **Aurore** (halo lumineux sur fond profond), **Bauhaus** (formes géométriques sur papier), **Topographie** (courbes de niveau), **Arche** (fenêtre en arche, soleil levant), **Onde** (vagues superposées) et **Risographie** (trame de points et grain d'impression) ;
+  - six étiquettes en plus : **Onglet**, **Tampon**, **Ticket**, **Post-it**, **Givre** et **Trait** ;
+  - **40 couleurs** de couverture en plus, rangées en familles : *Sarcelle*, *Bleu lumineux*, *Terre radiante*, *Fruits et fleurs*, *Neutres doux*. Sur ces nouveaux styles, le titre prend automatiquement l'encre (claire ou foncée) la plus lisible sur le fond. Chaque vignette montre la couverture telle qu'elle sera ; se change aussi plus tard (*Personnaliser la couverture…* ou, dans le carnet, *⋯ › Carnet*). Le titre de la couverture reste **net à tous les zooms**.
 - **Bouton ⋯ en haut à droite** de chaque carnet ou dossier : favori, renommer, **Personnaliser la couverture…** (couleur, style, étiquette et police en vignettes, avec aperçu), déplacer, supprimer. L'étoile des favoris est en haut à gauche.
 - **Appui long** sur un carnet ou un dossier : sélection multiple (supprimer, déplacer).
 - **📄 Importer un PDF** (bouton ⬇︎📄 en haut) : choisis le fichier, donne un titre, ajoute une **couverture** si tu veux, puis *Créer*.
@@ -421,7 +425,12 @@ Les palettes sont rangées en deux groupes : **Mes palettes** d'abord, puis les 
 
 **Couleurs par défaut** : 16 encres et 10 surligneurs aux tons 2026 (encres profondes, tons naturels, quelques couleurs vives). Si tu avais gardé les anciennes couleurs par défaut, elles sont remplacées ; tes couleurs personnalisées restent.
 
-**Palettes intégrées** : *Encres 2026*, *Surligneurs fluo*, *Surligneurs doux*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*.
+**Palettes intégrées** : *Encres 2026*, *Surligneurs fluo*, *Surligneurs doux*, *Essentiels*, *Terre & nature*, *Pastels calmes*, *Vif moderne*, *Nuit*, puis les collections d'encres 2026.
+
+**Collection Horizons 2026** *(proposition à valider)* : huit palettes en plus.
+- Six palettes d'encres : *Sarcelle 2026*, *Bleu lumineux 2027*, *Terre radiante 2028*, *Chromatique* (huit teintes régulières de même luminosité), *Éditorial* (encres d'imprimerie) et *Fruits et fleurs*. Chaque encre reste lisible sur papier blanc comme ivoire (contraste d'au moins 4,5:1).
+- *Néon doux (nuit)* : encres claires pour le papier « Nuit ».
+- *Surligneurs 2026* : dix teintes vives.
 
 Une palette intégrée n'est jamais modifiée : si tu changes, ajoutes ou supprimes une couleur, **une palette personnelle est créée** (« Ma palette 1 »…). Si tu utilises déjà une palette personnelle, elle est modifiée directement.
 - Les couleurs par défaut des stylos, surligneurs, couvertures et dossiers suivent les tendances 2026 : tons calmes et naturels, encres profondes.
@@ -777,6 +786,8 @@ Garde le **flash désactivé** (il se reflète sur l'écran ; c'est le réglage 
 
 ## 🛠 Pour les curieux : comment c'est fait
 
+**Énergie** : [`docs/AUDIT_ENERGIE_RENDU.md`](docs/AUDIT_ENERGIE_RENDU.md) compare le moteur graphique expérimental Metal 4 au rendu natif (PencilKit, Core Animation) et liste ce qu'il faut améliorer pour économiser la batterie sans perdre en fluidité ni en netteté.
+
 **Tests** : la batterie de tests de l'app est dans [`docs/TESTS.md`](docs/TESTS.md) : un **test rapide** (≈ 20 min, à faire à chaque nouvelle version) et une **campagne complète** (≈ 2 h), avec un journal où noter les résultats. Une partie des vérifications tourne toute seule à chaque compilation. La campagne iPad simulé compile une seule fois les binaires de test puis les répartit en quatre groupes indépendants de durées voisines (compagnon/couvertures, dessin/barre avec les tests d'encre, mode cours, clavier/volets), sans retirer de scénarios. Les attentes des tests guettent l'état réel de l'écran plutôt que des pauses fixes, quand la pause ne fait pas partie du scénario. La validation globale exige la réussite de chaque groupe ; les groupes en échec sont relançables indépendamment.
 
 100 % natif Apple : **SwiftUI**, **PencilKit** (encre), **Vision** (détection de la diapo et lecture du texte, sur l'appareil), **Core Image** (redressement et netteté), **AVFoundation** (caméra), **PDFKit**.
@@ -815,6 +826,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 09/12/2026 | **Collection Horizons 2026** (proposition à valider, branche à part) : 6 couvertures (Aurore, Bauhaus, Topographie, Arche, Onde, Risographie), 6 étiquettes (Onglet, Tampon, Ticket, Post-it, Givre, Trait), 40 couleurs de couverture et de dossier en 5 familles, 5 formes de dossier (Pochette, Onglets, Classeur, Galet, Boîte), un groupe d'icônes *Matières et passions* et 8 palettes (6 d'encres lisibles sur blanc et ivoire, une de nuit, une de surligneurs). Rien n'est retiré. Planche : `docs/design/proposals/collection-2026.html`. **Audit énergétique du rendu** (pour les développeurs, `docs/AUDIT_ENERGIE_RENDU.md`) : le mode Metal 4 expérimental coûte probablement plus que le rendu natif pour écrire ; plan d'amélioration en 15 points, sans perte de confort. Aucun changement de l'app dans l'audit. |
 | 09/12/2026 | Caméra déportée : bouton de capture en lavande foncé, texte et icône blancs pour rester lisibles sur iPhone (RG-135). |
 | 09/12/2026 | Progression automatique en mode cours et caméra déportée ; pincement et choix des objectifs disponibles dans tous les modes photo (RG-133). À vérifier sur appareil. |
 | 09/12/2026 | Sélection des photos sans déplacement parasite et trombone sans ressort au lâcher (RG-132/134). À vérifier sur appareil. |

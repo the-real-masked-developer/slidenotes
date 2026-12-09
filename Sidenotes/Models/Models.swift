@@ -776,6 +776,9 @@ struct LibraryFolder: Codable, Identifiable, Equatable, Hashable {
     var createdAt = Date()
     var favorite: Bool?
     var deletedAt: Date? = nil       // racine d'un dossier mis à la corbeille, sans déplacer ses enfants
+    /// Forme du dossier (`Collection2026.folderStyles`) ; nil = dossier classique. Une ancienne version
+    /// ignore ce champ et affiche le dossier classique.
+    var style: String? = nil
 
     /// Les noms de symboles SF sont en ASCII ; un emoji ne l'est pas.
     var iconIsEmoji: Bool { !icon.isEmpty && !icon.allSatisfy(\.isASCII) }
