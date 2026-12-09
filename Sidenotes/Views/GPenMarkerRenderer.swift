@@ -199,7 +199,10 @@ final class PageMarkerSource {
     // pas invalider le corps SwiftUI de la page entière.
     private(set) var needsComposite = false
     private var requiresComposite: Bool {
-        experimentalMetal || hasMaskedWriting || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
+        // Metal ne justifie pas à lui seul un raster d'encre opaque.
+        // Le même chemin PencilKit natif reste disponible tant qu'aucune
+        // fusion, aucun masque ni handoff de gomme ne l'interdit.
+        hasMaskedWriting || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
     }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {

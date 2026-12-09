@@ -227,17 +227,23 @@ final class Metal4RenderingTests: XCTestCase {
         let empty = PKDrawing()
         experimental.setDrawing(empty)
         normal.setDrawing(empty)
-        XCTAssertTrue(experimental.needsComposite)
+        XCTAssertFalse(experimental.needsComposite)
         XCTAssertFalse(normal.needsComposite)
         let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
             samples: [(CGPoint(x: 20, y: 20), 0, 4), (CGPoint(x: 90, y: 20), 0.1, 4)], created: Date())
         experimental.setDrawing(PKDrawing(strokes: [stroke]))
-        XCTAssertNotNil(experimental.writingTiles)
+        XCTAssertFalse(experimental.needsComposite)
+        XCTAssertNil(experimental.writingTiles)
         XCTAssertNil(experimental.writingRaster)
         experimental.setErasure(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 100), transform: nil))
+        XCTAssertTrue(experimental.needsComposite)
+        XCTAssertNotNil(experimental.writingTiles)
         experimental.commitErasure(empty)
+        XCTAssertTrue(experimental.needsComposite, "Ne pas révéler une ancienne toile pendant la gomme")
+        XCTAssertTrue(experimental.holdsObjectErasePresentation)
+        // PageCell ne libère cette présentation qu'après le handoff natif.
         experimental.releaseObjectErasePresentation()
-        XCTAssertTrue(experimental.needsComposite, "Le moteur expérimental reste dans son plan, sans révéler une ancienne toile")
+        XCTAssertFalse(experimental.needsComposite, "La page vide reprend le chemin natif après handoff")
         XCTAssertNil(experimental.writingRaster)
         XCTAssertNil(experimental.writingTiles)
         XCTAssertNil(experimental.erasure)
@@ -250,7 +256,9 @@ final class Metal4RenderingTests: XCTestCase {
         let stroke = GPenTEngine.makeStroke(type: .pen, color: .black,
             samples: [(CGPoint(x: 20, y: 80), 0, 4), (CGPoint(x: 350, y: 80), 0.1, 4)], created: Date())
         let drawing = PKDrawing(strokes: [stroke])
-        source.setDrawing(drawing)
+        // La composition régionale reste nécessaire pendant le handoff de gomme ;
+        // le scroll ne doit pas la reconstruire.
+        source.setDrawing(drawing, holdingObjectErase: true)
         let initial = try XCTUnwrap(source.writingTiles)
         XCTAssertGreaterThanOrEqual(initial.count, 2)
         XCTAssertEqual(source.committedCount, 0)

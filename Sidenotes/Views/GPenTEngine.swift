@@ -56,6 +56,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var target: Destination?
     private var real: [Sample] = []
     private var settled: [Dot] = []
+    private var strokePointPrefix = GPenTStrokePointPrefix()
     private var firstTime: TimeInterval = 0
     private var creationDate = Date()
     private var settledIndex = 0
@@ -265,7 +266,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func show(_ predicted: [Sample]) {
-        guard let current = stroke(penDots()) else { return }
+        guard let current = currentStroke() else { return }
         present(current)
     }
 
@@ -372,6 +373,34 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    /// Le préfixe stabilisé est déjà définitif. Ne recréer que les points
+    /// de contrôle nouvellement stabilisés et la courte queue provisoire.
+    /// PencilKit doit encore reconstruire son PKStrokePath complet : ce
+    /// cache ne prétend pas rendre la rasterisation incrémentale.
+    private func currentStroke() -> PKStroke? {
+        guard let c = config else { return nil }
+        // Les formes et les marqueurs conservent leur chemin canonique exact
+        // (y compris leur aller-retour de sérialisation).
+        guard c.nib != .marker, adjustedShape == nil, !c.straight else {
+            return stroke(penDots())
+        }
+        let fixed = settled
+        let live = tail([])
+        let count = fixed.count + live.count
+        guard count > 1 else { return stroke(fixed + live) }
+        let curve = GPenTCalibration.curve(c.inkType)
+        let ratio = InkCalibration.ratio(c.inkType)
+        let start = firstTime
+        let points = strokePointPrefix.makePoints(settledCount: fixed.count, totalCount: count) { index in
+            let dot = index < fixed.count ? fixed[index] : live[index - fixed.count]
+            return Self.makePoint(point: dot.point, time: max(0, dot.time - start),
+                                  width: dot.width, curve: curve, ratio: ratio)
+        }
+        return PKStroke(ink: PKInk(c.inkType, c.color),
+                        path: PKStrokePath(controlPoints: points, creationDate: creationDate),
+                        transform: .identity, mask: nil)
+    }
+
     private func stroke(_ dots: [Dot]) -> PKStroke? {
         guard let c = config, let first = dots.first else { return nil }
         var list = dots
@@ -396,13 +425,18 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let curve = calibrate ? GPenTCalibration.curve(type) : nil
         let ratio = InkCalibration.ratio(type)
         let points = samples.map { point, time, width in
-            let size = curve?.size(for: width) ?? width / ratio
-            return PKStrokePoint(location: point, timeOffset: time,
-                          size: CGSize(width: size, height: size),
-                          opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            makePoint(point: point, time: time, width: width, curve: curve, ratio: ratio)
         }
         return PKStroke(ink: PKInk(type, color: color),
                         path: PKStrokePath(controlPoints: points, creationDate: created), transform: .identity, mask: nil)
+    }
+
+    private static func makePoint(point: CGPoint, time: TimeInterval, width: CGFloat,
+                                  curve: GPenTMath.WidthCalibration?, ratio: CGFloat) -> PKStrokePoint {
+        let size = curve?.size(for: width) ?? width / ratio
+        return PKStrokePoint(location: point, timeOffset: time,
+                             size: CGSize(width: size, height: size),
+                             opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
     }
 
     private func end(_ t: UITouch, _ event: UIEvent) {
@@ -424,9 +458,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                               azimuth: last.azimuth, altitude: last.altitude))
             }
         }
-        let dots = penDots()
         let shape = snapped != nil
-        let final = stroke(dots)
+        let final = currentStroke()
         if let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
@@ -434,6 +467,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         real.removeAll(keepingCapacity: true)
         arcLengths.removeAll(keepingCapacity: true)
         settled.removeAll(keepingCapacity: true)
+        strokePointPrefix.reset()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let final { onFinish?(final, dest.ink, shape) }
@@ -459,10 +493,37 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         real.removeAll(keepingCapacity: true)
         arcLengths.removeAll(keepingCapacity: true)
         settled.removeAll(keepingCapacity: true)
+        strokePointPrefix.reset()
         settledIndex = 0
         deferredSample = nil
         snapped = nil
         adjustedShape = nil
+    }
+}
+
+/// Cache limité au geste courant, jamais au carnet. La queue reste mutable
+/// et n'est jamais réutilisée avant d'avoir été stabilisée par GPen T.
+@MainActor
+struct GPenTStrokePointPrefix {
+    private var stable: [PKStrokePoint] = []
+
+    mutating func makePoints(settledCount: Int, totalCount: Int,
+                             makePoint: (Int) -> PKStrokePoint) -> [PKStrokePoint] {
+        precondition(settledCount >= 0 && settledCount <= totalCount)
+        if stable.count > settledCount { reset() }
+        for index in stable.count..<settledCount {
+            stable.append(makePoint(index))
+        }
+        var result = stable
+        result.reserveCapacity(totalCount)
+        for index in settledCount..<totalCount {
+            result.append(makePoint(index))
+        }
+        return result
+    }
+
+    mutating func reset() {
+        stable.removeAll(keepingCapacity: true)
     }
 }
 

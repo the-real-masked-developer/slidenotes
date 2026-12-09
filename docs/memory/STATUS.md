@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-A1 — Rush to Idle, moteur graphique (09/12/2026)
+- Demande confirmée : chantier A, RTI-01 à RTI-07 ; base main `c951fb6fee63337f4e8c53c773055f9c35a45b43`. IPA/intégrité, XCTest et CI modulaire de RG-139 terminés avec succès au relevé.
+- Premier lot : RTI-01 chemin PencilKit natif si aucune composition nécessaire, garde du handoff de gomme dans PageCell, zoom sans raster opaque inutile ; RTI-02 cache du préfixe stabilisé des points PencilKit (même fabrique/calibration, queue recalculée, formes et marqueurs inchangés). Tests RTI-01/02 ajoutés, M05 et RG-136 adaptés au contrat sans perdre leur vérification de gomme et d'identité régionale. RTI-05/07 bénéficient du chemin natif lorsque possible.
+- Restent RTI-02 vrai trait Metal incrémental, RTI-03 cache GPU opaque, RTI-04 fusion du surligneur, RTI-05 masques/lasso GPU, RTI-06 présentation unifiée, RTI-07 viewport/miniatures. Ne pas déclarer le chantier A terminé. Aucun changement de format, de design, de dépendance ni de cadence. Mode Normal par défaut ; CI exacte et appareil requis, aucune mesure physique.
+ 
 ## RG-139 — Décalage Pencil en mode cours (09/12/2026)
 - Demande utilisateur : page 3/4 du carnet reproduit un décalage vertical, quatre diapositives en 4:3 ; trois diapositives correctes. Correctif et release demandés. Base main `24351df68c8d168f04fbc47b02a6b4fd0762fa89`.
 - Reproduction : cadres 4:3 (x=12, y=12/218,5/425/631,5), dernier bas=830, page=842 ; ancienne vue ajoutait 40 et proposait 870 tandis que le modèle gardait 842. PageContentExtent unifie la règle de débordement ; PageContentView en éditeur reçoit la hauteur de la cellule, avant les overlays. Pas de correction empirique du Pencil, de modification des coordonnées, du format, du zoom ou des moteurs.

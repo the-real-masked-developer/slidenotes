@@ -164,7 +164,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         // Un trait découpé reste dans le rendu à masque explicite, même
         // après retour au stylo : ne pas révéler une représentation native
         // potentiellement différente des fragments.
-        if markerSource.committedCount > 0 || markerSource.hasMaskedWriting || markerSource.experimentalMetal {
+        if markerSource.committedCount > 0 || markerSource.hasMaskedWriting {
             cancelNativeInkHandoff()
             markerSource.releaseObjectErasePresentation()
             return

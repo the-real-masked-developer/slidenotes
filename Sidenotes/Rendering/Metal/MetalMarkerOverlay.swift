@@ -100,7 +100,7 @@ struct ExperimentalMetalSettingsSection: View {
             Text("Rendu graphique")
         } footer: {
             Text(supported
-                 ? "Encre, gomme et composition incrémentale Metal. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
+                 ? "PencilKit natif pour l’encre seule ; composition régionale et surlignage Metal si nécessaire. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
                  : "Metal 4 n’est pas disponible sur cet appareil. Le rendu natif reste actif.")
         }
         .task {

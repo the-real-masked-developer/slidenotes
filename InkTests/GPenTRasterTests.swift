@@ -7,6 +7,77 @@ import Observation
 
 final class GPenTRasterTests: XCTestCase {
     @MainActor
+    func testRTI01MetalUsesNativeInkUntilCompositionRequired() {
+        let source = PageMarkerSource(experimentalMetal: true)
+        let points: [(CGPoint, TimeInterval, CGFloat)] = [
+            (CGPoint(x: 10, y: 30), 0, 4), (CGPoint(x: 80, y: 30), 0.1, 4)
+        ]
+        let pen = GPenTEngine.makeStroke(type: .pen, color: .black, samples: points, created: Date())
+        let marker = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                                          samples: points, created: Date())
+        let drawing = PKDrawing(strokes: [pen])
+        source.setDrawing(drawing)
+        for scale: CGFloat in [2, 3, 8, 2] {
+            source.setDisplayScale(scale)
+            XCTAssertFalse(source.needsComposite)
+            XCTAssertNil(source.writingTiles)
+            XCTAssertNil(source.writingRaster)
+        }
+        source.setActive(marker)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertNotNil(source.writingTiles)
+        source.setDrawing(PKDrawing(strokes: [pen, marker]))
+        source.setActive(nil)
+        XCTAssertTrue(source.needsComposite)
+        source.setDrawing(drawing, holdingObjectErase: true)
+        XCTAssertTrue(source.needsComposite)
+        XCTAssertTrue(source.matchesCommittedDrawing(drawing))
+        source.releaseObjectErasePresentation()
+        XCTAssertFalse(source.needsComposite)
+        XCTAssertNil(source.writingTiles)
+        XCTAssertNil(source.writingRaster)
+        XCTAssertTrue(source.matchesCommittedDrawing(drawing))
+    }
+
+    @MainActor
+    func testRTI02StableStrokePointsAreNotRecreated() {
+        var prefix = GPenTStrokePointPrefix()
+        var prepared: [Int] = []
+        func point(_ i: Int, y: CGFloat) -> PKStrokePoint {
+            PKStrokePoint(location: CGPoint(x: CGFloat(i), y: y), timeOffset: Double(i) * 0.01,
+                          size: CGSize(width: 4, height: 4), opacity: 1, force: 1,
+                          azimuth: 0, altitude: .pi / 2)
+        }
+        let first = prefix.makePoints(settledCount: 100, totalCount: 102) { i in
+            prepared.append(i)
+            return point(i, y: 5)
+        }
+        XCTAssertEqual(prepared, Array(0..<102))
+        prepared.removeAll()
+        let next = prefix.makePoints(settledCount: 101, totalCount: 103) { i in
+            prepared.append(i)
+            return point(i, y: 9)
+        }
+        XCTAssertEqual(prepared, [100, 101, 102])
+        XCTAssertEqual(next.count, 103)
+        for i in 0..<100 {
+            XCTAssertEqual(next[i].location, first[i].location)
+            XCTAssertEqual(next[i].size, first[i].size)
+            XCTAssertEqual(next[i].timeOffset, first[i].timeOffset)
+        }
+        XCTAssertEqual(next[100].location.y, 9)
+        XCTAssertEqual(next[102].location.y, 9)
+        prefix.reset()
+        prepared.removeAll()
+        let restarted = prefix.makePoints(settledCount: 1, totalCount: 2) { i in
+            prepared.append(i)
+            return point(i, y: 21)
+        }
+        XCTAssertEqual(prepared, [0, 1])
+        XCTAssertEqual(restarted[0].location.y, 21)
+    }
+
+    @MainActor
     func testRG117CompositeObservationOnlyChangesAtTransitions() {
         let source = PageMarkerSource()
         let points: [(CGPoint, TimeInterval, CGFloat)] = [

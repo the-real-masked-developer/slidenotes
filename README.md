@@ -832,6 +832,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 09/12/2026 | Rush to Idle A1 (candidat) : le mode Metal garde PencilKit natif sur les pages d'encre seule ; les points stabilisés du stylo GPen T ne sont plus recréés à chaque aperçu. Composition et masques inchangés lorsqu'ils sont nécessaires. Validation iPad en attente. |
 | 09/12/2026 | **Collection Horizons 2026** (validée sur la planche, intégrée à l'app) : 6 couvertures (Aurore, Bauhaus, Topographie, Arche, Onde, Risographie), 6 étiquettes (Onglet, Tampon, Ticket, Post-it, Givre, Trait), 40 couleurs de couverture et de dossier en 5 familles, 5 formes de dossier (Pochette, Onglets, Classeur, Galet, Boîte), un groupe d'icônes *Matières et passions*, **50 icônes de sciences** dessinées pour Sidenotes (biologie, anatomie, chimie, physique, Terre et univers, mathématiques) et 8 palettes (6 d'encres lisibles sur blanc et ivoire, une de nuit, une de surligneurs). Rien n'est retiré. Planche : `docs/design/proposals/collection-2026.html`. **Plan « Metal économe »** (pour les développeurs, `docs/AUDIT_ENERGIE_RENDU.md`) : ce qu'il faut changer pour que l'option Metal rende l'app ultra économe et fluide. Le mode Metal actuel coûte probablement plus que le rendu natif pour écrire ; le plan propose une architecture tout-GPU en cinq lots. Aucun changement de l'app dans ce plan. |
 | 09/12/2026 | Caméra déportée : bouton de capture en lavande foncé, texte et icône blancs pour rester lisibles sur iPhone (RG-135). |
 | 09/12/2026 | Progression automatique en mode cours et caméra déportée ; pincement et choix des objectifs disponibles dans tous les modes photo (RG-133). À vérifier sur appareil. |
@@ -1114,7 +1115,7 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 
 - Migration Metal 4 (non livrée) : gestionnaire commun des textures d'encre, de surlignage et de masque ; compositor direct préparé pour validation.
 
-- Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur normal est le réglage par défaut ; le chemin Metal compose encre, masque et surlignages validés et revient au rendu natif si nécessaire. Candidat non livré, à valider sur iPad.
+- Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur normal est le réglage par défaut ; le mode Metal utilise aussi PencilKit natif pour l'encre seule, puis la composition régionale lorsque les masques ou les surlignages l'exigent. Candidat non livré, à valider sur iPad.
 
 - Validation du moteur graphique : protections contre les anciennes images GPU et tests supplémentaires de gomme/ressources (candidat non livré).
 
