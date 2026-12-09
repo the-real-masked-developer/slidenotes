@@ -6,8 +6,10 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-# Répartition de la dernière campagne verte avant CI-03 (b7007e1).
-GROUPS = json.loads("""{"clavier-collage":["testPasteTextFromOtherApp","testKeyboardFastTypingNoRollback","testKeyboardOverflowKeepsEverything","testPersistenceAfterRelaunch","testNewPageLikePrevious"],"compagnon-couvertures":["testCompanionDance","testCoverLabelChoice","testCompanionMenu","testKeyboardPageTitleStyle","testNewNotebookSheetDarkMode","testCreateCourseFromNewNotebook","testCreateExactPortraitLectureNotebook","testCreateExactLandscapeFreeNotebook"],"navigation-outils":["testTapOpensNotebook","testLongPressSelects","testItemMenuAndFavorite","testDrawUndoRedo","testFloatingBarToggle","testHighlighterInFloatingBar","testLectureModeAndAIPanel","testLectureNotebookAtCreation","testPagesPanelAndSettingsScreens","testRG121ReorderPageWithLastPageActive"]}""")
+# CI-05 : isoler les suites longues (iOS 27.2) après deux échecs AX
+# sur des méthodes différentes. Une compilation, cinq petits groupes UI
+# et le groupe d'encre séparé ; aucune réduction de la couverture.
+GROUPS = json.loads("""{"clavier-collage":["testPasteTextFromOtherApp","testKeyboardFastTypingNoRollback","testKeyboardOverflowKeepsEverything","testPersistenceAfterRelaunch","testNewPageLikePrevious"],"compagnon-couvertures":["testCompanionDance","testCoverLabelChoice","testCompanionMenu","testKeyboardPageTitleStyle"],"creation-carnets":["testNewNotebookSheetDarkMode","testCreateCourseFromNewNotebook","testCreateExactPortraitLectureNotebook","testCreateExactLandscapeFreeNotebook"],"navigation-pages":["testTapOpensNotebook","testLongPressSelects","testItemMenuAndFavorite","testPagesPanelAndSettingsScreens","testRG121ReorderPageWithLastPageActive"],"navigation-outils":["testDrawUndoRedo","testFloatingBarToggle","testHighlighterInFloatingBar","testLectureModeAndAIPanel","testLectureNotebookAtCreation"]}""")
 TEST_PATTERN = re.compile(r"^\s*func (test\w+)\s*\(", re.MULTILINE)
 
 

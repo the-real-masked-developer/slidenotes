@@ -1,6 +1,6 @@
 name: Tests de l'interface (iPad simulé)
 
-# Compilation commune (sans index), quatre groupes CI-02 isolés.
+# Compilation commune (sans index), six groupes CI-05 isolés.
 # Les contrôles de partition, les assertions et les captures restent intacts.
 on:
   push:
@@ -118,9 +118,9 @@ jobs:
     needs: [plan, build-tests]
     name: Tests / ${{ matrix.group }}
     runs-on: xcode-27
-    # Les huit tests compagnon ont réussi en 19 min 25 s, mais le job
-    # (boot, collecte et transfert compris) a été annulé après les tests.
-    timeout-minutes: ${{ matrix.group == 'compagnon-couvertures' && 45 || 30 }}
+    # CI-05 : suites UI de cinq méthodes max, budget incluant boot et artefacts.
+    # Les assertions et délais des scénarios individuels restent inchangés.
+    timeout-minutes: ${{ matrix.group == 'encre-rendu' && 30 || 40 }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -190,6 +190,16 @@ jobs:
           python3 scripts/ui_test_shards.py verify --expected "$EXPECTED" \
             --summary results/summary.json --log results/tests.log
           cat results/summary.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Journal du simulateur en cas d'échec
+        if: failure() && env.SIM_UDID != ''
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          mkdir -p results
+          xcrun simctl spawn "$SIM_UDID" log show --last 30m --style compact \
+            --predicate 'process == "Sidenotes" OR process == "testmanagerd" OR process == "accessibilityd"' \
+            > results/simulator.log 2>&1
 
       - name: Extraire les captures d'écran
         if: always()

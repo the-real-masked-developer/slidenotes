@@ -7,7 +7,16 @@ from ui_test_shards import GROUPS, plan, verify
 class ShardTests(unittest.TestCase):
     def test_partition(self):
         matrix = plan()["include"]
-        self.assertEqual(len(matrix), 4)
+        self.assertEqual(len(matrix), 6)
+        self.assertEqual(sum(len(group["expected"]) for group in matrix
+                             if group["group"] != "encre-rendu"),
+                         sum(len(names) for names in GROUPS.values()))
+        self.assertTrue(all(1 <= len(group["expected"]) <= 5 for group in matrix
+                            if group["group"] != "encre-rendu"))
+        by_group = {group["group"]: group["expected"] for group in matrix}
+        self.assertIn("testLectureNotebookAtCreation", by_group["navigation-outils"])
+        self.assertIn("testRG121ReorderPageWithLastPageActive", by_group["navigation-pages"])
+        self.assertIn("testCreateCourseFromNewNotebook", by_group["creation-carnets"])
         self.assertEqual(len({name for group in matrix for name in group["expected"]}),
                          sum(len(group["expected"]) for group in matrix))
         # Les tests d'encre tournent une seule fois, dans leur groupe isolé.
