@@ -1123,3 +1123,7 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - CI-06a : une correction des tests déclenche également la vérification IPA pour permettre la livraison du commit exact, sans contournement de la validation.
 
 - CI-06b : correction de compilation de deux attentes dans les tests de démarrage, sans modification de l'application ni réduction des contrôles.
+
+### Volet IA des diapos et notes (RG-137)
+En mode Diapos et notes, le volet reste visible à droite, aligné avec celui des pages. Le bouton IA est placé juste avant Diapos et notes et permet de revenir à toutes les diapositives. Quatre onglets : retranscription du texte original par IA, explication détaillée adaptée à « Personnaliser l'IA », compléments utiles et corrections. Touche une diapo pour filtrer, ou une carte du volet pour revenir à son emplacement. La conversation reste accessible en bas. Le réglage de génération automatique reste indépendant ; générer les contenus manquants utilise le fournisseur choisi. Dans les options, « Compiler les notes en fin de carnet » permet de choisir plusieurs catégories et de créer des pages clavier éditables pour toutes les diapos sans nouvelle requête. Le contenu non généré est indiqué et les sources sont conservées. Mets à jour les autres appareils avant d'éditer un carnet contenant une retranscription IA : les anciennes versions le protègent en lecture seule.
+- 09/12/2026 — RG-137 (candidat) : nouveau volet IA permanent, navigation par diapo et compilation en notes clavier ; validation CI et iPad requises.
