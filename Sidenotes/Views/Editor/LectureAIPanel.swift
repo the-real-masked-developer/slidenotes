@@ -53,6 +53,9 @@ struct LectureAIPanel: View {
         .sheet(isPresented: $showCompile) {
             LectureAICompileSheet(model: model).lavenderPanel()
         }
+        .onChange(of: selected?.id) { _, id in
+            if id == nil, model.aiPanelPhotoID != nil { model.aiPanelPhotoID = nil }
+        }
         .sheet(isPresented: $showChat) {
             LectureAIChatPanel(model: model, onClose: { showChat = false }).lavenderPanel()
         }

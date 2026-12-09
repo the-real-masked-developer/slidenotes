@@ -6,6 +6,11 @@ import Observation
 extension NotebookEditorModel {
     // MARK: Mode cours
 
+    /// L'inspecteur reste ouvert aussi lorsqu'on consulte les pages clavier compilées.
+    var hasLectureMode: Bool {
+        lectureTemplate != nil || currentPageID.flatMap { slide($0)?.lecture } != nil
+    }
+
     /// Mise en page des fiches diapo de ce carnet.
     var lectureLayout: LectureLayout {
         get { LectureLayout(rawValue: document?.lectureLayout ?? "") ?? .stack }

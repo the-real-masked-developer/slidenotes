@@ -191,8 +191,8 @@ extension NotebookEditorModel {
                     if !notes.isEmpty || diagram != nil { photo.showNotes = true }
                 }
                 if panel {
-                    // Mode volet : les notes restent dans le volet IA, la page reste libre pour écrire.
-                    updatePhoto(id) { $0.showNotes = false }
+                    // Préserver la présentation d'anciennes notes lors d'une transcription seule.
+                    if p.notes.isEmpty && p.diagram == nil { updatePhoto(id) { $0.showNotes = false } }
                 } else if !notes.isEmpty {
                     // Les notes vont dans une zone de texte sous la photo (déplaçable, élargissable, police ajustée à la page).
                     placeNotesBox(for: id)

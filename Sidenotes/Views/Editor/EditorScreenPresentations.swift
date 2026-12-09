@@ -12,7 +12,7 @@ extension EditorScreen {
             ZStack(alignment: .top) {
                 Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
                 GeometryReader { g in
-                NotebookCanvas(model: model, topInset: chromeHeight + 10, headerBottom: headerHeight,
+                    NotebookCanvas(model: model, topInset: chromeHeight + 10, headerBottom: headerHeight,
                                blocksInk: showMorePanel || showAddPanel || showQuickColors || showTablePicker,
                                toolOptionsOpen: showToolOptions,
                                hoverEnabled: scenePhase == .active && !showPhotoCamera && !showCapture

@@ -49,7 +49,9 @@ extension NotebookEditorModel {
         if s.originalObjectOrder != nil, s.photos.contains(where: { $0.slot != nil }) { s.lectureSourcePage = s.pageID }
         s.bounds = selectionBounds(of: s)
         selection = s
-        if hasLectureMode, s.photos.count == 1 { aiPanelPhotoID = s.photos.first?.id }
+        if hasLectureMode || aiInPanel {
+            aiPanelPhotoID = s.photos.count == 1 ? s.photos.first?.id : nil
+        }
         // Une sélection d'objets existants conserve sa géométrie exacte.
         // Collage et duplication gardent leur placement ajusté.
         if s.originalObjectOrder == nil { keepSelectionInPage() }

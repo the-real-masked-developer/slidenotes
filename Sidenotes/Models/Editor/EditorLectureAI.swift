@@ -44,6 +44,7 @@ extension NotebookEditorModel {
             toast = "Aucun contenu IA disponible pour ces catégories"; return false
         }
         flushPendingRichEdit?()
+        finalizeSelection()
         saveNow()
         guard !store.hasPendingWrites(for: docID) else {
             toast = "Sauvegarde en attente · réessaie après l'enregistrement"; return false
@@ -51,7 +52,7 @@ extension NotebookEditorModel {
         let landscape = document?.landscape == true
         let size = RichText.textSize(pageWidth: landscape ? PageMetrics.minHeight : PageMetrics.width,
                                      pageHeight: landscape ? PageMetrics.width : PageMetrics.minHeight)
-        let sections = LectureAICompilation.sections(entries: entries, categories: categories)
+        let sections = LectureAICompilation.sections(entries: lectureAIEntries, categories: categories)
         guard let pages = LectureAICompilation.paginate(sections, style: notebookTypingStyle, size: size),
               !pages.isEmpty else { toast = "Compilation impossible, aucune page ajoutée"; return false }
         let ids = store.appendCompiledAINotes(to: docID, pages: pages)
