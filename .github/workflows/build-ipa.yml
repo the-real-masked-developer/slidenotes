@@ -3,10 +3,14 @@ name: Compiler l'app (IPA)
 on:
   push:
     branches: [main]
-    # Les XCTest restent exécutés par ui-tests.yml. Une modification de ce
-    # workflow relance aussi la livraison : la barrière exige le SHA exact.
+    # Les XCTest restent exécutés par ui-tests.yml. Les changements de
+    # tests/partition déclenchent également le build IPA : un correctif de
+    # validation ne doit pas rendre impossible la livraison du SHA exact.
     paths:
       - 'Sidenotes/**'
+      - 'UITests/**'
+      - 'InkTests/**'
+      - 'scripts/*ui_test_shards.py'
       - 'project.yml'
       - '.github/workflows/build-ipa.yml'
       - '.github/workflows/ui-tests.yml'

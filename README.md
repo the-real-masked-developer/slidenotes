@@ -1119,3 +1119,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - 09/12/2026 — CI-05 : après des délais d'attente intermittents du simulateur, les tests de l'interface sont répartis en groupes plus courts. Les mêmes scénarios et les mêmes contrôles de publication restent obligatoires ; aucun changement de l'application.
 
 - 09/12/2026 — CI-06 : les tests attendent l'accueil réellement utilisable après lancement en évitant les recherches d'accessibilité redondantes. Vérification du carnet après fermeture/réouverture inchangée ; aucun changement visible de l'application.
+
+- CI-06a : une correction des tests déclenche également la vérification IPA pour permettre la livraison du commit exact, sans contournement de la validation.
