@@ -51,7 +51,7 @@ extension NotebookEditorModel {
         for i in pageImages[id] ?? [] { bottom = max(bottom, i.frame.rotatedBounds(i.rotation).maxY) }
         for t in tables(id) { bottom = max(bottom, t.frame.rotatedBounds(t.rotation).maxY) }
         for b in textBoxes[id] ?? [] { bottom = max(bottom, Self.frame(of: b, pageHeight: pageH).rotatedBounds(b.rotation).maxY) }
-        if bottom > h + 1 { h = ceil(bottom + PageMetrics.margin) }
+        h = PageContentExtent.height(minimum: h, bottom: bottom, margin: PageMetrics.margin)
         if let ink = inks[id], !ink.strokes.isEmpty {
             let inkBottom = ink.bounds.maxY
             if inkBottom > h + 1 { h = ceil(inkBottom + 8) }

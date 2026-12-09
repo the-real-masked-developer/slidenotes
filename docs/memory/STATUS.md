@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RG-139 — Décalage Pencil en mode cours (09/12/2026)
+- Demande utilisateur : page 3/4 du carnet reproduit un décalage vertical, quatre diapositives en 4:3 ; trois diapositives correctes. Correctif et release demandés. Base main `24351df68c8d168f04fbc47b02a6b4fd0762fa89`.
+- Reproduction : cadres 4:3 (x=12, y=12/218,5/425/631,5), dernier bas=830, page=842 ; ancienne vue ajoutait 40 et proposait 870 tandis que le modèle gardait 842. PageContentExtent unifie la règle de débordement ; PageContentView en éditeur reçoit la hauteur de la cellule, avant les overlays. Pas de correction empirique du Pencil, de modification des coordonnées, du format, du zoom ou des moteurs.
+- Tests purs et mesure SwiftUI ajoutés ; validation complète du SHA exact et essai physique restent nécessaires. Publication uniquement via le gate existant ; pas de PR ni de changement des branches historiques.
+
 ## RG-138 — Finitions Horizons et release (09/12/2026)
 - Demande utilisateur : corriger les deux défauts visuels signalés et livrer. Base main `4179df9e6bb08a2dd7d8273bd4ab876c7dc957b1` (collection de Claude intégrée avec CI-08) ; CI modulaire 48352181430 réussie, IPA 48352181227 en cours, XCTest 48352181328 en attente au relevé avant correction.
 - Risographie : centre final x=545, rayon pouvant approcher 6 pt, bord droit du bloc à x=547. Le rectangle et la trame partagent maintenant un cadre de 499 × 523 pt rogné, même grille et mêmes rayons, position inchangée et grain indépendant. Planche HTML synchronisée uniquement sur ce rognage. Aperçu dossier : espacement vertical 12 au lieu de 6 pt autour du grand aperçu, identifiants AX pour mesurer l'écart au champ du nom ; géométrie des icônes de bibliothèque inchangée.

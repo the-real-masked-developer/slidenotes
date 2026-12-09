@@ -1,8 +1,44 @@
 import XCTest
 import UIKit
+import SwiftUI
 @testable import Sidenotes
 
 final class EditorDomainTests: XCTestCase {
+    @MainActor
+    func testRG139LectureContentMatchesPageGeometry() {
+        for landscape in [false, true] {
+            for ratio in LectureTemplate.ratios {
+                for count in 1...4 {
+                    var lecture = LectureTemplate()
+                    lecture.landscape = landscape
+                    lecture.ratio = ratio
+                    lecture.count = count
+                    let size = lecture.pageSize
+                    var content = PageContent(cropped: nil, text: "", blocks: [], blockImages: [:])
+                    content.width = size.width
+                    content.minHeight = size.height
+                    content.lecture = lecture
+                    content.photos = lecture.frames.slots.enumerated().map { index, rect in
+                        var photo = SlidePhoto(origin: rect.origin, width: rect.width, aspect: 0.75)
+                        photo.slot = index
+                        photo.showText = false
+                        photo.showNotes = false
+                        photo.alignInLectureFrame(rect)
+                        return photo
+                    }
+                    let host = UIHostingController(rootView: PageContentView(content: content))
+                    let measured = host.sizeThatFits(in: CGSize(width: size.width, height: .greatestFiniteMagnitude))
+                    XCTAssertEqual(measured.height, size.height, accuracy: 0.5,
+                                   "Cours \(count) × \(ratio), paysage \(landscape)")
+                    let extended = size.height + 70
+                    let editor = UIHostingController(rootView: PageContentView(content: content, editorHeight: extended))
+                    XCTAssertEqual(editor.sizeThatFits(in: CGSize(width: size.width, height: extended)).height,
+                                   extended, accuracy: 0.5)
+                }
+            }
+        }
+    }
+
     @MainActor
     func testRG119PaperChangePreservesOtherPagesAndFutureDefault() {
         let date = Date(timeIntervalSince1970: 1)

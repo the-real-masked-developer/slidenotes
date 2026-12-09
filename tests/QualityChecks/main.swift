@@ -330,6 +330,9 @@ func lectureChecks() {
                     let bounds = CGRect(origin: .zero, size: page)
                     let all = f.slots + f.notes + (f.extra.map { [$0] } ?? [])
                     require(f.slots.count == n, "un cadre par diapo (\(n))")
+                    require(PageContentExtent.height(minimum: page.height,
+                        bottom: f.slots.map(\.maxY).max() ?? 0, margin: 40) == page.height,
+                        "RG-139 : les cadres de cours contenus ne prolongent pas la page")
                     require(all.allSatisfy { bounds.contains($0) && $0.width > 20 && $0.height > 20 }, "cadres dans la page (\(n), \(land))")
                     for (i, a) in all.enumerated() {
                         for b in all[(i + 1)...] { require(a.intersection(b).width < 0.5 || a.intersection(b).height < 0.5, "cadres sans chevauchement (\(n), \(land))") }
@@ -349,6 +352,13 @@ func lectureChecks() {
     // Les diapos remplissent la place : colonne pleine en portrait, rangée pleine en paysage.
     let p4 = LectureGrid.frames(page: portrait, landscape: false, count: 4, aspect: 4.0 / 3.0, large: false)
     require(p4.slots.last!.maxY > 842 - 12 - 60, "4 diapos 4:3 en portrait : la colonne est remplie")
+    require(abs(p4.slots.last!.maxY - 830) < 0.001, "RG-139 : reproduction 4:3 × 4")
+    require(PageContentExtent.height(minimum: 842, bottom: 830, margin: 40) == 842,
+            "RG-139 : 830 + 40 ne doit pas produire une page de 870")
+    require(PageContentExtent.height(minimum: 842, bottom: 900, margin: 40) == 940,
+            "RG-139 : préserver le contenu réellement hors page")
+    require(PageContentExtent.height(minimum: 842, bottom: 842.5, margin: 40) == 842,
+            "RG-139 : conserver la tolérance géométrique historique")
     // RG-93 : cas du carnet utilisateur, ratios de rognage différents.
     let sourceRatios: [CGFloat] = [1.3285859613, 1.2911611785, 1.3292929293, 1.3076923077]
     for (slot, ratio) in zip(p4.slots, sourceRatios) {

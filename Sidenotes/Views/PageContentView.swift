@@ -8,6 +8,9 @@ struct PageContentView: View {
     var includeForegroundImages = true
     /// Pendant l'édition clavier, les photos sont dessinées dans un calque séparé ; les cadres restent remplis.
     var lectureFilledSlots: Set<Int>? = nil
+    /// Dans l'éditeur, la cellule UIKit est la source de vérité pour tous les calques.
+    /// Hors éditeur, la vue conserve sa mesure intrinsèque (export, miniature, mesure).
+    var editorHeight: CGFloat? = nil
 
     private func objects(_ plane: Int) -> some View {
         PageObjectsLayer(content: content, boxes: textBoxes, hiddenPhotoImages: exportHiddenPhotoImages,
@@ -64,8 +67,10 @@ struct PageContentView: View {
         .background(hasContent ? Color(hex: content.tone.hex) : .clear)   // le contenu reste lisible…
         .padding(PageMetrics.margin - 10)
         .frame(width: content.width, alignment: .topLeading)
-        .frame(minHeight: content.minHeight, alignment: .top)
-        .frame(minHeight: content.elementsBottom > 0 ? content.elementsBottom + PageMetrics.margin : 0, alignment: .top)
+        .frame(minHeight: editorHeight ?? PageContentExtent.height(minimum: content.minHeight,
+                                                                     bottom: content.elementsBottom,
+                                                                     margin: PageMetrics.margin),
+               maxHeight: editorHeight, alignment: .top)
         .overlay(alignment: .topLeading) { objects(0) }
         .overlay(alignment: .topLeading) {
             if let rich = content.richText, rich.length > 0 {

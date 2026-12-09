@@ -1157,3 +1157,4 @@ En mode Diapos et notes, le volet s'ouvre par défaut à droite, aligné avec ce
 - 09/12/2026 — CI-08 : les tests d'interaction IA initialisent le mode de navigation au doigt indépendamment du test de dessin ; recherches d'accessibilité redondantes réduites dans le test de réordre. Aucun changement de comportement de l'application.
 
 - 09/12/2026 — RG-138 : la trame de la couverture Risographie reste dans son rectangle imprimé, avec les mêmes points et le même grain ; la fiche de dossier laisse davantage d'espace autour de l'aperçu Boîte. Collection Horizons et volet IA conservés.
+- 09/12/2026 — RG-139 : le papier et l'encre utilisent la même hauteur en mode cours, notamment quatre diapos 4:3 ; les anciens carnets et leurs annotations restent intacts. Validation sur iPad requise.

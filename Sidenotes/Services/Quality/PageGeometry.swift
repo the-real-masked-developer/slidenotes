@@ -1,6 +1,15 @@
 import Foundation
 import CoreGraphics
 
+/// Hauteur de page partagée par le modèle et le rendu : un objet déjà contenu
+/// ne crée pas une marge supplémentaire. Une ancienne page qui déborde reste lisible.
+enum PageContentExtent {
+    static func height(minimum: CGFloat, bottom: CGFloat, margin: CGFloat) -> CGFloat {
+        guard bottom.isFinite, bottom > minimum + 1 else { return minimum }
+        return max(minimum, ceil(bottom + margin))
+    }
+}
+
 /// Déplacement minimal pour garder un cadre dans sa page. Un objet plus grand garde son contenu :
 /// il s'aligne sur la marge haute/gauche, l'appelant décide du redimensionnement éventuel.
 enum PageContainment {

@@ -54,7 +54,8 @@ struct EditorPageView: View {
         return PageContentView(content: prepared,
                         textBoxes: (model.tool == .text || typing) ? [] : (model.boxesOnPage(pageID) ?? []),
                         includeForegroundImages: false,
-                        lectureFilledSlots: typing ? Set((model.photosOnPage(pageID) ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil)
+                        lectureFilledSlots: typing ? Set((model.photosOnPage(pageID) ?? model.slide(pageID)?.photos ?? []).compactMap(\.slot)) : nil,
+                         editorHeight: model.displaySize(of: pageID).height)
             .overlay {
                 // Repères de marges (transparents) pendant le réglage.
                 if typing, model.marginPageID == pageID, let indent = model.marginGuide {
