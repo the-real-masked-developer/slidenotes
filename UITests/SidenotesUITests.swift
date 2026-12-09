@@ -584,10 +584,20 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 25), "Une diapo d'exemple dans le volet")
         entry.tap()
         XCTAssertTrue(app.buttons["lecture.ai.all"].waitForExistence(timeout: 8), "Filtre par diapo")
-        app.buttons["lecture.ai.all"].tap()
-        XCTAssertTrue(panelTitle.exists)
+        // Toucher la marge du carnet, hors diapo et hors du volet : retour aux
+        // résultats de toutes les diapos, y compris après une navigation depuis le volet.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.012, dy: 0.68)).tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["lecture.ai.all"].firstMatch, timeout: 10),
+                      "RG-137b : un toucher ailleurs efface le filtre")
+        XCTAssertTrue(app.staticTexts["lecture.ai.scope"].label.hasPrefix("Toutes les diapos"))
         panelButton.tap()
-        XCTAssertTrue(panelTitle.exists, "En mode cours, le bouton ne ferme pas le volet")
+        XCTAssertTrue(waitUntilGone(panelTitle, timeout: 10), "RG-137b : fermeture pendant le cours")
+        panelButton.tap()
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 10), "RG-137b : réouverture pendant le cours")
+        app.buttons["Fermer le volet IA"].tap()
+        XCTAssertTrue(waitUntilGone(panelTitle, timeout: 10), "RG-137b : fermeture par la croix")
+        panelButton.tap()
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 10))
         shot("volet-ia")
     }
 

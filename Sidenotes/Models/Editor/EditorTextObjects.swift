@@ -137,6 +137,9 @@ extension NotebookEditorModel {
     }
 
     func touchPhoto(at p: CGPoint, on page: UUID) {
+        // Un nouveau toucher hors de la diapo retire le filtre ; une nouvelle
+        // sélection de photo ou légende le rétablit avec son propre UUID.
+        aiPanelPhotoID = nil
         if (pageImages[page] ?? []).contains(where: { $0.plane == 2 && $0.frame.rotatedBounds($0.rotation).contains(p) }) {
             selectElement(at: p, on: page)
             return
@@ -158,6 +161,7 @@ extension NotebookEditorModel {
 
     /// Fin de sélection voulue par l'utilisateur (toucher ailleurs, ✓) : on revient à l'outil d'avant.
     func dismissSelection() {
+        aiPanelPhotoID = nil
         finalizeSelection()
     }
 

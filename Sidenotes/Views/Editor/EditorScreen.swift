@@ -33,7 +33,8 @@ struct EditorScreen: View {
     @State var showPhotoCamera = false
     @State var showRemoteCapture = false            // Mac : photo prise par l'iPhone ou l'iPad
     @State var answering: CaptureRequest?           // iPhone / iPad : photo demandée par le Mac
-    @State var showAIPanel = false
+    // nil suit le défaut du mode courant ; false respecte une fermeture explicite.
+    @State var showAIPanel: Bool? = nil
     @State var showLecture = false
     @State var showLectureCamera = false
     @State var showDirectCamera = false
@@ -71,7 +72,14 @@ struct EditorScreen: View {
 
     var title: String { model.notebookMetadata?.title ?? "" }
     var compact: Bool { hSize == .compact }
-    var aiPanelVisible: Bool { model.hasLectureMode || showAIPanel }
+    var aiPanelVisible: Bool { showAIPanel ?? model.hasLectureMode }
+
+    func setAIPanelVisible(_ visible: Bool) {
+        withAnimation(Motion.snappy) {
+            showAIPanel = visible
+            if !visible { model.aiPanelPhotoID = nil }
+        }
+    }
     func aiPanelWidth(_ width: CGFloat) -> CGFloat { min(340, max(120, width * 0.43)) }
     func pagesPanelWidth(_ width: CGFloat) -> CGFloat { aiPanelVisible ? min(300, width * 0.44) : 300 }
 
@@ -134,6 +142,12 @@ struct EditorScreen: View {
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("notebook.readOnlyNewer")
             }
+        }
+        .onChange(of: model.hasLectureMode) { _, _ in
+            // Un nouveau cours s'ouvre avec son volet ; une fermeture reste valable
+            // pendant le cours courant, y compris au changement de page.
+            showAIPanel = nil
+            model.aiPanelPhotoID = nil
         }
         .onAppear {
             model.resumeEditorObservations()

@@ -84,9 +84,8 @@ extension EditorScreen {
         AnyView(
             HStack(spacing: compact ? 0 : 4) {
                 barButton("sparkles.rectangle.stack", label: "Volet IA",
-                          tip: model.hasLectureMode ? "Afficher toutes les diapositives dans le volet permanent." : "Ouvrir ou fermer le volet IA.") {
-                    if model.hasLectureMode { model.aiPanelPhotoID = nil }
-                    else { withAnimation(Motion.snappy) { showAIPanel.toggle(); if !showAIPanel { model.aiPanelPhotoID = nil } } }
+                          tip: "Ouvrir ou fermer le volet IA, même pendant le cours.") {
+                    setAIPanelVisible(!aiPanelVisible)
                 }
                 .accessibilityIdentifier("editor.toolbar.ai")
                 .accessibilityAddTraits(aiPanelVisible ? .isSelected : [])

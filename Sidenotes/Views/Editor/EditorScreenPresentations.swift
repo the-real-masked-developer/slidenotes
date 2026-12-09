@@ -187,7 +187,7 @@ extension EditorScreen {
                         }
                         if aiPanelVisible {
                             LectureAIPanel(model: model, width: aiPanelWidth(g.size.width),
-                                           onClose: model.hasLectureMode ? nil : { withAnimation(Motion.snappy) { showAIPanel = false; model.aiPanelPhotoID = nil } })
+                                           onClose: { setAIPanelVisible(false) })
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                                 .transition(.move(edge: .trailing))
                         }

@@ -27,6 +27,9 @@ extension NotebookCanvas.Coordinator {
         return toolOptionsOpen || (model.selection != nil && model.objectMode)
             || ((drawMode && !model.fingerDrawing) || model.tool == .hand)
             || (model.tool == .text && model.currentIsKeyboard)
+            // Navigation depuis une carte IA : un toucher simple peut enlever le
+            // filtre même dans les notes clavier. Ne pas intercepter le dessin au doigt.
+            || (!blocksInk && model.aiPanelPhotoID != nil && (!drawMode || !model.fingerDrawing))
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -214,6 +217,13 @@ extension NotebookCanvas.Coordinator {
                 return
             }
             let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
+            // Le filtre peut exister sans sélection d'objet (navigation depuis le volet).
+            // L'effacer avant le traitement natif du toucher, qui peut sélectionner
+            // une autre photo ou donner le focus au texte.
+            if let filtered = model.aiPanelPhotoID,
+               model.pageID(ofPhoto: filtered) != id || model.photo(filtered)?.frame.contains(pagePoint) != true {
+                model.aiPanelPhotoID = nil
+            }
             if model.tool == .text && model.slide(id)?.isKeyboard == true {
                 if model.hasPhotoOrImage(at: pagePoint, on: id)
                     || (model.textBoxes[id] ?? []).contains(where: {
@@ -229,11 +239,14 @@ extension NotebookCanvas.Coordinator {
                     // Secours limité au champ de la page réellement touchée.
                     focusKeyboardEditor(in: cell.host.view, from: g)
                 }
-            } else {
+            } else if model.tool != .text || model.hasPhotoOrImage(at: pagePoint, on: id) {
                 model.touchPhoto(at: pagePoint, on: id)
             }
             return
         }
+        // Un toucher dans la marge ou l'espace entre deux pages désélectionne
+        // également la diapo ; un défilement/pincement ne déclenche pas ce tap.
+        if model.aiPanelPhotoID != nil { model.dismissSelection() }
     }
 
 }
