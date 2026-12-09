@@ -26,7 +26,7 @@ final class SidenotesUITests: XCTestCase {
         // LibraryView masque l'accueil à AX pendant la configuration.
         let ready = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
                                                        setupLabel, homeLabel)).firstMatch
-        guard ready.wait(for: \.isHittable, toEqual: true, timeout: 60) else {
+        guard waitUntil(60, { ready.isHittable }) else {
             shot("setup-accueil-inaccessible")
             XCTFail("L'accueil ou la configuration doit être accessible au toucher après lancement")
             return
@@ -35,7 +35,7 @@ final class SidenotesUITests: XCTestCase {
         if label == setupLabel {
             ready.tap()
             let home = app.buttons[homeLabel].firstMatch
-            guard home.wait(for: \.isHittable, toEqual: true, timeout: 60) else {
+            guard waitUntil(60, { home.isHittable }) else {
                 shot("setup-accueil-apres-configuration-inaccessible")
                 XCTFail("L'accueil est accessible après la configuration")
                 return

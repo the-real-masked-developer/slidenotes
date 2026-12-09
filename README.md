@@ -1121,3 +1121,5 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 - 09/12/2026 — CI-06 : les tests attendent l'accueil réellement utilisable après lancement en évitant les recherches d'accessibilité redondantes. Vérification du carnet après fermeture/réouverture inchangée ; aucun changement visible de l'application.
 
 - CI-06a : une correction des tests déclenche également la vérification IPA pour permettre la livraison du commit exact, sans contournement de la validation.
+
+- CI-06b : correction de compilation de deux attentes dans les tests de démarrage, sans modification de l'application ni réduction des contrôles.

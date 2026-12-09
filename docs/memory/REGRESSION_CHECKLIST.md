@@ -241,3 +241,5 @@
 - CI-05 : vérifier 23 méthodes UI exactement une fois et toutes les méthodes encre découvertes, six groupes et aucun skip, maximum cinq méthodes UI par groupe ; mêmes assertions, capture, runtime et contrôle strict des résultats. Vérifier notamment création cours/accueil, testLectureNotebookAtCreation et RG-121 sur groupes distincts, journal simulateur en cas d'échec sans transformer un échec en succès. Mesurer temps total/minutes runners, contrôler la barrière de release du SHA exact.
 
 - CI-06 : vérifier premier lancement (configuration réellement touchée puis disparue), accueil déjà configuré, relance dans testPersistenceAfterRelaunch et createExactNotebook ; le carnet réellement créé est toujours retrouvé après terminaison. Échec si ni accueil ni configuration touchable dans le budget, capture diagnostique, aucune relance ni navigation forcée. Vérifier intégralité des 145 XCTest et barrière IPA exacte.
+
+- CI-06b : vérifier compilation des deux attentes isHittable via le helper de prédicat existant ; rejouer CI-06 intégralement, sans modification d'isolation ni des critères de succès.
