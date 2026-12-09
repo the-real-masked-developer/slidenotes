@@ -590,6 +590,11 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(waitUntilGone(app.buttons["lecture.ai.all"].firstMatch, timeout: 10),
                       "RG-137b : un toucher ailleurs efface le filtre")
         XCTAssertTrue(app.staticTexts["lecture.ai.scope"].label.hasPrefix("Toutes les diapos"))
+        entry.tap()
+        let allButton = app.buttons["lecture.ai.all"].firstMatch
+        XCTAssertTrue(allButton.waitForExistence(timeout: 8))
+        allButton.tap()
+        XCTAssertTrue(waitUntilGone(allButton, timeout: 8), "Le bouton Toutes reste fonctionnel")
         panelButton.tap()
         XCTAssertTrue(waitUntilGone(panelTitle, timeout: 10), "RG-137b : fermeture pendant le cours")
         panelButton.tap()
