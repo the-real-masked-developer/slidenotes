@@ -815,6 +815,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 09/12/2026 | Caméra déportée : bouton de capture en lavande foncé, texte et icône blancs pour rester lisibles sur iPhone (RG-135). |
 | 09/12/2026 | Progression automatique en mode cours et caméra déportée ; pincement et choix des objectifs disponibles dans tous les modes photo (RG-133). À vérifier sur appareil. |
 | 09/12/2026 | Sélection des photos sans déplacement parasite et trombone sans ressort au lâcher (RG-132/134). À vérifier sur appareil. |
 | 08/12/2026 | Refonte Swift 6 / Metal 4 — intégration du candidat validé (143 XCTest réussis), optimisations de rendu et mémoire, correction des découpes de gomme, du clavier, du collage et des crashs PDF. Metal 4 reste expérimental ; la version normale est sélectionnée par défaut. Publication après validation du commit final. |

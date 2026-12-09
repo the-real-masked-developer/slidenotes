@@ -32,8 +32,11 @@ struct DirectPhotoView: View {
                                     } label: {
                                         Label(service.connected ? "Ouvrir la caméra" : "Photographier hors connexion", systemImage: "camera")
                                             .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                            .foregroundStyle(Color.white)
                                     }
                                     .buttonStyle(.borderedProminent)
+                                    .tint(Theme.ink)
+                                    .accessibilityIdentifier("directCapture.openCamera")
                                 }
                                 .padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
                             }

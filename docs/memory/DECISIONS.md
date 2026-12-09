@@ -448,3 +448,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - RG-132/134 : pas d'animation de position lors d'une simple sélection ou au lâcher du trombone. Conserver géométrie, gestes volontaires et figures indépendantes. Les objets sélectionnés existants ne sont pas recalés au toucher.
 
 - RG-133 : composants zoom/progression communs, session stable RG-129. Seuils des objectifs selon caméra virtuelle (https://developer.apple.com/documentation/avfoundation/avcapturedevice/virtualdeviceswitchovervideozoomfactors), AVFoundation peut choisir l'objectif effectif selon conditions. Détection suspendue pendant le zoom, reprise après le retour du device ; une mutation en vol et dernière demande seulement. Conserver empreinte de dernière diapo déjà envoyée.
+
+- RG-135 : le bouton principal de caméra déportée adopte explicitement la couleur d'encre lavande de Theme et le blanc pour son contenu, plutôt que la teinte primaire héritée. Garder style natif, libellés, dimensions et action ; aucun changement de protocole.

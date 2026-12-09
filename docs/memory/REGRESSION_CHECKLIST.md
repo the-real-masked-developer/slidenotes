@@ -232,3 +232,5 @@
 - RG-132/134 : sélection média sans déplacement de centre/taille/page/viewport ; drag trombone sans ressort, position persistée et bornes cohérentes ; collage/duplication et autres animations préservés.
 
 - RG-133 : objectifs réels et clamp, zoom sans recréation de session, pincement annulé/terminé, pause jusqu'au retour device, aucune capture auto au zoom, progression cohérente, anti-doublon, rotation RG-129, file déportée et reconnexion. Vérifications physiques indispensables.
+
+- RG-135 : vérifier bouton principal caméra déportée connecté/hors connexion, contraste texte/icône, thèmes, accessibilité et ouverture caméra, file durable intacte ; aucun changement global de teinte.
