@@ -1,5 +1,15 @@
 import UIKit
 
+/// Transition pure utilisée par les deux propriétaires exclusifs du toucher.
+enum LectureAIOutsideTap: Equatable {
+    case none, showAll, close
+
+    static func action(visible: Bool, filtered: Bool) -> Self {
+        guard visible else { return .none }
+        return filtered ? .showAll : .close
+    }
+}
+
 enum LectureAINoteCategory: String, CaseIterable, Identifiable {
     case transcription, explanation, complement, correction
     var id: String { rawValue }

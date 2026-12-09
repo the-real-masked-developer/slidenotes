@@ -586,10 +586,19 @@ final class SidenotesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["lecture.ai.all"].waitForExistence(timeout: 8), "Filtre par diapo")
         // Toucher la marge du carnet, hors diapo et hors du volet : retour aux
         // résultats de toutes les diapos, y compris après une navigation depuis le volet.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.012, dy: 0.68)).tap()
+        let canvas = app.scrollViews["editor.canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10), "Le carnet est accessible")
+        // Dans la marge interne (24 pt au zoom ajusté), pas au bord système de l'écran.
+        let outside = canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 20, dy: canvas.frame.height * 0.68))
+        outside.tap()
         XCTAssertTrue(waitUntilGone(app.buttons["lecture.ai.all"].firstMatch, timeout: 10),
-                      "RG-137b : un toucher ailleurs efface le filtre")
+                      "RG-137c : un toucher ailleurs efface le filtre")
+        XCTAssertTrue(panelTitle.exists, "Le premier toucher ne ferme pas le volet")
         XCTAssertTrue(app.staticTexts["lecture.ai.scope"].label.hasPrefix("Toutes les diapos"))
+        outside.tap()
+        XCTAssertTrue(waitUntilGone(panelTitle, timeout: 10), "RG-137c : le second toucher ferme le volet")
+        panelButton.tap()
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 10))
         entry.tap()
         let allButton = app.buttons["lecture.ai.all"].firstMatch
         XCTAssertTrue(allButton.waitForExistence(timeout: 8))

@@ -107,6 +107,7 @@ final class NotebookEditorModel {
     }
     var pendingNotes: Set<UUID> { captureState.pendingNotes }
     var aiPanelPhotoID: UUID?                 // filtre d'inspecteur indépendant de la sélection d'objets
+    var aiPanelVisibilityOverride: Bool?      // nil = défaut du mode ; état transitoire, jamais sauvegardé
     var photoRequest: PhotoRequest?            // action demandée depuis la barre de la photo
     var toast: String?
 

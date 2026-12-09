@@ -29,7 +29,9 @@ extension NotebookCanvas.Coordinator {
             || (model.tool == .text && model.currentIsKeyboard)
             // Navigation depuis une carte IA : un toucher simple peut enlever le
             // filtre même dans les notes clavier. Ne pas intercepter le dessin au doigt.
-            || (!blocksInk && model.aiPanelPhotoID != nil && (!drawMode || !model.fingerDrawing))
+            || (!blocksInk && model.aiPanelVisible && !fingerTapOwnedBySelectionLayer
+                && (!drawMode || !model.fingerDrawing)
+                && !(model.tool == .lasso && model.keyboardFingerLasso))
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -41,6 +43,12 @@ extension NotebookCanvas.Coordinator {
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if g === fingerTap {
+            fingerTapOwnedBySelectionLayer = cells.values.contains { cell in
+                guard cell.chromeHost.view.isUserInteractionEnabled, let view = touch.view else { return false }
+                return view === cell.chromeHost.view || view.isDescendant(of: cell.chromeHost.view)
+            }
+        }
         if g === pagePress {
             var view = touch.view
             while let v = view {
@@ -203,9 +211,18 @@ extension NotebookCanvas.Coordinator {
             onDismissToolOptions?()
             return
         }
+        // Un seul propriétaire du tap : le calque de sélection traite ses
+        // propres fonds/poignées ; le parent traite le reste du carnet.
+        let handlesAI = !fingerTapOwnedBySelectionLayer && !blocksInk
+            && (!drawMode || !model.fingerDrawing)
+            && !(model.tool == .lasso && model.keyboardFingerLasso)
         for (id, cell) in cells {
             let p = g.location(in: cell)
             guard cell.bounds.contains(p) else { continue }
+            let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
+            if handlesAI, !model.isLectureAISlide(at: pagePoint, on: id) {
+                model.handleAIOutsideTap()
+            }
             if let selection = model.selection, model.objectMode {
                 if selection.pageID != id {
                     model.dismissSelection()
@@ -216,14 +233,8 @@ extension NotebookCanvas.Coordinator {
                 }
                 return
             }
-            let pagePoint = CGPoint(x: p.x / zoom, y: p.y / zoom)
-            // Le filtre peut exister sans sélection d'objet (navigation depuis le volet).
-            // L'effacer avant le traitement natif du toucher, qui peut sélectionner
-            // une autre photo ou donner le focus au texte.
-            if let filtered = model.aiPanelPhotoID,
-               model.pageID(ofPhoto: filtered) != id || model.photo(filtered)?.frame.contains(pagePoint) != true {
-                model.aiPanelPhotoID = nil
-            }
+            // Le recognizer parent ne répète pas le geste déjà livré au calque.
+            if fingerTapOwnedBySelectionLayer { return }
             if model.tool == .text && model.slide(id)?.isKeyboard == true {
                 if model.hasPhotoOrImage(at: pagePoint, on: id)
                     || (model.textBoxes[id] ?? []).contains(where: {
@@ -246,7 +257,10 @@ extension NotebookCanvas.Coordinator {
         }
         // Un toucher dans la marge ou l'espace entre deux pages désélectionne
         // également la diapo ; un défilement/pincement ne déclenche pas ce tap.
-        if model.aiPanelPhotoID != nil { model.dismissSelection() }
+        if handlesAI {
+            model.handleAIOutsideTap()
+            if model.selection != nil { model.dismissSelection() }
+        }
     }
 
 }

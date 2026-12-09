@@ -435,6 +435,9 @@ struct SelectionLayer: View {
 
     /// Toucher : texte d'une diapo → le modifier ; sinon sélectionner / désélectionner.
     private func tap(_ p: CGPoint) {
+        if !model.isLectureAISlide(at: p, on: pageID) {
+            model.handleAIOutsideTap()
+        }
         if model.selection != nil {
             if let id = model.photoTextHit(at: p, on: pageID) {
                 model.beginCaptionEdit(id, page: pageID, at: p)

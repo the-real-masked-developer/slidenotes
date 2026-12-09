@@ -3,6 +3,13 @@ import UIKit
 @testable import Sidenotes
 
 final class LectureAINotesTests: XCTestCase {
+    func testRG137cOutsideTapTransitionsOneStepAtATime() {
+        XCTAssertEqual(LectureAIOutsideTap.action(visible: true, filtered: true), .showAll)
+        XCTAssertEqual(LectureAIOutsideTap.action(visible: true, filtered: false), .close)
+        XCTAssertEqual(LectureAIOutsideTap.action(visible: false, filtered: true), .none)
+        XCTAssertEqual(LectureAIOutsideTap.action(visible: false, filtered: false), .none)
+    }
+
     @MainActor
     func testRG137TranscriptionPreservesOCRAndOldNotebook() throws {
         var photo = SlidePhoto(origin: .zero, width: 100, aspect: 1.5)

@@ -1,6 +1,34 @@
 import SwiftUI
 
 extension NotebookEditorModel {
+    var aiPanelVisible: Bool { aiPanelVisibilityOverride ?? hasLectureMode }
+
+    func setAIPanelVisible(_ visible: Bool) {
+        withAnimation(Motion.snappy) {
+            aiPanelVisibilityOverride = visible
+            if !visible { aiPanelPhotoID = nil }
+        }
+    }
+
+    /// Une seule transition par toucher extérieur, indépendante de la sélection d'objet.
+    func handleAIOutsideTap() {
+        switch LectureAIOutsideTap.action(visible: aiPanelVisible, filtered: aiPanelPhotoID != nil) {
+        case .none: break
+        case .showAll: aiPanelPhotoID = nil
+        case .close: setAIPanelVisible(false)
+        }
+    }
+
+    /// Les photos temporairement sorties du plan lors d'une sélection restent touchables.
+    func isLectureAISlide(at point: CGPoint, on page: UUID) -> Bool {
+        if photoTextHit(at: point, on: page) != nil { return true }
+        if (photosOnPage(page) ?? []).contains(where: { $0.frame.contains(point) }) { return true }
+        if let selected = selection, selected.pageID == page {
+            return selected.photos.contains { $0.frame.contains(point) }
+        }
+        return false
+    }
+
     var lectureAIEntries: [LectureAIEntry] {
         let selected = selection
         var entries: [LectureAIEntry] = []

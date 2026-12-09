@@ -17,6 +17,7 @@ struct NotebookCanvas: UIViewRepresentable {
     func makeUIView(context: Context) -> NotebookScrollView {
         let c = context.coordinator
         let scroll = NotebookScrollView()
+        scroll.accessibilityIdentifier = "editor.canvas"
         scroll.backgroundColor = .clear
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true

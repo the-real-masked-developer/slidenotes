@@ -27,6 +27,9 @@ extension NotebookCanvas {
         var lassoOrigin: CGPoint?
         var pencilInContact = false
         weak var fingerTap: UITapGestureRecognizer?
+        // Si le host de sélection reçoit le doigt, SelectionLayer possède ce tap.
+        // Le recognizer parent ne doit pas effectuer une seconde transition IA.
+        var fingerTapOwnedBySelectionLayer = false
         weak var pagePress: UILongPressGestureRecognizer?
         weak var pageMenu: UIEditMenuInteraction?
         weak var pencilHover: UIHoverGestureRecognizer?
