@@ -96,6 +96,18 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertNil(after.textures[right])
         XCTAssertEqual(pixel(try XCTUnwrap(after.textures[left])), [128,0,0,128])
         XCTAssertNil(cache.snapshot(matching: appended))
+        // Refus de budget : conserver la dernière révision exacte sans
+        // publier le résultat partiel ni faire d'allocation non bornée.
+        let priorLimit = budget.limit
+        budget.setLimit(0)
+        do {
+            _ = try await cache.update(appended)
+            XCTFail("Un nouveau résultat doit être refusé sans budget")
+        } catch MetalInkTileCache.Failure.budget {
+            XCTAssertNotNil(cache.snapshot(matching: erased))
+            XCTAssertNil(cache.snapshot(matching: appended))
+        }
+        budget.setLimit(priorLimit)
         cache.reset()
         XCTAssertNil(cache.snapshot(matching: erased))
         // Le snapshot externe maintient les textures jusqu'à sa libération.

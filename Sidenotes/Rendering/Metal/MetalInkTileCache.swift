@@ -116,6 +116,13 @@ final class MetalInkTileCache {
         for start in stride(from: 0, to: work.count, by: 4) {
             try Task.checkCancellation()
             guard token == generation else { throw Failure.obsolete }
+            // Admission avant les allocations et la préparation, comme
+            // pour le cache de facteurs. Le compositor emprunte ce permis.
+            let scheduler = RenderEnergyScheduler.shared
+            let permit = try await scheduler.acquire(.maintenance)
+            defer { scheduler.release(permit) }
+            try Task.checkCancellation()
+            guard token == generation, scheduler.maySubmit(permit) else { throw Failure.obsolete }
             var passes: [MetalAnnotationCompositor.InkTilePass] = []
             let batch = work[start..<min(start + 4, work.count)]
             for change in batch {
@@ -132,7 +139,7 @@ final class MetalInkTileCache {
                 passes.append(.init(output: output, inputs: inputs))
                 proposed[change.tile] = output
             }
-            try await compositor.composeInkTiles(passes, stillCurrent: { self.generation == token })
+            try await compositor.composeInkTiles(passes, admitted: permit, stillCurrent: { self.generation == token })
             try Task.checkCancellation()
             guard token == generation else { throw Failure.obsolete }
             submissions += 1

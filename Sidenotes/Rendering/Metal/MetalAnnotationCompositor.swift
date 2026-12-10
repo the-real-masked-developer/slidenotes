@@ -117,7 +117,8 @@ final class MetalAnnotationCompositor {
         let inputs: [MetalAnnotationResources.Texture]
     }
 
-    func composeInkTiles(_ passes: [InkTilePass], stillCurrent: () -> Bool) async throws {
+    func composeInkTiles(_ passes: [InkTilePass], admitted: UUID? = nil,
+                         stillCurrent: () -> Bool) async throws {
         guard !passes.isEmpty, passes.count <= 4, stillCurrent() else { throw Failure.obsolete }
         let targets = Set(passes.map { ObjectIdentifier($0.output.texture) })
         guard targets.count == passes.count else { throw Failure.encoding }
@@ -153,8 +154,10 @@ final class MetalAnnotationCompositor {
                 clear: MTLClearColorMake(0, 0, 0, 0), items: items))
         }
         let scheduler = RenderEnergyScheduler.shared
-        let permit = try await scheduler.acquire(.maintenance)
-        defer { scheduler.release(permit) }
+        let permit: UUID
+        if let admitted { permit = admitted }
+        else { permit = try await scheduler.acquire(.maintenance) }
+        defer { if admitted == nil { scheduler.release(permit) } }
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
         var colorStorage: MetalBufferPool.Allocation?

@@ -3,6 +3,12 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-03 — Cache GPU d'encre par tuiles (11/12/2026)
+- Demande utilisateur confirmée. Base main `00189fa8f63b21b25ff7f1f247dc6936cf5c6555` : CI modulaire 48670242836 verte, contrôle rendu 48670242622 rouge sur redéclaration de latest dans le test Swift isolé ; renommage ciblé. IPA 48670242597 en cours et XCTest 48670243559 en attente au relevé.
+- Implémenté (candidat hors écran) : InkTileCachePlan (identité exacte des couches immuables, append/rebuild/keep, éviction et scène zoom), MetalInkTileCache (tuiles 512px par défaut, BGRA8 privées, budget partagé, lots de quatre, publication atomique, repli sur demande exacte), réutilisation du compositor MetalAnnotationCompositor pour une passe par tuile sale sans drawable ni readback. Admission avant allocation, annulation et reset invalidant les reçus. Le cache reçoit aussi une couverture R8 stabilisée RTI-02 avec lease conservé et couleur appliquée directement dans le shader, sans raster CPU intermédiaire ; aucune queue provisoire transférée. Les couches BGRA8 exactes restent admises pour le repli par trait.
+- Tests Swift et XCTest ajoutés : région intacte, append vs reconstruction, effacement, réordre, changement de scène, budget, pixels synthétiques et liaison RTI-02/03 hors écran. Validation CI exacte et physique requise.
+- Restent le fournisseur de couches par PKStroke, l'association des grilles/repères GPen T, la vérification de parité PencilKit par nib, le raccordement à PageMarkerSource/éditeur et la présentation sans copie ou unique drawable (RTI-06). Le cache CPU de référence reste actif ; le cache GPU n'est pas construit en parallèle pendant l'utilisation courante. RTI-03 n'est pas terminé ; aucune mesure physique, aucun changement de données, design, cadence ou défaut Normal.
+ 
 ## RTI-02 — Tracé GPU incrémental (11/12/2026)
 - Reprise demandée par l'utilisateur. Base `ed4144501aabe0eae92bb0b91d98bb65f16e8fe7` : modulaire 48409596312 et rendu 48409596451 verts, IPA 48409596435 et XCTest 48409596300 rouges sur GPenTEngine.swift:400 (label color: manquant dans PKInk). Correction ciblée ; validation exacte à refaire. Ne pas publier sur le seul contrôle isolé.
 - Objectif : accumulation GPU de la partie stabilisée, queue remplaçable, couverture analytique, admission interactive, mémoire bornée et conservation de PencilKit comme référence.
