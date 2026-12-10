@@ -6,6 +6,92 @@ import UIKit
 
 final class Metal4RenderingTests: XCTestCase {
     @MainActor
+    func testRTI02LiveStrokeSparsePlan() throws {
+        var plan = LiveStrokePlan(grid: try XCTUnwrap(RenderTileGrid(width: 384, height: 128, edge: 128)))
+        let a = try XCTUnwrap(LiveStrokePoint(x: 20, y: 30, radius: 5))
+        let b = try XCTUnwrap(LiveStrokePoint(x: 150, y: 30, radius: 5))
+        let c = try XCTUnwrap(LiveStrokePoint(x: 180, y: 30, radius: 5))
+        let d = try XCTUnwrap(LiveStrokePoint(x: 180, y: 65, radius: 7))
+        let initial = try XCTUnwrap(plan.update(appending: [a], tail: [b]))
+        XCTAssertEqual(initial.count, 2)
+        XCTAssertEqual(initial[0].append.count, 1)
+        XCTAssertEqual(initial[1].append.count, 0)
+        XCTAssertTrue(try XCTUnwrap(plan.update(appending: [], tail: [b])).isEmpty)
+        let promoted = try XCTUnwrap(plan.update(appending: [b], tail: [c]))
+        XCTAssertTrue(promoted.allSatisfy { $0.append.count == 1 })
+        let tail = try XCTUnwrap(plan.update(appending: [], tail: [d]))
+        XCTAssertEqual(tail.map(\.tile), [RenderTile(x: 1, y: 0)])
+        XCTAssertTrue(tail[0].append.isEmpty)
+        let removed = try XCTUnwrap(plan.update(appending: [], tail: []))
+        XCTAssertTrue(removed.allSatisfy { $0.append.isEmpty && $0.tail.isEmpty })
+        XCTAssertEqual(plan.settledCount, 2)
+        XCTAssertNil(plan.update(appending: [], tail: Array(repeating: a, count: 65)))
+        XCTAssertEqual(plan.lastStable, b)
+    }
+
+    @MainActor
+    func testRTI02IncrementalGPUCoverageAndTailRemoval() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
+              device.hasUnifiedMemory else { return }
+        let grid = try XCTUnwrap(RenderTileGrid(width: 256, height: 128, edge: 128))
+        let budget = MarkerSurfaceBudget(limit: 16 * 1024 * 1024)
+        let incremental = try XCTUnwrap(LiveStrokeRenderer(grid: grid, budget: budget, storageMode: .shared))
+        let reference = try XCTUnwrap(LiveStrokeRenderer(grid: grid, budget: budget, storageMode: .shared))
+        let a = try XCTUnwrap(LiveStrokePoint(x: 15, y: 30, radius: 5))
+        let b = try XCTUnwrap(LiveStrokePoint(x: 140, y: 30, radius: 5))
+        let c = try XCTUnwrap(LiveStrokePoint(x: 180, y: 30, radius: 8))
+        let d = try XCTUnwrap(LiveStrokePoint(x: 140, y: 75, radius: 6))
+        let left = RenderTile(x: 0, y: 0), right = RenderTile(x: 1, y: 0)
+
+        func bytes(_ renderer: LiveStrokeRenderer, key: RenderTile) throws -> [UInt8] {
+            let coverage = try XCTUnwrap(renderer.coverage(for: key))
+            let texture = coverage.texture
+            var result = [UInt8](repeating: 0, count: texture.width * texture.height)
+            result.withUnsafeMutableBytes { raw in
+                texture.getBytes(raw.baseAddress!, bytesPerRow: texture.width,
+                                 from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+            }
+            return result
+        }
+        _ = try await incremental.update(appending: [a], tail: [b, c])
+        _ = try await incremental.update(appending: [b], tail: [c])
+        let first = try bytes(incremental, key: right)
+        XCTAssertGreaterThan(first[30 * 128 + 50], 200)
+        let submissions = incremental.submissions
+        let unchanged = try await incremental.update(appending: [], tail: [c])
+        XCTAssertTrue(unchanged.isEmpty)
+        XCTAssertEqual(incremental.submissions, submissions)
+        let unchangedLeft = try XCTUnwrap(incremental.coverage(for: left))
+        let changed = try await incremental.update(appending: [], tail: [d])
+        XCTAssertEqual(changed, [right])
+        XCTAssertTrue(unchangedLeft.texture === incremental.coverage(for: left)?.texture)
+        let second = try bytes(incremental, key: right)
+        XCTAssertEqual(second[30 * 128 + 50], 0, "ancienne queue effacée")
+        XCTAssertGreaterThan(second[65 * 128 + 12], 200)
+        _ = try await reference.update(appending: [a, b], tail: [d])
+        for key in [left, right] {
+            let expected = try bytes(reference, key: key)
+            let actual = try bytes(incremental, key: key)
+            XCTAssertEqual(actual, expected)
+        }
+        let beforeRemoval = incremental.submissions
+        _ = try await incremental.update(appending: [], tail: [])
+        XCTAssertEqual(incremental.submissions, beforeRemoval, "réafficher le préfixe sans GPU")
+        let remaining = try bytes(incremental, key: right)
+        XCTAssertEqual(remaining[65 * 128 + 12], 0)
+        incremental.reset()
+        XCTAssertNil(incremental.coverage(for: right))
+        XCTAssertEqual(incremental.settledCount, 0)
+        #else
+        // Le contrat de planification est couvert sur simulateur par le
+        // test ci-dessus ; les pixels Metal 4 nécessitent un appareil.
+        XCTAssertEqual(MemoryLayout<LiveStrokeSegment>.stride, 32)
+        #endif
+    }
+
+    @MainActor
     func testM06PoolDoesNotRecycleLiveBufferAndReusesReleasedStorage() throws {
         #if targetEnvironment(simulator)
         let budget = MarkerSurfaceBudget(limit: 100)

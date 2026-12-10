@@ -152,3 +152,27 @@ layerOne = nil
 require(layerBudget.canAcquire(1), "M08 release layer slot")
 withExtendedLifetime(layerTwo) {}
 print("PASS: M08 headroom and surface count")
+
+let liveGrid = RenderTileGrid(width: 512, height: 128, edge: 128)!
+var live = LiveStrokePlan(grid: liveGrid)
+let p0 = LiveStrokePoint(x: 20, y: 30, radius: 3)!
+let p1 = LiveStrokePoint(x: 35, y: 30, radius: 3)!
+let p2 = LiveStrokePoint(x: 160, y: 30, radius: 3)!
+let p3 = LiveStrokePoint(x: 170, y: 35, radius: 4)!
+let p4 = LiveStrokePoint(x: 170, y: 60, radius: 4)!
+require(MemoryLayout<LiveStrokeSegment>.stride == 32, "live shader ABI")
+let l0 = live.update(appending: [], tail: [p0])!
+require(l0.count == 1 && l0[0].append.isEmpty && l0[0].tail.count == 1, "initial dot")
+require(live.update(appending: [], tail: [p0])!.isEmpty, "no stationary work")
+let l1 = live.update(appending: [p0, p1], tail: [p2])!
+require(l1.count == 2 && l1[0].append.count == 2 && l1[1].append.isEmpty, "prefix once across tile boundary")
+let l2 = live.update(appending: [p2], tail: [p3])!
+require(l2.count == 2 && l2.allSatisfy { $0.append.count == 1 }, "only newly settled segment")
+let l3 = live.update(appending: [], tail: [p4])!
+require(l3.count == 1 && l3[0].tile == RenderTile(x: 1, y: 0) && l3[0].append.isEmpty, "tail only")
+let l4 = live.update(appending: [], tail: [])!
+require(l4.count == 1 && l4[0].tail.isEmpty && l4[0].append.isEmpty, "remove obsolete tail")
+require(live.settledCount == 3 && live.lastStable == p2, "prefix retained")
+require(live.update(appending: [], tail: Array(repeating: p0, count: 65)) == nil && live.settledCount == 3, "refusal atomic")
+require(LiveStrokePoint(x: .infinity, y: 0, radius: 1) == nil, "invalid geometry")
+print("PASS: RTI-02 sparse live-stroke prefix and replaceable tail")
