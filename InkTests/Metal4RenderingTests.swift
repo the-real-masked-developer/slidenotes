@@ -6,6 +6,19 @@ import UIKit
 
 final class Metal4RenderingTests: XCTestCase {
     @MainActor
+    func testRTI02LiveDrawableCrop() throws {
+        let grid = try XCTUnwrap(RenderTileGrid(width: 2048, height: 2048, edge: 256))
+        let crop = try XCTUnwrap(LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3)], grid: grid, previous: nil))
+        XCTAssertEqual(crop, CGRect(x: 256, y: 512, width: 768, height: 768))
+        XCTAssertEqual(LiveStrokePresentationCrop.rect(for: [.init(x: 3, y: 3)], grid: grid, previous: crop), crop)
+        let expanded = try XCTUnwrap(LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3), .init(x: 7, y: 3)], grid: grid, previous: crop))
+        XCTAssertTrue(expanded.contains(crop))
+        XCTAssertEqual(expanded.maxX, 2048)
+        XCTAssertEqual(LiveStrokePresentationCrop.rect(for: [], grid: grid, previous: expanded), expanded)
+        XCTAssertNil(LiveStrokePresentationCrop.rect(for: [.init(x: -1, y: 0)], grid: grid, previous: expanded))
+    }
+
+    @MainActor
     func testRTI03InkTilePlanExactChanges() throws {
         let a = UUID(), b = UUID(), c = UUID()
         let left = RenderTile(x: -1, y: 0), right = RenderTile(x: 0, y: 0)

@@ -215,3 +215,15 @@ require(InkTileCachePlan.diff(previous: inkPrior, next: [inkTileA: []], sameScen
 require(InkTileCachePlan.diff(previous: inkPrior, next: [inkTileA: Array(repeating: inkLayerA, count: 1025)],
     sameScene: true) == nil, "RTI03 bounded tile layers")
 print("PASS: RTI-03 exact tile append, replacement, scene invalidation and eviction")
+
+let cropGrid = RenderTileGrid(width: 2048, height: 2048, edge: 256)!
+let crop0 = LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3)], grid: cropGrid, previous: nil)!
+require(crop0 == CGRect(x: 256, y: 512, width: 768, height: 768), "RTI02 crop only nearby tiles")
+require(LiveStrokePresentationCrop.rect(for: [.init(x: 3, y: 3)], grid: cropGrid, previous: crop0) == crop0,
+        "RTI02 no drawable resize within margin")
+let crop1 = LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3), .init(x: 7, y: 3)], grid: cropGrid, previous: crop0)!
+require(crop1.maxX == 2048 && crop1.contains(crop0), "RTI02 crop expands without shrinking")
+require(LiveStrokePresentationCrop.rect(for: [], grid: cropGrid, previous: crop1) == crop1, "RTI02 clear existing layer")
+require(LiveStrokePresentationCrop.rect(for: [.init(x: -1, y: 0)], grid: cropGrid, previous: crop1) == nil,
+        "RTI02 reject invalid crop")
+print("PASS: RTI-02 viewport presentation crop")

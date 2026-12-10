@@ -18,7 +18,11 @@ struct MetalLiveStrokeHost: UIViewRepresentable {
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 private final class LiveStrokeSurfaceView: UIView {
-    let surface = CAMetalLayer()
+    private struct Placement {
+        let surface: CAMetalLayer
+        let normalized: CGRect
+    }
+    private var placements: [Placement] = []
     var attachmentChanged: (() -> Void)?
 
     override init(frame: CGRect) {
@@ -27,17 +31,39 @@ private final class LiveStrokeSurfaceView: UIView {
         isOpaque = false
         clipsToBounds = true
         isUserInteractionEnabled = false
-        surface.isOpaque = false
-        surface.opacity = 0
-        layer.addSublayer(surface)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    func install(_ surface: CAMetalLayer, rect: CGRect, viewport: CGRect) {
+        let normalized = CGRect(x: rect.minX / viewport.width, y: rect.minY / viewport.height,
+                                width: rect.width / viewport.width, height: rect.height / viewport.height)
+        let placement = Placement(surface: surface, normalized: normalized)
+        placements.append(placement)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.addSublayer(surface)
+        place(placement)
+        CATransaction.commit()
+    }
+
+    func remove(_ surface: CAMetalLayer) {
+        placements.removeAll { $0.surface === surface }
+        surface.removeFromSuperlayer()
+    }
+
+    private func place(_ placement: Placement) {
+        let r = placement.normalized
+        placement.surface.frame = CGRect(x: bounds.minX + r.minX * bounds.width,
+                                         y: bounds.minY + r.minY * bounds.height,
+                                         width: r.width * bounds.width,
+                                         height: r.height * bounds.height)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        surface.frame = bounds
+        for placement in placements { place(placement) }
         CATransaction.commit()
     }
 
@@ -57,6 +83,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     let pixelScale: CGFloat
     private let originalBounds: CGRect
     private let originalZoom: CGFloat
+    private let originalWindowOrigin: CGPoint
     private let wasComposite: Bool
     private weak var coordinateView: UIView?
     private weak var source: PageMarkerSource?
@@ -64,10 +91,22 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private let renderer: LiveStrokeRenderer
     private let view: LiveStrokeSurfaceView
     private let color: SIMD4<Float>
-    private var reservation: MetalAnnotationResources.DrawableLease?
+    @MainActor
+    private final class DrawableSurface {
+        let layer: CAMetalLayer
+        let crop: CGRect
+        let lease: MetalAnnotationResources.DrawableLease
+        var gate = RenderPresentationGate()
+        init(layer: CAMetalLayer, crop: CGRect, lease: MetalAnnotationResources.DrawableLease) {
+            self.layer = layer
+            self.crop = crop
+            self.lease = lease
+        }
+    }
+    private var activeSurface: DrawableSurface?
+    private var pendingSurface: DrawableSurface?
     private var feed = LiveStrokeFeed()
     private var worker: Task<Void, Never>?
-    private var gate = RenderPresentationGate()
     private var stopped = false
     private var attached = false
     private var observers: [AnyCancellable] = []
@@ -92,39 +131,32 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         let x = floor(visible.minX * scale), y = floor(visible.minY * scale)
         let w = ceil(visible.maxX * scale) - x, h = ceil(visible.maxY * scale) - y
         guard x.isFinite, y.isFinite, w.isFinite, h.isFinite,
-              w >= 1, h >= 1, w <= 4096, h <= 4096, w * h <= 8_000_000,
+              w >= 1, h >= 1, w <= 4096, h <= 4096,
               let grid = RenderTileGrid(width: Int(w), height: Int(h), edge: 256) else { return nil }
         let rect = CGRect(x: x / scale, y: y / scale, width: w / scale, height: h / scale)
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         guard color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
                 .getRed(&red, green: &green, blue: &blue, alpha: &alpha),
               [red, green, blue, alpha].allSatisfy({ $0.isFinite && (0...1).contains($0) }),
-              let lease = MetalAnnotationResources.shared.reserveDrawables(width: grid.width, height: grid.height),
               let renderer = LiveStrokeRenderer(grid: grid) else { return nil }
         self.viewport = rect
         pixelScale = scale
         originalBounds = logical
         originalZoom = target.zoom
-        wasComposite = target.markerSource.needsComposite
+        originalWindowOrigin = target.coordinateView.convert(CGPoint.zero, to: window)
+        let composite = target.markerSource.needsComposite
+        wasComposite = composite
         coordinateView = target.coordinateView
         source = target.markerSource
         self.compositor = compositor
         self.renderer = renderer
         self.color = SIMD4(Float(red), Float(green), Float(blue), Float(alpha))
-        reservation = lease
         self.onReady = onReady
         self.onFailure = onFailure
         let placement = target.coordinateView.convert(rect, to: parent)
-        view = LiveStrokeSurfaceView(frame: wasComposite ? CGRect(origin: .zero, size: rect.size) : placement)
-        view.surface.device = compositor.device
-        view.surface.pixelFormat = .bgra8Unorm
-        view.surface.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        view.surface.framebufferOnly = true
-        view.surface.maximumDrawableCount = 2
-        view.surface.allowsNextDrawableTimeout = true
-        view.surface.drawableSize = CGSize(width: grid.width, height: grid.height)
+        view = LiveStrokeSurfaceView(frame: composite ? CGRect(origin: .zero, size: rect.size) : placement)
         view.attachmentChanged = { [weak self] in self?.attachmentChanged() }
-        if wasComposite {
+        if composite {
             target.markerSource.setLiveMetalPreview(.init(view: view, rect: rect))
         } else {
             view.layer.zPosition = 11.5
@@ -155,8 +187,11 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         // conserver aucun aperçu calculé dans un ancien repère.
         let physical = target.coordinateView.convert(CGRect(x: 0, y: 0, width: 1, height: 1), to: nil)
         guard let window = target.coordinateView.window else { return false }
+        let origin = target.coordinateView.convert(CGPoint.zero, to: window)
         return abs(physical.width * window.screen.scale - pixelScale) < 0.01 &&
-               abs(physical.height * window.screen.scale - pixelScale) < 0.01
+               abs(physical.height * window.screen.scale - pixelScale) < 0.01 &&
+               abs(origin.x - originalWindowOrigin.x) < 0.5 &&
+               abs(origin.y - originalWindowOrigin.y) < 0.5
     }
 
     func offer(appending points: [LiveStrokePoint], tail: [LiveStrokePoint]) -> Bool {
@@ -170,7 +205,6 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        gate.invalidate()
         worker?.cancel()
         feed.reset()
         renderer.reset()
@@ -178,13 +212,22 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         view.attachmentChanged = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.surface.opacity = 0
-        view.removeFromSuperview()
-        if wasComposite, source?.liveMetalPreview?.view === view {
-            source?.setLiveMetalPreview(nil)
+        if let activeSurface {
+            activeSurface.layer.opacity = 0
+            view.remove(activeSurface.layer)
+        }
+        if let pendingSurface {
+            pendingSurface.layer.opacity = 0
+            view.remove(pendingSurface.layer)
+        }
+        activeSurface = nil
+        pendingSurface = nil
+        if wasComposite {
+            if source?.liveMetalPreview?.view === view { source?.setLiveMetalPreview(nil) }
+        } else {
+            view.removeFromSuperview()
         }
         CATransaction.commit()
-        reservation = nil
     }
 
     private func fail() {
@@ -234,44 +277,83 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         let drawableLane = RenderEnergyScheduler.drawableAdmission
         let permit = try await drawableLane.acquire(.interactive)
         defer { drawableLane.release(permit) }
-        let lease = reservation
-        defer { withExtendedLifetime(lease) {} }
         try Task.checkCancellation()
         guard !stopped, view.window != nil, drawableLane.maySubmit(permit),
               RenderEnergyEnvironment.shared.profile.allowed else { throw MetalAnnotationCompositor.Failure.obsolete }
+        let keys = renderer.visibleTiles
+        let existing = pendingSurface ?? activeSurface
+        guard let crop = LiveStrokePresentationCrop.rect(for: keys, grid: renderer.grid,
+                                                        previous: existing?.crop) else {
+            if keys.isEmpty { return }
+            throw MetalAnnotationCompositor.Failure.encoding
+        }
+        let target: DrawableSurface
+        if let existing, existing.crop == crop {
+            target = existing
+        } else {
+            // Garder le drawable ancien visible jusqu'au double reçu du
+            // nouveau. Au plus deux surfaces ; un refus revient à PencilKit.
+            if let pendingSurface { view.remove(pendingSurface.layer) }
+            pendingSurface = nil
+            guard let lease = MetalAnnotationResources.shared.reserveDrawables(
+                width: Int(crop.width), height: Int(crop.height)) else {
+                throw MetalAnnotationCompositor.Failure.unavailable
+            }
+            let layer = CAMetalLayer()
+            layer.device = compositor.device
+            layer.pixelFormat = .bgra8Unorm
+            layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+            layer.framebufferOnly = true
+            layer.isOpaque = false
+            layer.maximumDrawableCount = 2
+            layer.allowsNextDrawableTimeout = true
+            layer.drawableSize = crop.size
+            layer.opacity = 0
+            target = DrawableSurface(layer: layer, crop: crop, lease: lease)
+            pendingSurface = target
+            view.install(layer, rect: crop, viewport: renderer.grid.extent)
+        }
+        // Le lease de la surface (même annulée) survit au feedback GPU.
+        defer { withExtendedLifetime(target) {} }
         var items: [MetalAnnotationCompositor.Item] = []
-        for key in renderer.visibleTiles {
+        for key in keys {
             guard let rect = renderer.grid.rect(for: key),
                   let coverage = renderer.coverage(for: key),
                   let resource = coverage.inkLayer(color: color) else { throw MetalAnnotationCompositor.Failure.encoding }
-            items.append(.init(resource: resource, rect: rect))
+            items.append(.init(resource: resource,
+                               rect: rect.offsetBy(dx: -crop.minX, dy: -crop.minY)))
         }
-        let id = gate.token
-        try await compositor.present(layer: view.surface,
-            size: CGSize(width: renderer.grid.width, height: renderer.grid.height),
+        let id = target.gate.token
+        try await compositor.present(layer: target.layer, size: crop.size,
             clear: MTLClearColorMake(0, 0, 0, 0), items: items,
             priority: .interactive, liveColor: color,
-            stillCurrent: { !self.stopped && self.view.window != nil && self.gate.token == id &&
+            stillCurrent: { !self.stopped && self.view.window != nil &&
+                (self.pendingSurface === target || self.activeSurface === target) &&
                 self.source?.needsComposite == self.wasComposite && drawableLane.maySubmit(permit) },
-            presented: { [weak self] in
+            presented: { [weak self, weak target] in
                 Task { @MainActor in
-                    guard let self, !self.stopped, self.gate.token == id else { return }
-                    self.gate.completedDrawable(id)
-                    self.revealIfReady()
+                    guard let self, let target, !self.stopped, target.gate.token == id else { return }
+                    target.gate.completedDrawable(id)
+                    self.revealIfReady(target)
                 }
             })
-        guard !stopped, gate.token == id else { return }
-        gate.completedGPU(id)
-        revealIfReady()
+        guard !stopped, target.gate.token == id else { return }
+        target.gate.completedGPU(id)
+        revealIfReady(target)
     }
 
-    private func revealIfReady() {
-        guard !stopped, !ready, gate.isReady, view.window != nil else { return }
-        ready = true
+    private func revealIfReady(_ target: DrawableSurface) {
+        guard !stopped, pendingSurface === target, target.gate.isReady, view.window != nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.surface.opacity = 1
-        onReady()
+        target.layer.opacity = 1
+        if let activeSurface { view.remove(activeSurface.layer) }
+        activeSurface = target
+        pendingSurface = nil
+        if !ready {
+            ready = true
+            onReady()
+        }
         CATransaction.commit()
     }
 }

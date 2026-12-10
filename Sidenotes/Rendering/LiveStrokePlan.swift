@@ -177,3 +177,23 @@ struct LiveStrokeFeed: Sendable {
         inFlight = nil
     }
 }
+
+
+/// Présentation limitée au trait, dans le repère pixel fixe du viewport.
+/// Une marge d'une tuile évite les réallocations à chaque franchissement
+/// de frontière. Ne rétrécit pas pendant le geste (pas de flash de resize).
+enum LiveStrokePresentationCrop {
+    static func rect(for tiles: [RenderTile], grid: RenderTileGrid,
+                     previous: CGRect?) -> CGRect? {
+        var needed = CGRect.null
+        for key in tiles {
+            guard let rect = grid.rect(for: key) else { return nil }
+            needed = needed.union(rect)
+        }
+        if needed.isNull { return previous }
+        if let previous, previous.contains(needed) { return previous }
+        let edge = CGFloat(grid.edge)
+        let expanded = needed.insetBy(dx: -edge, dy: -edge).intersection(grid.extent)
+        return previous.map { $0.union(expanded) } ?? expanded
+    }
+}

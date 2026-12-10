@@ -303,7 +303,6 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     private func offerMetal(_ session: any LiveInkPreviewSession) -> Bool {
         guard let target, session.offeredCount <= settled.count else { return false }
-        let origin = target.viewport?.origin ?? .zero
         // La session fixe sa propre origine et échelle pixel ; la conversion
         // ci-dessous se fait dans le repère logique réel, sans arrondi UIKit.
         #if !targetEnvironment(simulator)
@@ -322,7 +321,6 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             return session.offer(appending: delta, tail: provisional)
         }
         #endif
-        _ = origin
         return false
     }
 
@@ -547,7 +545,6 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         // Le même commit PencilKit qu'en Normal protège les exports, la
         // gomme, le gribouillage, les pointillés et la synchronisation.
         if let final { present(final) }
-        stopMetalPreview()
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil
@@ -558,6 +555,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let final { onFinish?(final, dest.ink, shape) }
+        stopMetalPreview()
         dest.markerSource.setActive(nil)
         dest.markerSource.setPreviewInk(nil)
         dest.markerSource.setLiveGestureActive(false)
