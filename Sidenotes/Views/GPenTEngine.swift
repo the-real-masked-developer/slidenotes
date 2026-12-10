@@ -10,6 +10,7 @@ protocol LiveInkPreviewSession: AnyObject {
     var ready: Bool { get }
     var offeredCount: Int { get }
     func offer(appending points: [LiveStrokePoint], tail: [LiveStrokePoint]) -> Bool
+    func freezeForHandoff()
     func stop()
 }
 
@@ -45,6 +46,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     var configuration: (() -> Configuration?)?
     var destination: ((UITouch) -> Destination?)?
     var onFinish: ((PKStroke, PKCanvasView, Bool) -> Void)?
+    /// Le propriétaire de la page peut conserver un aperçu GPU déjà
+    /// présenté jusqu'au reçu de rendu du dessin canonique natif.
+    var onFinishMetal: ((PKStroke, PKCanvasView, Bool, any LiveInkPreviewSession) -> Bool)?
 
     private struct Sample {
         let point: CGPoint
@@ -324,13 +328,19 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         return false
     }
 
+    static func permitsMetalPreview(experimentalMetal: Bool, settingEnabled: Bool,
+                                    nib: GPenTMath.Nib, inkType: PKInk.InkType,
+                                    straight: Bool, alpha: CGFloat) -> Bool {
+        experimentalMetal && settingEnabled && nib != .marker && !straight &&
+            (inkType == .monoline || inkType == .pen) && alpha.isFinite && alpha >= 0.9
+    }
+
     private func beginMetalPreview(_ c: Configuration, target: Destination) {
         #if !targetEnvironment(simulator)
         if #available(iOS 26.0, macCatalyst 26.0, *),
-           target.markerSource.experimentalMetal,
-           UserDefaults.standard.bool(forKey: "render.metal4.experimental"),
-           c.nib != .marker, !c.straight,
-           c.color.cgColor.alpha >= 0.9 {
+           Self.permitsMetalPreview(experimentalMetal: target.markerSource.experimentalMetal,
+              settingEnabled: UserDefaults.standard.bool(forKey: "render.metal4.experimental"),
+              nib: c.nib, inkType: c.inkType, straight: c.straight, alpha: c.color.cgColor.alpha) {
             // Les mines GPen T opaques partagent les mêmes positions et
             // largeurs optiques ; le surligneur conserve son blend RTI-04.
             metalPreview = MetalLiveStrokePreview(target: target, color: c.color,
@@ -541,10 +551,12 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         }
         let shape = snapped != nil
         let final = currentStroke()
-        // Restaurer le chemin final canonique avant de retirer le calque.
-        // Le même commit PencilKit qu'en Normal protège les exports, la
-        // gomme, le gribouillage, les pointillés et la synchronisation.
-        if let final { present(final) }
+        // Un aperçu déjà présenté sur une page native peut rester au
+        // dessus du trait jusqu'au reçu PencilKit. Les pages composées
+        // gardent le handoff raster canonique de référence.
+        let handoff = final != nil && !shape && !dest.markerSource.needsComposite &&
+            metalPreview?.ready == true && onFinishMetal != nil
+        if !handoff, let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil
@@ -554,8 +566,16 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         strokePointPrefix.reset()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let final { onFinish?(final, dest.ink, shape) }
-        stopMetalPreview()
+        if let final {
+            if handoff, let session = metalPreview, let finish = onFinishMetal {
+                metalPreview = nil
+                session.freezeForHandoff()
+                if !finish(final, dest.ink, shape, session) { session.stop() }
+            } else {
+                onFinish?(final, dest.ink, shape)
+                stopMetalPreview()
+            }
+        } else { stopMetalPreview() }
         dest.markerSource.setActive(nil)
         dest.markerSource.setPreviewInk(nil)
         dest.markerSource.setLiveGestureActive(false)

@@ -108,6 +108,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private var feed = LiveStrokeFeed()
     private var worker: Task<Void, Never>?
     private var stopped = false
+    private var frozen = false
     private var attached = false
     private var observers: [AnyCancellable] = []
     private let onReady: () -> Void
@@ -177,7 +178,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     }
 
     func matches(target: GPenTEngine.Destination) -> Bool {
-        guard !stopped, coordinateView === target.coordinateView,
+        guard !stopped, !frozen, coordinateView === target.coordinateView,
               source === target.markerSource, target.markerSource.needsComposite == wasComposite,
               target.coordinateView.bounds == originalBounds,
               target.zoom == originalZoom, target.coordinateView.window != nil,
@@ -195,11 +196,23 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     }
 
     func offer(appending points: [LiveStrokePoint], tail: [LiveStrokePoint]) -> Bool {
-        guard !stopped, offeredCount <= Int.max - points.count,
+        guard !stopped, !frozen, offeredCount <= Int.max - points.count,
               feed.offer(appending: points, tail: tail) else { return false }
         offeredCount += points.count
         startIfNeeded()
         return true
+    }
+
+    func freezeForHandoff() {
+        guard !stopped, !frozen else { return }
+        frozen = true
+        worker?.cancel()
+        feed.reset()
+        renderer.reset()
+        // Aucun calcul ne doit survivre au contact. Ne conserver que le
+        // drawable déjà présenté ; le PageCell possède le reçu final.
+        if let pendingSurface { view.remove(pendingSurface.layer) }
+        pendingSurface = nil
     }
 
     func stop() {
@@ -232,8 +245,9 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
 
     private func fail() {
         guard !stopped else { return }
-        // Le moteur restaure le trait entier par le chemin historique.
-        onFailure()
+        // Après la levée le modèle a déjà reçu le trait canonique ; ne
+        // jamais rappeler le moteur pour un autre contact.
+        if !frozen { onFailure() }
         stop()
     }
 
@@ -247,27 +261,27 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     }
 
     private func startIfNeeded() {
-        guard !stopped, worker == nil, feed.hasWork, view.window != nil else { return }
+        guard !stopped, !frozen, worker == nil, feed.hasWork, view.window != nil else { return }
         worker = Task(priority: .userInitiated) { [weak self] in await self?.drain() }
     }
 
     private func drain() async {
         defer { worker = nil; startIfNeeded() }
-        while !stopped, !Task.isCancelled, let batch = feed.begin() {
+        while !stopped, !frozen, !Task.isCancelled, let batch = feed.begin() {
             do {
                 guard view.window != nil, source?.needsComposite == wasComposite else {
                     throw MetalAnnotationCompositor.Failure.obsolete
                 }
                 let changed = try await renderer.update(appending: batch.settled, tail: batch.tail)
                 try Task.checkCancellation()
-                guard !stopped else { return }
+                guard !stopped, !frozen else { return }
                 if !changed.isEmpty {
                     try await present()
                 }
                 guard feed.complete(batch, succeeded: true) else { throw MetalAnnotationCompositor.Failure.obsolete }
             } catch {
                 _ = feed.complete(batch, succeeded: false)
-                if !stopped { fail() }
+                if !stopped, !frozen { fail() }
                 return
             }
         }
@@ -278,7 +292,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         let permit = try await drawableLane.acquire(.interactive)
         defer { drawableLane.release(permit) }
         try Task.checkCancellation()
-        guard !stopped, view.window != nil, drawableLane.maySubmit(permit),
+        guard !stopped, !frozen, view.window != nil, drawableLane.maySubmit(permit),
               RenderEnergyEnvironment.shared.profile.allowed else { throw MetalAnnotationCompositor.Failure.obsolete }
         let keys = renderer.visibleTiles
         let existing = pendingSurface ?? activeSurface
@@ -327,23 +341,23 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         try await compositor.present(layer: target.layer, size: crop.size,
             clear: MTLClearColorMake(0, 0, 0, 0), items: items,
             priority: .interactive, liveColor: color,
-            stillCurrent: { !self.stopped && self.view.window != nil &&
+            stillCurrent: { !self.stopped && !self.frozen && self.view.window != nil &&
                 (self.pendingSurface === target || self.activeSurface === target) &&
                 self.source?.needsComposite == self.wasComposite && drawableLane.maySubmit(permit) },
             presented: { [weak self, weak target] in
                 Task { @MainActor in
-                    guard let self, let target, !self.stopped, target.gate.token == id else { return }
+                    guard let self, let target, !self.stopped, !self.frozen, target.gate.token == id else { return }
                     target.gate.completedDrawable(id)
                     self.revealIfReady(target)
                 }
             })
-        guard !stopped, target.gate.token == id else { return }
+        guard !stopped, !frozen, target.gate.token == id else { return }
         target.gate.completedGPU(id)
         revealIfReady(target)
     }
 
     private func revealIfReady(_ target: DrawableSurface) {
-        guard !stopped, pendingSurface === target, target.gate.isReady, view.window != nil else { return }
+        guard !stopped, !frozen, pendingSurface === target, target.gate.isReady, view.window != nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         target.layer.opacity = 1

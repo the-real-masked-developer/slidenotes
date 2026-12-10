@@ -42,6 +42,13 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     // Le raster composé reste visible jusqu'au signal de fin de rendu natif.
     // Si UIKit ne rend pas une toile transparente, le chemin composé reste sûr.
     private var pendingNativeInk: PKDrawing?
+    private struct LiveHandoff {
+        let id: UUID
+        let expected: PKDrawing
+        let session: any LiveInkPreviewSession
+    }
+    private var pendingLiveHandoff: LiveHandoff?
+    private var liveHandoffDeadline: Task<Void, Never>?
     var appliedInkRevision: String?
     var toolConfigured = false
     var isPreparingNativeInk: Bool { pendingNativeInk != nil }
@@ -135,6 +142,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Avec des marques, le même host dessine contenu, encre, images et fusion.
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
+        if composite { cancelLiveHandoff() }
         let hideInk = composite && !isPreparingNativeInk
         let alpha: CGFloat = composite ? 0 : 1
         if frontHost.view.isHidden != composite { frontHost.view.isHidden = composite }
@@ -178,8 +186,50 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         ink.setNeedsDisplay()
     }
 
+    /// Le rendu natif exact doit être prêt avant de libérer l'aperçu GPU.
+    /// Une échéance de sécurité unique évite de conserver un drawable
+    /// indéfiniment si PencilKit ne notifie pas (page masquée, interruption).
+    func holdLiveHandoff(_ session: any LiveInkPreviewSession, expected: PKDrawing) -> Bool {
+        guard session.ready, !markerSource.needsComposite, window != nil else { return false }
+        cancelLiveHandoff()
+        let id = UUID()
+        pendingLiveHandoff = LiveHandoff(id: id, expected: expected, session: session)
+        liveHandoffDeadline = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) }
+            catch { return }
+            guard let self, self.pendingLiveHandoff?.id == id else { return }
+            self.cancelLiveHandoff()
+        }
+        return true
+    }
+
+    func cancelLiveHandoff() {
+        liveHandoffDeadline?.cancel()
+        liveHandoffDeadline = nil
+        let previous = pendingLiveHandoff
+        pendingLiveHandoff = nil
+        previous?.session.stop()
+    }
+
+    func invalidateLiveHandoff(ifDifferentFrom drawing: PKDrawing) {
+        if let pendingLiveHandoff, !EditorInkEquality.same(pendingLiveHandoff.expected, drawing) {
+            cancelLiveHandoff()
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { cancelLiveHandoff() }
+    }
+
     func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
-        guard canvasView === ink, let expected = pendingNativeInk else { return }
+        guard canvasView === ink else { return }
+        if let pendingLiveHandoff,
+           EditorInkEquality.same(ink.drawing, pendingLiveHandoff.expected),
+           let model, EditorInkEquality.same(model.inks[pageID] ?? PKDrawing(), pendingLiveHandoff.expected) {
+            cancelLiveHandoff()
+        }
+        guard let expected = pendingNativeInk else { return }
         guard let model, model.tool != .eraser, model.inkGestureActive?() != true,
               markerSource.erasure == nil, markerSource.previewRaster == nil,
               markerSource.active.isEmpty,
@@ -197,6 +247,10 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Place la page à l'échelle `zoom` : le repère logique a la même transformation
     /// que le contenu, et la toile native conserve sa résolution au zoom.
     func place(frame f: CGRect, pageSize: CGSize, zoom: CGFloat) {
+        if pendingLiveHandoff != nil,
+           (frame != f || coordinateView.bounds.size != pageSize || coordinateView.transform.a != zoom) {
+            cancelLiveHandoff()
+        }
         if frame != f {
             frame = f
             layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: f.size)).cgPath

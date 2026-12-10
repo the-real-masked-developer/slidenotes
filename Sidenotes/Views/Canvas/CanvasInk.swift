@@ -28,6 +28,7 @@ extension NotebookCanvas.Coordinator {
     func show(_ d: PKDrawing, on ink: PageInkView, holdingObjectErase: Bool = false, forceNative: Bool = false) {
         guard let cell = cells[ink.pageID] else { return }
         cell.invalidateNativeHandoff(ifDifferentFrom: d)
+        cell.invalidateLiveHandoff(ifDifferentFrom: d)
         cell.markerSource.setDrawing(d, holdingObjectErase: holdingObjectErase)
         let composite = cell.markerSource.needsComposite
         // Une toile native en préparation reste hors affichage, mais ne doit
@@ -110,6 +111,7 @@ extension NotebookCanvas.Coordinator {
     func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
         guard !baking, scroll?.isZooming != true, abs((scroll?.zoomScale ?? 1) - 1) < 0.0001 else { return nil }
         for cell in cells.values where cell.bounds.contains(touch.preciseLocation(in: cell)) {
+            cell.cancelLiveHandoff()
             return .init(ink: cell.ink, coordinateView: cell.coordinateView, preview: cell.capture,
                          zoom: max(zoom, 0.01), markerSource: cell.markerSource,
                          viewport: scroll.map { $0.convert($0.bounds, to: cell.coordinateView).intersection(cell.coordinateView.bounds) })
@@ -118,13 +120,15 @@ extension NotebookCanvas.Coordinator {
     }
 
     /// Trait du moteur maison terminé : gribouillage = effacer, pointillés, puis ajout à la page (un seul « annuler »).
-    func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView, isShape: Bool = false) {
-        guard let ink = canvas as? PageInkView else { return }
+    @discardableResult
+    func finishLive(_ stroke: PKStroke, on canvas: PKCanvasView, isShape: Bool = false,
+                    metalHandoff: (any LiveInkPreviewSession)? = nil) -> Bool {
+        guard let ink = canvas as? PageInkView else { return false }
         let current = model.inks[ink.pageID] ?? ink.drawing
         if !isShape, model.tool == .pen, let erased = Scribble.erase(with: stroke, in: current) {
             apply(erased, to: ink)                       // gribouiller sur un trait l'efface
             model.toast = "Effacé par gribouillage · « Annuler » pour revenir"
-            return
+            return false
         }
         var strokes = [stroke]
         if model.dashed, model.tool == .pen { strokes = DashMaker.dashes(from: strokes[0]) }
@@ -133,7 +137,14 @@ extension NotebookCanvas.Coordinator {
         if let data = try? PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation()) { strokes = data.strokes }
         var d = current                                       // le modèle fait foi
         d.strokes.append(contentsOf: strokes)
+        // Le trait pointillé ou une transformation ne correspond pas à
+        // l'aperçu continu : ne jamais maintenir le calque dans ces cas.
+        let retained: Bool
+        if !isShape, !model.dashed, let metalHandoff, let cell = cells[ink.pageID] {
+            retained = cell.holdLiveHandoff(metalHandoff, expected: d)
+        } else { retained = false }
         apply(d, to: ink)
+        return retained
     }
 
     /// Nouvelle encre complète de la page : affichée (écriture / surligneurs) et enregistrée.

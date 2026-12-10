@@ -6,6 +6,26 @@ import UIKit
 
 final class Metal4RenderingTests: XCTestCase {
     @MainActor
+    func testRTI02MetalLivePreviewEligibility() {
+        func allowed(_ metal: Bool, _ setting: Bool, _ nib: GPenTMath.Nib = .ball,
+                     _ type: PKInk.InkType = .monoline, _ straight: Bool = false,
+                     _ alpha: CGFloat = 1) -> Bool {
+            GPenTEngine.permitsMetalPreview(experimentalMetal: metal, settingEnabled: setting,
+                nib: nib, inkType: type, straight: straight, alpha: alpha)
+        }
+        XCTAssertFalse(allowed(false, false))
+        XCTAssertFalse(allowed(false, true), "matériel ou source non admissible")
+        XCTAssertFalse(allowed(true, false), "désactivation du réglage")
+        XCTAssertTrue(allowed(true, true))
+        XCTAssertTrue(allowed(true, true, .fountain, .pen))
+        XCTAssertTrue(allowed(true, true, .brush, .pen))
+        XCTAssertFalse(allowed(true, true, .marker))
+        XCTAssertFalse(allowed(true, true, .ball, .pencil))
+        XCTAssertFalse(allowed(true, true, .ball, .monoline, true))
+        XCTAssertFalse(allowed(true, true, .ball, .monoline, false, 0.4))
+    }
+
+    @MainActor
     func testRTI02LiveDrawableCrop() throws {
         let grid = try XCTUnwrap(RenderTileGrid(width: 2048, height: 2048, edge: 256))
         let crop = try XCTUnwrap(LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3)], grid: grid, previous: nil))

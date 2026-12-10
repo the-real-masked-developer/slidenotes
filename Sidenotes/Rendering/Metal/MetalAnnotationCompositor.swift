@@ -34,7 +34,10 @@ final class MetalAnnotationCompositor {
     private var coveragePipeline: (any MTLRenderPipelineState)?
 
     private init?() {
-        guard let device = Metal4FactorBackend.shared?.device,
+        // Un premier geste opaque n'a pas besoin de compiler les
+        // pipelines de facteurs de surlignage.
+        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
+              device.supportsFamily(.metal4),
               let queue = device.makeMTL4CommandQueue(),
               let command = device.makeCommandBuffer(),
               let allocator = device.makeCommandAllocator(),

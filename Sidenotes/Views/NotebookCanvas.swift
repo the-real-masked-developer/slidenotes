@@ -69,7 +69,12 @@ struct NotebookCanvas: UIViewRepresentable {
         }
         c.gpen.configuration = { [weak c] in c?.gpenConfig() }
         c.gpen.destination = { [weak c] touch in c?.gpenTarget(under: touch) }
-        c.gpen.onFinish = { [weak c] stroke, canvas, isShape in c?.finishLive(stroke, on: canvas, isShape: isShape) }
+        c.gpen.onFinish = { [weak c] stroke, canvas, isShape in
+            _ = c?.finishLive(stroke, on: canvas, isShape: isShape)
+        }
+        c.gpen.onFinishMetal = { [weak c] stroke, canvas, isShape, session in
+            c?.finishLive(stroke, on: canvas, isShape: isShape, metalHandoff: session) ?? false
+        }
         // La gomme possède le même repère que le moteur d'écriture. Elle ne
         // dépend plus d'une toile native cachée pendant le contact.
         c.eraserGesture.cancelsTouchesInView = false
