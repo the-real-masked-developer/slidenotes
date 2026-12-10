@@ -397,7 +397,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             return Self.makePoint(point: dot.point, time: max(0, dot.time - start),
                                   width: dot.width, curve: curve, ratio: ratio)
         }
-        return PKStroke(ink: PKInk(c.inkType, c.color),
+        return PKStroke(ink: PKInk(c.inkType, color: c.color),
                         path: PKStrokePath(controlPoints: points, creationDate: creationDate),
                         transform: .identity, mask: nil)
     }

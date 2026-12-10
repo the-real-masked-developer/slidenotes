@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-02 — Tracé GPU incrémental (11/12/2026)
+- Reprise demandée par l'utilisateur. Base `ed4144501aabe0eae92bb0b91d98bb65f16e8fe7` : modulaire 48409596312 et rendu 48409596451 verts, IPA 48409596435 et XCTest 48409596300 rouges sur GPenTEngine.swift:400 (label color: manquant dans PKInk). Correction ciblée ; validation exacte à refaire. Ne pas publier sur le seul contrôle isolé.
+- Objectif : accumulation GPU de la partie stabilisée, queue remplaçable, couverture analytique, admission interactive, mémoire bornée et conservation de PencilKit comme référence. En cours ; pas d'activation du nouveau rendu avant parité et validation physique.
+ 
 ## RTI-A1 — Rush to Idle, moteur graphique (09/12/2026)
 - Demande confirmée : chantier A, RTI-01 à RTI-07 ; base main `c951fb6fee63337f4e8c53c773055f9c35a45b43`. IPA/intégrité, XCTest et CI modulaire de RG-139 terminés avec succès au relevé.
 - Premier lot : RTI-01 chemin PencilKit natif si aucune composition nécessaire, garde du handoff de gomme dans PageCell, zoom sans raster opaque inutile ; RTI-02 cache du préfixe stabilisé des points PencilKit (même fabrique/calibration, queue recalculée, formes et marqueurs inchangés). Tests RTI-01/02 ajoutés, M05 et RG-136 adaptés au contrat sans perdre leur vérification de gomme et d'identité régionale. RTI-05/07 bénéficient du chemin natif lorsque possible.
