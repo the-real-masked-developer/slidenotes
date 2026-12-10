@@ -48,3 +48,14 @@ fragment half4 sidenotes_plane_fragment(SidenotesPlaneVertex in [[stage_in]],
     constexpr sampler filtering(coord::normalized, address::clamp_to_edge, filter::linear);
     return source.sample(filtering, in.uv);
 }
+
+
+// RTI-03 : coloriser la couverture stabilisée R8 dans la même passe que
+// l'encre BGRA8. La couleur d'entrée est non prémultipliée en sRGB.
+fragment half4 sidenotes_coverage_fragment(SidenotesPlaneVertex in [[stage_in]],
+                                           texture2d<half> coverage [[texture(0)]],
+                                           constant float4 &color [[buffer(0)]]) {
+    constexpr sampler filtering(coord::normalized, address::clamp_to_edge, filter::linear);
+    float alpha = float(coverage.sample(filtering, in.uv).r) * color.a;
+    return half4(half3(color.rgb * alpha), half(alpha));
+}

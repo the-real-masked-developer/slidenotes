@@ -74,6 +74,20 @@ final class Metal4RenderingTests: XCTestCase {
         let expected = pixel(try XCTUnwrap(reference.textures[left]))
         XCTAssertEqual(actual, expected)
         XCTAssertEqual(actual, [128,0,127,255])
+        // Liaison RTI-02 -> RTI-03 sans copie de la couverture ni
+        // colorisation CPU. Le cache ne reçoit que le préfixe stabilisé.
+        let grid = try XCTUnwrap(RenderTileGrid(width: edge, height: edge, edge: edge))
+        let live = try XCTUnwrap(LiveStrokeRenderer(grid: grid, budget: budget))
+        let center = try XCTUnwrap(LiveStrokePoint(x: 32, y: 32, radius: 8))
+        _ = try await live.update(appending: [center], tail: [])
+        let coverage = try XCTUnwrap(live.settledCoverage(for: right))
+        let ink = try XCTUnwrap(coverage.inkLayer(color: SIMD4(1, 0, 0, 1)))
+        XCTAssertTrue(ink.texture === coverage.texture)
+        let handoff = MetalInkTileCache.Request(scene: UUID(), layers: [right: [ink]])
+        let colored = try await rebuilt.update(handoff)
+        XCTAssertEqual(pixel(try XCTUnwrap(colored.textures[right])), [0,0,255,255])
+        live.reset()
+        XCTAssertEqual(pixel(try XCTUnwrap(colored.textures[right])), [0,0,255,255])
         let count = cache.submissions
         _ = try await cache.update(appended)
         XCTAssertEqual(cache.submissions, count)

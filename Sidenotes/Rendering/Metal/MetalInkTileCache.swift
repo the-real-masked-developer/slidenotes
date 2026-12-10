@@ -4,9 +4,9 @@ import Metal
 import CoreGraphics
 
 /// Cache dérivé du plan d'encre opaque, indépendant des facteurs de marqueur.
-/// Les sources BGRA8 prémultipliées doivent être exactes, immuables, de la
-/// taille de la tuile. Le fournisseur possède la responsabilité de la parité
-/// par trait (PencilKit ou couverture GPU validée). Rien n'est persisté.
+/// Sources immuables de la taille de la tuile : BGRA8 prémultiplié exact
+/// ou couverture R8 et couleur issue d'un geste GPU stabilisé. Le fournisseur
+/// possède la responsabilité de la parité par trait. Rien n'est persisté.
 /// Candidat hors écran : l'éditeur conserve le rendu de référence.
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
@@ -86,7 +86,7 @@ final class MetalInkTileCache {
             layers.allSatisfy { resource in
                 let t = resource.texture
                 return t.device === compositor.device && t.textureType == .type2D &&
-                    t.pixelFormat == .bgra8Unorm && t.width == edge && t.height == edge &&
+                    resource.isInkLayer && t.width == edge && t.height == edge &&
                     t.sampleCount == 1 && t.usage.contains(.shaderRead)
             }
         }) else { throw Failure.invalidGeometry }

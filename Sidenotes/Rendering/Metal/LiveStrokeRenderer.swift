@@ -113,6 +113,21 @@ final class LiveStrokeRenderer {
     struct Coverage {
         let texture: any MTLTexture
         fileprivate let lease: MarkerSurfaceBudget.Lease
+
+        /// Transfert de propriété dérivée vers RTI-03 : la même texture R8
+        /// et le même lease, sans colorisation CPU ni copie intermédiaire.
+        @MainActor
+        func inkLayer(color: SIMD4<Float>) -> MetalAnnotationResources.Texture? {
+            guard texture.pixelFormat == .r8Unorm,
+                  [color.x, color.y, color.z, color.w].allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
+            return MetalAnnotationResources.Texture(texture: texture, owner: lease, coverageColor: color)
+        }
+    }
+
+    /// Ne jamais enregistrer la queue provisoire dans le cache de page.
+    /// Le caller doit avoir promu tous les échantillons réels avant handoff.
+    func settledCoverage(for key: RenderTile) -> Coverage? {
+        tiles[key]?.stable.map { Coverage(texture: $0.texture, lease: $0.lease) }
     }
 
     func coverage(for key: RenderTile) -> Coverage? {

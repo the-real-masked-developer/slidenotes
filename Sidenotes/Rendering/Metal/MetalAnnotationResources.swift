@@ -21,10 +21,24 @@ final class MetalAnnotationResources {
         /// Identité de contenu immuable, distincte de l'adresse réutilisable
         /// d'une texture libérée. Ne jamais modifier les pixels publiés.
         let cacheIdentity = UUID()
+        /// Couleur non prémultipliée d'une couverture R8, nil pour BGRA8.
+        /// Une autre couleur impose une autre identité de couche.
+        let coverageColor: SIMD4<Float>?
         private let owner: AnyObject
-        init(texture: any MTLTexture, owner: AnyObject) {
+        init(texture: any MTLTexture, owner: AnyObject, coverageColor: SIMD4<Float>? = nil) {
             self.texture = texture
             self.owner = owner
+            self.coverageColor = coverageColor
+        }
+
+        var isInkLayer: Bool {
+            switch texture.pixelFormat {
+            case .bgra8Unorm: return coverageColor == nil
+            case .r8Unorm:
+                guard let c = coverageColor else { return false }
+                return [c.x, c.y, c.z, c.w].allSatisfy { $0.isFinite && (0...1).contains($0) }
+            default: return false
+            }
         }
     }
 

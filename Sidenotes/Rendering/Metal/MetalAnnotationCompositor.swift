@@ -31,6 +31,7 @@ final class MetalAnnotationCompositor {
     private let arguments: any MTL4ArgumentTable
     private let over: any MTLRenderPipelineState
     private let erase: any MTLRenderPipelineState
+    private var coveragePipeline: (any MTLRenderPipelineState)?
 
     private init?() {
         guard let device = Metal4FactorBackend.shared?.device,
@@ -57,6 +58,7 @@ final class MetalAnnotationCompositor {
         }
         let table = MTL4ArgumentTableDescriptor()
         table.maxTextureBindCount = 1
+        table.maxBufferBindCount = 1
         guard let arguments = try? device.makeArgumentTable(descriptor: table),
               let over = pipeline(erasing: false), let erase = pipeline(erasing: true) else { return nil }
         self.device = device
@@ -89,7 +91,7 @@ final class MetalAnnotationCompositor {
         let pass = EncodingPass(target: drawable.texture, size: size, clear: clear,
                                 items: items.map { .init(texture: $0.resource.texture, rect: $0.rect, erases: $0.erases) })
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
-                              over: over, erase: erase, passes: [pass])
+                              over: over, erase: erase, coverage: nil, colors: nil, passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
@@ -120,6 +122,10 @@ final class MetalAnnotationCompositor {
         let targets = Set(passes.map { ObjectIdentifier($0.output.texture) })
         guard targets.count == passes.count else { throw Failure.encoding }
         var encodedPasses: [EncodingPass] = []
+        var coverageColors: [SIMD4<Float>] = []
+        // 256 octets par constante : alignement conservateur des adresses
+        // Metal, un seul buffer en vol, uniquement si une source R8 existe.
+        let colorStride = 256
         for pass in passes {
             let target = pass.output.texture
             guard target.device === device, target.pixelFormat == .bgra8Unorm,
@@ -127,24 +133,51 @@ final class MetalAnnotationCompositor {
                   target.usage.contains(.renderTarget), !pass.inputs.isEmpty,
                   pass.inputs.allSatisfy({ input in
                       let t = input.texture
-                      return t.device === device && t.pixelFormat == .bgra8Unorm &&
+                      return t.device === device && input.isInkLayer &&
                           t.width == target.width && t.height == target.height &&
                           t.textureType == .type2D && t.sampleCount == 1 &&
                           t.usage.contains(.shaderRead) && !targets.contains(ObjectIdentifier(t))
                   }) else { throw Failure.encoding }
             let size = CGSize(width: target.width, height: target.height)
             let rect = CGRect(origin: .zero, size: size)
+            var items: [EncodingItem] = []
+            for input in pass.inputs {
+                let offset = input.coverageColor.map { color -> Int in
+                    let value = coverageColors.count * colorStride
+                    coverageColors.append(color)
+                    return value
+                }
+                items.append(.init(texture: input.texture, rect: rect, erases: false, colorOffset: offset))
+            }
             encodedPasses.append(EncodingPass(target: target, size: size,
-                clear: MTLClearColorMake(0, 0, 0, 0),
-                items: pass.inputs.map { .init(texture: $0.texture, rect: rect, erases: false) }))
+                clear: MTLClearColorMake(0, 0, 0, 0), items: items))
         }
         let scheduler = RenderEnergyScheduler.shared
         let permit = try await scheduler.acquire(.maintenance)
         defer { scheduler.release(permit) }
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
+        var colorStorage: MetalBufferPool.Allocation?
+        var coverageState: (any MTLRenderPipelineState)?
+        if !coverageColors.isEmpty {
+            guard let state = makeCoveragePipeline(),
+                  let allocation = MetalBufferPool.shared.acquire(device: device,
+                      bytes: coverageColors.count * colorStride) else { throw Failure.unavailable }
+            for (index, color) in coverageColors.enumerated() {
+                var value = color
+                withUnsafeBytes(of: &value) { raw in
+                    if let address = raw.baseAddress {
+                        allocation.buffer.contents().advanced(by: index * colorStride)
+                            .copyMemory(from: address, byteCount: raw.count)
+                    }
+                }
+            }
+            colorStorage = allocation
+            coverageState = state
+        }
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
-                              over: over, erase: erase, passes: encodedPasses)
+                              over: over, erase: erase, coverage: coverageState, colors: colorStorage?.buffer,
+                              passes: encodedPasses)
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         try Task.checkCancellation()
@@ -154,10 +187,32 @@ final class MetalAnnotationCompositor {
             options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
             queue.commit([command], options: options)
         }
-        withExtendedLifetime((passes, encoded)) {}
+        withExtendedLifetime((passes, encoded, colorStorage)) {}
         guard ok else { throw Failure.gpu }
         try Task.checkCancellation()
         guard stillCurrent() else { throw Failure.obsolete }
+    }
+
+    private func makeCoveragePipeline() -> (any MTLRenderPipelineState)? {
+        if let coveragePipeline { return coveragePipeline }
+        guard let library = device.makeDefaultLibrary(),
+              let vertex = library.makeFunction(name: "sidenotes_plane_vertex"),
+              let fragment = library.makeFunction(name: "sidenotes_coverage_fragment") else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = fragment
+        let attachment = descriptor.colorAttachments[0]!
+        attachment.pixelFormat = .bgra8Unorm
+        attachment.isBlendingEnabled = true
+        attachment.rgbBlendOperation = .add
+        attachment.alphaBlendOperation = .add
+        attachment.sourceRGBBlendFactor = .one
+        attachment.sourceAlphaBlendFactor = .one
+        attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        let state = try? device.makeRenderPipelineState(descriptor: descriptor)
+        coveragePipeline = state
+        return state
     }
 
     // Pont étroit pour l'emprunt EXCLUSIF des objets Metal d'encodage.
@@ -167,6 +222,7 @@ final class MetalAnnotationCompositor {
         let texture: any MTLTexture
         let rect: CGRect
         let erases: Bool
+        var colorOffset: Int? = nil
     }
     private struct EncodingPass {
         let target: any MTLTexture
@@ -181,6 +237,8 @@ final class MetalAnnotationCompositor {
         let arguments: any MTL4ArgumentTable
         let over: any MTLRenderPipelineState
         let erase: any MTLRenderPipelineState
+        let coverage: (any MTLRenderPipelineState)?
+        let colors: (any MTLBuffer)?
         let passes: [EncodingPass]
     }
     private struct Encoded: @unchecked Sendable {
@@ -198,6 +256,7 @@ final class MetalAnnotationCompositor {
                 if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
             }
         }
+        if let colors = job.colors { residency.addAllocation(colors) }
         residency.commit()
         job.command.beginCommandBuffer(allocator: job.allocator)
         job.command.useResidencySet(residency)
@@ -217,7 +276,17 @@ final class MetalAnnotationCompositor {
                 let rect = item.rect
                 guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
                       rect.maxX.isFinite, rect.maxY.isFinite else { continue }
-                encoder.setRenderPipelineState(item.erases ? job.erase : job.over)
+                if let offset = item.colorOffset {
+                    guard let pipeline = job.coverage, let colors = job.colors else {
+                        encoder.endEncoding()
+                        job.command.endCommandBuffer()
+                        throw Failure.encoding
+                    }
+                    encoder.setRenderPipelineState(pipeline)
+                    job.arguments.setAddress(colors.gpuAddress + UInt64(offset), index: 0)
+                } else {
+                    encoder.setRenderPipelineState(item.erases ? job.erase : job.over)
+                }
                 encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
                                                 width: Double(rect.width * sx), height: Double(rect.height * sy),
                                                 znear: 0, zfar: 1))
