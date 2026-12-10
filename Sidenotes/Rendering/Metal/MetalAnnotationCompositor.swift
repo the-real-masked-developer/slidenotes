@@ -86,9 +86,10 @@ final class MetalAnnotationCompositor {
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
+        let pass = EncodingPass(target: drawable.texture, size: size, clear: clear,
+                                items: items.map { .init(texture: $0.resource.texture, rect: $0.rect, erases: $0.erases) })
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
-                              over: over, erase: erase, receipt: receipt, size: size, clear: clear,
-                              items: items.map { .init(texture: $0.resource.texture, rect: $0.rect, erases: $0.erases) })
+                              over: over, erase: erase, passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
@@ -107,6 +108,58 @@ final class MetalAnnotationCompositor {
         withExtendedLifetime((items, drawable, encoded)) {}
         guard ok else { throw Failure.gpu }
     }
+    /// RTI-03 : composition hors écran, sans acquisition de drawable et
+    /// sans nouvelle queue/pipeline. Le même blend prémultiplié est utilisé.
+    struct InkTilePass {
+        let output: MetalAnnotationResources.Texture
+        let inputs: [MetalAnnotationResources.Texture]
+    }
+
+    func composeInkTiles(_ passes: [InkTilePass], stillCurrent: () -> Bool) async throws {
+        guard !passes.isEmpty, passes.count <= 4, stillCurrent() else { throw Failure.obsolete }
+        let targets = Set(passes.map { ObjectIdentifier($0.output.texture) })
+        guard targets.count == passes.count else { throw Failure.encoding }
+        var encodedPasses: [EncodingPass] = []
+        for pass in passes {
+            let target = pass.output.texture
+            guard target.device === device, target.pixelFormat == .bgra8Unorm,
+                  target.textureType == .type2D, target.sampleCount == 1,
+                  target.usage.contains(.renderTarget), !pass.inputs.isEmpty,
+                  pass.inputs.allSatisfy({ input in
+                      let t = input.texture
+                      return t.device === device && t.pixelFormat == .bgra8Unorm &&
+                          t.width == target.width && t.height == target.height &&
+                          t.textureType == .type2D && t.sampleCount == 1 &&
+                          t.usage.contains(.shaderRead) && !targets.contains(ObjectIdentifier(t))
+                  }) else { throw Failure.encoding }
+            let size = CGSize(width: target.width, height: target.height)
+            let rect = CGRect(origin: .zero, size: size)
+            encodedPasses.append(EncodingPass(target: target, size: size,
+                clear: MTLClearColorMake(0, 0, 0, 0),
+                items: pass.inputs.map { .init(texture: $0.texture, rect: rect, erases: false) }))
+        }
+        let scheduler = RenderEnergyScheduler.shared
+        let permit = try await scheduler.acquire(.maintenance)
+        defer { scheduler.release(permit) }
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
+        let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
+                              over: over, erase: erase, passes: encodedPasses)
+        defer { allocator.reset() }
+        let encoded = try await Self.encode(job)
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
+        let ok: Bool = await withCheckedContinuation { continuation in
+            let options = MTL4CommitOptions()
+            options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
+            queue.commit([command], options: options)
+        }
+        withExtendedLifetime((passes, encoded)) {}
+        guard ok else { throw Failure.gpu }
+        try Task.checkCancellation()
+        guard stillCurrent() else { throw Failure.obsolete }
+    }
+
     // Pont étroit pour l'emprunt EXCLUSIF des objets Metal d'encodage.
     // Le permis global est détenu jusqu'au reçu GPU. Aucun UIKit, aucun
     // propriétaire de cache, aucune mutation concurrente des textures.
@@ -115,6 +168,12 @@ final class MetalAnnotationCompositor {
         let rect: CGRect
         let erases: Bool
     }
+    private struct EncodingPass {
+        let target: any MTLTexture
+        let size: CGSize
+        let clear: MTLClearColor
+        let items: [EncodingItem]
+    }
     private struct EncodingJob: @unchecked Sendable {
         let device: any MTLDevice
         let command: any MTL4CommandBuffer
@@ -122,10 +181,7 @@ final class MetalAnnotationCompositor {
         let arguments: any MTL4ArgumentTable
         let over: any MTLRenderPipelineState
         let erase: any MTLRenderPipelineState
-        let receipt: MetalDrawableAcquisition.Receipt
-        let size: CGSize
-        let clear: MTLClearColor
-        let items: [EncodingItem]
+        let passes: [EncodingPass]
     }
     private struct Encoded: @unchecked Sendable {
         let residency: any MTLResidencySet
@@ -133,40 +189,44 @@ final class MetalAnnotationCompositor {
 
     @concurrent nonisolated private static func encode(_ job: EncodingJob) async throws -> Encoded {
         try Task.checkCancellation()
-        let drawable = job.receipt.drawable
         let residency = try job.device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
-        residency.addAllocation(drawable.texture)
-        for item in job.items {
-            residency.addAllocation(item.texture)
-            if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
+        for pass in job.passes {
+            residency.addAllocation(pass.target)
+            if let buffer = pass.target.buffer { residency.addAllocation(buffer) }
+            for item in pass.items {
+                residency.addAllocation(item.texture)
+                if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
+            }
         }
         residency.commit()
         job.command.beginCommandBuffer(allocator: job.allocator)
         job.command.useResidencySet(residency)
-        let pass = MTL4RenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = job.clear
-        guard let encoder = job.command.makeRenderCommandEncoder(descriptor: pass, options: []) else {
-            job.command.endCommandBuffer()
-            throw Failure.encoding
+        for work in job.passes {
+            let pass = MTL4RenderPassDescriptor()
+            pass.colorAttachments[0].texture = work.target
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .store
+            pass.colorAttachments[0].clearColor = work.clear
+            guard let encoder = job.command.makeRenderCommandEncoder(descriptor: pass, options: []) else {
+                job.command.endCommandBuffer()
+                throw Failure.encoding
+            }
+            let sx = CGFloat(work.target.width) / work.size.width
+            let sy = CGFloat(work.target.height) / work.size.height
+            for item in work.items {
+                let rect = item.rect
+                guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
+                      rect.maxX.isFinite, rect.maxY.isFinite else { continue }
+                encoder.setRenderPipelineState(item.erases ? job.erase : job.over)
+                encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
+                                                width: Double(rect.width * sx), height: Double(rect.height * sy),
+                                                znear: 0, zfar: 1))
+                job.arguments.setTexture(item.texture.gpuResourceID, index: 0)
+                encoder.setArgumentTable(job.arguments, stages: .fragment)
+                encoder.drawPrimitives(primitiveType: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 1)
+            }
+            encoder.endEncoding()
         }
-        let sx = CGFloat(drawable.texture.width) / job.size.width
-        let sy = CGFloat(drawable.texture.height) / job.size.height
-        for item in job.items {
-            let rect = item.rect
-            guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
-                  rect.maxX.isFinite, rect.maxY.isFinite else { continue }
-            encoder.setRenderPipelineState(item.erases ? job.erase : job.over)
-            encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
-                                            width: Double(rect.width * sx), height: Double(rect.height * sy),
-                                            znear: 0, zfar: 1))
-            job.arguments.setTexture(item.texture.gpuResourceID, index: 0)
-            encoder.setArgumentTable(job.arguments, stages: .fragment)
-            encoder.drawPrimitives(primitiveType: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 1)
-        }
-        encoder.endEncoding()
         job.command.endCommandBuffer()
         return Encoded(residency: residency)
     }

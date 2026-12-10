@@ -18,6 +18,9 @@ final class MetalAnnotationResources {
 
     final class Texture {
         let texture: any MTLTexture
+        /// Identité de contenu immuable, distincte de l'adresse réutilisable
+        /// d'une texture libérée. Ne jamais modifier les pixels publiés.
+        let cacheIdentity = UUID()
         private let owner: AnyObject
         init(texture: any MTLTexture, owner: AnyObject) {
             self.texture = texture

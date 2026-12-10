@@ -1,0 +1,159 @@
+#if !targetEnvironment(simulator)
+import Foundation
+import Metal
+import CoreGraphics
+
+/// Cache dérivé du plan d'encre opaque, indépendant des facteurs de marqueur.
+/// Les sources BGRA8 prémultipliées doivent être exactes, immuables, de la
+/// taille de la tuile. Le fournisseur possède la responsabilité de la parité
+/// par trait (PencilKit ou couverture GPU validée). Rien n'est persisté.
+/// Candidat hors écran : l'éditeur conserve le rendu de référence.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+final class MetalInkTileCache {
+    enum Failure: Error { case unavailable, invalidGeometry, budget, busy, obsolete }
+    struct Request {
+        let scene: UUID
+        /// Seulement les tuiles demandées, non vides. Les indices signés
+        /// conservent le repère InkRegionIndex, même hors origine de page.
+        let layers: [RenderTile: [MetalAnnotationResources.Texture]]
+
+        var identities: [RenderTile: [UUID]] {
+            layers.mapValues { $0.map(\.cacheIdentity) }
+        }
+    }
+
+    struct Snapshot {
+        let scene: UUID
+        let textures: [RenderTile: MetalAnnotationResources.Texture]
+    }
+
+    private let compositor: MetalAnnotationCompositor
+    private let budget: MarkerSurfaceBudget
+    private let storageMode: MTLStorageMode
+    let edge: Int
+    private var scene: UUID?
+    private var identities: [RenderTile: [UUID]] = [:]
+    private var textures: [RenderTile: MetalAnnotationResources.Texture] = [:]
+    private var generation = UUID()
+    private var busy = false
+    private(set) var composedTiles = 0
+    private(set) var reusedTiles = 0
+    private(set) var appendedTiles = 0
+    private(set) var submissions = 0
+
+    /// .shared réservé aux tests physiques de pixels. En production les
+    /// textures de résultat sont privées et ne sont jamais lues par CPU.
+    init?(edge: Int = InkRegionIndex.tilePixels,
+          budget: MarkerSurfaceBudget = .shared,
+          storageMode: MTLStorageMode = .private) {
+        guard (64...1024).contains(edge), let compositor = MetalAnnotationCompositor.shared else { return nil }
+        self.edge = edge
+        self.compositor = compositor
+        self.budget = budget
+        self.storageMode = storageMode
+    }
+
+    /// Ne jamais révéler une ancienne révision, même si sa texture survit
+    /// à une erreur, une mutation de géométrie ou une commande en vol.
+    func snapshot(matching request: Request) -> Snapshot? {
+        guard scene == request.scene, identities == request.identities else { return nil }
+        return Snapshot(scene: request.scene, textures: textures)
+    }
+
+    func reset() {
+        generation = UUID()
+        scene = nil
+        identities.removeAll()
+        textures.removeAll()
+    }
+
+    /// Retire les tuiles hors demande immédiatement. Un consommateur qui
+    /// détient un ancien snapshot garde ses leases jusqu'à leur libération.
+    func retainOnly(_ visible: Set<RenderTile>) {
+        generation = UUID()
+        textures = textures.filter { visible.contains($0.key) }
+        identities = identities.filter { visible.contains($0.key) }
+    }
+
+    @discardableResult
+    func update(_ request: Request) async throws -> Snapshot {
+        guard !busy else { throw Failure.busy }
+        let next = request.identities
+        guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
+                                               sameScene: scene == request.scene) else { throw Failure.invalidGeometry }
+        guard request.layers.values.allSatisfy({ layers in
+            layers.allSatisfy { resource in
+                let t = resource.texture
+                return t.device === compositor.device && t.textureType == .type2D &&
+                    t.pixelFormat == .bgra8Unorm && t.width == edge && t.height == edge &&
+                    t.sampleCount == 1 && t.usage.contains(.shaderRead)
+            }
+        }) else { throw Failure.invalidGeometry }
+
+        // Les tuiles inchangées gardent exactement leur texture, pas une
+        // nouvelle copie. Les anciens résultats sont immuables.
+        var proposed: [RenderTile: MetalAnnotationResources.Texture] = [:]
+        var work: [InkTileCachePlan.Change] = []
+        for change in delta.changes {
+            if change.action == .keep, let texture = textures[change.tile] {
+                proposed[change.tile] = texture
+                reusedTiles += 1
+            } else { work.append(change) }
+        }
+        if work.isEmpty {
+            scene = request.scene
+            identities = next
+            textures = proposed
+            return Snapshot(scene: request.scene, textures: proposed)
+        }
+
+        busy = true
+        defer { busy = false }
+        let token = generation
+        // Le lot borné ne monopolisera pas le GPU pendant un carnet dense.
+        // La publication reste atomique pour la révision entière.
+        for start in stride(from: 0, to: work.count, by: 4) {
+            try Task.checkCancellation()
+            guard token == generation else { throw Failure.obsolete }
+            var passes: [MetalAnnotationCompositor.InkTilePass] = []
+            let batch = work[start..<min(start + 4, work.count)]
+            for change in batch {
+                guard let layers = request.layers[change.tile],
+                      let output = makeTexture() else { throw Failure.budget }
+                let inputs: [MetalAnnotationResources.Texture]
+                if case .append(let first) = change.action,
+                   let base = textures[change.tile], first <= layers.count {
+                    inputs = [base] + Array(layers.dropFirst(first))
+                    appendedTiles += 1
+                } else {
+                    inputs = layers
+                }
+                passes.append(.init(output: output, inputs: inputs))
+                proposed[change.tile] = output
+            }
+            try await compositor.composeInkTiles(passes, stillCurrent: { self.generation == token })
+            try Task.checkCancellation()
+            guard token == generation else { throw Failure.obsolete }
+            submissions += 1
+            composedTiles += passes.count
+        }
+        guard proposed.count == next.count, token == generation else { throw Failure.obsolete }
+        scene = request.scene
+        identities = next
+        textures = proposed
+        return Snapshot(scene: request.scene, textures: proposed)
+    }
+
+    private func makeTexture() -> MetalAnnotationResources.Texture? {
+        guard budget.canAcquire(edge * edge * 4) else { return nil }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+                                                                  width: edge, height: edge, mipmapped: false)
+        descriptor.storageMode = storageMode
+        descriptor.usage = [.renderTarget, .shaderRead]
+        guard let texture = compositor.device.makeTexture(descriptor: descriptor),
+              let lease = budget.acquire(max(edge * edge * 4, texture.allocatedSize)) else { return nil }
+        return MetalAnnotationResources.Texture(texture: texture, owner: lease)
+    }
+}
+#endif

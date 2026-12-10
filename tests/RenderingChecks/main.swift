@@ -184,10 +184,10 @@ require(feed.offer(appending: [p1], tail: [p2]), "in-flight append")
 require(feed.offer(appending: [p2], tail: [p3]), "in-flight coalescence")
 require(feed.begin() == nil, "one flight")
 require(feed.complete(batch, succeeded: true), "accepted receipt")
-let latest = feed.begin()!
-require(latest.settled == [p1,p2] && latest.tail == [p3], "retain all stable samples, latest tail")
+let latestLiveBatch = feed.begin()!
+require(latestLiveBatch.settled == [p1,p2] && latestLiveBatch.tail == [p3], "retain all stable samples, latest tail")
 require(!feed.complete(batch, succeeded: true), "obsolete receipt ignored")
-require(feed.complete(latest, succeeded: true) && feed.confirmedCount == 3 && !feed.hasWork, "idle after receipt")
+require(feed.complete(latestLiveBatch, succeeded: true) && feed.confirmedCount == 3 && !feed.hasWork, "idle after receipt")
 require(feed.offer(appending: [], tail: []), "remove tail")
 let last = feed.begin()!
 feed.reset()
@@ -196,3 +196,22 @@ require(feed.offer(appending: [p0], tail: []), "new gesture")
 let failed = feed.begin()!
 require(!feed.complete(failed, succeeded: false) && feed.failed && !feed.hasWork, "failure requires fallback")
 print("PASS: RTI-02 asynchronous stroke feed")
+
+let inkLayerA = UUID(), inkLayerB = UUID(), inkLayerC = UUID()
+let inkTileA = RenderTile(x: -1, y: 0), inkTileB = RenderTile(x: 0, y: 0)
+let inkPrior = [inkTileA: [inkLayerA], inkTileB: [inkLayerB]]
+let inkAppended = InkTileCachePlan.diff(previous: inkPrior,
+    next: [inkTileA: [inkLayerA, inkLayerC], inkTileB: [inkLayerB]], sameScene: true)!
+require(inkAppended.changes == [.init(tile: inkTileA, action: .append(from: 1)),
+                                .init(tile: inkTileB, action: .keep)], "RTI03 append only changed tile")
+let inkReordered = InkTileCachePlan.diff(previous: [inkTileA: [inkLayerA, inkLayerC], inkTileB: [inkLayerB]],
+    next: [inkTileA: [inkLayerC, inkLayerA]], sameScene: true)!
+require(inkReordered.changes == [.init(tile: inkTileA, action: .rebuild)] &&
+        inkReordered.removed == [inkTileB], "RTI03 reorder and eviction")
+require(InkTileCachePlan.diff(previous: inkPrior, next: inkPrior, sameScene: false)!.changes
+    .allSatisfy { $0.action == .rebuild }, "RTI03 new zoom scene")
+require(InkTileCachePlan.diff(previous: inkPrior, next: [inkTileA: []], sameScene: true) == nil,
+        "RTI03 invalid empty layer list")
+require(InkTileCachePlan.diff(previous: inkPrior, next: [inkTileA: Array(repeating: inkLayerA, count: 1025)],
+    sameScene: true) == nil, "RTI03 bounded tile layers")
+print("PASS: RTI-03 exact tile append, replacement, scene invalidation and eviction")

@@ -6,6 +6,92 @@ import UIKit
 
 final class Metal4RenderingTests: XCTestCase {
     @MainActor
+    func testRTI03InkTilePlanExactChanges() throws {
+        let a = UUID(), b = UUID(), c = UUID()
+        let left = RenderTile(x: -1, y: 0), right = RenderTile(x: 0, y: 0)
+        let previous = [left: [a], right: [b]]
+        let updated = try XCTUnwrap(InkTileCachePlan.diff(previous: previous,
+            next: [left: [a, c], right: [b]], sameScene: true))
+        XCTAssertEqual(updated.changes, [.init(tile: left, action: .append(from: 1)),
+                                         .init(tile: right, action: .keep)])
+        let erased = try XCTUnwrap(InkTileCachePlan.diff(previous: [left: [a,c], right: [b]],
+            next: [left: [c]], sameScene: true))
+        XCTAssertEqual(erased.changes, [.init(tile: left, action: .rebuild)])
+        XCTAssertEqual(erased.removed, [right])
+        XCTAssertTrue(try XCTUnwrap(InkTileCachePlan.diff(previous: previous, next: previous,
+            sameScene: false)).changes.allSatisfy { $0.action == .rebuild })
+        XCTAssertNil(InkTileCachePlan.diff(previous: previous, next: [left: []], sameScene: true))
+    }
+
+    @MainActor
+    func testRTI03GPUInkTileAppendMatchesRebuild() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
+              device.hasUnifiedMemory else { return }
+        let edge = 64
+        let budget = MarkerSurfaceBudget(limit: 16 * 1024 * 1024)
+        let cache = try XCTUnwrap(MetalInkTileCache(edge: edge, budget: budget, storageMode: .shared))
+        let rebuilt = try XCTUnwrap(MetalInkTileCache(edge: edge, budget: budget, storageMode: .shared))
+        func layer(_ bgra: [UInt8]) throws -> MetalAnnotationResources.Texture {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+                                                                 width: edge, height: edge, mipmapped: false)
+            desc.storageMode = .shared
+            desc.usage = .shaderRead
+            let texture = try XCTUnwrap(device.makeTexture(descriptor: desc))
+            let lease = try XCTUnwrap(budget.acquire(max(edge * edge * 4, texture.allocatedSize)))
+            let bytes = (0..<(edge * edge)).flatMap { _ in bgra }
+            bytes.withUnsafeBytes { raw in
+                texture.replace(region: MTLRegionMake2D(0, 0, edge, edge), mipmapLevel: 0,
+                                withBytes: raw.baseAddress!, bytesPerRow: edge * 4)
+            }
+            return MetalAnnotationResources.Texture(texture: texture, owner: lease)
+        }
+        func pixel(_ resource: MetalAnnotationResources.Texture) -> [UInt8] {
+            var bytes = [UInt8](repeating: 0, count: 4)
+            bytes.withUnsafeMutableBytes { raw in
+                resource.texture.getBytes(raw.baseAddress!, bytesPerRow: 4,
+                    from: MTLRegionMake2D(32, 32, 1, 1), mipmapLevel: 0)
+            }
+            return bytes
+        }
+        let red = try layer([0,0,255,255])
+        let translucentBlue = try layer([128,0,0,128])
+        let green = try layer([0,255,0,255])
+        let left = RenderTile(x: -1, y: 0), right = RenderTile(x: 0, y: 0)
+        let scene = UUID()
+        let initial = MetalInkTileCache.Request(scene: scene, layers: [left: [red], right: [green]])
+        let first = try await cache.update(initial)
+        let unchanged = try XCTUnwrap(first.textures[right])
+        let appended = MetalInkTileCache.Request(scene: scene, layers: [left: [red, translucentBlue], right: [green]])
+        XCTAssertNil(cache.snapshot(matching: appended))
+        let second = try await cache.update(appended)
+        XCTAssertTrue(unchanged === second.textures[right])
+        XCTAssertEqual(cache.appendedTiles, 1)
+        XCTAssertEqual(cache.composedTiles, 3)
+        let reference = try await rebuilt.update(appended)
+        let actual = pixel(try XCTUnwrap(second.textures[left]))
+        let expected = pixel(try XCTUnwrap(reference.textures[left]))
+        XCTAssertEqual(actual, expected)
+        XCTAssertEqual(actual, [128,0,127,255])
+        let count = cache.submissions
+        _ = try await cache.update(appended)
+        XCTAssertEqual(cache.submissions, count)
+        let erased = MetalInkTileCache.Request(scene: scene, layers: [left: [translucentBlue]])
+        let after = try await cache.update(erased)
+        XCTAssertNil(after.textures[right])
+        XCTAssertEqual(pixel(try XCTUnwrap(after.textures[left])), [128,0,0,128])
+        XCTAssertNil(cache.snapshot(matching: appended))
+        cache.reset()
+        XCTAssertNil(cache.snapshot(matching: erased))
+        // Le snapshot externe maintient les textures jusqu'à sa libération.
+        XCTAssertEqual(pixel(try XCTUnwrap(after.textures[left])), [128,0,0,128])
+        #else
+        XCTAssertEqual(InkTileCachePlan.maxTiles, 40)
+        #endif
+    }
+
+    @MainActor
     func testRTI02LiveStrokeSparsePlan() throws {
         var plan = LiveStrokePlan(grid: try XCTUnwrap(RenderTileGrid(width: 384, height: 128, edge: 128)))
         let a = try XCTUnwrap(LiveStrokePoint(x: 20, y: 30, radius: 5))
