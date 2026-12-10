@@ -196,6 +196,16 @@ final class PageMarkerSource {
     var hasRegionalInkCache: Bool { inkRegions != nil }
     @ObservationIgnored private let interactionID = UUID()
     private(set) var previewRaster: PageInkRaster?
+    #if !targetEnvironment(simulator)
+    struct LiveMetalPlacement {
+        let view: UIView
+        let rect: CGRect
+    }
+    private(set) var liveMetalPreview: LiveMetalPlacement?
+    func setLiveMetalPreview(_ value: LiveMetalPlacement?) {
+        liveMetalPreview = value
+    }
+    #endif
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
     private(set) var holdsObjectErasePresentation = false

@@ -3,10 +3,9 @@ import Foundation
 import Metal
 import CoreGraphics
 
-/// Candidat RTI-02 : couverture R8 dérivée d'un geste. Une seule soumission
-/// en vol, stockage GPU privé, aucune lecture CPU en production. La
-/// présentation et le handoff PencilKit restent à valider séparément.
-/// Ne pas activer ce rendu approximatif pour les nibs avant parité.
+/// RTI-02 : couverture R8 dérivée d'un geste. Une seule soumission en
+/// vol, stockage GPU privé, aucune lecture CPU en production. L'aperçu
+/// expérimental conserve le modèle PencilKit comme référence finale.
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 final class LiveStrokeRenderer {
@@ -43,6 +42,22 @@ final class LiveStrokeRenderer {
     }
     private struct Encoded: @unchecked Sendable { let residency: any MTLResidencySet }
 
+    private struct Backend {
+        let device: any MTLDevice
+        let queue: any MTL4CommandQueue
+        let pipeline: any MTLComputePipelineState
+    }
+    // Lazy : ni le mode Normal ni la navigation ne compilent ce pipeline.
+    // Les gestes suivants réutilisent le pipeline et la queue.
+    private static let backend: Backend? = {
+        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
+              device.supportsFamily(.metal4), let queue = device.makeMTL4CommandQueue(),
+              let library = device.makeDefaultLibrary(),
+              let function = library.makeFunction(name: "sidenotes_live_stroke"),
+              let pipeline = try? device.makeComputePipelineState(function: function) else { return nil }
+        return Backend(device: device, queue: queue, pipeline: pipeline)
+    }()
+
     let device: any MTLDevice
     let grid: RenderTileGrid
     private let budget: MarkerSurfaceBudget
@@ -65,14 +80,12 @@ final class LiveStrokeRenderer {
     /// octets après confirmation GPU ; en fonctionnement normal .private.
     init?(grid: RenderTileGrid, budget: MarkerSurfaceBudget = .shared,
           storageMode: MTLStorageMode = .private) {
-        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
-              device.supportsFamily(.metal4),
-              let queue = device.makeMTL4CommandQueue(),
-              let command = device.makeCommandBuffer(),
-              let allocator = device.makeCommandAllocator(),
-              let library = device.makeDefaultLibrary(),
-              let function = library.makeFunction(name: "sidenotes_live_stroke"),
-              let pipeline = try? device.makeComputePipelineState(function: function) else { return nil }
+        guard let backend = Self.backend,
+              let command = backend.device.makeCommandBuffer(),
+              let allocator = backend.device.makeCommandAllocator() else { return nil }
+        let device = backend.device
+        let queue = backend.queue
+        let pipeline = backend.pipeline
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.maxTextureBindCount = 3
         descriptor.maxBufferBindCount = 2
@@ -128,6 +141,10 @@ final class LiveStrokeRenderer {
     /// Le caller doit avoir promu tous les échantillons réels avant handoff.
     func settledCoverage(for key: RenderTile) -> Coverage? {
         tiles[key]?.stable.map { Coverage(texture: $0.texture, lease: $0.lease) }
+    }
+
+    var visibleTiles: [RenderTile] {
+        tiles.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
     func coverage(for key: RenderTile) -> Coverage? {

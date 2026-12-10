@@ -355,6 +355,11 @@ struct MetalInkOverlay: View {
                         }
                     } else if let ink = source.writingRaster { ink.view }
                     if let preview = source.previewRaster { preview.view }
+                    if let live = source.liveMetalPreview {
+                        MetalLiveStrokeHost(view: live.view)
+                            .frame(width: live.rect.width, height: live.rect.height)
+                            .position(x: live.rect.midX, y: live.rect.midY)
+                    }
                 }
             }
         }

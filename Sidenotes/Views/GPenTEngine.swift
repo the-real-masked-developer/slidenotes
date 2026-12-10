@@ -3,6 +3,16 @@ import UIKit.UIGestureRecognizerSubclass
 import PencilKit
 import QuartzCore
 
+/// Interface sans dépendance Metal pour que Normal et les anciens systèmes
+/// gardent exactement leur chemin de dessin.
+@MainActor
+protocol LiveInkPreviewSession: AnyObject {
+    var ready: Bool { get }
+    var offeredCount: Int { get }
+    func offer(appending points: [LiveStrokePoint], tail: [LiveStrokePoint]) -> Bool
+    func stop()
+}
+
 /// GPen T : capture et géométrie indépendantes. Les stylos utilisent le même
 /// rendu PencilKit en direct et à la validation ; le marqueur garde ses passes vectorielles.
 @MainActor
@@ -28,6 +38,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let preview: PKCanvasView
         let zoom: CGFloat
         let markerSource: PageMarkerSource
+        var viewport: CGRect? = nil
     }
 
     var beforeBegin: ((UITouch) -> Bool)?
@@ -71,6 +82,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var frameLink: CADisplayLink?
     private var energyProfile: EnergyProfile = .balanced
     private var deferredSample: Sample?
+    private var metalPreview: (any LiveInkPreviewSession)?
 
     override init() {
         super.init()
@@ -266,8 +278,77 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func show(_ predicted: [Sample]) {
+        if let session = metalPreview {
+            if adjustedShape != nil || config?.straight == true || !offerMetal(session) {
+                stopMetalPreview()
+            } else if session.ready {
+                // Aucun PKStrokePath, PKDrawing ni raster CPU par frame
+                // une fois le premier drawable Metal réellement présenté.
+                return
+            }
+        }
+        showReference()
+    }
+
+    private func showReference() {
         guard let current = currentStroke() else { return }
         present(current)
+    }
+
+    private func stopMetalPreview() {
+        let session = metalPreview
+        metalPreview = nil
+        session?.stop()
+    }
+
+    private func offerMetal(_ session: any LiveInkPreviewSession) -> Bool {
+        guard let target, session.offeredCount <= settled.count else { return false }
+        let origin = target.viewport?.origin ?? .zero
+        // La session fixe sa propre origine et échelle pixel ; la conversion
+        // ci-dessous se fait dans le repère logique réel, sans arrondi UIKit.
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *),
+           let live = session as? MetalLiveStrokePreview {
+            guard live.matches(target: target) else { return false }
+            func convert(_ dot: Dot) -> LiveStrokePoint? {
+                LiveStrokePoint(point: dot.point, opticalWidth: dot.width,
+                                scale: live.pixelScale, origin: live.viewport.origin)
+            }
+            let delta = settled.dropFirst(session.offeredCount).compactMap(convert)
+            let pending = tail([])
+            let provisional = pending.compactMap(convert)
+            guard delta.count == settled.count - session.offeredCount,
+                  provisional.count == pending.count else { return false }
+            return session.offer(appending: delta, tail: provisional)
+        }
+        #endif
+        _ = origin
+        return false
+    }
+
+    private func beginMetalPreview(_ c: Configuration, target: Destination) {
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *),
+           target.markerSource.experimentalMetal,
+           UserDefaults.standard.bool(forKey: "render.metal4.experimental"),
+           c.nib != .marker, !c.straight,
+           c.color.cgColor.alpha >= 0.9 {
+            // Les mines GPen T opaques partagent les mêmes positions et
+            // largeurs optiques ; le surligneur conserve son blend RTI-04.
+            metalPreview = MetalLiveStrokePreview(target: target, color: c.color,
+                onReady: { [weak self] in
+                    guard let self, self.metalPreview != nil, let dest = self.target else { return }
+                    dest.preview.drawing = PKDrawing()
+                    dest.markerSource.setPreviewInk(nil)
+                }, onFailure: { [weak self] in
+                    guard let self, self.metalPreview != nil else { return }
+                    // Reconstruire tous les échantillons canoniques, pas
+                    // seulement le dernier segment, si le GPU est refusé.
+                    self.stopMetalPreview()
+                    self.showReference()
+                })
+        }
+        #endif
     }
 
     private func present(_ stroke: PKStroke) {
@@ -326,6 +407,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         pressureEstimate = first.pressure
         dest.preview.drawing = PKDrawing()
         dest.markerSource.setLiveGestureActive(true)
+        beginMetalPreview(c, target: dest)
         startFrameLink()
         append(first)
         show([])
@@ -461,7 +543,11 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         }
         let shape = snapped != nil
         let final = currentStroke()
+        // Restaurer le chemin final canonique avant de retirer le calque.
+        // Le même commit PencilKit qu'en Normal protège les exports, la
+        // gomme, le gribouillage, les pointillés et la synchronisation.
         if let final { present(final) }
+        stopMetalPreview()
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil
@@ -487,6 +573,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         stopFrameLink()
         holdTimer?.invalidate()
         holdTimer = nil
+        stopMetalPreview()
         target?.preview.drawing = PKDrawing()
         target?.markerSource.setActive(nil)
         target?.markerSource.setPreviewInk(nil)

@@ -74,7 +74,8 @@ final class MetalAnnotationCompositor {
     /// Core Animation se fait hors du permis GPU global ; le compute peut
     /// continuer. Réacquérir le permis avant tout accès au command buffer.
     func present(layer: CAMetalLayer, size: CGSize, clear: MTLClearColor,
-                 items: [Item], stillCurrent: () -> Bool,
+                 items: [Item], priority: RenderEnergyQueue.Priority = .maintenance,
+                 liveColor: SIMD4<Float>? = nil, stillCurrent: () -> Bool,
                  presented: @escaping @Sendable () -> Void) async throws {
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
@@ -83,15 +84,34 @@ final class MetalAnnotationCompositor {
         try Task.checkCancellation()
         guard stillCurrent() else { throw Failure.obsolete }
         let scheduler = RenderEnergyScheduler.shared
-        let admitted = try await scheduler.acquire(.maintenance)
+        let admitted = try await scheduler.acquire(priority)
         defer { scheduler.release(admitted) }
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
+        var liveStorage: MetalBufferPool.Allocation?
+        var livePipeline: (any MTLRenderPipelineState)?
+        if var color = liveColor {
+            guard items.allSatisfy({ !$0.erases && $0.resource.texture.pixelFormat == .r8Unorm &&
+                $0.resource.coverageColor == color && $0.resource.texture.device === device }),
+                let pipeline = makeCoveragePipeline(),
+                let allocation = MetalBufferPool.shared.acquire(device: device, bytes: 256) else {
+                throw Failure.unavailable
+            }
+            withUnsafeBytes(of: &color) { raw in
+                if let address = raw.baseAddress {
+                    allocation.buffer.contents().copyMemory(from: address, byteCount: raw.count)
+                }
+            }
+            liveStorage = allocation
+            livePipeline = pipeline
+        }
         let pass = EncodingPass(target: drawable.texture, size: size, clear: clear,
-                                items: items.map { .init(texture: $0.resource.texture, rect: $0.rect, erases: $0.erases) })
+                                items: items.map { .init(texture: $0.resource.texture, rect: $0.rect,
+                                    erases: $0.erases, colorOffset: liveColor == nil ? nil : 0) })
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
-                              over: over, erase: erase, coverage: nil, colors: nil, passes: [pass])
+                              over: over, erase: erase, coverage: livePipeline, colors: liveStorage?.buffer,
+                              passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
@@ -107,7 +127,7 @@ final class MetalAnnotationCompositor {
             queue.signalDrawable(drawable)
             drawable.present()
         }
-        withExtendedLifetime((items, drawable, encoded)) {}
+        withExtendedLifetime((items, drawable, encoded, liveStorage)) {}
         guard ok else { throw Failure.gpu }
     }
     /// RTI-03 : composition hors écran, sans acquisition de drawable et
