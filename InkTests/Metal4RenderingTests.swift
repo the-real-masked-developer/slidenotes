@@ -30,6 +30,39 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI02FeedCoalescesWhileGPUIsBusy() throws {
+        var feed = LiveStrokeFeed()
+        let a = try XCTUnwrap(LiveStrokePoint(x: 10, y: 10, radius: 2))
+        let b = try XCTUnwrap(LiveStrokePoint(x: 20, y: 10, radius: 2))
+        let c = try XCTUnwrap(LiveStrokePoint(x: 30, y: 10, radius: 2))
+        let d = try XCTUnwrap(LiveStrokePoint(x: 40, y: 10, radius: 2))
+        XCTAssertTrue(feed.offer(appending: [a], tail: [b]))
+        let first = try XCTUnwrap(feed.begin())
+        XCTAssertTrue(feed.offer(appending: [b], tail: [c]))
+        XCTAssertTrue(feed.offer(appending: [c], tail: [d]))
+        XCTAssertNil(feed.begin(), "une seule commande en vol")
+        XCTAssertTrue(feed.complete(first, succeeded: true))
+        let next = try XCTUnwrap(feed.begin())
+        XCTAssertEqual(next.settled, [b, c])
+        XCTAssertEqual(next.tail, [d])
+        XCTAssertFalse(feed.complete(first, succeeded: true), "reçu obsolète")
+        XCTAssertTrue(feed.complete(next, succeeded: true))
+        XCTAssertEqual(feed.confirmedCount, 3)
+        XCTAssertFalse(feed.hasWork)
+        XCTAssertTrue(feed.offer(appending: [], tail: []))
+        let removal = try XCTUnwrap(feed.begin())
+        feed.reset()
+        XCTAssertFalse(feed.complete(removal, succeeded: true))
+        XCTAssertEqual(feed.confirmedCount, 0)
+        XCTAssertTrue(feed.offer(appending: [d], tail: []))
+        let failed = try XCTUnwrap(feed.begin())
+        XCTAssertFalse(feed.complete(failed, succeeded: false))
+        XCTAssertTrue(feed.failed)
+        XCTAssertFalse(feed.hasWork)
+        XCTAssertFalse(feed.offer(appending: [a], tail: []))
+    }
+
+    @MainActor
     func testRTI02IncrementalGPUCoverageAndTailRemoval() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),
@@ -66,7 +99,8 @@ final class Metal4RenderingTests: XCTestCase {
         let unchangedLeft = try XCTUnwrap(incremental.coverage(for: left))
         let changed = try await incremental.update(appending: [], tail: [d])
         XCTAssertEqual(changed, [right])
-        XCTAssertTrue(unchangedLeft.texture === incremental.coverage(for: left)?.texture)
+        let retainedLeft = try XCTUnwrap(incremental.coverage(for: left))
+        XCTAssertTrue(unchangedLeft.texture === retainedLeft.texture)
         let second = try bytes(incremental, key: right)
         XCTAssertEqual(second[30 * 128 + 50], 0, "ancienne queue effacée")
         XCTAssertGreaterThan(second[65 * 128 + 12], 200)

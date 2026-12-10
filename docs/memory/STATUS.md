@@ -5,7 +5,9 @@
 
 ## RTI-02 — Tracé GPU incrémental (11/12/2026)
 - Reprise demandée par l'utilisateur. Base `ed4144501aabe0eae92bb0b91d98bb65f16e8fe7` : modulaire 48409596312 et rendu 48409596451 verts, IPA 48409596435 et XCTest 48409596300 rouges sur GPenTEngine.swift:400 (label color: manquant dans PKInk). Correction ciblée ; validation exacte à refaire. Ne pas publier sur le seul contrôle isolé.
-- Objectif : accumulation GPU de la partie stabilisée, queue remplaçable, couverture analytique, admission interactive, mémoire bornée et conservation de PencilKit comme référence. En cours ; pas d'activation du nouveau rendu avant parité et validation physique.
+- Objectif : accumulation GPU de la partie stabilisée, queue remplaçable, couverture analytique, admission interactive, mémoire bornée et conservation de PencilKit comme référence.
+- Implémenté (candidat hors écran) : LiveStrokePlan/LiveStrokeFeed (delta stabilisé et dernière queue, coalescence/receipts, refus borné), LiveStrokeRenderer (Metal 4, textures R8 privées, une soumission en vol et admission interactive), LiveStroke.metal (couverture analytique de segments à rayon variable, maximum par geste ; aucune lecture GPU vers CPU en production). La suppression d'une queue sans nouveau segment réaffiche la texture stable sans commande. Tests purs, XCTest, GPU physique et compilation isolée ajoutés.
+- Non raccordé à l'aperçu de l'éditeur : le moteur existant reste le seul visible, aucune nouvelle option, pas de changement de qualité, format ou comportement. Restent adapter le flux de GPen T, présenter le viewport, handoff de fin de geste, prouver la parité PencilKit par nib (interpolation/AA/couleur/masques) et mesurer la latence et l'énergie sur iPad. RTI-02 n'est pas terminé. Nouvelle CI exact-SHA et contrôles physiques requis.
  
 ## RTI-A1 — Rush to Idle, moteur graphique (09/12/2026)
 - Demande confirmée : chantier A, RTI-01 à RTI-07 ; base main `c951fb6fee63337f4e8c53c773055f9c35a45b43`. IPA/intégrité, XCTest et CI modulaire de RG-139 terminés avec succès au relevé.

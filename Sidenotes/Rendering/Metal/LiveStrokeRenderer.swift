@@ -192,8 +192,15 @@ final class LiveStrokeRenderer {
                         .copyMemory(from: UnsafeRawPointer(address), byteCount: byteCount - headerSize)
                 }
             }
+            let stableTarget: any MTLTexture
+            if writeStable {
+                guard let surface = tile.stable else { throw Failure.encoding }
+                stableTarget = surface.texture
+            } else {
+                stableTarget = dummies[1].texture
+            }
             dispatches.append(Dispatch(previous: previous?.texture ?? dummies[0].texture,
-                                        stable: writeStable ? tile.stable!.texture : dummies[1].texture,
+                                        stable: stableTarget,
                                         preview: tile.preview?.texture ?? dummies[2].texture,
                                         buffer: buffer, width: width, height: height))
         }

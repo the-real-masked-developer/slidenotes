@@ -176,3 +176,23 @@ require(live.settledCount == 3 && live.lastStable == p2, "prefix retained")
 require(live.update(appending: [], tail: Array(repeating: p0, count: 65)) == nil && live.settledCount == 3, "refusal atomic")
 require(LiveStrokePoint(x: .infinity, y: 0, radius: 1) == nil, "invalid geometry")
 print("PASS: RTI-02 sparse live-stroke prefix and replaceable tail")
+
+var feed = LiveStrokeFeed()
+require(feed.offer(appending: [p0], tail: [p1]), "initial feed")
+let batch = feed.begin()!
+require(feed.offer(appending: [p1], tail: [p2]), "in-flight append")
+require(feed.offer(appending: [p2], tail: [p3]), "in-flight coalescence")
+require(feed.begin() == nil, "one flight")
+require(feed.complete(batch, succeeded: true), "accepted receipt")
+let latest = feed.begin()!
+require(latest.settled == [p1,p2] && latest.tail == [p3], "retain all stable samples, latest tail")
+require(!feed.complete(batch, succeeded: true), "obsolete receipt ignored")
+require(feed.complete(latest, succeeded: true) && feed.confirmedCount == 3 && !feed.hasWork, "idle after receipt")
+require(feed.offer(appending: [], tail: []), "remove tail")
+let last = feed.begin()!
+feed.reset()
+require(!feed.complete(last, succeeded: true), "reset rejects late GPU")
+require(feed.offer(appending: [p0], tail: []), "new gesture")
+let failed = feed.begin()!
+require(!feed.complete(failed, succeeded: false) && feed.failed && !feed.hasWork, "failure requires fallback")
+print("PASS: RTI-02 asynchronous stroke feed")

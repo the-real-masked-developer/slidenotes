@@ -71,11 +71,13 @@ struct LiveStrokePlan: Sendable {
         var stable = lastStable
         var added: [RenderTile: [LiveStrokeSegment]] = [:]
         var provisional: [RenderTile: [LiveStrokeSegment]] = [:]
+        var references = 0
 
         func insert(_ segment: LiveStrokeSegment,
                     into map: inout [RenderTile: [LiveStrokeSegment]]) -> Bool {
             let keys = grid.tiles(intersecting: segment.bounds)
-            guard keys.count <= 256 else { return false }
+            guard keys.count <= 256, references <= 8192 - keys.count else { return false }
+            references += keys.count
             for key in keys {
                 guard (map[key]?.count ?? 0) < 1024 else { return false }
                 map[key, default: []].append(segment)
@@ -105,5 +107,73 @@ struct LiveStrokePlan: Sendable {
         previousTail = tail
         tailTiles = newTail
         return updates
+    }
+}
+
+
+/// Coalescence du producteur interactif et du GPU : les segments stabilisés
+/// ne sont jamais perdus ni doublés quand plusieurs frames arrivent pendant
+/// le même envoi. Seule la dernière queue compte. Le caller possède le
+/// fallback et appelle complete uniquement après la confirmation GPU.
+struct LiveStrokeFeed: Sendable {
+    struct Batch: Equatable, Sendable {
+        let id: UUID
+        let settled: [LiveStrokePoint]
+        let tail: [LiveStrokePoint]
+    }
+
+    private var pending: [LiveStrokePoint] = []
+    private var latestTail: [LiveStrokePoint] = []
+    private var confirmedTail: [LiveStrokePoint] = []
+    private var inFlight: Batch?
+    private(set) var confirmedCount = 0
+    private(set) var failed = false
+
+    var hasWork: Bool {
+        !failed && inFlight == nil && (!pending.isEmpty || latestTail != confirmedTail)
+    }
+
+    /// Une saturation impose le repli du geste entier, jamais un échantillonnage
+    /// dégradé. Aucune relance ni accumulation infinie en cas de GPU bloqué.
+    mutating func offer(appending points: [LiveStrokePoint], tail: [LiveStrokePoint]) -> Bool {
+        guard !failed else { return false }
+        guard points.count <= 4096, pending.count <= 4096 - points.count, tail.count <= 64 else {
+            fail()
+            return false
+        }
+        pending.append(contentsOf: points)
+        latestTail = tail
+        return true
+    }
+
+    mutating func begin() -> Batch? {
+        guard hasWork else { return nil }
+        let batch = Batch(id: UUID(), settled: pending, tail: latestTail)
+        pending.removeAll(keepingCapacity: true)
+        inFlight = batch
+        return batch
+    }
+
+    @discardableResult
+    mutating func complete(_ batch: Batch, succeeded: Bool) -> Bool {
+        guard !failed, inFlight?.id == batch.id else { return false }
+        guard succeeded, confirmedCount <= Int.max - batch.settled.count else {
+            fail()
+            return false
+        }
+        inFlight = nil
+        confirmedCount += batch.settled.count
+        confirmedTail = batch.tail
+        return true
+    }
+
+    mutating func reset() { self = Self() }
+
+    private mutating func fail() {
+        failed = true
+        pending.removeAll()
+        latestTail.removeAll()
+        confirmedTail.removeAll()
+        inFlight = nil
     }
 }
