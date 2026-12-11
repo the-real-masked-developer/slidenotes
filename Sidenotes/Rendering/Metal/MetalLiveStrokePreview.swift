@@ -139,7 +139,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         guard color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
                 .getRed(&red, green: &green, blue: &blue, alpha: &alpha),
               [red, green, blue, alpha].allSatisfy({ $0.isFinite && (0...1).contains($0) }),
-              let renderer = LiveStrokeRenderer(grid: grid) else { return nil }
+              let renderer = LiveStrokeRenderer(grid: grid, smoothCurves: true) else { return nil }
         self.viewport = rect
         pixelScale = scale
         originalBounds = logical

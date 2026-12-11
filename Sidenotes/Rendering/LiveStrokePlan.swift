@@ -43,6 +43,59 @@ struct LiveStrokeSegment: Equatable, Sendable {
     }
 }
 
+/// B-spline cubique uniforme convertie en Bézier, puis subdivisée avec
+/// une erreur géométrique et radiale bornée en pixels physiques.
+/// Les extrémités sont prolongées linéairement (sans rayon négatif).
+/// Aucun changement des points canoniques ni dépendance à PencilKit.
+enum LiveStrokeSpline {
+    static let tolerance: Float = 0.125
+    static let maxDepth = 8
+
+    static func segments(before: LiveStrokePoint?, from a: LiveStrokePoint,
+                         to b: LiveStrokePoint, after: LiveStrokePoint?) -> [LiveStrokeSegment]? {
+        let p = a.value, q = b.value
+        let start = before.map { ($0.value + p * 4 + q) / 6 } ?? p
+        let end = after.map { (p + q * 4 + $0.value) / 6 } ?? q
+        let c1 = (p * 2 + q) / 3
+        let c2 = (p + q * 2) / 3
+        var result: [LiveStrokeSegment] = []
+        func point(_ v: SIMD4<Float>) -> LiveStrokePoint? {
+            LiveStrokePoint(x: v.x, y: v.y, radius: v.z)
+        }
+        // La différence entre Bézier et la corde est elle-même une
+        // Bézier dont les contrôles sont les écarts à 1/3 et 2/3.
+        // Norme XY + écart de rayon : borne de l'erreur de l'enveloppe.
+        func error(_ v: SIMD4<Float>) -> Float {
+            (v.x * v.x + v.y * v.y).squareRoot() + abs(v.z)
+        }
+        func flatten(_ a: SIMD4<Float>, _ b: SIMD4<Float>,
+                     _ c: SIMD4<Float>, _ d: SIMD4<Float>, depth: Int) -> Bool {
+            let oneThird = (a * 2 + d) / 3
+            let twoThirds = (a + d * 2) / 3
+            if max(error(b - oneThird), error(c - twoThirds)) <= tolerance {
+                guard let first = point(a), let last = point(d) else { return false }
+                result.append(LiveStrokeSegment(first, last))
+                return true
+            }
+            guard depth < maxDepth else { return false }
+            let ab = (a + b) / 2, bc = (b + c) / 2, cd = (c + d) / 2
+            let abc = (ab + bc) / 2, bcd = (bc + cd) / 2
+            let mid = (abc + bcd) / 2
+            return flatten(a, ab, abc, mid, depth: depth + 1) &&
+                flatten(mid, bcd, cd, d, depth: depth + 1)
+        }
+        return flatten(start, c1, c2, end, depth: 0) ? result : nil
+    }
+}
+
+/// Cadence du seul aperçu GPU actif, pas de l'écran entier. Le système
+/// reste libre de choisir un rafraîchissement inférieur (ProMotion).
+enum LiveStrokeCadence {
+    static func preferredFPS(metal: Bool, profileFPS: Int, displayFPS: Int) -> Int {
+        max(1, min(metal ? 120 : profileFPS, displayFPS))
+    }
+}
+
 /// Ne reçoit que les points nouvellement stabilisés et la queue actuelle.
 /// Une mise à jour sans changement ne produit aucune demande. L'ancienne
 /// queue est invalidée séparément ; aucune traversée du préfixe historique.
@@ -59,7 +112,15 @@ struct LiveStrokePlan: Sendable {
     private var previousTail: [LiveStrokePoint] = []
     private var tailTiles: Set<RenderTile> = []
 
-    init(grid: RenderTileGrid) { self.grid = grid }
+    let smoothCurves: Bool
+    // Les trois derniers contrôles stables suffisent. Le dernier intervalle
+    // reste provisoire jusqu'à l'arrivée de son quatrième contrôle.
+    private var splineContext: [LiveStrokePoint] = []
+
+    init(grid: RenderTileGrid, smoothCurves: Bool = false) {
+        self.grid = grid
+        self.smoothCurves = smoothCurves
+    }
 
     /// En cas de refus, le plan reste identique : le caller peut garder le
     /// rendu de référence, sans accepter un morceau de geste tronqué.
@@ -86,14 +147,47 @@ struct LiveStrokePlan: Sendable {
             return true
         }
 
-        for point in points {
-            guard insert(LiveStrokeSegment(stable ?? point, point), into: &added) else { return nil }
-            stable = point
-        }
-        var anchor = stable
-        for point in tail {
-            guard insert(LiveStrokeSegment(anchor ?? point, point), into: &provisional) else { return nil }
-            anchor = point
+        var context = splineContext
+        if smoothCurves {
+            for point in points {
+                context.append(point)
+                stable = point
+                if context.count >= 3 {
+                    let i = context.count - 3
+                    guard let segments = LiveStrokeSpline.segments(
+                        before: i > 0 ? context[i - 1] : nil,
+                        from: context[i], to: context[i + 1], after: context[i + 2]) else { return nil }
+                    for segment in segments {
+                        guard insert(segment, into: &added) else { return nil }
+                    }
+                    if context.count > 3 { context.removeFirst() }
+                }
+            }
+            let controls = context + tail
+            if controls.count == 1, let point = controls.first {
+                guard insert(LiveStrokeSegment(point, point), into: &provisional) else { return nil }
+            } else if controls.count >= 2 {
+                let first = max(0, context.count - 2)
+                for i in first..<(controls.count - 1) {
+                    guard let segments = LiveStrokeSpline.segments(
+                        before: i > 0 ? controls[i - 1] : nil,
+                        from: controls[i], to: controls[i + 1],
+                        after: i + 2 < controls.count ? controls[i + 2] : nil) else { return nil }
+                    for segment in segments {
+                        guard insert(segment, into: &provisional) else { return nil }
+                    }
+                }
+            }
+        } else {
+            for point in points {
+                guard insert(LiveStrokeSegment(stable ?? point, point), into: &added) else { return nil }
+                stable = point
+            }
+            var anchor = stable
+            for point in tail {
+                guard insert(LiveStrokeSegment(anchor ?? point, point), into: &provisional) else { return nil }
+                anchor = point
+            }
         }
 
         let newTail = Set(provisional.keys)
@@ -104,6 +198,7 @@ struct LiveStrokePlan: Sendable {
         }
         settledCount += points.count
         lastStable = stable
+        splineContext = context
         previousTail = tail
         tailTiles = newTail
         return updates

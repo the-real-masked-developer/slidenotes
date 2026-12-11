@@ -832,6 +832,7 @@ Sidenotes/
 
 | Date | Nouveautés |
 |---|---|
+| 11/12/2026 | **RG-140 — écriture Metal plus lisse (candidat)** : courbes cubiques, anticrénelage des contours renforcé et cadence demandée jusqu'à 120 i/s sur écran compatible pendant le geste Metal, même en profil Équilibré. Le mode Normal et les carnets restent inchangés. Nouveau test iPad requis. |
 | 11/12/2026 | **RTI-02 — tracé Metal activé** : lorsque Metal 4 (expérimental) est sélectionné sur un iPad compatible, le stylo bille, la plume et le pinceau GPen T utilisent un aperçu GPU incrémental pendant l'écriture. Le trait final reste PencilKit. Le mode Normal, les surligneurs et les formes contraintes gardent leur fonctionnement actuel. Repli automatique si le matériel, le budget ou la géométrie ne permettent pas le rendu. Fidélité et autonomie à vérifier sur appareil. |
 | 11/12/2026 | RTI-03 (candidat technique) : cache GPU d'encre par tuiles, réutilisation des régions intactes, ajout local des traits stabilisés et colorisation directe de leurs textures. Le rendu visible et les carnets restent inchangés jusqu'à validation de la fidélité et du handoff ; correction d'un conflit de nom dans les tests RTI-02. |
 | 11/12/2026 | RTI-02 (candidat technique) : nouveau noyau de tracé GPU à couverture régionale, préfixe stabilisé conservé et pointe remplaçable. Correction de la compilation RTI-A1. L'aperçu PencilKit actuel reste actif ; raccordement au rendu visible et mesure de fidélité encore nécessaires. |
@@ -1118,7 +1119,7 @@ Les contrôles de rendu Metal 4 distinguent le simulateur et les appareils compa
 
 - Migration Metal 4 (non livrée) : gestionnaire commun des textures d'encre, de surlignage et de masque ; compositor direct préparé pour validation.
 
-- Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur Normal reste le réglage par défaut. En mode Metal, l'aperçu des stylos GPen T opaques est maintenant incrémental sur GPU (RTI-02), avec repli PencilKit. Le dessin final conserve son format PencilKit, la composition régionale est utilisée lorsque les masques ou les surlignages l'exigent. Les formes contraintes et les surligneurs conservent leur chemin actuel. À valider sur iPad avant livraison stable.
+- Moteur expérimental : Réglages > Pages > Moteur graphique, choisir Normal ou Metal 4 (expérimental), puis fermer et rouvrir le carnet. Le moteur Normal reste le réglage par défaut. En mode Metal, l'aperçu des stylos GPen T opaques est maintenant incrémental sur GPU (RTI-02), avec repli PencilKit. Le candidat RG-140 lisse les courbes et contours et demande jusqu'à 120 i/s sur écran compatible pendant le geste Metal ; le profil manuel conserve son échantillonnage. Le dessin final conserve son format PencilKit, la composition régionale est utilisée lorsque les masques ou les surlignages l'exigent. Les formes contraintes et les surligneurs conservent leur chemin actuel. À valider sur iPad avant livraison stable.
 
 - Validation du moteur graphique : protections contre les anciennes images GPU et tests supplémentaires de gomme/ressources (candidat non livré).
 

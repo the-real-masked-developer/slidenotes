@@ -107,12 +107,19 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private func startFrameLink() {
         let proxy = GPenTFrameTarget(engine: self)
         let link = CADisplayLink(target: proxy, selector: #selector(GPenTFrameTarget.tick(_:)))
-        let available = max(1, target?.coordinateView.window?.screen.maximumFramesPerSecond ?? 60)
-        let fps = Float(min(energyProfile.previewFPS, available))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
+        configureFrameRate(link)
         link.add(to: .main, forMode: .common)
         link.isPaused = true
         frameLink = link
+    }
+
+    private func configureFrameRate(_ link: CADisplayLink) {
+        let available = target?.coordinateView.window?.screen.maximumFramesPerSecond ?? 60
+        let metal = metalPreview != nil
+        let fps = Float(LiveStrokeCadence.preferredFPS(metal: metal,
+            profileFPS: energyProfile.previewFPS, displayFPS: available))
+        let minimum = metal ? min(60, fps) : fps
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: minimum, maximum: fps, preferred: fps)
     }
 
     private func stopFrameLink() {
@@ -303,6 +310,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let session = metalPreview
         metalPreview = nil
         session?.stop()
+        if session != nil, let frameLink { configureFrameRate(frameLink) }
     }
 
     private func offerMetal(_ session: any LiveInkPreviewSession) -> Bool {

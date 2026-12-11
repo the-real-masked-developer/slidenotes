@@ -76,7 +76,7 @@ struct SettingsView: View {
                             Text(profile.title).tag(profile.rawValue)
                         }
                     }
-                    Text("Performance : tous les points disponibles, aperçu jusqu’à 120 i/s. Équilibré : cible 120 points/s, aperçu 60 i/s. Autonomie maximale : cible 60 points/s, aperçu 60 i/s. Les angles et changements de pression importants restent prioritaires. Le moteur natif et la fréquence matérielle ne sont pas modifiés.")
+                    Text("Performance : tous les points disponibles, aperçu jusqu’à 120 i/s. Équilibré : cible 120 points/s, aperçu 60 i/s. Autonomie maximale : cible 60 points/s, aperçu 60 i/s. Avec un aperçu Metal 4 actif, la cadence vise jusqu’à 120 i/s quel que soit le profil ; l’échantillonnage reste celui du profil choisi. Les angles et changements de pression importants restent prioritaires. Le moteur natif et la fréquence matérielle ne sont pas modifiés.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: {
                     Text("Autonomie")

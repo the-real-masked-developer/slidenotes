@@ -79,7 +79,7 @@ final class LiveStrokeRenderer {
     /// .shared n'est employé que par les tests physiques qui comparent les
     /// octets après confirmation GPU ; en fonctionnement normal .private.
     init?(grid: RenderTileGrid, budget: MarkerSurfaceBudget = .shared,
-          storageMode: MTLStorageMode = .private) {
+          storageMode: MTLStorageMode = .private, smoothCurves: Bool = false) {
         guard let backend = Self.backend,
               let command = backend.device.makeCommandBuffer(),
               let allocator = backend.device.makeCommandAllocator() else { return nil }
@@ -106,7 +106,7 @@ final class LiveStrokeRenderer {
         self.table = table
         self.pipeline = pipeline
         self.dummies = dummies
-        self.plan = LiveStrokePlan(grid: grid)
+        self.plan = LiveStrokePlan(grid: grid, smoothCurves: smoothCurves)
     }
 
     private static func makeSurface(device: any MTLDevice, width: Int, height: Int,
@@ -153,7 +153,7 @@ final class LiveStrokeRenderer {
 
     func reset() {
         generation = UUID()
-        plan = LiveStrokePlan(grid: grid)
+        plan = LiveStrokePlan(grid: grid, smoothCurves: plan.smoothCurves)
         tiles.removeAll()
     }
 

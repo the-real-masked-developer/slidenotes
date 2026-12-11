@@ -227,3 +227,31 @@ require(LiveStrokePresentationCrop.rect(for: [], grid: cropGrid, previous: crop1
 require(LiveStrokePresentationCrop.rect(for: [.init(x: -1, y: 0)], grid: cropGrid, previous: crop1) == nil,
         "RTI02 reject invalid crop")
 print("PASS: RTI-02 viewport presentation crop")
+
+// RG-140 : une courbe stable ne dépend pas du découpage des lots.
+let splinePoints = [(20, 20, 2), (60, 75, 4), (100, 25, 3), (150, 90, 6), (210, 40, 2)].map {
+    LiveStrokePoint(x: Float($0.0), y: Float($0.1), radius: Float($0.2))!
+}
+let curvedGrid = RenderTileGrid(width: 512, height: 256, edge: 256)!
+var curved = LiveStrokePlan(grid: curvedGrid, smoothCurves: true)
+let curveInitial = curved.update(appending: [splinePoints[0]], tail: Array(splinePoints[1...2]))!
+require(curveInitial.allSatisfy { $0.append.isEmpty }, "no premature spline commitment")
+let curveA = curved.update(appending: Array(splinePoints[1...2]), tail: [splinePoints[3]])!
+let curveB = curved.update(appending: [splinePoints[3]], tail: [splinePoints[4]])!
+var curvedReference = LiveStrokePlan(grid: curvedGrid, smoothCurves: true)
+let curveAll = curvedReference.update(appending: Array(splinePoints.prefix(4)), tail: [splinePoints[4]])!
+require(curveA.flatMap(\.append) + curveB.flatMap(\.append) == curveAll.flatMap(\.append), "cubic prefix batch invariance")
+require(curveB.flatMap(\.tail) == curveAll.flatMap(\.tail), "cubic tail batch invariance")
+require(curveAll.flatMap(\.append).count > 2, "adaptive subdivision of a curve")
+require(curveAll.flatMap(\.append).first?.start == splinePoints[0].value, "exact starting point")
+require(curveAll.flatMap(\.tail).last?.end == splinePoints[4].value, "exact ending point")
+let splineSegments = curveAll.flatMap(\.append) + curveAll.flatMap(\.tail)
+require(zip(splineSegments, splineSegments.dropFirst()).allSatisfy { $0.0.end == $0.1.start }, "no gap at span or subdivision junction")
+require(curved.update(appending: [], tail: [splinePoints[4]]) == [], "stationary curve needs no work")
+let straightSpline = LiveStrokeSpline.segments(before: nil, from: LiveStrokePoint(x: 0, y: 0, radius: 2)!,
+    to: LiveStrokePoint(x: 60, y: 0, radius: 2)!, after: nil)!
+require(straightSpline.count == 1, "straight line does not over-tessellate")
+require(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 60, displayFPS: 120) == 120, "Metal not limited by profile")
+require(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 120, displayFPS: 60) == 60, "display cap")
+require(LiveStrokeCadence.preferredFPS(metal: false, profileFPS: 60, displayFPS: 120) == 60, "Normal unchanged")
+print("PASS: RG-140 incremental cubic geometry and Metal cadence")

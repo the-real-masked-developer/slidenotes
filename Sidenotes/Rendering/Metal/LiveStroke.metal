@@ -32,7 +32,26 @@ static float sidenotes_live_distance(float2 p, SidenotesLiveSegment segment) {
 }
 
 static float sidenotes_live_coverage(float2 p, SidenotesLiveSegment segment) {
-    return clamp(0.5f - sidenotes_live_distance(p, segment), 0.0f, 1.0f);
+    // Rejet conservateur avant les racines carrées : la majorité d'une
+    // tuile ne touche pas le segment. Les pixels pleins/vides sont rapides.
+    float2 lower = min(segment.start.xy - segment.start.z, segment.end.xy - segment.end.z) - 1.0f;
+    float2 upper = max(segment.start.xy + segment.start.z, segment.end.xy + segment.end.z) + 1.0f;
+    if (any(p < lower) || any(p > upper)) return 0.0f;
+    float distance = sidenotes_live_distance(p, segment);
+    if (distance <= -0.75f) return 1.0f;
+    if (distance >= 0.75f) return 0.0f;
+    // Quatre sous-échantillons tournés, filtrés analytiquement sur une
+    // demi-largeur de pixel. Pas de texture MSAA ni sur-résolution globale.
+    // Approximation de couverture, pas une intégration exacte de l'union.
+    constexpr float2 offsets[] = {float2(-0.375f, -0.125f),
+                                  float2(0.125f, -0.375f),
+                                  float2(0.375f, 0.125f),
+                                  float2(-0.125f, 0.375f)};
+    float coverage = 0.0f;
+    for (uint j = 0; j < 4; ++j) {
+        coverage += clamp(0.5f - 2.0f * sidenotes_live_distance(p + offsets[j], segment), 0.0f, 1.0f);
+    }
+    return coverage * 0.25f;
 }
 
 // Une seule passe par tuile sale ; maximum de couverture, pas source-over
@@ -47,13 +66,13 @@ kernel void sidenotes_live_stroke(
     uint2 pixel [[thread_position_in_grid]]) {
     float2 p = float2(header.geometry.xy + pixel) + 0.5f;
     float stable = header.flags.x != 0 ? previous.read(pixel).r : 0.0f;
-    for (uint i = 0; i < header.geometry.z; ++i) {
+    for (uint i = 0; i < header.geometry.z && stable < 1.0f; ++i) {
         stable = max(stable, sidenotes_live_coverage(p, segments[i]));
     }
     if (header.flags.y != 0) settled.write(float4(stable), pixel);
     if (header.flags.z != 0) {
         float coverage = stable;
-        for (uint i = 0; i < header.geometry.w; ++i) {
+        for (uint i = 0; i < header.geometry.w && coverage < 1.0f; ++i) {
             coverage = max(coverage, sidenotes_live_coverage(p, segments[header.geometry.z + i]));
         }
         preview.write(float4(coverage), pixel);

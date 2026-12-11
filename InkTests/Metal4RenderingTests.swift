@@ -26,6 +26,67 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRG140SmoothLiveStrokeAndCadence() throws {
+        let grid = try XCTUnwrap(RenderTileGrid(width: 256, height: 256))
+        let controls = try [(20, 20, 2), (60, 75, 4), (100, 25, 3), (150, 90, 6), (210, 40, 2)].map {
+            try XCTUnwrap(LiveStrokePoint(x: Float($0.0), y: Float($0.1), radius: Float($0.2)))
+        }
+        var incremental = LiveStrokePlan(grid: grid, smoothCurves: true)
+        let initial = try XCTUnwrap(incremental.update(appending: [controls[0]], tail: Array(controls[1...2])))
+        XCTAssertTrue(initial.allSatisfy { $0.append.isEmpty })
+        let first = try XCTUnwrap(incremental.update(appending: Array(controls[1...2]), tail: [controls[3]]))
+        let second = try XCTUnwrap(incremental.update(appending: [controls[3]], tail: [controls[4]]))
+        var reference = LiveStrokePlan(grid: grid, smoothCurves: true)
+        let whole = try XCTUnwrap(reference.update(appending: Array(controls.prefix(4)), tail: [controls[4]]))
+        XCTAssertEqual(first.flatMap(\.append) + second.flatMap(\.append), whole.flatMap(\.append))
+        XCTAssertEqual(second.flatMap(\.tail), whole.flatMap(\.tail))
+        XCTAssertGreaterThan(whole.flatMap(\.append).count, 2)
+        XCTAssertEqual(whole.flatMap(\.append).first?.start, controls[0].value)
+        XCTAssertEqual(whole.flatMap(\.tail).last?.end, controls[4].value)
+        let segments = whole.flatMap(\.append) + whole.flatMap(\.tail)
+        XCTAssertTrue(zip(segments, segments.dropFirst()).allSatisfy { $0.0.end == $0.1.start })
+        XCTAssertEqual(incremental.update(appending: [], tail: [controls[4]]), [])
+        XCTAssertEqual(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 60, displayFPS: 120), 120)
+        XCTAssertEqual(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 120, displayFPS: 60), 60)
+        XCTAssertEqual(LiveStrokeCadence.preferredFPS(metal: false, profileFPS: 60, displayFPS: 120), 60)
+    }
+
+    @MainActor
+    func testRG140CurvedGPUIncrementalPixels() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
+              device.hasUnifiedMemory else { return }
+        let grid = try XCTUnwrap(RenderTileGrid(width: 256, height: 256))
+        let budget = MarkerSurfaceBudget(limit: 16 * 1024 * 1024)
+        let incremental = try XCTUnwrap(LiveStrokeRenderer(grid: grid, budget: budget,
+            storageMode: .shared, smoothCurves: true))
+        let reference = try XCTUnwrap(LiveStrokeRenderer(grid: grid, budget: budget,
+            storageMode: .shared, smoothCurves: true))
+        let points = try [(20, 20, 2), (60, 75, 4), (100, 25, 3), (150, 90, 6), (210, 40, 2)].map {
+            try XCTUnwrap(LiveStrokePoint(x: Float($0.0), y: Float($0.1), radius: Float($0.2)))
+        }
+        _ = try await incremental.update(appending: [points[0]], tail: Array(points[1...2]))
+        _ = try await incremental.update(appending: Array(points[1...2]), tail: [points[3]])
+        _ = try await incremental.update(appending: [points[3]], tail: [points[4]])
+        _ = try await reference.update(appending: Array(points.prefix(4)), tail: [points[4]])
+        func pixels(_ renderer: LiveStrokeRenderer) throws -> [UInt8] {
+            let texture = try XCTUnwrap(renderer.coverage(for: .init(x: 0, y: 0))).texture
+            var bytes = [UInt8](repeating: 0, count: texture.width * texture.height)
+            bytes.withUnsafeMutableBytes { raw in
+                texture.getBytes(raw.baseAddress!, bytesPerRow: texture.width,
+                    from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+            }
+            return bytes
+        }
+        let result = try pixels(incremental)
+        XCTAssertEqual(result, try pixels(reference))
+        XCTAssertTrue(result.contains(255))
+        XCTAssertTrue(result.contains { $0 > 0 && $0 < 255 })
+        #endif
+    }
+
+    @MainActor
     func testRTI02LiveDrawableCrop() throws {
         let grid = try XCTUnwrap(RenderTileGrid(width: 2048, height: 2048, edge: 256))
         let crop = try XCTUnwrap(LiveStrokePresentationCrop.rect(for: [.init(x: 2, y: 3)], grid: grid, previous: nil))
