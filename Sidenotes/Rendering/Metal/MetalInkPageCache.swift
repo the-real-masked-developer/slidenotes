@@ -171,8 +171,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         let eligible = phase == .active && energy.profile.allowed && source.markerVisible
         let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
         let tiles = cache.snapshot?.scene == scene && eligible ? cache.snapshot?.tiles : nil
-        let page = CGRect(origin: .zero, size: size)
-        let bounds = tiles?.reduce(CGRect.null) { $0.union($1.rect) }.intersection(page) ?? .null
+        let bounds = tiles?.reduce(CGRect.null) { $0.union($1.rect) } ?? .null
         ZStack(alignment: .topLeading) {
             Color.clear
             if let tiles, !tiles.isEmpty, !bounds.isNull, !bounds.isEmpty {
@@ -199,6 +198,8 @@ struct MetalCachedInkPlane<Fallback: View>: View {
                 fallback()
             }
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .clipped()
         .onChange(of: demand, initial: true) { _, next in
             if !next.eligible, native { source.setNativeMetalReady(false) }
             cache.schedule(scene: next.scene, drawing: source.committedWriting,

@@ -59,3 +59,11 @@ fragment half4 sidenotes_coverage_fragment(SidenotesPlaneVertex in [[stage_in]],
     float alpha = float(coverage.sample(filtering, in.uv).r) * color.a;
     return half4(half3(color.rgb * alpha), half(alpha));
 }
+
+// RTI-05 : couverture mono-canal R8. Le blend destination-out utilise
+// l'alpha retourné, pas l'alpha implicite (1) d'une texture R8.
+fragment half4 sidenotes_mask_fragment(SidenotesPlaneVertex in [[stage_in]],
+                                      texture2d<half> source [[texture(0)]]) {
+    constexpr sampler filtering(coord::normalized, address::clamp_to_edge, filter::linear);
+    return half4(0, 0, 0, source.sample(filtering, in.uv).r);
+}

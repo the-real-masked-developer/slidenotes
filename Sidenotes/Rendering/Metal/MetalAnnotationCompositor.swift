@@ -43,11 +43,12 @@ final class MetalAnnotationCompositor {
               let allocator = device.makeCommandAllocator(),
               let library = device.makeDefaultLibrary(),
               let vertex = library.makeFunction(name: "sidenotes_plane_vertex"),
-              let fragment = library.makeFunction(name: "sidenotes_plane_fragment") else { return nil }
+              let fragment = library.makeFunction(name: "sidenotes_plane_fragment"),
+              let maskFragment = library.makeFunction(name: "sidenotes_mask_fragment") else { return nil }
         func pipeline(erasing: Bool) -> (any MTLRenderPipelineState)? {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = vertex
-            descriptor.fragmentFunction = fragment
+            descriptor.fragmentFunction = erasing ? maskFragment : fragment
             let attachment = descriptor.colorAttachments[0]!
             attachment.pixelFormat = .bgra8Unorm
             attachment.isBlendingEnabled = true

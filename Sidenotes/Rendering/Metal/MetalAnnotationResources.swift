@@ -90,7 +90,7 @@ final class MetalAnnotationResources {
         let w = ceil(rect.maxX * scale) - x, h = ceil(rect.maxY * scale) - y
         guard x.isFinite, y.isFinite, w.isFinite, h.isFinite, w > 0, h > 0,
               w <= 4096, h <= 4096,
-              let result = raster(width: Int(w), height: Int(h), device: device, paint: { context in
+              let result = coverageRaster(width: Int(w), height: Int(h), device: device, paint: { context in
                   context.translateBy(x: -x, y: h + y)
                   context.scaleBy(x: scale, y: -scale)
                   context.setFillColor(CGColor(gray: 1, alpha: 1))
@@ -99,6 +99,35 @@ final class MetalAnnotationResources {
                   context.fillPath()
               }) else { return nil }
         return (result, CGRect(x: x / scale, y: y / scale, width: w / scale, height: h / scale))
+    }
+
+    /// Un seul canal de couverture, pas quatre octets BGRA par pixel.
+    /// La géométrie CGPath canonique reste la référence ; le shader
+    /// applique cette couverture R8 en destination-out sans readback.
+    private func coverageRaster(width: Int, height: Int, device: any MTLDevice,
+                                paint: (CGContext) -> Void) -> Texture? {
+        guard device.hasUnifiedMemory, (1...4096).contains(width), (1...4096).contains(height),
+              width * height <= 12_000_000 else { return nil }
+        let alignment = device.minimumLinearTextureAlignment(for: .r8Unorm)
+        guard alignment > 0, alignment <= 65536 else { return nil }
+        let row = ((width + alignment - 1) / alignment) * alignment
+        guard let allocation = MetalBufferPool.shared.acquire(device: device, bytes: row * height),
+              let context = CGContext(data: allocation.buffer.contents(), width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: row,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.setBlendMode(.copy)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setBlendMode(.normal)
+        paint(context)
+        context.flush()
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm,
+                                                                   width: width, height: height, mipmapped: false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .shaderRead
+        guard let texture = allocation.buffer.makeTexture(descriptor: descriptor, offset: 0, bytesPerRow: row) else { return nil }
+        return Texture(texture: texture, owner: allocation)
     }
 
     private func raster(width: Int, height: Int, device: any MTLDevice,

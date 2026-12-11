@@ -155,7 +155,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Avec des marques, le même host dessine contenu, encre, images et fusion.
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
-        if composite { cancelLiveHandoff() }
+        if composite || markerSource.nativeMetalReady { cancelLiveHandoff() }
         let hideInk = composite && !isPreparingNativeInk
         let alpha: CGFloat = composite ? 0 : 1
         if frontHost.view.isHidden != composite { frontHost.view.isHidden = composite }
@@ -201,8 +201,9 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     }
 
     /// Le rendu natif exact doit être prêt avant de libérer l'aperçu GPU.
-    /// Une échéance de sécurité unique évite de conserver un drawable
-    /// indéfiniment si PencilKit ne notifie pas (page masquée, interruption).
+    /// Si le reçu tarde, demander un seul redraw de la toile, sans retirer
+    /// l'aperçu à une date arbitraire. Le nouveau cache exact peut aussi
+    /// acquitter le handoff ; prochain contact/détachement invalident le calque.
     func holdLiveHandoff(_ session: any LiveInkPreviewSession, expected: PKDrawing) -> Bool {
         guard session.ready, !markerSource.needsComposite, window != nil else { return false }
         cancelLiveHandoff()
@@ -212,7 +213,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
             do { try await Task.sleep(for: .milliseconds(250)) }
             catch { return }
             guard let self, self.pendingLiveHandoff?.id == id else { return }
-            self.cancelLiveHandoff()
+            self.ink.setNeedsDisplay()
         }
         return true
     }
@@ -233,15 +234,25 @@ final class PageCell: UIView, PKCanvasViewDelegate {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { cancelLiveHandoff() }
+        if window == nil {
+            markerSource.setNativeMetalReady(false)
+            cancelLiveHandoff()
+        }
     }
 
     func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
         guard canvasView === ink else { return }
-        if let pendingLiveHandoff,
-           EditorInkEquality.same(ink.drawing, pendingLiveHandoff.expected),
-           let model, EditorInkEquality.same(model.inks[pageID] ?? PKDrawing(), pendingLiveHandoff.expected) {
-            cancelLiveHandoff()
+        if let pending = pendingLiveHandoff,
+           EditorInkEquality.same(ink.drawing, pending.expected) {
+            // Le delegate peut être appelé pendant l'affectation du dessin,
+            // avant la mise à jour du modèle dans CanvasInk.apply.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pendingLiveHandoff?.id == pending.id,
+                      let model = self.model,
+                      EditorInkEquality.same(self.ink.drawing, pending.expected),
+                      EditorInkEquality.same(model.inks[self.pageID] ?? PKDrawing(), pending.expected) else { return }
+                self.cancelLiveHandoff()
+            }
         }
         guard let expected = pendingNativeInk else { return }
         guard let model, model.tool != .eraser, model.inkGestureActive?() != true,
@@ -261,6 +272,9 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Place la page à l'échelle `zoom` : le repère logique a la même transformation
     /// que le contenu, et la toile native conserve sa résolution au zoom.
     func place(frame f: CGRect, pageSize: CGSize, zoom: CGFloat) {
+        if coordinateView.bounds.size != pageSize || coordinateView.transform.a != zoom {
+            markerSource.setNativeMetalReady(false)
+        }
         if pendingLiveHandoff != nil,
            (frame != f || coordinateView.bounds.size != pageSize || coordinateView.transform.a != zoom) {
             cancelLiveHandoff()

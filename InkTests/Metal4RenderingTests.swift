@@ -678,15 +678,16 @@ final class Metal4RenderingTests: XCTestCase {
         let (mask, rect) = try XCTUnwrap(manager.mask(path, page: CGRect(x: 0, y: 0, width: 32, height: 32),
                                                      scale: 1, device: compositor.device))
         XCTAssertEqual(rect, CGRect(x: 6, y: 6, width: 12, height: 12))
-        var pixel = [UInt8](repeating: 0, count: 4)
+        XCTAssertEqual(mask.texture.pixelFormat, .r8Unorm)
+        var pixel = [UInt8](repeating: 0, count: 1)
         pixel.withUnsafeMutableBytes {
-            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 4, from: MTLRegionMake2D(5, 5, 1, 1), mipmapLevel: 0)
+            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 1, from: MTLRegionMake2D(5, 5, 1, 1), mipmapLevel: 0)
         }
-        XCTAssertEqual(pixel[3], 255)
+        XCTAssertEqual(pixel[0], 255)
         pixel.withUnsafeMutableBytes {
-            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
+            mask.texture.getBytes($0.baseAddress!, bytesPerRow: 1, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
         }
-        XCTAssertEqual(pixel[3], 0)
+        XCTAssertEqual(pixel[0], 0)
         #endif
     }
 

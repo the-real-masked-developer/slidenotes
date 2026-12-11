@@ -36,15 +36,21 @@ struct MetalMarkerOverlay: View {
                         Color.clear
                         ForEach(snapshot.tiles, id: \.key) { tile in
                             let r = tile.rect
+                            // Les tuiles non touchées ne changent pas de clé
+                            // quand la gomme progresse dans une autre région.
+                            let tileMask: CGPath? = erasure.flatMap { path in
+                                path.boundingBoxOfPath.insetBy(dx: -2 / snapshot.scene.scale,
+                                                               dy: -2 / snapshot.scene.scale).intersects(r) ? path : nil
+                            }
                             let request = MetalPlaneRequest(kind: dark ? .screen : .multiply,
                                 size: r.size, scale: snapshot.scene.scale, inputs: [.tile(tile)],
-                                erasure: erasure, origin: r.origin, interactive: erasure != nil)
+                                erasure: tileMask, origin: r.origin, interactive: tileMask != nil)
                             MetalPlanePresentation(request: request,
                                 visible: source.markerViewport.intersects(r),
                                 allowsNewWork: showTiles && (source.markerWorkAllowed || erasure != nil)) {
                                 if showTiles {
                                     if let image = cache.image(for: tile, scale: snapshot.scene.scale) {
-                                        ErasableInkLayer(erasure: erasure.map {
+                                        ErasableInkLayer(erasure: tileMask.map {
                                             var transform = CGAffineTransform(translationX: -r.minX, y: -r.minY)
                                             return $0.copy(using: &transform) ?? $0
                                         }) {
@@ -53,7 +59,7 @@ struct MetalMarkerOverlay: View {
                                     } else {
                                         // Un format CGImage refusé ne peut faire disparaître
                                         // les marques. Le Canvas natif est rogné à la tuile.
-                                        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: erasure, applyFinalBlend: false)
+                                        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: tileMask, applyFinalBlend: false)
                                             .frame(width: geometry.size.width, height: geometry.size.height)
                                             .offset(x: -r.minX, y: -r.minY)
                                             .frame(width: r.width, height: r.height, alignment: .topLeading)
