@@ -11,17 +11,20 @@ struct MetalPlaneRequest {
     @MainActor enum Input {
         case raster(PageInkRaster)
         case tile(MetalPlaneTile)
+        case resource(MetalAnnotationResources.Texture, CGRect)
 
         var identity: ObjectIdentifier {
             switch self {
             case .raster(let raster): return ObjectIdentifier(raster.image)
             case .tile(let tile): return ObjectIdentifier(tile.resource.texture)
+            case .resource(let resource, _): return ObjectIdentifier(resource.texture)
             }
         }
         var rect: CGRect {
             switch self {
             case .raster(let raster): return raster.rect
             case .tile(let tile): return tile.rect
+            case .resource(_, let rect): return rect
             }
         }
     }
@@ -44,6 +47,7 @@ struct MetalPlaneRequest {
     let inputs: [Input]
     let erasure: CGPath?
     var origin: CGPoint = .zero
+    var interactive = false
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
             items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y)) },
@@ -174,10 +178,11 @@ private final class MetalPlaneUIView: UIView {
             throw MetalAnnotationCompositor.Failure.unavailable
         }
         let drawableLane = RenderEnergyScheduler.drawableAdmission
-        let drawablePermit = try await drawableLane.acquire(.maintenance)
+        let priority: RenderEnergyQueue.Priority = request.interactive ? .interactive : .maintenance
+        let drawablePermit = try await drawableLane.acquire(priority)
         defer { drawableLane.release(drawablePermit) }
         let scheduler = RenderEnergyScheduler.shared
-        let permit = try await scheduler.acquire(.maintenance)
+        let permit = try await scheduler.acquire(priority)
         var preparing = true
         defer { if preparing { scheduler.release(permit) } }
         try Task.checkCancellation()
@@ -221,6 +226,8 @@ private final class MetalPlaneUIView: UIView {
                 owners[input.identity] = raster.image
             case .tile(let tile):
                 resource = resources.factor(tile)
+            case .resource(let texture, _):
+                resource = texture
             }
             guard let resource else { throw MetalAnnotationCompositor.Failure.unavailable }
             retained[input.identity] = resource
@@ -248,7 +255,7 @@ private final class MetalPlaneUIView: UIView {
         preparing = false
         scheduler.release(permit)
         try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
-            stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target &&
+            priority: priority, stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target &&
                 drawableLane.maySubmit(drawablePermit) },
             presented: { [weak self] in
                 Task { @MainActor in
@@ -287,6 +294,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
     let request: MetalPlaneRequest?
     let visible: Bool
     var allowsNewWork = true
+    var onDisplayed: ((Bool) -> Void)? = nil
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.scenePhase) private var phase
     private let energy = RenderEnergyEnvironment.shared
@@ -296,7 +304,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
         let eligible = visible && phase == .active && energy.profile.allowed && !memorySuspended
         Group {
             if eligible, let request {
-                MetalAdmittedPlane(request: request, allowsNewWork: allowsNewWork, fallback: fallback)
+                MetalAdmittedPlane(request: request, allowsNewWork: allowsNewWork, onDisplayed: onDisplayed, fallback: fallback)
             } else {
                 fallback()
             }
@@ -316,6 +324,7 @@ struct MetalPlanePresentation<Fallback: View>: View {
 private struct MetalAdmittedPlane<Fallback: View>: View {
     let request: MetalPlaneRequest
     let allowsNewWork: Bool
+    let onDisplayed: ((Bool) -> Void)?
     @ViewBuilder let fallback: () -> Fallback
     @State private var ready: MetalPlaneRequest.Key?
 
@@ -330,6 +339,8 @@ private struct MetalAdmittedPlane<Fallback: View>: View {
             }
         }
         .onChange(of: admitted) { _, value in if !value { ready = nil } }
+        .onChange(of: displayed, initial: true) { _, value in onDisplayed?(value) }
+        .onDisappear { onDisplayed?(false) }
     }
 }
 
@@ -339,26 +350,27 @@ struct MetalInkOverlay: View {
     let source: PageMarkerSource
 
     var body: some View {
-        GeometryReader { _ in
-            ErasableInkLayer(erasure: source.erasure) {
-                ZStack(alignment: .topLeading) {
-                    Color.clear
-                    if let tiles = source.writingTiles {
-                        // Ces tuiles sont déjà rasterisées à la résolution de référence.
-                        // Une passe Metal source-over sans autre entrée ne fait que
-                        // recopier leurs pixels. Garder la composition Core Animation
-                        // stable pendant le scroll, sans lire le viewport ni acquérir
-                        // un drawable par tuile. Les facteurs de surlignage gardent
-                        // leur chemin Metal incrémental.
-                        ForEach(tiles, id: \.key) { tile in
-                            tile.raster.view
+        GeometryReader { geometry in
+            ZStack(alignment: .topLeading) {
+                MetalCachedInkPlane(source: source, size: geometry.size) {
+                    ErasableInkLayer(erasure: source.erasure) {
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            if let tiles = source.writingTiles {
+                                ForEach(tiles, id: \.key) { tile in tile.raster.view }
+                            } else if let ink = source.writingRaster { ink.view }
                         }
-                    } else if let ink = source.writingRaster { ink.view }
-                    if let preview = source.previewRaster { preview.view }
-                    if let live = source.liveMetalPreview {
-                        MetalLiveStrokeHost(view: live.view)
-                            .frame(width: live.rect.width, height: live.rect.height)
-                            .position(x: live.rect.midX, y: live.rect.midY)
+                    }
+                }
+                ErasableInkLayer(erasure: source.erasure) {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        if let preview = source.previewRaster { preview.view }
+                        if let live = source.liveMetalPreview {
+                            MetalLiveStrokeHost(view: live.view)
+                                .frame(width: live.rect.width, height: live.rect.height)
+                                .position(x: live.rect.midX, y: live.rect.midY)
+                        }
                     }
                 }
             }

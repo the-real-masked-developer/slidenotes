@@ -18,10 +18,11 @@ struct PageFrontImagesView: View {
 struct PageSelectionChrome: View {
     let model: NotebookEditorModel
     let pageID: UUID
+    var experimentalMetal = false
     var body: some View {
         ZStack(alignment: .topLeading) {
             if model.tool == .lasso || model.selection(on: pageID) != nil {
-                SelectionLayer(model: model, pageID: pageID)
+                SelectionLayer(model: model, pageID: pageID, experimentalMetal: experimentalMetal)
             } else {
                 Color.clear.allowsHitTesting(false)
             }

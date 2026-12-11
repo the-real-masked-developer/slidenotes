@@ -24,6 +24,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     let frontHost: UIHostingController<PageFrontImagesView>
     let chromeHost: UIHostingController<PageSelectionChrome>
     let markerSource: PageMarkerSource
+    private var metalInkHost: UIHostingController<AnyView>?
     let ink = PageInkView()
     let capture = PageInkView()
     /// Repère de page unique, identique au contenu SwiftUI (origine logique, transformée par UIKit).
@@ -68,7 +69,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         self.pdfTiles = pdfTiles
         host = UIHostingController(rootView: EditorPageView(model: model, pageID: pageID, source: source, pdfTiles: pdfTiles))
         frontHost = UIHostingController(rootView: PageFrontImagesView(model: model, pageID: pageID))
-        chromeHost = UIHostingController(rootView: PageSelectionChrome(model: model, pageID: pageID))
+        chromeHost = UIHostingController(rootView: PageSelectionChrome(model: model, pageID: pageID, experimentalMetal: useMetal))
         self.model = model
         self.pageID = pageID
         isCover = model.slide(pageID)?.isCover ?? false
@@ -102,6 +103,18 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         ink.pinchGestureRecognizer?.isEnabled = false    // le zoom est celui du carnet
         ink.clipsToBounds = true
         addSubview(ink)
+        #if !targetEnvironment(simulator)
+        if useMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
+            let cached = UIHostingController(rootView: AnyView(MetalNativeInkHost(source: source)))
+            cached.safeAreaRegions = []
+            cached.view.backgroundColor = .clear
+            cached.view.isOpaque = false
+            cached.view.isUserInteractionEnabled = false
+            cached.view.layer.zPosition = 10.5
+            metalInkHost = cached
+            addSubview(cached.view)
+        }
+        #endif
 
         for v in [capture] {
             v.pageID = pageID
@@ -147,7 +160,8 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         let alpha: CGFloat = composite ? 0 : 1
         if frontHost.view.isHidden != composite { frontHost.view.isHidden = composite }
         if ink.isHidden != hideInk { ink.isHidden = hideInk }
-        if ink.alpha != alpha { ink.alpha = alpha }
+        let inkAlpha: CGFloat = markerSource.nativeMetalReady ? 0 : alpha
+        if ink.alpha != inkAlpha { ink.alpha = inkAlpha }
         if capture.alpha != alpha { capture.alpha = alpha }
     }
 
@@ -255,7 +269,8 @@ final class PageCell: UIView, PKCanvasViewDelegate {
             frame = f
             layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: f.size)).cgPath
         }
-        let hosts: [UIView] = [host.view, frontHost.view, chromeHost.view, coordinateView]
+        var hosts: [UIView] = [host.view, frontHost.view, chromeHost.view, coordinateView]
+        if let cached = metalInkHost?.view { hosts.append(cached) }
         for view in hosts {
             if view.bounds.size != pageSize || view.transform.a != zoom {
                 view.transform = .identity

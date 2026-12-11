@@ -141,3 +141,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 11/12/2026 — clarification RTI-02 (confirmée) : l'optimisation doit réellement s'exécuter dans l'éditeur lorsque le réglage Metal 4 est activé, exclusivement dans ce mode. Le mode Normal doit garder son comportement. Le seul développement d'un noyau hors écran ne répond pas à la demande. RTI-03 n'est pas à poursuivre dans cette intervention ; validation de qualité et intégrité des carnets maintenues.
 
 - 11/12/2026 — RTI-02 testé par l'utilisateur sur appareil : fonctionnement général satisfaisant, mais impression de 60 Hz et léger crénelage / courbes moins lisses pendant le geste que le trait final PencilKit. Demande de correction et d'un IPA de test (RG-140). Priorité fidélité et fluidité du moteur expérimental, Normal préservé.
+
+- 11/12/2026 — demande confirmée de poursuivre RTI-03, RTI-04 et RTI-05 ; flash plutôt clair à la levée du Pencil. Conserver mode Normal, données canoniques et ordre des plans. Ne pas traiter la disparition du flash comme acquise.

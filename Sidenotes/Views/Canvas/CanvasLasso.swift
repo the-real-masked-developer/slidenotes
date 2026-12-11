@@ -12,6 +12,7 @@ extension NotebookCanvas.Coordinator {
             let q = CGPoint(x: p.x / zoom, y: p.y / zoom)
             // Laisser les poignées et les commandes de la sélection courante traiter leurs propres gestes.
             guard model.selection?.pageID != id else { return false }
+            cell.cancelLiveHandoff()
             lassoOrigin = q
             model.lassoPageID = id
             model.lassoPath = [q]

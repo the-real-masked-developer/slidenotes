@@ -159,6 +159,7 @@ final class PageMarkerSource {
             updateExperimentalInteraction()
         }
         if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
+        if !value { setNativeMetalReady(false) }
     }
     func updateExperimentalInteraction() {
         if experimentalMetal {
@@ -190,6 +191,8 @@ final class PageMarkerSource {
         }
     }
     private(set) var active: [Paint] = []
+    private(set) var writingRevision: UInt64 = 0
+    var committedWriting: PKDrawing { writing }
     private(set) var writingRaster: PageInkRaster?
     private(set) var writingTiles: [InkRasterTile]?
     @ObservationIgnored private var inkRegions: RegionalInkRasterCache?
@@ -218,6 +221,20 @@ final class PageMarkerSource {
 
     // Une transition de présentation est rare ; les points du geste ne doivent
     // pas invalider le corps SwiftUI de la page entière.
+    // La toile native reste la référence tant qu'un drawable de la
+    // révision exacte n'a pas été présenté. Ne jamais cacher l'encre
+    // sur la seule confirmation de calcul du cache.
+    @ObservationIgnored private(set) var nativeMetalReady = false
+    func setNativeMetalReady(_ value: Bool, revision: UInt64? = nil, scale: CGFloat? = nil) {
+        if value {
+            guard experimentalMetal, !needsComposite, markerVisible,
+                  revision == writingRevision, scale == markerScale else { return }
+        }
+        guard nativeMetalReady != value else { return }
+        nativeMetalReady = value
+        onPresentationChanged?()
+    }
+
     private(set) var needsComposite = false
     private var requiresComposite: Bool {
         // Metal ne justifie pas à lui seul un raster d'encre opaque.
@@ -269,6 +286,7 @@ final class PageMarkerSource {
         }
         if needsComposite != next {
             needsComposite = next
+            if next { setNativeMetalReady(false) }
             onPresentationChanged?()
         }
     }
@@ -310,6 +328,8 @@ final class PageMarkerSource {
         let ink = PKDrawing(strokes: opaque)
         if !EditorInkEquality.sameRendering(writing.strokes, opaque) {
             writing = ink
+            writingRevision &+= 1
+            setNativeMetalReady(false)
             hasMaskedWriting = opaque.contains(where: MaskedInkRaster.hasMask)
             if writingRaster != nil { writingRaster = nil }
             if writingTiles != nil { writingTiles = nil }
@@ -364,6 +384,7 @@ final class PageMarkerSource {
         guard next != rasterScale else { return }
         rasterScale = next
         markerScale = next
+        setNativeMetalReady(false)
         if writingTiles != nil { writingTiles = nil }
         if let raster = writingRaster {
             if PageInkRaster.effectiveResolution(rect: raster.rect, scale: next) == raster.resolution {

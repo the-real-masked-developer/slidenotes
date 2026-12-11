@@ -26,7 +26,9 @@ struct MetalMarkerOverlay: View {
             let eligible = phase == .active && energy.profile.allowed && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
             let exact = eligible && cache.currentTiles(for: scene) != nil
-            let showTiles = exact && source.active.isEmpty && source.erasure == nil
+            let showTiles = exact
+            let erasure = source.erasure
+            let hasActive = !source.active.isEmpty
             let snapshot = cache.snapshot
             ZStack(alignment: .topLeading) {
                 if let snapshot, eligible {
@@ -36,17 +38,22 @@ struct MetalMarkerOverlay: View {
                             let r = tile.rect
                             let request = MetalPlaneRequest(kind: dark ? .screen : .multiply,
                                 size: r.size, scale: snapshot.scene.scale, inputs: [.tile(tile)],
-                                erasure: nil, origin: r.origin)
+                                erasure: erasure, origin: r.origin, interactive: erasure != nil)
                             MetalPlanePresentation(request: request,
                                 visible: source.markerViewport.intersects(r),
-                                allowsNewWork: showTiles && source.markerWorkAllowed) {
+                                allowsNewWork: showTiles && (source.markerWorkAllowed || erasure != nil)) {
                                 if showTiles {
                                     if let image = cache.image(for: tile, scale: snapshot.scene.scale) {
-                                        Image(uiImage: image.image).resizable()
+                                        ErasableInkLayer(erasure: erasure.map {
+                                            var transform = CGAffineTransform(translationX: -r.minX, y: -r.minY)
+                                            return $0.copy(using: &transform) ?? $0
+                                        }) {
+                                            Image(uiImage: image.image).resizable()
+                                        }
                                     } else {
                                         // Un format CGImage refusé ne peut faire disparaître
                                         // les marques. Le Canvas natif est rogné à la tuile.
-                                        PageMarkerOverlay(paints: source.paints, dark: dark, applyFinalBlend: false)
+                                        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: erasure, applyFinalBlend: false)
                                             .frame(width: geometry.size.width, height: geometry.size.height)
                                             .offset(x: -r.minX, y: -r.minY)
                                             .frame(width: r.width, height: r.height, alignment: .topLeading)
@@ -56,6 +63,12 @@ struct MetalMarkerOverlay: View {
                             }
                             .frame(width: r.width, height: r.height)
                             .position(x: r.midX, y: r.midY)
+                        }
+                        if showTiles && hasActive {
+                            // Le facteur vivant est fusionné une fois avec
+                            // le facteur commis ; ne pas redessiner les marques anciennes.
+                            PageMarkerOverlay(paints: [], dark: dark, erasure: erasure,
+                                              activePaints: source.active)
                         }
                     }
                     .compositingGroup()
@@ -100,7 +113,7 @@ struct ExperimentalMetalSettingsSection: View {
             Text("Rendu graphique")
         } footer: {
             Text(supported
-                 ? "PencilKit natif pour l’encre seule ; composition régionale et surlignage Metal si nécessaire. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
+                 ? "Cache d’encre GPU régional et fusion des surlignages Metal, avec repli de référence si nécessaire. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
                  : "Metal 4 n’est pas disponible sur cet appareil. Le rendu natif reste actif.")
         }
         .task {

@@ -26,6 +26,51 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI03LazySourceOnlyLoadsChangedTiles() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
+              device.hasUnifiedMemory,
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let edge = 64
+        let budget = MarkerSurfaceBudget(limit: 4 * 1024 * 1024)
+        let cache = try XCTUnwrap(MetalInkTileCache(edge: edge, budget: budget))
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: edge, height: edge, mipmapped: false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .shaderRead
+        let texture = try XCTUnwrap(compositor.device.makeTexture(descriptor: descriptor))
+        let lease = try XCTUnwrap(budget.acquire(max(edge * edge * 4, texture.allocatedSize)))
+        let bytes = [UInt8](repeating: 255, count: edge * edge * 4)
+        bytes.withUnsafeBytes { raw in
+            texture.replace(region: MTLRegionMake2D(0, 0, edge, edge), mipmapLevel: 0,
+                            withBytes: raw.baseAddress!, bytesPerRow: edge * 4)
+        }
+        let resource = MetalAnnotationResources.Texture(texture: texture, owner: lease)
+        let a = RenderTile(x: 0, y: 0), b = RenderTile(x: 1, y: 0)
+        let scene = UUID(), one = UUID(), two = UUID(), three = UUID()
+        var loaded: [RenderTile: Int] = [:]
+        let first = try await cache.update(scene: scene, identities: [a: [one], b: [two]]) { tile, offset in
+            loaded[tile] = offset
+            return [resource]
+        }
+        XCTAssertEqual(loaded, [a: 0, b: 0])
+        loaded.removeAll()
+        let next = try await cache.update(scene: scene, identities: [a: [one, three], b: [two]]) { tile, offset in
+            loaded[tile] = offset
+            return [resource]
+        }
+        XCTAssertEqual(loaded, [a: 1])
+        XCTAssertTrue(first.textures[b]?.texture === next.textures[b]?.texture)
+        loaded.removeAll()
+        _ = try await cache.update(scene: scene, identities: [a: [three], b: [two]]) { tile, offset in
+            loaded[tile] = offset
+            return [resource]
+        }
+        XCTAssertEqual(loaded, [a: 0])
+        #endif
+    }
+
+    @MainActor
     func testRG140SmoothLiveStrokeAndCadence() throws {
         let grid = try XCTUnwrap(RenderTileGrid(width: 256, height: 256))
         let controls = try [(20, 20, 2), (60, 75, 4), (100, 25, 3), (150, 90, 6), (210, 40, 2)].map {

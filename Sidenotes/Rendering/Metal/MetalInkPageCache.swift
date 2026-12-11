@@ -1,0 +1,232 @@
+#if !targetEnvironment(simulator)
+import SwiftUI
+import PencilKit
+import Metal
+import Observation
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor @Observable
+final class MetalInkPageCache {
+    struct Scene: Equatable {
+        let scale: CGFloat
+        let size: CGSize
+        let revision: UInt64
+    }
+    struct Tile {
+        let key: RenderTile
+        let rect: CGRect
+        let resource: MetalAnnotationResources.Texture
+    }
+    struct Snapshot {
+        let scene: Scene
+        let tiles: [Tile]
+    }
+    private struct Request {
+        let scene: Scene
+        let drawing: PKDrawing
+        let serial: UUID
+    }
+    private(set) var snapshot: Snapshot?
+    @ObservationIgnored private var cache: MetalInkTileCache?
+    @ObservationIgnored private var previous = PKDrawing()
+    @ObservationIgnored private var priorIndex: InkRegionIndex?
+    @ObservationIgnored private var ids: [RenderTile: [UUID]] = [:]
+    @ObservationIgnored private var sceneID = UUID()
+    @ObservationIgnored private var pending: Request?
+    @ObservationIgnored private var serial = UUID()
+    @ObservationIgnored private var worker: Task<Void, Never>?
+
+    func schedule(scene: Scene, drawing: PKDrawing, eligible: Bool, allowsWork: Bool) {
+        guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
+        if snapshot?.scene == scene { return }
+        if !allowsWork {
+            if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
+            return
+        }
+        serial = UUID()
+        worker?.cancel()
+        pending = Request(scene: scene, drawing: drawing, serial: serial)
+        start()
+    }
+
+    func suspend() {
+        serial = UUID()
+        pending = nil
+        worker?.cancel()
+        snapshot = nil
+        cache?.reset()
+        cache = nil
+        previous = PKDrawing()
+        priorIndex = nil
+        ids.removeAll()
+        sceneID = UUID()
+    }
+
+    private func start() {
+        guard worker == nil, pending != nil else { return }
+        worker = Task(priority: .utility) { [weak self] in await self?.drain() }
+    }
+
+    private func drain() async {
+        defer { worker = nil; start() }
+        while !Task.isCancelled, let request = pending {
+            pending = nil
+            do { try await build(request) }
+            catch {
+                if request.serial == serial { suspend() }
+            }
+        }
+    }
+
+    private func build(_ request: Request) async throws {
+        guard request.serial == serial, let compositor = MetalAnnotationCompositor.shared,
+              RenderEnergyEnvironment.shared.refreshMemoryHeadroom(device: compositor.device),
+              var index = InkRegionIndex(scale: request.scene.scale) else { throw MetalInkTileCache.Failure.unavailable }
+        let strokes = request.drawing.strokes
+        let sameGeometry = snapshot?.scene.scale == request.scene.scale && snapshot?.scene.size == request.scene.size
+        let old = previous.strokes
+        let oldIndex = sameGeometry ? priorIndex : nil
+        if let oldIndex, old.count <= strokes.count,
+           EditorInkEquality.sameRendering(old, strokes.prefix(old.count)) {
+            index = oldIndex
+            guard index.append(strokes.dropFirst(old.count).map { MaskedInkRaster.bounds($0) }) != nil else {
+                throw MetalInkTileCache.Failure.invalidGeometry
+            }
+        } else {
+            guard index.append(strokes.map { MaskedInkRaster.bounds($0) }) != nil else {
+                throw MetalInkTileCache.Failure.invalidGeometry
+            }
+        }
+        // Un UUID par trait dans la séquence locale. Préserver le préfixe
+        // exact même après suppression/déplacement d'un trait d'une autre tuile.
+        var nextIDs: [RenderTile: [UUID]] = [:]
+        for (key, members) in index.members {
+            let prior = oldIndex?.members[key] ?? []
+            let priorIDs = sameGeometry ? ids[key] ?? [] : []
+            var next: [UUID] = []
+            if priorIDs.count == prior.count {
+                for (a, b) in zip(prior, members) {
+                    guard EditorInkEquality.sameRendering([old[a]], [strokes[b]]) else { break }
+                    next.append(priorIDs[next.count])
+                }
+            }
+            next.append(contentsOf: (next.count..<members.count).map { _ in UUID() })
+            nextIDs[key] = next
+        }
+        let identity = sameGeometry ? sceneID : UUID()
+        guard InkTileCachePlan.diff(previous: ids, next: nextIDs, sameScene: sameGeometry) != nil,
+              let target = cache ?? MetalInkTileCache() else { throw MetalInkTileCache.Failure.invalidGeometry }
+        cache = target
+        // Raster canonique groupé : un suffixe à l'ajout, une tuile entière
+        // lors d'une mutation non additive. Aucun raster des tuiles intactes.
+        // Le choix de PencilKit ici est le repli de fidélité par lot ; la
+        // tessellation des traits finaux et le transfert R8 restent séparés.
+        let result = try await target.update(scene: identity, identities: nextIDs) { key, first in
+            guard self.serial == request.serial, let members = index.members[key], first < members.count else {
+                throw MetalInkTileCache.Failure.obsolete
+            }
+            let image = autoreleasepool {
+                MaskedInkRaster.image(PKDrawing(strokes: members.dropFirst(first).map { strokes[$0] }),
+                                      rect: index.rect(for: key), scale: index.scale)
+            }
+            guard let texture = MetalAnnotationResources.shared.ink(image, device: compositor.device) else {
+                throw MetalInkTileCache.Failure.budget
+            }
+            return [texture]
+        }
+        guard serial == request.serial else { throw MetalInkTileCache.Failure.obsolete }
+        let tiles = result.textures.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { key -> Tile? in
+            result.textures[key].map { Tile(key: key, rect: index.rect(for: key), resource: $0) }
+        }
+        guard tiles.count == nextIDs.count else { throw MetalInkTileCache.Failure.invalidGeometry }
+        previous = request.drawing
+        priorIndex = index
+        ids = nextIDs
+        sceneID = identity
+        snapshot = Snapshot(scene: request.scene, tiles: tiles)
+    }
+}
+
+/// Présentation de toutes les tuiles exactes dans un seul drawable recadré.
+/// Le fallback natif ou régional reste visible avant le double reçu.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+struct MetalCachedInkPlane<Fallback: View>: View {
+    let source: PageMarkerSource
+    let size: CGSize
+    var native = false
+    @ViewBuilder let fallback: () -> Fallback
+    @State private var cache = MetalInkPageCache()
+    @Environment(\.scenePhase) private var phase
+    private let energy = RenderEnergyEnvironment.shared
+
+    private struct Demand: Equatable {
+        let scene: MetalInkPageCache.Scene
+        let eligible: Bool
+        let allowsWork: Bool
+    }
+
+    var body: some View {
+        let scene = MetalInkPageCache.Scene(scale: source.markerScale, size: size, revision: source.writingRevision)
+        let eligible = phase == .active && energy.profile.allowed && source.markerVisible
+        let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
+        let tiles = cache.snapshot?.scene == scene && eligible ? cache.snapshot?.tiles : nil
+        let page = CGRect(origin: .zero, size: size)
+        let bounds = tiles?.reduce(CGRect.null) { $0.union($1.rect) }.intersection(page) ?? .null
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let tiles, !tiles.isEmpty, !bounds.isNull, !bounds.isEmpty {
+                let request = MetalPlaneRequest(kind: .ink, size: bounds.size, scale: scene.scale,
+                    inputs: tiles.map { .resource($0.resource, $0.rect) }, erasure: source.erasure,
+                    origin: bounds.origin, interactive: source.erasure != nil)
+                MetalPlanePresentation(request: request, visible: eligible,
+                    allowsNewWork: source.markerWorkAllowed || source.erasure != nil,
+                    onDisplayed: { shown in
+                        if native { source.setNativeMetalReady(shown, revision: scene.revision, scale: scene.scale) }
+                    }) {
+                    if native { Color.clear }
+                    else {
+                        fallback()
+                            .frame(width: size.width, height: size.height, alignment: .topLeading)
+                            .offset(x: -bounds.minX, y: -bounds.minY)
+                            .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
+                            .clipped()
+                    }
+                }
+                .frame(width: bounds.width, height: bounds.height)
+                .position(x: bounds.midX, y: bounds.midY)
+            } else {
+                fallback()
+            }
+        }
+        .onChange(of: demand, initial: true) { _, next in
+            if !next.eligible, native { source.setNativeMetalReady(false) }
+            cache.schedule(scene: next.scene, drawing: source.committedWriting,
+                           eligible: next.eligible, allowsWork: next.allowsWork)
+        }
+        .onChange(of: energy.pressureEpoch) { _, _ in
+            cache.suspend()
+            if native { source.setNativeMetalReady(false) }
+        }
+        .onDisappear {
+            cache.suspend()
+            if native { source.setNativeMetalReady(false) }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+struct MetalNativeInkHost: View {
+    let source: PageMarkerSource
+    var body: some View {
+        GeometryReader { geometry in
+            if !source.needsComposite {
+                MetalCachedInkPlane(source: source, size: geometry.size, native: true) { Color.clear }
+            } else { Color.clear }
+        }
+        .allowsHitTesting(false)
+    }
+}
+#endif

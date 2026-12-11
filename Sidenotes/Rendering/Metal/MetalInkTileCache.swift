@@ -7,7 +7,8 @@ import CoreGraphics
 /// Sources immuables de la taille de la tuile : BGRA8 prémultiplié exact
 /// ou couverture R8 et couleur issue d'un geste GPU stabilisé. Le fournisseur
 /// possède la responsabilité de la parité par trait. Rien n'est persisté.
-/// Candidat hors écran : l'éditeur conserve le rendu de référence.
+/// L'éditeur peut fournir les couches sales à la demande ; les textures
+/// sources ne sont pas conservées au-delà de leur lot GPU.
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 final class MetalInkTileCache {
@@ -78,18 +79,21 @@ final class MetalInkTileCache {
 
     @discardableResult
     func update(_ request: Request) async throws -> Snapshot {
+        try await update(scene: request.scene, identities: request.identities) { tile, first in
+            guard let layers = request.layers[tile], first < layers.count else { throw Failure.invalidGeometry }
+            return Array(layers.dropFirst(first))
+        }
+    }
+
+    /// Les identités décrivent le contenu canonique, pas les allocations
+    /// temporaires. Charger uniquement le suffixe ou le lot de reconstruction,
+    /// sous le permis GPU. Les anciens résultats gardent leur lease.
+    @discardableResult
+    func update(scene requestedScene: UUID, identities next: [RenderTile: [UUID]],
+                load: (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
         guard !busy else { throw Failure.busy }
-        let next = request.identities
         guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
-                                               sameScene: scene == request.scene) else { throw Failure.invalidGeometry }
-        guard request.layers.values.allSatisfy({ layers in
-            layers.allSatisfy { resource in
-                let t = resource.texture
-                return t.device === compositor.device && t.textureType == .type2D &&
-                    resource.isInkLayer && t.width == edge && t.height == edge &&
-                    t.sampleCount == 1 && t.usage.contains(.shaderRead)
-            }
-        }) else { throw Failure.invalidGeometry }
+                                               sameScene: scene == requestedScene) else { throw Failure.invalidGeometry }
 
         // Les tuiles inchangées gardent exactement leur texture, pas une
         // nouvelle copie. Les anciens résultats sont immuables.
@@ -102,10 +106,10 @@ final class MetalInkTileCache {
             } else { work.append(change) }
         }
         if work.isEmpty {
-            scene = request.scene
+            scene = requestedScene
             identities = next
             textures = proposed
-            return Snapshot(scene: request.scene, textures: proposed)
+            return Snapshot(scene: requestedScene, textures: proposed)
         }
 
         busy = true
@@ -126,16 +130,21 @@ final class MetalInkTileCache {
             var passes: [MetalAnnotationCompositor.InkTilePass] = []
             let batch = work[start..<min(start + 4, work.count)]
             for change in batch {
-                guard let layers = request.layers[change.tile],
-                      let output = makeTexture() else { throw Failure.budget }
+                guard let output = makeTexture() else { throw Failure.budget }
                 let inputs: [MetalAnnotationResources.Texture]
                 if case .append(let first) = change.action,
-                   let base = textures[change.tile], first <= layers.count {
-                    inputs = [base] + Array(layers.dropFirst(first))
+                   let base = textures[change.tile] {
+                    inputs = [base] + (try load(change.tile, first))
                     appendedTiles += 1
                 } else {
-                    inputs = layers
+                    inputs = try load(change.tile, 0)
                 }
+                guard !inputs.isEmpty, inputs.allSatisfy({ resource in
+                    let t = resource.texture
+                    return t.device === compositor.device && t.textureType == .type2D &&
+                        resource.isInkLayer && t.width == edge && t.height == edge &&
+                        t.sampleCount == 1 && t.usage.contains(.shaderRead)
+                }) else { throw Failure.invalidGeometry }
                 passes.append(.init(output: output, inputs: inputs))
                 proposed[change.tile] = output
             }
@@ -146,10 +155,10 @@ final class MetalInkTileCache {
             composedTiles += passes.count
         }
         guard proposed.count == next.count, token == generation else { throw Failure.obsolete }
-        scene = request.scene
+        scene = requestedScene
         identities = next
         textures = proposed
-        return Snapshot(scene: request.scene, textures: proposed)
+        return Snapshot(scene: requestedScene, textures: proposed)
     }
 
     private func makeTexture() -> MetalAnnotationResources.Texture? {

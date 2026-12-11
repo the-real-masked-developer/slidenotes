@@ -1,3 +1,5 @@
+import UIKit
+import QuartzCore
 import SwiftUI
 
 /// Rendu de la sélection (pour l'aperçu pendant le déplacement / redimensionnement).
@@ -43,6 +45,7 @@ struct SelectionPreviewContent: View {
 struct SelectionLayer: View {
     let model: NotebookEditorModel
     let pageID: UUID
+    var experimentalMetal = false
     private var lasso: [CGPoint] { model.lassoPath(on: pageID) }
     @State private var live: CGRect?
     @State private var showColors = false
@@ -66,9 +69,14 @@ struct SelectionLayer: View {
                 .onTapGesture(coordinateSpace: .named("selpage")) { p in tap(p) }
 
             if lasso.count > 1 {
-                Path { p in p.addLines(lasso) }
-                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .allowsHitTesting(false)
+                if experimentalMetal {
+                    MetalModeLassoOutline(points: lasso)
+                        .allowsHitTesting(false)
+                } else {
+                    Path { p in p.addLines(lasso) }
+                        .stroke(Color.indigo, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .allowsHitTesting(false)
+                }
             }
 
             if let sel = model.selection(on: pageID) {
@@ -596,5 +604,43 @@ struct PhotoTextSizePanel: View {
             Toggle("Automatique", isOn: Binding(get: { !manual }, set: { auto in set(auto ? nil : size) }))
                 .font(.caption)
         }
+    }
+}
+
+// Le contour est un calque vectoriel Core Animation indépendant, sans
+// raster image ou modification de la sélection canonique. Pas de shader
+// Metal 4 dédié : la sélection et les transformations restent vectorielles.
+@MainActor
+private struct MetalModeLassoOutline: UIViewRepresentable {
+    let points: [CGPoint]
+    final class Outline: UIView {
+        let shape = CAShapeLayer()
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            shape.fillColor = nil
+            shape.strokeColor = UIColor.systemIndigo.cgColor
+            shape.lineWidth = 1.5
+            shape.lineDashPattern = [6, 4]
+            layer.addSublayer(shape)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shape.frame = bounds
+            CATransaction.commit()
+        }
+    }
+    func makeUIView(context: Context) -> Outline { Outline(frame: .zero) }
+    func updateUIView(_ uiView: Outline, context: Context) {
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        uiView.shape.path = path
+        CATransaction.commit()
     }
 }

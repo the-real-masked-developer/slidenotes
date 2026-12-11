@@ -34,6 +34,7 @@ extension NotebookCanvas.Coordinator {
         let partial = model.eraserPartial
         let width = partial ? model.eraserWidths[model.eraserWidthIndex] : 6 / max(zoom, 0.01)
         cell.cancelNativeInkHandoff()
+        cell.cancelLiveHandoff()
         // Aucun aperçu du stylo précédent ne doit survivre au changement d'outil.
         if !cell.capture.drawing.strokes.isEmpty { cell.capture.drawing = PKDrawing() }
         cell.markerSource.setPreviewInk(nil)
