@@ -276,3 +276,5 @@
 - RTI-05 : masque R8 gris avec intérieur 255, extérieur 0, bords antialiasés ; la passe destination-out utilise le canal rouge, et les tuiles de surlignage non touchées gardent leur clé. Handoff à la levée : reçu exact, redraw unique à 250 ms si absent, aucun retrait aveugle ; contact suivant, détachement et repère libèrent la session. Mesurer flash et double contour.
 
 - RTI-05 géométrie : comparer lasso Metal/Normal sur points, intersections, épaisseur seule, contours concaves, auto-intersections, tangences, traits transformés, petites demandes et objets mixtes ; vérifier annulation pendant feedback et changement de révision. Masques persistants : trous, winding, sous-chemins non fermés, rotations, contours de tuile, trait sur trait, undo/reload et RG-130. Vérifier pixels et coût sur iPad ; surligneur masqué reste référence CPU.
+
+- RTI-05 : budget d'aplatissement borné même pour les courbes hors tuile ; révision de page et réglage contrôlés à la réception du lasso. Comparaison GPU/CPU sur appareil (testRTI05MetalLassoMatchesReference), trou orienté dans masque de trait et conservation des pixels dessous.

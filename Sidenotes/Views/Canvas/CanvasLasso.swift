@@ -44,16 +44,20 @@ extension NotebookCanvas.Coordinator {
         if polygon.count > 2, GPenTMath.bounds(polygon).width * zoom > 3 || GPenTMath.bounds(polygon).height * zoom > 3 {
             #if !targetEnvironment(simulator)
             if cell.markerSource.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *),
-               model.selection == nil, let backend = MetalLassoGeometry.shared {
+               model.selection == nil, let drawing = model.inks[id],
+               drawing.strokes.count >= 4, let backend = MetalLassoGeometry.shared {
                 let revision = model.drawingRevision, layout = model.layoutRevision
-                let strokes = model.inks[id]?.strokes ?? []
+                let pageRevision = model.inkPageRevision(id)
+                let strokes = drawing.strokes
                 lassoSelectionTask = Task { @MainActor [weak self, weak cell] in
                     let hits = await backend.hits(strokes: strokes, polygon: polygon)
                     guard !Task.isCancelled, let self, let cell,
                           self.cells[id] === cell, cell.window != nil,
                           self.model.tool == .lasso, self.model.selection == nil,
                           self.model.lassoPageID == nil,
-                          self.model.drawingRevision == revision, self.model.layoutRevision == layout else { return }
+                          self.model.drawingRevision == revision, self.model.layoutRevision == layout,
+                          self.model.inkPageRevision(id) == pageRevision,
+                          UserDefaults.standard.bool(forKey: "render.metal4.experimental") else { return }
                     self.lassoSelectionTask = nil
                     self.model.select(polygon: polygon, on: id, gpuStrokeHits: hits)
                 }

@@ -26,6 +26,39 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI05MetalLassoMatchesReference() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = MetalLassoGeometry.shared else { return }
+        let polygon: [CGPoint] = (0..<80).map { i in
+            let a = Double(i) * 2 * Double.pi / 80
+            return CGPoint(x: 100 + 50 * cos(a), y: 100 + 50 * sin(a))
+        }
+        let strokes = (0..<32).map { i in
+            let y = CGFloat(45 + i * 4)
+            let x: CGFloat = i.isMultiple(of: 3) ? 148 : 80
+            let samples: [(CGPoint, TimeInterval, CGFloat)] = (0..<8).map { j in
+                (CGPoint(x: x + CGFloat(j) * 8, y: y), Double(j)*0.01, 4)
+            }
+            return GPenTEngine.makeStroke(type: .pen, color: .black, samples: samples, created: Date())
+        }
+        let bounds = GPenTMath.bounds(polygon)
+        var expected: Set<Int> = []
+        for (i,s) in strokes.enumerated() where s.renderBounds.intersects(bounds) {
+            let t = s.transform
+            let scale = max(hypot(t.a,t.b),hypot(t.c,t.d))
+            let points = s.path.map { $0.location.applying(t) }
+            let radii = s.path.map { max($0.size.width,$0.size.height)*scale/2 }
+            if InkHitGeometry.touches(points,radii:radii,polygon:polygon) { expected.insert(i) }
+        }
+        let actual = await backend.hits(strokes:strokes,polygon:polygon)
+        XCTAssertEqual(try XCTUnwrap(actual),expected)
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertLessThan(expected.count,strokes.count)
+        #endif
+    }
+
+    @MainActor
     func testRTI05PersistentMaskGeometry() throws {
         let path = CGMutablePath()
         path.addRect(CGRect(x: -5,y: -5,width: 25,height: 25))
@@ -49,19 +82,27 @@ final class Metal4RenderingTests: XCTestCase {
         let manager = MetalAnnotationResources.shared
         let blue = try XCTUnwrap(manager.ink(image(.blue),device:compositor.device))
         let red = try XCTUnwrap(manager.ink(image(.red),device:compositor.device))
-        let mask = CGPath(rect: CGRect(x: 0,y: 0,width: 32,height: 64), transform:nil)
+        let mask = CGMutablePath()
+        mask.move(to: CGPoint(x: 0,y: 0))
+        mask.addLines(between: [CGPoint(x: 0,y: 0),CGPoint(x: 32,y: 0),CGPoint(x: 32,y: 64),CGPoint(x: 0,y: 64)])
+        mask.closeSubpath()
+        // Trou d'orientation inverse : les pixels dessous doivent rester visibles.
+        mask.move(to: CGPoint(x: 8,y: 8))
+        mask.addLines(between: [CGPoint(x: 8,y: 8),CGPoint(x: 8,y: 24),CGPoint(x: 24,y: 24),CGPoint(x: 24,y: 8)])
+        mask.closeSubpath()
         let clipped = try XCTUnwrap(manager.persistentlyMasked(red,path:mask,rect:rect,scale:1,device:compositor.device))
         let cache = try XCTUnwrap(MetalInkTileCache(edge:64,storageMode:.shared))
         let key = RenderTile(x:0,y:0)
         let result = try await cache.update(.init(scene:UUID(),layers:[key:[blue,clipped]]))
         let texture = try XCTUnwrap(result.textures[key]).texture
-        func pixel(_ x: Int) -> [UInt8] {
+        func pixel(_ x: Int, _ y: Int = 32) -> [UInt8] {
             var bytes = [UInt8](repeating:0,count:4)
-            bytes.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!,bytesPerRow:4,from:MTLRegionMake2D(x,32,1,1),mipmapLevel:0) }
+            bytes.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!,bytesPerRow:4,from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0) }
             return bytes
         }
         XCTAssertEqual(pixel(16),[0,0,255,255])
         XCTAssertEqual(pixel(48),[255,0,0,255])
+        XCTAssertEqual(pixel(16,16),[255,0,0,255])
         #endif
     }
 

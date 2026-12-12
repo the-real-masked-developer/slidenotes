@@ -1029,3 +1029,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - 11/12/2026 — RTI-05 : testM05ResourceIdentityAndMaskCoverage conserve ses assertions intérieur/extérieur et vérifie le nouveau format R8. Rejouer les handoffs de gomme et de stylet (RG-91/130/140), le redraw unique de secours et la libération au reçu exact, sur appareil.
 
 - 12/12/2026 — RTI-05 : RenderingChecks/testRTI05PersistentMaskGeometry vérifient fermeture et coordonnées locales, subdivision et refus ; testRTI05PersistentMaskDoesNotEraseUnderlyingStroke vérifie sur appareil le clip par trait avant fusion. Rejouer lasso et RG-130 ; comparaison GPU/CPU lasso et validation physique restent nécessaires. CI précédente bloquée par clavier-collage et navigation-outils, pas de publication forcée.
+
+- 12/12/2026 — testRTI05MetalLassoMatchesReference compare le résultat du calcul de contact sur appareil à InkHitGeometry pour un polygone à 80 sommets et 32 traits, plus test de trou orienté et conservation de l'encre sous-jacente. Tests écrits, non exécutés physiquement.

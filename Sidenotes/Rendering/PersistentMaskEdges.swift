@@ -14,6 +14,7 @@ enum PersistentMaskEdges {
         var edges: [SIMD4<Float>] = []
         var cursor: CGPoint?, start: CGPoint?
         var valid = true
+        var visited = 0
         let height = rect.height * scale
         func local(_ p: CGPoint) -> CGPoint {
             CGPoint(x: (p.x - rect.minX) * scale, y: (p.y - rect.minY) * scale)
@@ -27,6 +28,8 @@ enum PersistentMaskEdges {
         }
         func line(_ a: CGPoint, _ b: CGPoint) {
             guard valid else { return }
+            visited += 1
+            guard visited <= 8192 else { valid = false; return }
             // Les arêtes à droite sont nécessaires au winding, même hors tuile.
             guard [a.x,a.y,b.x,b.y].allSatisfy({ $0.isFinite && abs($0) <= 32768 }) else { valid = false; return }
             guard a != b, max(a.y,b.y) >= -1, min(a.y,b.y) <= height + 1,
@@ -36,6 +39,8 @@ enum PersistentMaskEdges {
         }
         func cubic(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, depth: Int) {
             guard valid else { return }
+            visited += 1
+            guard visited <= 8192 else { valid = false; return }
             guard [a,b,c,d].allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { valid = false; return }
             // Borne de l'erreur par les contrôles de la différence Bézier-corde.
             if max(distance(b,chord(a,d,1.0/3)), distance(c,chord(a,d,2.0/3))) <= tolerance {

@@ -132,6 +132,7 @@ kernel void sidenotes_lasso_contact(device const float4 *poly [[buffer(0)]],
         float2 c=poly[j].xy,d=poly[(j+1)%count.x].xy;
         float da=sidenotes_point_segment(a,c,d);
         if (da<=eps) uncertain=true;
+        if ((abs(c.y-a.y)<=eps || abs(d.y-a.y)<=eps) && max(c.x,d.x)>=a.x-eps) uncertain=true;
         if ((c.y>a.y)!=(d.y>a.y)) {
             float x=c.x+(d.x-c.x)*(a.y-c.y)/(d.y-c.y);
             if (abs(x-a.x)<=eps || abs(c.y-a.y)<=eps || abs(d.y-a.y)<=eps) uncertain=true;
@@ -144,7 +145,7 @@ kernel void sidenotes_lasso_contact(device const float4 *poly [[buffer(0)]],
         float denError=eps*(length(u)+length(v)+eps);
         if (abs(den)>denError) {
             float t=sidenotes_cross(w,v)/den, s=sidenotes_cross(w,u)/den;
-            float margin= min(0.5f, (eps*(length(w)+length(u)+length(v)+1.0f))/abs(den));
+            float margin= (eps*(length(w)+length(u)+length(v)+1.0f)+denError)/(abs(den)-denError);
             if (t>margin && t<1.0f-margin && s>margin && s<1.0f-margin) { out[i]=1; return; }
             if (t>=-margin && t<=1.0f+margin && s>=-margin && s<=1.0f+margin) uncertain=true;
         } else { uncertain=true; }
