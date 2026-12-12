@@ -44,7 +44,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         var epoch: UInt64 = 0
         var paused = true
         var continuous = false
-        var box: CGRect?
+        var quad: Quad?
         var signature: [UInt8]?
     }
 
@@ -60,11 +60,11 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     private var lastDetection: CFTimeInterval = 0
     private let analysis = OSAllocatedUnfairLock(initialState: Analysis())
     private let onReady: @MainActor @Sendable (UInt64, ZoomLimits?) -> Void
-    private let onFrame: @MainActor @Sendable (UInt64, UInt64, [Quad]) -> Void
+    private let onFrame: @MainActor @Sendable (UInt64, UInt64, [Quad], [UInt8]?) -> Void
     private let onPhoto: @MainActor @Sendable (UUID, Data?) -> Void
 
     init(onReady: @escaping @MainActor @Sendable (UInt64, ZoomLimits?) -> Void,
-         onFrame: @escaping @MainActor @Sendable (UInt64, UInt64, [Quad]) -> Void,
+         onFrame: @escaping @MainActor @Sendable (UInt64, UInt64, [Quad], [UInt8]?) -> Void,
          onPhoto: @escaping @MainActor @Sendable (UUID, Data?) -> Void) {
         self.onReady = onReady
         self.onFrame = onFrame
@@ -76,8 +76,8 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         analysis.withLock { state in
             guard state.generation != generation || state.paused != paused ||
                 state.continuous != continuous else { return }
-            if state.generation != generation || state.continuous != continuous {
-                state.box = nil
+            if state.generation != generation || state.continuous != continuous || state.paused != paused {
+                state.quad = nil
                 state.signature = nil
             }
             state.generation = generation
@@ -91,7 +91,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         analysis.withLock { !$0.paused && $0.generation == generation && $0.epoch == epoch }
     }
 
-    func setBox(_ box: CGRect) { analysis.withLock { $0.box = box } }
+    func setQuad(_ quad: Quad?) { analysis.withLock { $0.quad = quad } }
     func currentSignature() -> [UInt8]? { analysis.withLock { $0.signature } }
 
     func start(generation: UInt64) {
@@ -205,7 +205,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
             let actual = device.videoZoomFactor / wideFactor
             analysis.withLock { state in
                 guard state.generation == generation else { return }
-                state.box = nil
+                state.quad = nil
                 state.signature = nil
                 state.epoch &+= 1
             }
@@ -240,25 +240,31 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         let state = analysis.withLock { $0 }
         guard !state.paused else { return }
         let now = CACurrentMediaTime()
-        let interval = state.continuous ? 0.25 : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
+        let interval = state.continuous ? SlideChange.analysisInterval : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
         guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastDetection = now
-        if state.continuous, let box = state.box, let sig = Self.signature(buffer, box: box) {
-            analysis.withLock { current in
-                if current.generation == state.generation && current.epoch == state.epoch {
-                    current.signature = sig
-                }
+        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
+        // Même image pour la géométrie et l'empreinte. La zone suivie lissée
+        // évite le scintillement des contours ; aucun résultat ancien si elle disparaît.
+        var signature: [UInt8]?
+        if state.continuous, let quad = state.quad,
+           candidates.contains(where: { $0.maxDistance(to: quad) < 0.03 }) {
+            signature = Self.signature(buffer, quad: quad)
+        }
+        let observedSignature = signature
+        analysis.withLock { current in
+            if current.generation == state.generation && current.epoch == state.epoch {
+                current.signature = observedSignature
             }
         }
-        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
         guard accepts(generation: state.generation, epoch: state.epoch) else { return }
         let callback = onFrame
-        // Une seule file d'origine : préserver l'ordre des observations.
-        DispatchQueue.main.async { callback(state.generation, state.epoch, candidates) }
+        DispatchQueue.main.async { callback(state.generation, state.epoch, candidates, observedSignature) }
     }
 
-    /// Empreinte de la diapo : luminosité moyenne de 24 × 16 cases dans sa zone (plan de luminance de l'image).
-    static func signature(_ buffer: CVPixelBuffer, box: CGRect) -> [UInt8]? {
+    /// Échantillonnage surfacique 96 × 64, à l'intérieur du quadrilatère suivi.
+    /// 16 points répartis dans chaque cellule réduisent l'aliasing et le moiré.
+    static func signature(_ buffer: CVPixelBuffer, quad: Quad) -> [UInt8]? {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard CVPixelBufferGetPlaneCount(buffer) > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
@@ -266,22 +272,26 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
         guard w > 8, h > 8 else { return nil }
         let px = base.assumingMemoryBound(to: UInt8.self)
-        let x0 = max(0, min(w - 2, Int(box.minX * CGFloat(w)))), x1 = max(x0 + 1, min(w - 1, Int(box.maxX * CGFloat(w))))
-        let y0 = max(0, min(h - 2, Int(box.minY * CGFloat(h)))), y1 = max(y0 + 1, min(h - 1, Int(box.maxY * CGFloat(h))))
-        let gx = 24, gy = 16
+        let corners = quad.points
+        guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        let tl = corners[0], tr = corners[1], br = corners[2], bl = corners[3]
+        let gx = SlideChange.width, gy = SlideChange.height, samples = 4
         var out = [UInt8](repeating: 0, count: gx * gy)
         for j in 0..<gy {
             for i in 0..<gx {
-                let cx = x0 + (2 * i + 1) * (x1 - x0) / (2 * gx)
-                let cy = y0 + (2 * j + 1) * (y1 - y0) / (2 * gy)
-                var sum = 0, n = 0
-                for dy in -1...1 {
-                    for dx in -1...1 {
-                        let x = min(max(cx + dx * 2, 0), w - 1), y = min(max(cy + dy * 2, 0), h - 1)
-                        sum += Int(px[y * row + x]); n += 1
+                var sum = 0
+                for sy in 0..<samples {
+                    let v = 0.025 + 0.95 * (CGFloat(j) + (CGFloat(sy) + 0.5) / CGFloat(samples)) / CGFloat(gy)
+                    let lx = tl.x + (bl.x - tl.x) * v, ly = tl.y + (bl.y - tl.y) * v
+                    let rx = tr.x + (br.x - tr.x) * v, ry = tr.y + (br.y - tr.y) * v
+                    for sx in 0..<samples {
+                        let u = 0.025 + 0.95 * (CGFloat(i) + (CGFloat(sx) + 0.5) / CGFloat(samples)) / CGFloat(gx)
+                        let x = min(w - 1, max(0, Int((lx + (rx - lx) * u) * CGFloat(w))))
+                        let y = min(h - 1, max(0, Int((ly + (ry - ly) * u) * CGFloat(h))))
+                        sum += Int(px[y * row + x])
                     }
                 }
-                out[j * gx + i] = UInt8(sum / n)
+                out[j * gx + i] = UInt8(sum / (samples * samples))
             }
         }
         return out

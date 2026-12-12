@@ -157,3 +157,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — demande confirmée de finaliser le chantier A ; énergie minimale à fluidité/fidélité préservées, ne pas imposer GPU si le chemin système est plus efficient. Mesures physiques nécessaires avant de déclarer les gains ou l'achèvement.
 
 - 12/12/2026 — RG-142 : retour iPad, plantage à l'ouverture de Pages et écriture ressentie non fluide après 1.0.334. Corriger sans dégrader la fidélité, le Normal ni l'autonomie ; résultat physique à vérifier.
+
+- 12/12/2026 — RG-143 (confirmé) : mode cours à 1 analyse/s ; éviter les captures parasites sur écran d'ordinateur et détecter les changements réels de texte sur fond/thème identique. Conserver la capture en veille interne et le déclenchement manuel.

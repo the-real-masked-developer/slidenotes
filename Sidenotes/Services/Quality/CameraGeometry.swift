@@ -17,22 +17,110 @@ enum CameraCropGeometry {
 }
 
 
-/// Mode cours : la diapo visée est-elle une NOUVELLE diapo (et pas celle déjà prise) ?
-/// Empreinte = petite grille de luminosités (24 × 16) de la zone de la diapo.
+/// Mode cours : comparaison locale de la structure, indépendante de l'exposition globale.
 enum SlideChange {
-    /// Différent si au moins 6 % des cases ont changé nettement (texte ajouté, nouvelle diapo),
-    /// ou si la luminosité moyenne a beaucoup changé. Le bruit de la caméra et les petites variations de lumière ne comptent pas.
+    static let width = 96
+    static let height = 64
+    static let count = width * height
+    static let analysisInterval: TimeInterval = 1
+
     static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        guard a.count == b.count, !a.isEmpty else { return true }
-        var changed = 0
-        var sumA = 0, sumB = 0
-        for i in 0..<a.count {
-            let d = abs(Int(a[i]) - Int(b[i]))
-            if d > 28 { changed += 1 }
-            sumA += Int(a[i]); sumB += Int(b[i])
+        guard a.count == count, b.count == count else { return a != b }
+        // Un petit déplacement du contour ne doit pas transformer les lettres en changement de page.
+        // On garde le meilleur alignement parmi les translations d'une cellule.
+        let gain = contrastGain(reference: a, observed: b)
+        if !hasChange(a, b, gain: 1, dx: 0, dy: 0) || !hasChange(a, b, gain: gain, dx: 0, dy: 0) { return false }
+        for dy in -1...1 {
+            for dx in -1...1 where dx != 0 || dy != 0 {
+                if !hasChange(a, b, gain: 1, dx: dx, dy: dy) || !hasChange(a, b, gain: gain, dx: dx, dy: dy) { return false }
+            }
         }
-        let meanShift = abs(sumA - sumB) / a.count
-        return changed * 100 >= a.count * 6 || meanShift > 40
+        return true
+    }
+
+    private static func contrastGain(reference: [UInt8], observed: [UInt8]) -> Double {
+        func range(_ values: [UInt8]) -> Double {
+            var histogram = [Int](repeating: 0, count: 256)
+            for value in values { histogram[Int(value)] += 1 }
+            func percentile(_ rank: Int) -> Int {
+                var accumulated = 0
+                for i in histogram.indices {
+                    accumulated += histogram[i]
+                    if accumulated > rank { return i }
+                }
+                return 255
+            }
+            return Double(percentile(count * 99 / 100) - percentile(count / 100))
+        }
+        let r = range(reference), o = range(observed)
+        guard r >= 40, o >= 40 else { return 1 }
+        return min(1.5, max(0.67, r / o))
+    }
+
+    private static func median(_ values: [Int]) -> Int {
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
+    }
+
+    private static func hasChange(_ a: [UInt8], _ b: [UInt8], gain: Double, dx: Int, dy: Int) -> Bool {
+        // Écart signé : compensation de l'exposition et des bandes horizontales/verticales
+        // d'un écran filmé (rolling shutter). Le contenu local demeure dans le résidu.
+        let w = width - 2, h = height - 2
+        var residual = [Int](repeating: 0, count: w * h)
+        var rowOffsets = [Int](repeating: 0, count: h)
+        for y in 0..<h {
+            var row = [Int]()
+            row.reserveCapacity(w)
+            for x in 0..<w {
+                let ai = (y + 1) * width + x + 1
+                let bi = (y + 1 + dy) * width + x + 1 + dx
+                row.append(Int(a[ai]) - Int((Double(b[bi]) * gain).rounded()))
+            }
+            let offset = median(row)
+            rowOffsets[y] = offset
+            for x in 0..<w { residual[y * w + x] = row[x] - offset }
+        }
+        for x in 0..<w {
+            let offset = median((0..<h).map { residual[$0 * w + x] })
+            for y in 0..<h {
+                let ai = (y + 1) * width + x + 1
+                let bi = (y + 1 + dy) * width + x + 1 + dx
+                // Le moniteur peut saturer au noir ou au blanc ; comparer la valeur
+                // attendue après écrêtage plutôt que pénaliser une saturation normale.
+                let predicted = min(255.0, max(0.0, (Double(a[ai]) - Double(rowOffsets[y] + offset)) / gain))
+                residual[y * w + x] = Int(((predicted - Double(b[bi])) * gain).rounded())
+            }
+        }
+        // Les petits changements de texte sont concentrés dans quelques régions.
+        // Un bruit isolé ou un petit pointeur ne suffit pas à lui seul.
+        let tile = 8, tilesX = (w + tile - 1) / tile
+        var regions = [Int](repeating: 0, count: tilesX * ((h + tile - 1) / tile))
+        for y in 0..<h {
+            for x in 0..<w where abs(residual[y * w + x]) >= 22 {
+                regions[(y / tile) * tilesX + x / tile] += 1
+            }
+        }
+        let meaningful = regions.filter { $0 >= 5 }
+        return meaningful.reduce(0, +) >= 20 && (meaningful.count >= 2 || meaningful.contains { $0 >= 24 })
+    }
+
+    /// Une observation isolée ne déclenche jamais une photo. Deux observations cohérentes,
+    /// toutes deux différentes de la dernière photo réussie, sont nécessaires.
+    struct Confirmation {
+        private var candidate: [UInt8]?
+
+        mutating func reset() { candidate = nil }
+
+        mutating func observe(_ current: [UInt8]?, lastShot: [UInt8]?) -> Bool {
+            guard let current, current.count == SlideChange.count,
+                  lastShot.map({ SlideChange.differs($0, current) }) ?? true else {
+                reset()
+                return false
+            }
+            if let candidate, !SlideChange.differs(candidate, current) { return true }
+            candidate = current
+            return false
+        }
     }
 }
 

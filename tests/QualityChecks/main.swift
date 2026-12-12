@@ -170,18 +170,44 @@ require(ReorderMath.movingIDs([0, 1, 2], selected: [1, 3], target: 2, after: tru
 require(ReorderMath.movingIDs([0, 1, 2], selected: [1], target: 3, after: false) == [0, 1, 2], "cible disparue : annulation")
 require(ReorderMath.movingIDs([0, 1, 1], selected: [1], target: 0, after: false) == [0, 1, 1], "ID dupliqué : annulation")
 
-// MARK: Non-régression : mode cours, une diapo déjà prise n'est pas reprise
-var slideA = [UInt8](repeating: 230, count: 24 * 16)
-for i in stride(from: 30, to: 120, by: 3) { slideA[i] = 40 }                 // quelques lignes de texte
+// MARK: RG-143 : changement de diapo à 1 Hz, bruit d'écran et texte sur thème constant.
+let sw = SlideChange.width, sh = SlideChange.height
+var slideA = [UInt8](repeating: 230, count: SlideChange.count)
+for y in 8..<14 {
+    for x in 8..<75 where x % 4 != 0 { slideA[y * sw + x] = 45 }
+}
 var noisy = slideA
-for i in 0..<noisy.count { noisy[i] = UInt8(max(0, min(255, Int(noisy[i]) + (i % 7) - 3))) }   // bruit de caméra
+for i in noisy.indices { noisy[i] = UInt8(max(0, min(255, Int(noisy[i]) + (i % 7) - 3))) }
 var slideB = slideA
-for i in stride(from: 200, to: 330, by: 2) { slideB[i] = 40 }               // nouvelle diapo (texte ailleurs)
-let dimmed = slideA.map { UInt8(Int($0) * 9 / 10) }                          // lumière un peu plus faible
+for y in 30..<34 {
+    for x in 12..<36 where x % 4 != 0 { slideB[y * sw + x] = 45 }
+}
+let dimmed = slideA.map { UInt8(Int($0) * 9 / 10) }
+let banded = slideA.enumerated().map { i, value in
+    UInt8(max(0, min(255, Int(value) - (i / sw % 9 < 4 ? 55 : 0) - (i % sw % 11 < 3 ? 15 : 0))))
+}
+var cursor = slideA
+for y in 40..<43 { for x in 40..<43 { cursor[y * sw + x] = 20 } }
+var shifted = [UInt8](repeating: 230, count: SlideChange.count)
+for y in 0..<sh { for x in 1..<sw { shifted[y * sw + x] = slideA[y * sw + x - 1] } }
+require(SlideChange.analysisInterval == 1, "une analyse par seconde en mode cours")
 require(!SlideChange.differs(slideA, noisy), "même diapo malgré le bruit : pas de nouvelle capture")
 require(!SlideChange.differs(slideA, dimmed), "même diapo malgré une lumière un peu différente")
-require(SlideChange.differs(slideA, slideB), "nouvelle diapo reconnue")
+require(!SlideChange.differs(slideA, banded), "bandes de rafraîchissement du moniteur")
+require(!SlideChange.differs(slideA, cursor), "petit curseur isolé")
+require(!SlideChange.differs(slideA, shifted), "léger déplacement du cadrage")
+require(SlideChange.differs(slideA, slideB), "nouvelle diapo avec thème et titre inchangés")
 require(SlideChange.differs(slideA, []), "pas d'empreinte précédente : capture")
+var confirmation = SlideChange.Confirmation()
+require(!confirmation.observe(slideB, lastShot: slideA), "une observation ne déclenche pas")
+require(!confirmation.observe(slideA, lastShot: slideA), "retour à la référence annule le candidat")
+require(!confirmation.observe(slideB, lastShot: slideA), "nouveau candidat après transition")
+require(confirmation.observe(slideB, lastShot: slideA), "deux observations cohérentes déclenchent")
+require(!confirmation.observe(slideB, lastShot: slideB), "aucun doublon de la dernière photo")
+require(!confirmation.observe(slideA, lastShot: nil), "première photo attend confirmation")
+confirmation.reset()
+require(!confirmation.observe(slideA, lastShot: nil), "pause ou perte du cadre invalide le candidat")
+require(confirmation.observe(slideA, lastShot: nil), "première photo stable confirmée")
 
 // Détection des diapos : forme de diapo, taille, cadre de la photo.
 func rectCorners(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [CGPoint] {

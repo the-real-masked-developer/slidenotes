@@ -43,7 +43,7 @@ Fichier `tests/QualityChecks/main.swift`, sur le code partagé `Sidenotes/Servic
 | AUTO-04 | Lissage du stylo : le trait déjà écrit ne bouge plus quand on continue ; début et pointe fixes ; 0 % = brut. |
 | AUTO-05 | « Gribouiller pour effacer » : vrais allers-retours reconnus ; écriture liée, rapide, « mmm », « lll », cercle, trait droit jamais. |
 | AUTO-06 | Réorganiser les couleurs en glissant : rien ne bouge sans glisser ; positions justes ; bornes. |
-| AUTO-07 | Mode cours : une même diapo (bruit de caméra, lumière un peu différente) n'est pas reprise ; une nouvelle diapo l'est. |
+| AUTO-07 | Mode cours à 1 Hz : bruit, exposition, bandes de moniteur, petit curseur et léger déplacement ignorés ; texte local sur thème constant reconnu ; deux observations cohérentes, reset et anti-doublon. |
 | AUTO-14 | Photo demandée par le Mac : proposée à l'iPhone / l'iPad, jamais à l'appareil qui la demande, oubliée après 3 min ou une fois traitée, horloges un peu décalées tolérées. |
 | AUTO-15 | Trousseau indisponible (Mac sans compte développeur) : un secret (clé, jeton) reste en mémoire, jamais dans les préférences ; seul le signet du dossier de la bibliothèque va dans les préférences. Trousseau disponible : tout reste dans le trousseau. |
 | AUTO-16 | Partage avec le PC, côté Apple (`tests/ShareChecks`, CI macOS) : clés P-256, engagement, code à 6 chiffres, clé de jumelage, preuves, clé de session et trames AES-GCM identiques aux vecteurs communs ; rejeu, mauvais sens, trame modifiée et clé invalide refusés. |
@@ -1076,3 +1076,7 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-03 `testRTI03AdoptExactRasterWithoutComposition` : même texture, zéro soumission au premier raster complet, append réellement composé ensuite. Sur appareil, ouverture de page composée, ancienne encre, masque et transfert R8, zoom non entier, undo et comparaison de pixels, économie mémoire et énergie. Test physique à exécuter.
 
 - RG-142 : `testRG142ThumbnailBudgetAndLiveCadence`, extension `testRTI07SignedThumbnailReduction` (texture linéaire et refus régional, appareil Metal), RenderingChecks cadence, extension `testDrawUndoRedo` (ouvrir/fermer Pages après un vrai trait et vérifier Annuler toujours disponible). CI et validation physique nécessaires. Aucun test retiré.
+
+- 12/12/2026 — RG-143 : AUTO-07 étendu (bruit, exposition, bandes, curseur, translation, texte local, confirmation temporelle et reset). Sur iPhone : écran ordinateur fixe 2 min, LCD/OLED à plusieurs luminosités, changer une ligne de texte sur même modèle, passer rapidement une transition, tester veille et capture manuelle. Vérifier absence de doublons et arrivée des photos, délai réel et énergie ; CI et appareil requis.
+
+- RG-143 : les 16 assertions de la logique isolée reproduite sous Swift 6 Linux passent après compensation de l'écrêtage noir/blanc des bandes. Ce contrôle ne compile pas le pipeline AVFoundation ni la suite complète ; CI Apple obligatoire.

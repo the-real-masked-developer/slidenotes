@@ -5,7 +5,7 @@ import CoreGraphics
 
 final class Swift6MigrationTests: XCTestCase {
     func testM03CameraAnalysisRejectsOldEpochsWithoutStartingHardware() {
-        let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _ in },
+        let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _, _ in },
                                              onPhoto: { _, _ in })
         XCTAssertFalse(pipeline.accepts(generation: 0, epoch: 0))
         pipeline.setAnalysis(generation: 1, paused: false, continuous: true)
@@ -27,7 +27,7 @@ final class Swift6MigrationTests: XCTestCase {
     func testM03CameraUnavailableCaptureReturnsOriginalRequest() async {
         let request = UUID()
         let received: Bool = await withCheckedContinuation { continuation in
-            let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _ in },
+            let pipeline = CameraCapturePipeline(onReady: { _, _ in }, onFrame: { _, _, _, _ in },
                 onPhoto: { id, data in
                     continuation.resume(returning: id == request && data == nil)
                 })

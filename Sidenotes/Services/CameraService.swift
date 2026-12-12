@@ -12,7 +12,7 @@ final class CameraService: NSObject, ObservableObject {
     @Published var zoom: CGFloat = 1               // facteur affiché (1× = objectif grand-angle)
     @Published var autoCapture = false {
         didSet {
-            if oldValue != autoCapture { stableSince = nil; stability = 0; automaticProgress = 0 }
+            if oldValue != autoCapture { stableSince = nil; stability = 0; automaticProgress = 0; changeConfirmation.reset() }
         }
     }
     @Published private(set) var automaticProgress: Double = 0
@@ -32,6 +32,8 @@ final class CameraService: NSObject, ObservableObject {
     /// avec des analyses espacées pour économiser la batterie.
     var continuous = false { didSet { updateAnalysis() } }
     private var shotSignature: [UInt8]?
+    private var observedSignature: [UInt8]?
+    private var changeConfirmation = SlideChange.Confirmation()
     private lazy var pipeline: CameraCapturePipeline = CameraCapturePipeline(
         onReady: { [weak self] generation, limits in
             guard let self, self.wantsSession, self.sessionGeneration == generation else { return }
@@ -39,9 +41,9 @@ final class CameraService: NSObject, ObservableObject {
             if let limits { self.zoom = limits.clamp(limits.current) }
             self.setupRotationIfPossible()
         },
-        onFrame: { [weak self] generation, epoch, candidates in
+        onFrame: { [weak self] generation, epoch, candidates, signature in
             guard let self, self.pipeline.accepts(generation: generation, epoch: epoch) else { return }
-            self.handleLive(candidates)
+            self.handleLive(candidates, signature: signature)
         },
         onPhoto: { [weak self] request, data in self?.completeCapture(id: request, data: data) }
     )
@@ -194,7 +196,8 @@ final class CameraService: NSObject, ObservableObject {
         automaticProgress = 0
         let id = UUID()
         activePhotoID = id
-        pendingShotSignature = continuous ? pipeline.currentSignature() : nil
+        pendingShotSignature = continuous ? observedSignature : nil
+        changeConfirmation.reset()
         isCapturing = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
@@ -260,8 +263,7 @@ final class CameraService: NSObject, ObservableObject {
         // Le point touché indique aussi la diapo voulue : on suit le rectangle qui le contient (pendant 8 s).
         target = p
         targetUntil = CACurrentMediaTime() + 8
-        tracked = nil
-        stableSince = nil
+        resetTracking()
     }
 
     private func setPointOfInterest(_ p: CGPoint, focus: Bool) {
@@ -272,14 +274,17 @@ final class CameraService: NSObject, ObservableObject {
 
     private func resetTracking() {
         tracked = nil; stableSince = nil; stability = 0; automaticProgress = 0; livePoints = nil
+        observedSignature = nil
+        changeConfirmation.reset()
+        pipeline.setQuad(nil)
     }
 
-    private func handleLive(_ candidates: [Quad]) {
+    private func handleLive(_ candidates: [Quad], signature: [UInt8]?) {
         guard wantsSession, !detectionPaused, !isZooming, zoomLimits != nil, let layer = previewLayer else { return }
         let now = CACurrentMediaTime()
         guard !candidates.isEmpty else {
             // Quelques images sans détection ne remettent pas tout à zéro (reflets, quelqu'un qui passe).
-            if now - lastSeen > Self.dropout { resetTracking() }
+            if continuous || now - lastSeen > Self.dropout { resetTracking() }
             return
         }
         lastSeen = now
@@ -289,7 +294,7 @@ final class CameraService: NSObject, ObservableObject {
         var quad = candidates[0]
         if let p = target, now < targetUntil, let hit = candidates.first(where: { $0.contains(p) }) {
             quad = hit
-            if let t = tracked, !t.contains(p) { tracked = nil; stableSince = nil }
+            if let t = tracked, !t.contains(p) { resetTracking() }
         }
         if let t = tracked, (target == nil || now >= targetUntil),
            let near = candidates.min(by: { $0.maxDistance(to: t) < $1.maxDistance(to: t) }),
@@ -303,11 +308,13 @@ final class CameraService: NSObject, ObservableObject {
             let moving = phoneMoving
             if deviation < Self.still && !moving {
                 if stableSince == nil { stableSince = now }
-            } else if deviation > Self.moved || moving {
+            } else if continuous || deviation > Self.moved || moving {
+                changeConfirmation.reset()
                 stableSince = nil                                    // entre les deux : on garde le chrono
             }
         } else {
             tracked = quad
+            changeConfirmation.reset()
             stableSince = nil
         }
         stability = stableSince.map { min(1, (now - $0) / Self.stableDuration) } ?? 0
@@ -321,28 +328,24 @@ final class CameraService: NSObject, ObservableObject {
             setPointOfInterest(shown.center, focus: false)
         }
         if continuous {
-            let xs = shown.points.map(\.x), ys = shown.points.map(\.y)
-            let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 1) - (xs.min() ?? 0),
-                             height: (ys.max() ?? 1) - (ys.min() ?? 0))
-            pipeline.setBox(box)
-        }
-        let ready = autoCapture && !isCapturing && now - lastAutoShot > 2.5
-        let current = continuous && ready ? pipeline.currentSignature() : nil
-        let isNewSlide = !continuous || (current.map { signature in
-            shotSignature.map { SlideChange.differs(signature, $0) } ?? true
-        } ?? false)
-        // Le cercle reflète le même état que le déclenchement, pas une
-        // minuterie indépendante qui promettrait une photo déjà prise.
-        let progress = ready && isNewSlide ? stability : 0
-        if automaticProgress != progress { automaticProgress = progress }
-        if ready, stability >= 1 {
-            if continuous {
-                guard current != nil else { return }
-                if !isNewSlide {
-                    lastAutoShot = now
-                    return
-                }
+            pipeline.setQuad(shown)
+            observedSignature = stableSince != nil ? signature : nil
+            let ready = autoCapture && !isCapturing && stableSince != nil
+            guard ready else {
+                changeConfirmation.reset()
+                automaticProgress = 0
+                return
             }
+            let confirmed = changeConfirmation.observe(observedSignature, lastShot: shotSignature)
+            automaticProgress = confirmed ? stability : 0
+            if confirmed, stability >= 1 { capture() }
+            return
+        }
+
+        // La caméra ponctuelle conserve sa cadence et son comportement.
+        let ready = autoCapture && !isCapturing && now - lastAutoShot > 2.5
+        automaticProgress = ready ? stability : 0
+        if ready, stability >= 1 {
             lastAutoShot = now
             capture()
         }
