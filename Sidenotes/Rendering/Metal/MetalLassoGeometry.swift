@@ -37,8 +37,18 @@ final class MetalLassoGeometry {
         let b: SIMD4<Float>
     }
 
+    struct Hits {
+        let strokes: Set<Int>
+        let objects: Set<UUID>
+    }
+
     func hits(strokes: [PKStroke], polygon: [CGPoint]) async -> Set<Int>? {
-        guard (3...2048).contains(polygon.count), strokes.count <= 8192,
+        let result = await hits(strokes: strokes, objects: [:], polygon: polygon)
+        return result?.strokes
+    }
+
+    func hits(strokes: [PKStroke], objects: [UUID: [CGPoint]], polygon: [CGPoint]) async -> Hits? {
+        guard (3...2048).contains(polygon.count), strokes.count <= 8192, objects.count <= 8192,
               let origin = polygon.first else { return nil }
         let bounds = GPenTMath.bounds(polygon)
         func local(_ p: CGPoint, radius: CGFloat = 0) -> SIMD4<Float>? {
@@ -60,6 +70,21 @@ final class MetalLassoGeometry {
             let first = segments.count
             for i in points.indices { segments.append(.init(a: points[i],b: points[min(i+1,points.count-1)])) }
             ranges[index] = first..<segments.count
+        }
+        var objectRanges: [UUID: Range<Int>] = [:]
+        for (id, corners) in objects {
+            guard corners.count == 4 else { return nil }
+            let points = corners.compactMap { local($0) }
+            guard points.count == corners.count else { return nil }
+            // Ne pas réveiller le GPU pour les objets hors région. Le
+            // rectangle orienté est conservé pour le contact précis.
+            guard GPenTMath.bounds(corners).intersects(bounds) else { continue }
+            guard segments.count + points.count <= 65536 else { return nil }
+            let first = segments.count
+            for i in points.indices {
+                segments.append(.init(a: points[i], b: points[(i + 1) % points.count]))
+            }
+            objectRanges[id] = first..<segments.count
         }
         guard segments.count >= 64, segments.count * poly.count >= 4096,
               segments.count * poly.count <= 16_000_000 else { return nil }
@@ -112,7 +137,20 @@ final class MetalLassoGeometry {
                 if InkHitGeometry.touches(points,radii:radii,polygon:polygon) { picked.insert(i) }
             }
         }
-        return picked
+        var pickedObjects: Set<UUID> = []
+        for (id, range) in objectRanges {
+            guard let corners = objects[id] else { return nil }
+            if range.contains(where: { result[$0] == 1 }) {
+                pickedObjects.insert(id)
+            } else if range.contains(where: { result[$0] != 0 }) {
+                if InkHitGeometry.polygonsOverlap(corners, polygon) { pickedObjects.insert(id) }
+            } else if let first = polygon.first, InkHitGeometry.contains(first, polygon: corners) {
+                // Sans contact des arêtes ni sommet de l'objet dans le
+                // lasso, celui-ci peut être entièrement dans l'objet.
+                pickedObjects.insert(id)
+            }
+        }
+        return Hits(strokes: picked, objects: pickedObjects)
     }
 }
 #endif

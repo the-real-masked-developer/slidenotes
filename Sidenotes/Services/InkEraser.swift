@@ -242,6 +242,35 @@ enum InkEraser {
         }
     }
 
+    /// Cache de bornes exactes limité à un geste de gomme objet. Les traits
+    /// survivants sont immuables ; aucun raster ni test de contact sur une
+    /// région disjointe. La décision destructive reste le test canonique.
+    @MainActor
+    final class ObjectIndex {
+        private struct Entry {
+            let stroke: PKStroke
+            let bounds: CGRect
+        }
+        private var entries: [Entry]
+
+        init(_ drawing: PKDrawing) {
+            entries = drawing.strokes.map { Entry(stroke: $0, bounds: InkEraser.bounds($0)) }
+        }
+
+        func erase(coverage: CGPath) -> PKDrawing? {
+            guard !coverage.isEmpty else { return nil }
+            let zone = coverage.boundingBoxOfPath
+            let count = entries.count
+            entries.removeAll { entry in
+                let overlap = entry.bounds.intersection(zone)
+                return !overlap.isNull && !overlap.isEmpty &&
+                    InkEraser.hits(entry.stroke, coverage: coverage, rect: overlap)
+            }
+            guard entries.count != count else { return nil }
+            return PKDrawing(strokes: entries.map(\.stroke))
+        }
+    }
+
     /// Retirer la même surface que dans l'aperçu, sans réinitialiser les masques.
     static func erase(_ drawing: PKDrawing, coverage: CGPath, partial: Bool) -> (drawing: PKDrawing, changed: Bool) {
         guard !coverage.isEmpty else { return (drawing, false) }

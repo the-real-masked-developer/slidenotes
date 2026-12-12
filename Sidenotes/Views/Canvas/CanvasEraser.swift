@@ -39,6 +39,9 @@ extension NotebookCanvas.Coordinator {
         if !cell.capture.drawing.strokes.isEmpty { cell.capture.drawing = PKDrawing() }
         cell.markerSource.setPreviewInk(nil)
         erasing = .init(page: page, original: original, working: original, partial: partial, width: width, points: [p])
+        if cell.markerSource.experimentalMetal, !partial {
+            erasing?.objectIndex = InkEraser.ObjectIndex(original)
+        }
         updateErasePreview()
         return true
     }
@@ -65,12 +68,18 @@ extension NotebookCanvas.Coordinator {
             cell.markerSource.setErasure(coverage)
         } else {
             // En mode objet, la suppression entière est visible immédiatement.
-            let result = InkEraser.erase(session.working, coverage: coverage, partial: false)
-            if result.changed {
-                session.working = result.drawing
+            let updated: PKDrawing?
+            if let index = session.objectIndex {
+                updated = index.erase(coverage: coverage)
+            } else {
+                let result = InkEraser.erase(session.working, coverage: coverage, partial: false)
+                updated = result.changed ? result.drawing : nil
+            }
+            if let updated {
+                session.working = updated
                 session.changed = true
                 // Garder le résultat visible immédiatement et entre deux gestes.
-                show(result.drawing, on: cell.ink, holdingObjectErase: true)
+                show(updated, on: cell.ink, holdingObjectErase: true)
                 erasing = session
             }
             // Les segments déjà traités n'ont pas besoin d'être retestés.

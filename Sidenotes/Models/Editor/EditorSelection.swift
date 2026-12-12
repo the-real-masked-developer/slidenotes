@@ -106,8 +106,25 @@ extension NotebookEditorModel {
         toast = "Ordre des objets modifié"
     }
 
+    /// Géométrie partagée avec le backend Metal. Aucun média n'est chargé
+    /// pour le test de contact ; les notes de cours restent exclues.
+    func lassoObjectPolygons(on page: UUID) -> [UUID: [CGPoint]] {
+        var result: [UUID: [CGPoint]] = [:]
+        func add(_ id: UUID, _ rect: CGRect, _ rotation: Double?) {
+            result[id] = InkHitGeometry.rectangle(rect, rotation: CGFloat(rotation ?? 0))
+        }
+        for box in textBoxes[page] ?? [] where box.lectureNoteLayout == nil {
+            add(box.id, Self.frame(of: box, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), box.rotation)
+        }
+        for image in pageImages[page] ?? [] { add(image.id, image.frame, image.rotation) }
+        for photo in pagePhotos[page] ?? [] { add(photo.id, photo.frame, photo.rotation) }
+        for table in tables(page) { add(table.id, table.frame, table.rotation) }
+        return result
+    }
+
     /// Sélection au lasso (polygone en coordonnées de page).
-    func select(polygon: [CGPoint], on page: UUID, gpuStrokeHits: Set<Int>? = nil) {
+    func select(polygon: [CGPoint], on page: UUID, gpuStrokeHits: Set<Int>? = nil,
+                gpuObjectHits: Set<UUID>? = nil) {
         finalizeSelection()
         guard polygon.count > 2, pageIDs.contains(page) else { return }
         let originalOrder = objectOrder(page)
@@ -126,13 +143,14 @@ extension NotebookEditorModel {
             if InkHitGeometry.touches(points, radii: radii, polygon: polygon) { picked.append(stroke) }
             else { keep.append(stroke) }
         }
-        func hit(_ frame: CGRect, _ rotation: Double?) -> Bool {
-            InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: CGFloat(rotation ?? 0)), polygon)
+        func hit(_ id: UUID, _ frame: CGRect, _ rotation: Double?) -> Bool {
+            if let gpuObjectHits { return gpuObjectHits.contains(id) }
+            return InkHitGeometry.polygonsOverlap(InkHitGeometry.rectangle(frame, rotation: CGFloat(rotation ?? 0)), polygon)
         }
-        let boxes = (textBoxes[page] ?? []).filter { $0.lectureNoteLayout == nil && hit(Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
-        let images = (pageImages[page] ?? []).filter { hit($0.frame, $0.rotation) }
-        let photos = (pagePhotos[page] ?? []).filter { hit($0.frame, $0.rotation) }
-        let tbls = tables(page).filter { hit($0.frame, $0.rotation) }
+        let boxes = (textBoxes[page] ?? []).filter { $0.lectureNoteLayout == nil && hit($0.id, Self.frame(of: $0, pageHeight: slide(page)?.pageMinHeight ?? PageMetrics.minHeight), $0.rotation) }
+        let images = (pageImages[page] ?? []).filter { hit($0.id, $0.frame, $0.rotation) }
+        let photos = (pagePhotos[page] ?? []).filter { hit($0.id, $0.frame, $0.rotation) }
+        let tbls = tables(page).filter { hit($0.id, $0.frame, $0.rotation) }
         guard !picked.isEmpty || !boxes.isEmpty || !images.isEmpty || !photos.isEmpty || !tbls.isEmpty else { return }
         let photoIDs = Set(photos.map(\.id))
         if let list = photosOnPage(page) { setPhotos(list.filter { !photoIDs.contains($0.id) }, on: page) }

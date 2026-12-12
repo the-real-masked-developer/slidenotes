@@ -3,6 +3,11 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-05 — lasso mixte et gomme objet régionalisée (12/12/2026)
+- Demande : compléter RTI-05. Base `0bb8d23eb9c3b435ab05df9a917e7dc1eb53e62a`. Même dispatch Metal pour arêtes des rectangles orientés (texte libre, photos, images, tableaux) et encre ; cas incertains et inclusion inverse en CGFloat, résultats d'objets rejetés si géométrie changée. Petit travail CPU et référence préservés.
+- Gomme objet : cache de bornes exactes par geste, tests de contact destructifs canoniques uniquement dans la région candidate ; aucun retrait approximatif. Gomme partielle et masques GPU existants conservés. Le rendu initial de sélection et les opérations booléennes canoniques restent CPU ; les transformations de l'aperçu image existant restent compositées par le système.
+- Tests ajoutés : gomme objet indexée vs référence sur gestes successifs, lasso mixte GPU vs référence avec inclusion inverse et rectangles tournés. Compilation Apple et essais physiques non exécutés lors de l'écriture ; ne pas déclarer RTI-04/05 achevés ni publier hors gate.
+
 ## RTI-04 — surligneur vivant Metal (12/12/2026)
 - Demande : compléter RTI-04/05 sans changer Normal ni format canonique. Base `ad64d3c00b3672e43e73581fac3dd6d1101ed457`. Premier candidat : couverture R8 incrémentale du marqueur libre GPen T (capsules à largeur constante sans spline), drawable transparent monté après les objets, fusion Multiply/Screen unique par geste. Composition maintenue dès installation du host, référence visible jusqu'au premier reçu ; commit PKStroke canonique puis retrait du drawable à la levée. Pas de transfert R8 vers le facteur commis ; formes/droites et refus gardent la référence.
 - Test d'admission ajouté ; compilation Apple, parité visuelle, absence de flash et mesures physiques non vérifiées. RTI-04 reste partiel ; RTI-05 traité séparément. Ne pas publier hors gate.

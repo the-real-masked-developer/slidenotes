@@ -70,3 +70,6 @@ Gomme transitoire admissible : arêtes orientées évaluées dans la passe desti
 
 ## RTI-04 — marqueur libre
 Couverture R8 par tuile, union des capsules, drawable translucide séparé après les objets, fusion Multiply/Screen sur le fond réel. Référence au démarrage/refus et commit canonique à la levée ; pas de transfert direct vers le facteur commis. Comparer auto-recouvrement, clair/sombre et levée, puis mesurer p95 et énergie. Aucun gain mesuré.
+
+## RTI-05 — lasso mixte et gomme objet
+Lasso : un dispatch mixte, frontières incertaines et inclusion inverse CPU ; vérifier la parité des rectangles orientés et l'invalidation concurrente. Gomme objet : cache de bornes par geste, test exact sur candidats ; aucune approximation destructive. Aucun gain mesuré.

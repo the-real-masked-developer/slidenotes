@@ -42,6 +42,53 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI05ObjectEraseIndexMatchesReference() {
+        let strokes = (0..<6).map { i in
+            GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+                samples: [(CGPoint(x: 20, y: 20 + 20*i), 0, 4),
+                          (CGPoint(x: 90, y: 20 + 20*i), 0.1, 4)],
+                created: Date(), calibrate: false)
+        }
+        var reference = PKDrawing(strokes: strokes)
+        let index = InkEraser.ObjectIndex(reference)
+        var working = reference
+        for y in [20, 200, 80, 20, 120] {
+            let path = InkEraser.coverage([CGPoint(x: 45, y: y)], width: 10)
+            let expected = InkEraser.erase(reference, coverage: path, partial: false)
+            let actual = index.erase(coverage: path)
+            XCTAssertEqual(actual != nil, expected.changed)
+            reference = expected.drawing
+            if let actual { working = actual }
+            XCTAssertTrue(EditorInkEquality.sameRendering(working.strokes, reference.strokes))
+        }
+    }
+
+    @MainActor
+    func testRTI05MetalLassoMixedObjects() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = MetalLassoGeometry.shared else { return }
+        let polygon: [CGPoint] = (0..<96).map { i in
+            let a = Double(i) * 2 * Double.pi / 96
+            return CGPoint(x: 100 + 50*cos(a), y: 100 + 50*sin(a))
+        }
+        var objects: [UUID: [CGPoint]] = [:]
+        for i in 0..<32 {
+            objects[UUID()] = InkHitGeometry.rectangle(CGRect(x: 20+i*6, y: 65, width: 20, height: 45),
+                rotation: CGFloat(i) * 0.1)
+        }
+        objects[UUID()] = InkHitGeometry.rectangle(CGRect(x: 0,y: 0,width: 200,height: 200))
+        let expected = Set(objects.compactMap { id, corners in
+            InkHitGeometry.polygonsOverlap(corners, polygon) ? id : nil
+        })
+        let actual = await backend.hits(strokes: [], objects: objects, polygon: polygon)
+        XCTAssertEqual(try XCTUnwrap(actual).objects, expected)
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertLessThan(expected.count, objects.count)
+        #endif
+    }
+
+    @MainActor
     func testRG141ComposedFallbackIsDeferredUntilInvalidation() throws {
         let source = PageMarkerSource(experimentalMetal: true)
         source.setMarkerVisible(true)

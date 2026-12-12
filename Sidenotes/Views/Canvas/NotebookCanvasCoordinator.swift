@@ -22,6 +22,7 @@ extension NotebookCanvas {
             let width: CGFloat
             var points: [CGPoint]
             var changed = false
+            var objectIndex: InkEraser.ObjectIndex? = nil
         }
         var erasing: EraseSession?
         var lassoOrigin: CGPoint?
