@@ -39,12 +39,29 @@ struct EditorPageView: View {
                     PageObjectsLayer(content: raw, plane: 2)
                 }
                 .overlay {
-                    PageCompositedMarkers(source: source, pageID: pageID, dark: prepared.tone.isDark)
+                    PageCompositedMarkers(source: source, pageID: pageID, dark: prepared.tone.isDark,
+                                          solidPaper: solidPaper(raw))
                 }
                 .compositingGroup()
         } else {
             pageBody(raw: raw, prepared: prepared)
         }
+    }
+
+    private func solidPaper(_ content: PageContent) -> PaperTone? {
+        // Seule une page réellement unie et sans autre plan peut être
+        // recouverte par un drawable opaque. Le PDF, la texture, le texte
+        // et les objets gardent leurs propres plans sans raster ajouté.
+        guard content.paper == .blank, content.tone != .grain,
+              content.pdfPage == nil, content.cover == nil, content.lecture == nil,
+              content.cropped == nil, content.blocks.isEmpty,
+              content.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              (content.richText?.length ?? 0) == 0,
+              content.images.isEmpty, content.photos.isEmpty, content.tables.isEmpty,
+              (model.boxesOnPage(pageID) ?? []).isEmpty,
+              !isKeyboard, model.tool != .text, !model.hasLectureMode,
+              model.selection(on: pageID) == nil, model.captionEdit(on: pageID) == nil else { return nil }
+        return content.tone
     }
 
     private func pageBody(raw: PageContent, prepared: PageContent) -> some View {
@@ -185,13 +202,14 @@ private struct PageCompositedMarkers: View {
     let source: PageMarkerSource
     let pageID: UUID
     let dark: Bool
+    var solidPaper: PaperTone? = nil
     @ViewBuilder var body: some View {
         #if !targetEnvironment(simulator)
         if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
             // Ne pas monter un cache/ordonnanceur de facteurs pour une page
             // qui ne contient que de l'encre opaque.
             if source.committedCount > 0 || !source.active.isEmpty || source.liveMetalMarker != nil {
-                MetalMarkerOverlay(source: source, pageID: pageID, dark: dark)
+                MetalMarkerOverlay(source: source, pageID: pageID, dark: dark, solidPaper: solidPaper)
             }
         } else {
             nativeOverlay

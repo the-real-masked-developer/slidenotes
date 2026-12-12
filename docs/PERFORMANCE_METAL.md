@@ -85,3 +85,5 @@ RTI-05 : sélection Metal en couches, plan d'encre Metal, PNG à la demande. Mes
 RTI-06 : pipelines Multiply/Screen sur destination opaque, facteur commis et R8 actif dans une passe admissible. Mesurer nombre de drawables, coût du crop et quantification, parité visuelle à la bascule. Fond PDF/SwiftUI reste indépendant.
 
 RTI-07 : publication visible indépendante et crop aligné, priorité dynamique, repli immédiat au-delà de couverture, miniatures sur snapshot intégral. Mesurer premier rendu visible, latence scroll, nombre de redraws et mémoire ; validation physique nécessaire.
+
+- RTI-06 : comparer fond uni blanc/crème/nuit avec facteur GPU opaque vs référence, transition vers encre, objet, motif, sélection, gomme, et changement de teinte. Contrôler absence de masque sur les autres plans ; aucun résultat physique disponible.

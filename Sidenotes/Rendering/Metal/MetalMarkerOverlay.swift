@@ -9,6 +9,7 @@ struct MetalMarkerOverlay: View {
     let source: PageMarkerSource
     let pageID: UUID
     let dark: Bool
+    var solidPaper: PaperTone? = nil
     @State private var cache = MarkerMetalPageCache()
     @Environment(\.scenePhase) private var phase
     private let energy = RenderEnergyEnvironment.shared
@@ -34,6 +35,16 @@ struct MetalMarkerOverlay: View {
                 $0.scene.isPresentablePrefix(of: scene, count: $0.paintCount, total: source.paints.count) &&
                 (erasure == nil || $0.scene.revision == scene.revision)
             } ?? false)
+            // Fond uni réel : le facteur peut être appliqué dans le même
+            // drawable sans image du papier ni nouveau passage de fusion.
+            let backdrop: SIMD4<Double>? = if let solidPaper, source.markerWorkAllowed,
+                erasure == nil, !hasActive, source.liveMetalMarker == nil,
+                source.liveMetalPreviews.isEmpty, source.previewRaster == nil,
+                source.committedWriting.strokes.isEmpty,
+                snapshot?.scene.revision == scene.revision,
+                snapshot?.paintCount == source.paints.count {
+                Self.solidColor(solidPaper)
+            } else { nil }
             let combinedLive = source.liveMetalMarkerReady && source.liveMetalCombinedRevision == scene.revision &&
                 erasure == nil && eligible
             ZStack(alignment: .topLeading) {
@@ -45,8 +56,10 @@ struct MetalMarkerOverlay: View {
                         w <= 4096 && h <= 4096 && w * h <= 8_000_000 {
                         MetalPlaneRequest(kind: dark ? .screen : .multiply,
                             size: bounds.size, scale: snapshot.scene.scale,
-                            inputs: snapshot.tiles.map { .tile($0) },
-                            erasure: erasure, origin: bounds.origin, interactive: erasure != nil)
+                            inputs: snapshot.tiles.map { tile in
+                                backdrop == nil ? .tile(tile) : .blendedFactor(tile, dark: dark)
+                            }, erasure: erasure, origin: bounds.origin, interactive: erasure != nil,
+                            opaqueBackdrop: backdrop)
                     } else { nil }
 
                     // Un seul facteur commis recadré, pas un drawable par
@@ -55,11 +68,20 @@ struct MetalMarkerOverlay: View {
                     if let request {
                         MetalPlanePresentation(request: request,
                             visible: true, allowsNewWork: source.markerWorkAllowed || erasure != nil) {
-                            factorFallback(snapshot, geometry: geometry.size, bounds: bounds, erasure: erasure)
+                            if let solidPaper, backdrop != nil {
+                                ZStack {
+                                    Color(hex: solidPaper.hex)
+                                    factorFallback(snapshot, geometry: geometry.size, bounds: bounds, erasure: erasure)
+                                        .blendMode(dark ? .screen : .multiply)
+                                }
+                                .compositingGroup()
+                            } else {
+                                factorFallback(snapshot, geometry: geometry.size, bounds: bounds, erasure: erasure)
+                            }
                         }
                         .frame(width: bounds.width, height: bounds.height)
                         .position(x: bounds.midX, y: bounds.midY)
-                        .blendMode(dark ? .screen : .multiply)
+                        .blendMode(backdrop != nil ? .normal : (dark ? .screen : .multiply))
                     } else if !snapshot.tiles.isEmpty {
                         // Au-delà du budget drawable : surfaces partagées
                         // existantes, aucun nouveau CAMetalLayer par tuile.
@@ -108,6 +130,13 @@ struct MetalMarkerOverlay: View {
                 }
         }
         .allowsHitTesting(false)
+    }
+
+    private static func solidColor(_ tone: PaperTone) -> SIMD4<Double>? {
+        // Les valeurs proviennent de PaperTone.hex, espace sRGB de la page.
+        guard tone != .grain, let rgb = UInt32(tone.hex.dropFirst(), radix: 16) else { return nil }
+        return SIMD4(Double((rgb >> 16) & 255) / 255, Double((rgb >> 8) & 255) / 255,
+                     Double(rgb & 255) / 255, 1)
     }
 
     @ViewBuilder

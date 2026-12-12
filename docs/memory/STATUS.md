@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-06 — fond uni et identité R8 (12/12/2026)
+- RTI-06 fond uni opaque (page vierge, sans encre opaque, objets, texte, PDF ni motif) : appliquer le facteur au vrai fond dans le drawable de marqueur existant, sans texture de papier ni nouveau passage de fusion ; clé de rendu inclut couleur et opération. Autres pages : composition historique conservée. RTI-04 : refuser le transfert R8 si couleur canonique ou trait resérialisé divergent.
+- CI modulaire et contrôles Swift/Metal verts sur `2eb171b` (RTI-07) ; nouveau candidat à compiler, parité visuelle et consommation sur iPad à mesurer. Ne pas clôturer RTI-06 pour PDF/objets complexes.
+
 ## RTI-07 — publication régionale et viewport (12/12/2026)
 - Candidat : couverture alignée aux tuiles avec marge bornée (≤4096 px et 8 Mpx), région publiée dès confirmation de toutes ses tuiles nécessaires, indépendamment du reste. Tuiles hors viewport gardent leur travail en attente pour la miniature/snapshot complet. Priorité encre recalculée par lot si le viewport change, marqueur priorité visible à chaque lot. Un seul drawable d'encre recadré ; reçu associé à la couverture du viewport, retour canonique immédiat si le défilement sort de la région. Facteurs visibles recadrés, ancien niveau exact conservé si disponible. Les miniatures exigent toujours le snapshot entier.
 - Tests purs de couverture/admission, XCTest invalidation au scroll ajoutés. Contrôler physiquement scroll/zoom/première page/régions vides/masques et absence de flash, mesures d'énergie. Ne pas déclarer validation complète avant CI Apple et iPad.

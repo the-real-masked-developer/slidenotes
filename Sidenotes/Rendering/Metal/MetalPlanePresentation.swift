@@ -11,27 +11,33 @@ struct MetalPlaneRequest {
     @MainActor enum Input {
         case raster(PageInkRaster)
         case tile(MetalPlaneTile)
+        case blendedFactor(MetalPlaneTile, dark: Bool)
         case resource(MetalAnnotationResources.Texture, CGRect)
 
         var identity: ObjectIdentifier {
             switch self {
             case .raster(let raster): return ObjectIdentifier(raster.image)
-            case .tile(let tile): return ObjectIdentifier(tile.resource.texture)
+            case .tile(let tile), .blendedFactor(let tile, _): return ObjectIdentifier(tile.resource.texture)
             case .resource(let resource, _): return ObjectIdentifier(resource.texture)
             }
         }
         var rect: CGRect {
             switch self {
             case .raster(let raster): return raster.rect
-            case .tile(let tile): return tile.rect
+            case .tile(let tile), .blendedFactor(let tile, _): return tile.rect
             case .resource(_, let rect): return rect
             }
+        }
+        var factorDark: Bool? {
+            if case .blendedFactor(_, let dark) = self { return dark }
+            return nil
         }
     }
 
     struct ItemKey: Equatable, Sendable {
         let identity: ObjectIdentifier
         let rect: CGRect
+        var factorDark: Bool? = nil
     }
     struct Key: Equatable, Sendable {
         let kind: Kind
@@ -40,6 +46,7 @@ struct MetalPlaneRequest {
         let items: [ItemKey]
         let mask: ObjectIdentifier?
         var coveredViewport: CGRect? = nil
+        var opaqueBackdrop: SIMD4<Double>? = nil
     }
 
     let kind: Kind
@@ -50,13 +57,15 @@ struct MetalPlaneRequest {
     var origin: CGPoint = .zero
     var interactive = false
     var coveredViewport: CGRect? = nil
+    var opaqueBackdrop: SIMD4<Double>? = nil
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
-            items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y)) },
-            mask: erasure.map { ObjectIdentifier($0) },coveredViewport:coveredViewport)
+            items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y), factorDark: $0.factorDark) },
+            mask: erasure.map { ObjectIdentifier($0) }, coveredViewport: coveredViewport, opaqueBackdrop: opaqueBackdrop)
     }
 
     var clear: MTLClearColor {
+        if let c = opaqueBackdrop { return MTLClearColorMake(c.x, c.y, c.z, c.w) }
         switch kind {
         case .ink: return MTLClearColorMake(0, 0, 0, 0)
         case .multiply: return MTLClearColorMake(1, 1, 1, 1)
@@ -226,14 +235,14 @@ final class MetalPlaneUIView: UIView {
             case .raster(let raster):
                 resource = rasterOwners[input.identity] === raster.image ? textures[input.identity] : resources.ink(raster.image, device: compositor.device)
                 owners[input.identity] = raster.image
-            case .tile(let tile):
+            case .tile(let tile), .blendedFactor(let tile, _):
                 resource = resources.factor(tile)
             case .resource(let texture, _):
                 resource = texture
             }
             guard let resource else { throw MetalAnnotationCompositor.Failure.unavailable }
             retained[input.identity] = resource
-            items.append(.init(resource: resource, rect: input.rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y)))
+            items.append(.init(resource: resource, rect: input.rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y), factorDark: input.factorDark))
         }
         var pathErasure: (MetalBufferPool.Allocation, CGRect)?
         if let erasure = request.erasure {

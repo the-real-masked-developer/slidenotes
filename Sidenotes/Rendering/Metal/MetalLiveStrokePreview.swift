@@ -136,6 +136,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private var frozen = false
     private var finalCount: Int?
     private var finalMarkerReplacement: [LiveStrokePoint]?
+    private var sealedMarkerStroke: PKStroke?
     private var transferInFlight = false
     private var attached = false
     private var observers: [AnyCancellable] = []
@@ -284,6 +285,10 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         guard marker, alignedForCache, !stopped, !frozen, finalCount == nil,
               GPenMarkerRenderer.supports(stroke), !MaskedInkRaster.hasMask(stroke),
               stroke.transform == .identity, stroke.path.count > 0 else { return false }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard stroke.ink.color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+            .getRed(&red, green: &green, blue: &blue, alpha: &alpha),
+            SIMD4(Float(red), Float(green), Float(blue), Float(alpha)) == color else { return false }
         let width = max(0.05, stroke.path.reduce(CGFloat.zero) { $0 + $1.size.width } /
                         CGFloat(stroke.path.count) * InkCalibration.ratio(.monoline))
         let canonical = stroke.path.compactMap {
@@ -300,6 +305,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
             finalMarkerReplacement = canonical
             finalCount = canonical.count
         }
+        sealedMarkerStroke = stroke
         return true
     }
 
@@ -308,6 +314,10 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
               let source, (marker ? source.markerScale : source.metalInkScale) == pixelScale,
               InkOrder.isHighlight(stroke) == marker, !MaskedInkRaster.hasMask(stroke),
               viewport.contains(stroke.renderBounds.insetBy(dx: -4,dy: -4)) else { return nil }
+        if marker {
+            guard let sealedMarkerStroke,
+                  EditorInkEquality.sameRendering([sealedMarkerStroke], [stroke]) else { return nil }
+        }
         let entry = MetalCommittedStrokeTransfer(stroke: stroke, scale: pixelScale)
         transferInFlight = true
         entry.task = Task { @MainActor [self, weak entry] in

@@ -1060,3 +1060,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-06 `testRTI06OpaqueFactorBlendAlgebra` : équivalence des équations ; iPad, recouvrements sur PDF/photo/texte, clair/nuit, petit/grand facteur, refus, deuxième contact et disparition du facteur séparé sans double alpha.
 
 - RTI-07 : RenderingChecks région complète, alignement, refus de trous/hors budget et `testRTI07RegionalInkReceiptInvalidatedOnScroll`. Sur appareil : carnet dense, scroll rapide à l'intérieur/hors marge, zoom aller-retour, gomme et levée en cours de reconstruction ; aucun trait disparu et miniatures complètes.
+
+- **RTI-06 fond uni / RTI-04 identité** : [iPad Metal 4] page vierge blanche/crème/nuit, deux surlignages superposés, ajout de texte/encre/photo puis undo, gomme et changement de teinte : rendu identique au mode Normal, sans rectangle opaque masquant un autre plan. Couverture finale refusée si le trait resérialisé ou sa couleur diffère. Vérifier la clé de présentation au changement de fond.

@@ -1184,3 +1184,5 @@ En mode Diapos et notes, le volet s'ouvre par défaut à droite, aligné avec ce
 
 - 09/12/2026 — RG-138 : la trame de la couverture Risographie reste dans son rectangle imprimé, avec les mêmes points et le même grain ; la fiche de dossier laisse davantage d'espace autour de l'aperçu Boîte. Collection Horizons et volet IA conservés.
 - 09/12/2026 — RG-139 : le papier et l'encre utilisent la même hauteur en mode cours, notamment quatre diapos 4:3 ; les anciens carnets et leurs annotations restent intacts. Validation sur iPad requise.
+
+- 12/12/2026 — Metal expérimental : fond papier uni fusionné avec le facteur de surlignage dans le drawable existant, contrôle d'identité du transfert final R8. Autres fonds et mode Normal inchangés.
