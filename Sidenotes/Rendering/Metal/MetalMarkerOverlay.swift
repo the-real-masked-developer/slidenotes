@@ -34,8 +34,10 @@ struct MetalMarkerOverlay: View {
                 $0.scene.isPresentablePrefix(of: scene, count: $0.paintCount, total: source.paints.count) &&
                 (erasure == nil || $0.scene.revision == scene.revision)
             } ?? false)
+            let combinedLive = source.liveMetalMarkerReady && source.liveMetalCombinedRevision == scene.revision &&
+                erasure == nil && eligible
             ZStack(alignment: .topLeading) {
-                if let snapshot, showTiles {
+                if let snapshot, showTiles, !combinedLive {
                     let bounds = snapshot.tiles.reduce(CGRect.null) { $0.union($1.rect) }
                     let w = ceil(bounds.width * snapshot.scene.scale)
                     let h = ceil(bounds.height * snapshot.scene.scale)
@@ -75,7 +77,7 @@ struct MetalMarkerOverlay: View {
                 }
                 // Pendant le geste ou une reconstruction, la composition
                 // native exacte (y compris les bords du masque) fait foi.
-                if !showTiles {
+                if !showTiles && !combinedLive {
                     PageMarkerOverlay(paints: source.paints, dark: dark,
                                       erasure: source.erasure, activePaints: source.active)
                 }
@@ -89,6 +91,7 @@ struct MetalMarkerOverlay: View {
                         .allowsHitTesting(false)
                 }
             }
+                .onAppear { source.markerCacheStorage = cache }
                 .onChange(of: demand, initial: true) { _, next in
                     cache.tileBatch = energy.profile.tileBatch
                     cache.coverageLimit = min(24 * 1024 * 1024, energy.profile.surfaceBytes / 2)
@@ -97,7 +100,10 @@ struct MetalMarkerOverlay: View {
                                    transfers: source.markerTransfersByPaint())
                 }
                 .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
-                .onDisappear { cache.suspend() }
+                .onDisappear {
+                    if source.markerCacheStorage === cache { source.markerCacheStorage = nil }
+                    cache.suspend()
+                }
         }
         .allowsHitTesting(false)
     }

@@ -41,6 +41,18 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertFalse(allowed(true, true, .nan))
     }
 
+    func testRTI06OpaqueFactorBlendAlgebra() {
+        for base in [0.0,0.2,0.5,1.0] {
+            for color in [0.0,0.4,1.0] {
+                for alpha in [0.0,0.1,0.5,0.85,1.0] {
+                    let premultiplied = color*alpha
+                    XCTAssertEqual(base*premultiplied+base*(1-alpha),base*(1-alpha+color*alpha),accuracy:1e-12)
+                    XCTAssertEqual(premultiplied*(1-base)+base,base+(1-base)*color*alpha,accuracy:1e-12)
+                }
+            }
+        }
+    }
+
     @MainActor
     func testRTI05LayeredSelectionPreviewDoesNotReplaceCanonicalContent() {
         let page = UUID()

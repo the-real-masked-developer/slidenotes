@@ -107,6 +107,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private let originalWindowOrigin: CGPoint
     private let wasComposite: Bool
     private let marker: Bool
+    private let combinedFactors: MarkerMetalPageCache.Snapshot?
     private weak var coordinateView: UIView?
     private weak var source: PageMarkerSource?
     private let compositor: MetalAnnotationCompositor
@@ -179,6 +180,20 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         let composite = marker || target.markerSource.needsComposite
         wasComposite = composite
         self.marker = marker
+        // N'admettre la fusion en une passe que si TOUT le facteur
+        // commis tient dans le viewport. Limiter le coût par frame :
+        // une page très dense conserve ses deux plans indépendants.
+        if marker, let snapshot = target.markerSource.committedMarkerSnapshot,
+           snapshot.scene.revision == target.markerSource.markerRevision,
+           snapshot.scene.epoch == target.markerSource.markerEpoch,
+           snapshot.paintCount == target.markerSource.paints.count,
+           snapshot.scene.scale == scale, !snapshot.tiles.isEmpty,
+           snapshot.tiles.allSatisfy({ rect.contains($0.rect) }),
+           snapshot.tiles.count <= 16,
+           snapshot.tiles.reduce(CGRect.null,{ $0.union($1.rect) }).width *
+           snapshot.tiles.reduce(CGRect.null,{ $0.union($1.rect) }).height * scale * scale <= 1_000_000 {
+            combinedFactors = snapshot
+        } else { combinedFactors = nil }
         coordinateView = target.coordinateView
         source = target.markerSource
         self.compositor = compositor
@@ -457,8 +472,21 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         guard !stopped, !frozen, view.window != nil, drawableLane.maySubmit(permit),
               RenderEnergyEnvironment.shared.profile.allowed else { throw MetalAnnotationCompositor.Failure.obsolete }
         let keys = renderer.visibleTiles
+        var cropKeys = Set(keys)
+        if let factors = combinedFactors {
+            guard source?.markerRevision == factors.scene.revision,
+                  source?.markerEpoch == factors.scene.epoch, source?.erasure == nil else {
+                throw MetalAnnotationCompositor.Failure.obsolete
+            }
+            for tile in factors.tiles {
+                let r = CGRect(x:(tile.rect.minX-viewport.minX)*pixelScale,
+                               y:(tile.rect.minY-viewport.minY)*pixelScale,
+                               width:tile.rect.width*pixelScale,height:tile.rect.height*pixelScale)
+                cropKeys.formUnion(renderer.grid.tiles(intersecting:r))
+            }
+        }
         let existing = pendingSurface ?? activeSurface
-        guard let crop = LiveStrokePresentationCrop.rect(for: keys, grid: renderer.grid,
+        guard let crop = LiveStrokePresentationCrop.rect(for: Array(cropKeys), grid: renderer.grid,
                                                         previous: existing?.crop) else {
             if keys.isEmpty { return }
             throw MetalAnnotationCompositor.Failure.encoding
@@ -492,20 +520,40 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         // Le lease de la surface (même annulée) survit au feedback GPU.
         defer { withExtendedLifetime(target) {} }
         var items: [MetalAnnotationCompositor.Item] = []
+        if let factors = combinedFactors {
+            for tile in factors.tiles {
+                guard let resource = MetalAnnotationResources.shared.factor(tile) else {
+                    throw MetalAnnotationCompositor.Failure.unavailable
+                }
+                let rect = CGRect(x:(tile.rect.minX-viewport.minX)*pixelScale-crop.minX,
+                                  y:(tile.rect.minY-viewport.minY)*pixelScale-crop.minY,
+                                  width:tile.rect.width*pixelScale,height:tile.rect.height*pixelScale)
+                items.append(.init(resource:resource,rect:rect))
+            }
+        }
         for key in keys {
             guard let rect = renderer.grid.rect(for: key),
                   let coverage = renderer.coverage(for: key),
                   let resource = coverage.inkLayer(color: color) else { throw MetalAnnotationCompositor.Failure.encoding }
             items.append(.init(resource: resource,
-                               rect: rect.offsetBy(dx: -crop.minX, dy: -crop.minY)))
+                               rect: rect.offsetBy(dx: -crop.minX, dy: -crop.minY),
+                               factorDark:combinedFactors?.scene.dark))
         }
         let id = target.gate.token
+        let clear: MTLClearColor
+        if let factors = combinedFactors {
+            let neutral = factors.scene.dark ? 0.0 : 1.0
+            clear = MTLClearColorMake(neutral,neutral,neutral,1)
+        } else { clear = MTLClearColorMake(0,0,0,0) }
         try await compositor.present(layer: target.layer, size: crop.size,
-            clear: MTLClearColorMake(0, 0, 0, 0), items: items,
-            priority: .interactive, liveColor: color,
+            clear: clear, items: items,
+            priority: .interactive, liveColor: combinedFactors == nil ? color : nil,
             stillCurrent: { !self.stopped && !self.frozen && self.view.window != nil &&
                 (self.pendingSurface === target || self.activeSurface === target) &&
-                self.source?.needsComposite == self.wasComposite && drawableLane.maySubmit(permit) },
+                self.source?.needsComposite == self.wasComposite &&
+                (self.combinedFactors.map { self.source?.markerRevision == $0.scene.revision &&
+                    self.source?.markerEpoch == $0.scene.epoch && self.source?.erasure == nil } ?? true) &&
+                drawableLane.maySubmit(permit) },
             presented: { [weak self, weak target] in
                 Task { @MainActor in
                     guard let self, let target, !self.stopped, !self.frozen, target.gate.token == id else { return }
@@ -528,7 +576,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         pendingSurface = nil
         if !ready {
             ready = true
-            if marker { source?.markLiveMetalMarkerReady(view) }
+            if marker { source?.markLiveMetalMarkerReady(view,combinedRevision:combinedFactors?.scene.revision) }
             onReady()
         }
         CATransaction.commit()

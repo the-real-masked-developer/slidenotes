@@ -1056,3 +1056,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-04 : `testRTI04R8FactorKernel` sur appareil ; vérifier couleur/alpha du facteur issu de couverture R8, append, papier nuit, contacts courts, formes, échelles et refus. Tests physiques non exécutés.
 
 - RTI-05 `testRTI05LayeredSelectionPreviewDoesNotReplaceCanonicalContent` ; sur iPad, comparer sélection mixte (alpha, masques, photos/texte, clair/nuit), redimensionner, tourner, copier vers autre app, annuler. Vérifier repli sous pression mémoire.
+
+- RTI-06 `testRTI06OpaqueFactorBlendAlgebra` : équivalence des équations ; iPad, recouvrements sur PDF/photo/texte, clair/nuit, petit/grand facteur, refus, deuxième contact et disparition du facteur séparé sans double alpha.

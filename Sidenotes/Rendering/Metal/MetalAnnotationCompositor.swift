@@ -15,6 +15,9 @@ final class MetalAnnotationCompositor {
         let resource: MetalAnnotationResources.Texture
         let rect: CGRect
         var erases: Bool = false
+        /// nil = source-over ; false = Multiply ; true = Screen.
+        /// La destination doit être opaque (facteur neutre ou fond réel).
+        var factorDark: Bool? = nil
     }
 
     // La sélection du moteur ne doit pas créer les queues, pipelines et
@@ -34,6 +37,7 @@ final class MetalAnnotationCompositor {
     private var coveragePipeline: (any MTLRenderPipelineState)?
     private var maskClipPipeline: (any MTLRenderPipelineState)?
     private var pathErasePipeline: (any MTLRenderPipelineState)?
+    private var factorBlendPipelines: [Int: any MTLRenderPipelineState] = [:]
 
     private init?() {
         // Un premier geste opaque n'a pas besoin de compiler les
@@ -115,7 +119,8 @@ final class MetalAnnotationCompositor {
                 else { offset = colors.count*256; colors.append(color) }
             }
             encodedItems.append(.init(texture:resource.texture,rect:item.rect,erases:item.erases,
-                                      colorOffset:offset,mask:resource.persistentMask?.buffer))
+                                      colorOffset:offset,mask:resource.persistentMask?.buffer,
+                                      factorDark:item.factorDark))
         }
         if !colors.isEmpty {
             guard colors.count <= 256, let pipeline = makeCoveragePipeline(),
@@ -139,10 +144,19 @@ final class MetalAnnotationCompositor {
             pathState = pipeline
             encodedItems.append(.init(texture: nil, rect: rect, erases: true, mask: geometry.buffer))
         }
+        var factorStates: [Int: any MTLRenderPipelineState] = [:]
+        for item in encodedItems {
+            guard let dark = item.factorDark else { continue }
+            guard !item.erases, item.mask == nil, clear.alpha == 1,
+                  let pipeline = makeFactorBlendPipeline(dark:dark,coverage:item.colorOffset != nil) else {
+                throw Failure.encoding
+            }
+            factorStates[Self.factorPipelineKey(dark:dark,coverage:item.colorOffset != nil)] = pipeline
+        }
         let pass = EncodingPass(target: drawable.texture, size: size, clear: clear, items: encodedItems)
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: livePipeline, colors: liveStorage?.buffer,
-                              maskClip: clipState, pathErase: pathState, passes: [pass])
+                              maskClip: clipState, pathErase: pathState, factorBlends: factorStates, passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
@@ -286,6 +300,37 @@ final class MetalAnnotationCompositor {
         return state
     }
 
+    nonisolated private static func factorPipelineKey(dark: Bool, coverage: Bool) -> Int {
+        (dark ? 2 : 0) + (coverage ? 1 : 0)
+    }
+
+    /// Sur fond opaque, une couleur prémultipliée S = C*a :
+    /// Multiply = D*S + D*(1-a), Screen = S*(1-D)+D.
+    /// Les facteurs opaques RGBA16F empruntent la même équation (a=1).
+    private func makeFactorBlendPipeline(dark: Bool, coverage: Bool) -> (any MTLRenderPipelineState)? {
+        let key = Self.factorPipelineKey(dark:dark,coverage:coverage)
+        if let state = factorBlendPipelines[key] { return state }
+        guard let library = device.makeDefaultLibrary(),
+              let vertex = library.makeFunction(name:"sidenotes_plane_vertex"),
+              let fragment = library.makeFunction(name:coverage ? "sidenotes_coverage_fragment" : "sidenotes_plane_fragment")
+              else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = fragment
+        let attachment = descriptor.colorAttachments[0]!
+        attachment.pixelFormat = .bgra8Unorm
+        attachment.isBlendingEnabled = true
+        attachment.rgbBlendOperation = .add
+        attachment.alphaBlendOperation = .add
+        attachment.sourceRGBBlendFactor = dark ? .oneMinusDestinationColor : .destinationColor
+        attachment.destinationRGBBlendFactor = dark ? .one : .oneMinusSourceAlpha
+        attachment.sourceAlphaBlendFactor = .zero
+        attachment.destinationAlphaBlendFactor = .one
+        guard let state = try? device.makeRenderPipelineState(descriptor:descriptor) else { return nil }
+        factorBlendPipelines[key] = state
+        return state
+    }
+
     private func makeMaskClipPipeline() -> (any MTLRenderPipelineState)? {
         if let maskClipPipeline { return maskClipPipeline }
         guard let library = device.makeDefaultLibrary(),
@@ -335,6 +380,7 @@ final class MetalAnnotationCompositor {
         let erases: Bool
         var colorOffset: Int? = nil
         var mask: (any MTLBuffer)? = nil
+        var factorDark: Bool? = nil
     }
     private struct EncodingPass {
         let target: any MTLTexture
@@ -353,6 +399,7 @@ final class MetalAnnotationCompositor {
         let colors: (any MTLBuffer)?
         var maskClip: (any MTLRenderPipelineState)? = nil
         var pathErase: (any MTLRenderPipelineState)? = nil
+        var factorBlends: [Int: any MTLRenderPipelineState] = [:]
         let passes: [EncodingPass]
     }
     private struct Encoded: @unchecked Sendable {
@@ -393,7 +440,18 @@ final class MetalAnnotationCompositor {
                 let rect = item.rect
                 guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
                       rect.maxX.isFinite, rect.maxY.isFinite else { continue }
-                if let mask = item.mask {
+                if let dark = item.factorDark {
+                    let key = factorPipelineKey(dark:dark,coverage:item.colorOffset != nil)
+                    guard let pipeline = job.factorBlends[key] else {
+                        encoder.endEncoding()
+                        job.command.endCommandBuffer()
+                        throw Failure.encoding
+                    }
+                    encoder.setRenderPipelineState(pipeline)
+                    if let offset = item.colorOffset, let colors = job.colors {
+                        job.arguments.setAddress(colors.gpuAddress+UInt64(offset),index:0)
+                    }
+                } else if let mask = item.mask {
                     guard let pipeline = item.erases ? job.pathErase : job.maskClip else {
                         encoder.endEncoding()
                         job.command.endCommandBuffer()

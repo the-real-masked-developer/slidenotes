@@ -215,6 +215,11 @@ final class PageMarkerSource {
     #if !targetEnvironment(simulator)
     @ObservationIgnored private var strokeTransferStorage: AnyObject?
     @ObservationIgnored private var markerTransferStorage: AnyObject?
+    @ObservationIgnored weak var markerCacheStorage: AnyObject?
+    @available(iOS 26.0, macCatalyst 26.0, *)
+    var committedMarkerSnapshot: MarkerMetalPageCache.Snapshot? {
+        (markerCacheStorage as? MarkerMetalPageCache)?.snapshot
+    }
     @available(iOS 26.0, macCatalyst 26.0, *)
     var metalMarkerTransfers: MetalCommittedStrokeStore {
         if let store = markerTransferStorage as? MetalCommittedStrokeStore { return store }
@@ -261,14 +266,17 @@ final class PageMarkerSource {
     private(set) var liveMetalPreviews: [LiveMetalPlacement] = []
     private(set) var liveMetalMarker: LiveMetalPlacement?
     private(set) var liveMetalMarkerReady = false
-    func markLiveMetalMarkerReady(_ view: UIView) {
+    private(set) var liveMetalCombinedRevision: UInt64?
+    func markLiveMetalMarkerReady(_ view: UIView, combinedRevision: UInt64? = nil) {
         guard liveMetalMarker?.view === view else { return }
+        liveMetalCombinedRevision = combinedRevision
         liveMetalMarkerReady = true
         setActive(nil)
     }
     func addLiveMetalPreview(_ value: LiveMetalPlacement, marker: Bool = false) {
         if marker {
             liveMetalMarkerReady = false
+            liveMetalCombinedRevision = nil
             liveMetalMarker = value
             refresh()
         } else {
@@ -278,6 +286,7 @@ final class PageMarkerSource {
     func removeLiveMetalPreview(_ view: UIView) {
         if liveMetalMarker?.view === view {
             liveMetalMarkerReady = false
+            liveMetalCombinedRevision = nil
             liveMetalMarker = nil
             refresh()
         } else {

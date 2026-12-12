@@ -81,3 +81,5 @@ RTI-05 complément : cellules 128 pt signées, 65 536 références maximum, repl
 RTI-04 : transfert direct R8 final dans le lot facteur, Replace/Append, Multiply/Screen ; mesurer admission réelle, coût du recalcul canonique et comparaison d'alpha. Aucun readback de production ni gain mesuré.
 
 RTI-05 : sélection Metal en couches, plan d'encre Metal, PNG à la demande. Mesurer coût initial, fluidité des transformations, parité alpha et durée de copie. Présentation générique R8/BGRA8 dans une passe ; pas de gain mesuré.
+
+RTI-06 : pipelines Multiply/Screen sur destination opaque, facteur commis et R8 actif dans une passe admissible. Mesurer nombre de drawables, coût du crop et quantification, parité visuelle à la bascule. Fond PDF/SwiftUI reste indépendant.

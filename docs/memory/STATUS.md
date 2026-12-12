@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-06 — fusion facteur commis et actif dans une passe (12/12/2026)
+- Candidat : pipelines Multiply/Screen prémultipliés sur destination opaque, un même drawable reçoit facteur commis exact et R8 actif, fond neutre. Admission si tous les facteurs commis tiennent dans viewport à la même échelle (≤16 tuiles, empreinte ≤1 million de pixels), sans masque ni révision obsolète ; sinon plans séparés. Le double reçu masque le facteur indépendant. Aucun raster intermédiaire ni changement d'ordre de plans. Le fond PDF/SwiftUI et les objets restent composités par le système, pas de capture pleine page ajoutée.
+- XCTest d'identité algébrique ajouté ; parité colorimétrique (quantification BGRA8), coût du drawable élargi, cadence et bascule à vérifier sur iPad. RTI-06 demeure incomplet pour la fusion complète de tout le fond.
+
 ## RTI-05 — aperçu de sélection en couches (12/12/2026)
 - Candidat : sélection Metal admissible conserve médias, textes et marques en couches SwiftUI, plan d'encre présenté par MetalPlanePresentation, sans ImageRenderer de toute la sélection. Transformation du groupe existant ; PNG historique calculé à la demande lors de la copie. Le raster canonique de l'encre ancienne reste préparé par PencilKit, les marques sur fond transparent utilisent les blends du système, pas un facteur opaque. Repli de référence si hors budget/Normal. Compositor de présentation accepte plusieurs couleurs R8 et BGRA8 dans une passe, masque persistant préservé.
 - Test de conservation du contenu canonique ajouté ; vérifier parité visuelle, copie PNG et lasso sur appareil. Pas de preuve de suppression de toutes les rasterisations ni de gain énergétique.
