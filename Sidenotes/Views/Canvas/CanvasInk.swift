@@ -31,6 +31,13 @@ extension NotebookCanvas.Coordinator {
         cell.invalidateLiveHandoff(ifDifferentFrom: d)
         cell.markerSource.setDrawing(d, holdingObjectErase: holdingObjectErase)
         let composite = cell.markerSource.needsComposite
+        if !forceNative, cell.markerSource.metalAppendPending || cell.markerSource.metalInkExact {
+            // Le modèle conserve les PKStroke, mais ne déclenche pas
+            // la rasterisation de la toile cachée à chaque ajout Metal.
+            cell.refreshCompositionVisibility()
+            return
+        }
+        if forceNative { cell.markerSource.invalidateMetalInk() }
         // Une toile native en préparation reste hors affichage, mais ne doit
         // pas être vidée par une mise à jour SwiftUI du même dessin.
         let shown = composite && !cell.isPreparingNativeInk ? PKDrawing() : d
@@ -141,14 +148,16 @@ extension NotebookCanvas.Coordinator {
         // l'aperçu continu : ne jamais maintenir le calque dans ces cas.
         let retained: Bool
         if !isShape, !model.dashed, let metalHandoff, let cell = cells[ink.pageID] {
+            var directTransfer = false
             #if !targetEnvironment(simulator)
             if strokes.count == 1, #available(iOS 26.0, macCatalyst 26.0, *),
                let live = metalHandoff as? MetalLiveStrokePreview,
                let entry = live.beginTransfer(stroke: strokes[0]) {
                 cell.markerSource.metalStrokeTransfers.insert(entry)
+                directTransfer = true
             }
             #endif
-            retained = cell.holdLiveHandoff(metalHandoff, expected: d)
+            retained = cell.holdLiveHandoff(metalHandoff, expected: d, directTransfer: directTransfer)
         } else { retained = false }
         apply(d, to: ink)
         return retained

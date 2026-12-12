@@ -240,21 +240,54 @@ final class PageMarkerSource {
     @ObservationIgnored private var markers: PKDrawing?
     @ObservationIgnored private var rasterScale: CGFloat = 2
     @ObservationIgnored var onPresentationChanged: (() -> Void)?
+    @ObservationIgnored var onCompositeFallbackMounted: (() -> Void)?
 
     // Une transition de présentation est rare ; les points du geste ne doivent
     // pas invalider le corps SwiftUI de la page entière.
     // La toile native reste la référence tant qu'un drawable de la
     // révision exacte n'a pas été présenté. Ne jamais cacher l'encre
     // sur la seule confirmation de calcul du cache.
-    @ObservationIgnored private(set) var nativeMetalReady = false
-    func setNativeMetalReady(_ value: Bool, revision: UInt64? = nil, scale: CGFloat? = nil) {
-        if value {
-            guard experimentalMetal, !needsComposite, markerVisible,
-                  revision == writingRevision, scale == metalInkScale else { return }
-        }
-        guard nativeMetalReady != value else { return }
-        nativeMetalReady = value
+    private(set) var inkPresentation = InkAppendPresentationState()
+    var metalAppendPending: Bool { inkPresentation.pending != nil }
+    var metalInkExact: Bool { inkPresentation.isExact(revision: writingRevision) }
+    var nativeMetalReady: Bool { !needsComposite && metalInkExact }
+
+    /// Appelé avant setDrawing, après admission du transfert final.
+    func beginMetalAppend(expected: PKDrawing) -> Bool {
+        guard experimentalMetal, markerVisible, erasure == nil, active.isEmpty,
+              let old = lastDrawing, expected.strokes.count == old.strokes.count + 1,
+              EditorInkEquality.sameRendering(old.strokes, expected.strokes.prefix(old.strokes.count)),
+              let last = expected.strokes.last, !InkOrder.isHighlight(last),
+              !MaskedInkRaster.hasMask(last) else { return false }
+        return inkPresentation.begin(revision: writingRevision, empty: writing.strokes.isEmpty)
+    }
+
+    /// Le présentateur appelle ceci dans la même CATransaction qui révèle
+    /// son nouveau drawable. Aucun acquittement d'une révision ancienne.
+    @discardableResult
+    func acknowledgeMetalInk(revision: UInt64, scale: CGFloat, native: Bool) -> Bool {
+        guard experimentalMetal, markerVisible, scale == metalInkScale,
+              native != needsComposite,
+              inkPresentation.acknowledge(revision, current: writingRevision) else { return false }
+        writingRaster = nil
+        writingTiles = nil
+        inkRegions = nil
         onPresentationChanged?()
+        return true
+    }
+
+    func invalidateMetalInk() {
+        guard inkPresentation.displayed != nil || inkPresentation.pending != nil else { return }
+        inkPresentation.invalidate()
+        refresh()
+        onPresentationChanged?()
+    }
+
+    // Compatibilité des invalidations existantes (zoom, détachement).
+    func setNativeMetalReady(_ value: Bool, revision: UInt64? = nil, scale: CGFloat? = nil) {
+        if value, let revision, let scale {
+            _ = acknowledgeMetalInk(revision: revision, scale: scale, native: true)
+        } else if !value { invalidateMetalInk() }
     }
 
     private(set) var needsComposite = false
@@ -282,7 +315,8 @@ final class PageMarkerSource {
     private func refresh() {
         let next = requiresComposite
         if next {
-            if writingRaster == nil, writingTiles == nil, !writing.strokes.isEmpty {
+            if !metalAppendPending, !metalInkExact,
+               writingRaster == nil, writingTiles == nil, !writing.strokes.isEmpty {
                 if experimentalMetal {
                     let cache = inkRegions ?? RegionalInkRasterCache()
                     inkRegions = cache
@@ -308,7 +342,12 @@ final class PageMarkerSource {
         }
         if needsComposite != next {
             needsComposite = next
-            if next { setNativeMetalReady(false) }
+            if inkPresentation.displayed != nil || metalAppendPending {
+                inkPresentation.invalidate()
+                // Si le plan change, l'ancien drawable n'est plus une
+                // référence de présentation valable. Préparer le repli.
+                refresh()
+            }
             onPresentationChanged?()
         }
     }
@@ -349,9 +388,12 @@ final class PageMarkerSource {
         }
         let ink = PKDrawing(strokes: opaque)
         if !EditorInkEquality.sameRendering(writing.strokes, opaque) {
+            let deferred = inkPresentation.pending == writingRevision &+ 1 &&
+                opaque.count == writing.strokes.count + 1 &&
+                EditorInkEquality.sameRendering(writing.strokes, opaque.prefix(writing.strokes.count))
             writing = ink
             writingRevision &+= 1
-            setNativeMetalReady(false)
+            if !deferred { inkPresentation.invalidate() }
             hasMaskedWriting = opaque.contains(where: MaskedInkRaster.hasMask)
             if writingRaster != nil { writingRaster = nil }
             if writingTiles != nil { writingTiles = nil }
@@ -396,6 +438,7 @@ final class PageMarkerSource {
 
     func setErasure(_ path: CGPath?) {
         if path == nil && erasure == nil { return }
+        if path != nil, metalAppendPending { invalidateMetalInk() }
         erasure = path
         refreshMarkerWork()
         refresh()
@@ -404,7 +447,7 @@ final class PageMarkerSource {
     func setDisplayScale(_ scale: CGFloat) {
         if experimentalMetal, scale.isFinite, scale > 0, metalInkScale != scale {
             metalInkScale = scale
-            setNativeMetalReady(false)
+            invalidateMetalInk()
             clearMetalStrokeTransfers()
         }
         let next = min(8, max(2, ceil(scale)))

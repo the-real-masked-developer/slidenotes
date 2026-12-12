@@ -578,7 +578,9 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let nativeHandoff = final != nil && !shape && !dest.markerSource.needsComposite &&
             metalPreview?.ready == true && onFinishMetal != nil
         let handoff = nativeHandoff || sealed
-        if !nativeHandoff, let final { present(final) }
+        // Un aperçu composé déjà visible peut lui aussi être conservé.
+        // Si le transfert est refusé, finishLive prépare le repli canonique.
+        if !nativeHandoff, !(sealed && metalPreview?.ready == true), let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil

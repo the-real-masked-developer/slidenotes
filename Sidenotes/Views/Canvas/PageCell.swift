@@ -143,6 +143,11 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         addSubview(coordinateView)
         addSubview(chromeHost.view)
         markerSource.onPresentationChanged = { [weak self] in self?.refreshCompositionVisibility() }
+        markerSource.onCompositeFallbackMounted = { [weak self] in
+            guard let self, self.markerSource.needsComposite,
+                  !self.markerSource.metalAppendPending, !self.markerSource.metalInkExact else { return }
+            self.cancelLiveHandoff()
+        }
 
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.12
@@ -155,12 +160,22 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Avec des marques, le même host dessine contenu, encre, images et fusion.
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
-        if composite || markerSource.nativeMetalReady { cancelLiveHandoff() }
+        if markerSource.metalInkExact { cancelLiveHandoff() }
+        else if composite && !markerSource.metalAppendPending && pendingLiveHandoff != nil {
+            // Le raster composé est prêt sur CPU ; le host de repli
+            // acquittera son montage, pas la simple fin de rasterisation.
+        }
+        let deferred = markerSource.metalAppendPending
+        if markerSource.experimentalMetal, !composite, !deferred, !markerSource.metalInkExact,
+           !EditorInkEquality.same(ink.drawing, markerSource.committedWriting) {
+            ink.drawing = markerSource.committedWriting
+            ink.strokeCount = ink.drawing.strokes.count
+        }
         let hideInk = composite && !isPreparingNativeInk
         let alpha: CGFloat = composite ? 0 : 1
         if frontHost.view.isHidden != composite { frontHost.view.isHidden = composite }
         if ink.isHidden != hideInk { ink.isHidden = hideInk }
-        let inkAlpha: CGFloat = markerSource.nativeMetalReady ? 0 : alpha
+        let inkAlpha: CGFloat = (markerSource.nativeMetalReady || deferred) ? 0 : alpha
         if ink.alpha != inkAlpha { ink.alpha = inkAlpha }
         if capture.alpha != alpha { capture.alpha = alpha }
     }
@@ -204,11 +219,16 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Si le reçu tarde, demander un seul redraw de la toile, sans retirer
     /// l'aperçu à une date arbitraire. Le nouveau cache exact peut aussi
     /// acquitter le handoff ; prochain contact/détachement invalident le calque.
-    func holdLiveHandoff(_ session: any LiveInkPreviewSession, expected: PKDrawing) -> Bool {
-        guard session.ready, !markerSource.needsComposite, window != nil else { return false }
+    func holdLiveHandoff(_ session: any LiveInkPreviewSession, expected: PKDrawing,
+                         directTransfer: Bool = false) -> Bool {
+        guard session.ready, window != nil else { return false }
         cancelLiveHandoff()
+        let deferred = directTransfer && markerSource.beginMetalAppend(expected: expected)
+        guard deferred || !markerSource.needsComposite else { return false }
         let id = UUID()
         pendingLiveHandoff = LiveHandoff(id: id, expected: expected, session: session)
+        // Un transfert confirmé n'arme aucun timer ni raster de secours.
+        if deferred { return true }
         liveHandoffDeadline = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(250)) }
             catch { return }
@@ -223,6 +243,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         liveHandoffDeadline = nil
         let previous = pendingLiveHandoff
         pendingLiveHandoff = nil
+        if markerSource.metalAppendPending { markerSource.invalidateMetalInk() }
         previous?.session.stop()
     }
 
@@ -242,13 +263,13 @@ final class PageCell: UIView, PKCanvasViewDelegate {
 
     func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
         guard canvasView === ink else { return }
-        if let pending = pendingLiveHandoff,
+        if let pending = pendingLiveHandoff, !markerSource.metalAppendPending,
            EditorInkEquality.same(ink.drawing, pending.expected) {
             // Le delegate peut être appelé pendant l'affectation du dessin,
             // avant la mise à jour du modèle dans CanvasInk.apply.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.pendingLiveHandoff?.id == pending.id,
-                      let model = self.model,
+                      let model = self.model, !self.markerSource.metalAppendPending,
                       EditorInkEquality.same(self.ink.drawing, pending.expected),
                       EditorInkEquality.same(model.inks[self.pageID] ?? PKDrawing(), pending.expected) else { return }
                 self.cancelLiveHandoff()

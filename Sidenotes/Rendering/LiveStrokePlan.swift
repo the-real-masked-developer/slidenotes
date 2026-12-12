@@ -342,3 +342,33 @@ enum LiveStrokeCacheTransfer {
         CGRect(x: 0,y: 0,width: edge,height: edge).contains(rect)
     }
 }
+
+
+/// Autorise la conservation du rendu précédent uniquement pour un ajout
+/// vérifié, jamais pour une suppression ou une transformation. Le reçu
+/// appartient à la révision et au repère courants.
+struct InkAppendPresentationState: Equatable, Sendable {
+    private(set) var displayed: UInt64?
+    private(set) var pending: UInt64?
+
+    mutating func begin(revision: UInt64, empty: Bool) -> Bool {
+        guard pending == nil, empty || displayed == revision else { return false }
+        pending = revision &+ 1
+        return true
+    }
+    func retainsPrevious(revision: UInt64) -> Bool {
+        pending == revision && displayed == revision &- 1
+    }
+    func isExact(revision: UInt64) -> Bool { displayed == revision && pending == nil }
+    @discardableResult
+    mutating func acknowledge(_ revision: UInt64, current: UInt64) -> Bool {
+        guard revision == current, pending == nil || pending == revision else { return false }
+        displayed = revision
+        pending = nil
+        return true
+    }
+    mutating func invalidate() {
+        displayed = nil
+        pending = nil
+    }
+}
