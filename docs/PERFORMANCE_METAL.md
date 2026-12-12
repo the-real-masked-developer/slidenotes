@@ -58,3 +58,6 @@ Le fournisseur de tuiles exactes de RTI-03 est raccordé au plan d'encre visible
 
 ## RTI-05 — sélection et masques persistants
 Calcul des contacts de segments de l'encre Metal sur demande, résultats UInt32 partagés, repli CGFloat près des limites et sur demandes petites. Masque visible persistant de l'encre opaque : segments orientés de courbe à 0,125 px, couverture 4x4 au bord dans la passe source-over du trait ; aucune texture de masque raster CPU dans ce chemin, source non masquée PencilKit. Mesurer coût du shader (limite 512 arêtes, 8 traits masqués par demande de tuile) et comparer les bords aux rasters canoniques. Objets mixtes et masques de surligneur restent CPU. Pas de gain mesuré.
+
+## RTI-02/03 — transfert direct
+Sous-tuiles R8 256 px alignées en pixels physiques, placées sans copie dans la passe BGRA8 512 px. Suffixe réel final drainé hors présentation ; attente hors permis, store de 8 transferts maximum et budget partagé. Mesurer fréquence, coût du suffixe, durée de vie des leases, taux d'adoption et raster évité dans fournisseur. Les fallbacks PencilKit natif/régional sont encore préparés : aucun gain énergétique global revendiqué, présentation atomique et reconstruction sans PencilKit restent à réaliser.

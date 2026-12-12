@@ -145,3 +145,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 11/12/2026 — demande confirmée de poursuivre RTI-03, RTI-04 et RTI-05 ; flash plutôt clair à la levée du Pencil. Conserver mode Normal, données canoniques et ordre des plans. Ne pas traiter la disparition du flash comme acquise.
 
 - 12/12/2026 — demande confirmée de poursuivre RTI-05 : géométrie de sélection sur GPU et masques persistants GPU. Préserver la sélection, les fragments, les transformations, le Normal et les données.
+
+- 12/12/2026 — demande confirmée de transférer directement la couverture finale RTI-02 vers RTI-03 sans rasterisation PencilKit intermédiaire. Conserver qualité, Normal et données canoniques ; validation physique du flash requise.
