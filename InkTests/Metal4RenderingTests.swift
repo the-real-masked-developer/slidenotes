@@ -58,6 +58,66 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI07ExactInkSurvivesOnlyScaleChange() throws {
+        let source = PageMarkerSource(experimentalMetal:true)
+        source.setMarkerVisible(true)
+        let pen = GPenTEngine.makeStroke(type:.pen,color:.black,
+            samples:[(CGPoint(x:20,y:20),0,3),(CGPoint(x:100,y:20),0.1,3)],created:Date())
+        source.setDrawing(PKDrawing(strokes:[pen]))
+        let revision = source.writingRevision
+        XCTAssertTrue(source.acknowledgeMetalInk(revision:revision,scale:source.metalInkScale,native:true))
+        source.setDisplayScale(3.125)
+        XCTAssertTrue(source.metalInkExact)
+        XCTAssertEqual(source.writingRevision,revision)
+        XCTAssertFalse(source.acknowledgeMetalInk(revision:revision,scale:2,native:true))
+        XCTAssertTrue(source.acknowledgeMetalInk(revision:revision,scale:3.125,native:true))
+        source.setDrawing(PKDrawing())
+        XCTAssertFalse(source.metalInkExact)
+    }
+
+    @MainActor
+    func testRTI06VectorMarkerFactorsAndHole() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = Metal4FactorBackend.shared, backend.prepareVectorPipelines() else { return }
+        let cache = MarkerMetalPageCache()
+        let shape = CGMutablePath()
+        shape.move(to:CGPoint(x:8,y:8))
+        shape.addLines(between:[CGPoint(x:8,y:8),CGPoint(x:48,y:8),CGPoint(x:48,y:48),CGPoint(x:8,y:48)])
+        shape.closeSubpath()
+        shape.move(to:CGPoint(x:20,y:20))
+        shape.addLines(between:[CGPoint(x:20,y:20),CGPoint(x:20,y:36),CGPoint(x:36,y:36),CGPoint(x:36,y:20)])
+        shape.closeSubpath()
+        let paint = PageMarkerSource.Paint.vector(shape,UIColor.red.withAlphaComponent(0.5).cgColor)
+        let id = UUID()
+        func scene(_ revision:UInt64,_ dark:Bool)->MarkerMetalScene {
+            .init(page:id,size:CGSize(width:64,height:64),scale:1,dark:dark,revision:revision)
+        }
+        func pixel(_ scene:MarkerMetalScene,_ x:Int,_ y:Int) throws -> [Float] {
+            let tiles = try XCTUnwrap(cache.currentTiles(for:scene))
+            let texture = try XCTUnwrap(tiles.first).resource.texture
+            var raw = [UInt16](repeating:0,count:4)
+            raw.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!,bytesPerRow:8,from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0) }
+            return raw.map { Float(Float16(bitPattern:$0)) }
+        }
+        cache.schedule(scene:scene(1,false),paints:[paint],appendedFrom:nil,eligible:true,allowsWork:true)
+        await cache.awaitIdle()
+        XCTAssertEqual(cache.gpuSubmissions,1)
+        XCTAssertEqual(try pixel(scene(1,false),12,12)[1],0.5,accuracy:0.002)
+        XCTAssertEqual(try pixel(scene(1,false),24,24)[1],1,accuracy:0.002)
+        cache.schedule(scene:scene(2,false),paints:[paint,paint],appendedFrom:(1,1),eligible:true,allowsWork:true)
+        await cache.awaitIdle()
+        XCTAssertEqual(try pixel(scene(2,false),12,12)[1],0.25,accuracy:0.002)
+        XCTAssertEqual(cache.gpuSubmissions,2)
+        cache.schedule(scene:scene(3,true),paints:[paint],appendedFrom:nil,eligible:true,allowsWork:true)
+        await cache.awaitIdle()
+        XCTAssertEqual(try pixel(scene(3,true),12,12)[0],0.5,accuracy:0.002)
+        XCTAssertEqual(try pixel(scene(3,true),24,24)[0],0,accuracy:0.002)
+        cache.suspend()
+        #endif
+    }
+
+    @MainActor
     func testRTI05PathErasureWithoutMaskTexture() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),

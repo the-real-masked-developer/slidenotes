@@ -155,12 +155,13 @@ final class PageMarkerSource {
     private(set) var markerViewport: CGRect = .null
     private(set) var markerWorkAllowed = true
     func setMarkerVisible(_ value: Bool, viewport: CGRect = .null) {
-        if markerVisible != value {
+        let changed = markerVisible != value
+        if changed {
             markerVisible = value
             updateExperimentalInteraction()
         }
         if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
-        if !value {
+        if !value, changed {
             setNativeMetalReady(false)
             clearMetalStrokeTransfers()
             #if !targetEnvironment(simulator)

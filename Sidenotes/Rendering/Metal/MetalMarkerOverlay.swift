@@ -121,7 +121,7 @@ struct ExperimentalMetalSettingsSection: View {
             Text("Rendu graphique")
         } footer: {
             Text(supported
-                 ? "Cache d’encre GPU régional et fusion des surlignages Metal, avec repli de référence si nécessaire. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
+                 ? "Cache d’encre GPU régional, fusion des surlignages et masques Metal, zoom à résolution adaptative, avec repli de référence si nécessaire. Désactivé par défaut. Ferme puis rouvre le carnet pour changer de moteur ; retour au rendu natif en cas d'indisponibilité."
                  : "Metal 4 n’est pas disponible sur cet appareil. Le rendu natif reste actif.")
         }
         .task {
