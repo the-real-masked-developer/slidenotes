@@ -235,13 +235,32 @@ final class PageMarkerSource {
         let rect: CGRect
     }
     private(set) var liveMetalPreviews: [LiveMetalPlacement] = []
-    func addLiveMetalPreview(_ value: LiveMetalPlacement) {
-        liveMetalPreviews.append(value)
+    private(set) var liveMetalMarker: LiveMetalPlacement?
+    func addLiveMetalPreview(_ value: LiveMetalPlacement, marker: Bool = false) {
+        if marker {
+            liveMetalMarker = value
+            refresh()
+        } else {
+            liveMetalPreviews.append(value)
+        }
     }
     func removeLiveMetalPreview(_ view: UIView) {
-        liveMetalPreviews.removeAll { $0.view === view }
+        if liveMetalMarker?.view === view {
+            liveMetalMarker = nil
+            refresh()
+        } else {
+            liveMetalPreviews.removeAll { $0.view === view }
+        }
     }
     #endif
+
+    private var hasLiveMetalMarker: Bool {
+        #if !targetEnvironment(simulator)
+        return liveMetalMarker != nil
+        #else
+        return false
+        #endif
+    }
     func clearMetalStrokeTransfers() {
         #if !targetEnvironment(simulator)
         if #available(iOS 26.0, macCatalyst 26.0, *) {
@@ -315,7 +334,7 @@ final class PageMarkerSource {
         // Metal ne justifie pas à lui seul un raster d'encre opaque.
         // Le même chemin PencilKit natif reste disponible tant qu'aucune
         // fusion, aucun masque ni handoff de gomme ne l'interdit.
-        hasMaskedWriting || committedCount > 0 || !active.isEmpty || erasure != nil || holdsObjectErasePresentation
+        hasMaskedWriting || committedCount > 0 || !active.isEmpty || hasLiveMetalMarker || erasure != nil || holdsObjectErasePresentation
     }
 
     static func prepare(_ strokes: [PKStroke]) -> [Paint] {

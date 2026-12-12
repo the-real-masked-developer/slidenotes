@@ -343,19 +343,30 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             (inkType == .monoline || inkType == .pen) && alpha.isFinite && alpha >= 0.9
     }
 
+    static func permitsMetalMarkerPreview(experimentalMetal: Bool, settingEnabled: Bool,
+                                          inkType: PKInk.InkType, straight: Bool, alpha: CGFloat) -> Bool {
+        experimentalMetal && settingEnabled && !straight &&
+            (inkType == .monoline || inkType == .pen) && alpha.isFinite && alpha > 0 && alpha < 0.9
+    }
+
     private func beginMetalPreview(_ c: Configuration, target: Destination) {
         #if !targetEnvironment(simulator)
-        if #available(iOS 26.0, macCatalyst 26.0, *),
-           Self.permitsMetalPreview(experimentalMetal: target.markerSource.experimentalMetal,
-              settingEnabled: UserDefaults.standard.bool(forKey: "render.metal4.experimental"),
-              nib: c.nib, inkType: c.inkType, straight: c.straight, alpha: c.color.cgColor.alpha) {
-            // Les mines GPen T opaques partagent les mêmes positions et
-            // largeurs optiques ; le surligneur conserve son blend RTI-04.
-            metalPreview = MetalLiveStrokePreview(target: target, color: c.color,
+        let enabled = UserDefaults.standard.bool(forKey: "render.metal4.experimental")
+        let marker = c.nib == .marker
+        let admitted = marker
+            ? Self.permitsMetalMarkerPreview(experimentalMetal: target.markerSource.experimentalMetal,
+                settingEnabled: enabled, inkType: c.inkType, straight: c.straight, alpha: c.color.cgColor.alpha)
+            : Self.permitsMetalPreview(experimentalMetal: target.markerSource.experimentalMetal,
+                settingEnabled: enabled, nib: c.nib, inkType: c.inkType, straight: c.straight, alpha: c.color.cgColor.alpha)
+        if #available(iOS 26.0, macCatalyst 26.0, *), admitted {
+            // Union des capsules sans spline pour le marqueur, puis une
+            // seule fusion sur le vrai fond ; jamais un trait opaque.
+            metalPreview = MetalLiveStrokePreview(target: target, color: c.color, marker: marker,
                 onReady: { [weak self] in
                     guard let self, self.metalPreview != nil, let dest = self.target else { return }
                     dest.preview.drawing = PKDrawing()
                     dest.markerSource.setPreviewInk(nil)
+                    if marker { dest.markerSource.setActive(nil) }
                 }, onFailure: { [weak self] in
                     guard let self, self.metalPreview != nil else { return }
                     // Reconstruire tous les échantillons canoniques, pas
@@ -564,7 +575,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         // gardent le handoff raster canonique de référence.
         var sealed = false
         #if !targetEnvironment(simulator)
-        if !shape, final != nil, onFinishMetal != nil,
+        if c.nib != .marker, !shape, final != nil, onFinishMetal != nil,
            #available(iOS 26.0, macCatalyst 26.0, *),
            let live = metalPreview as? MetalLiveStrokePreview, live.matches(target: dest) {
             let dots = penDots()
@@ -575,12 +586,13 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             if points.count == dots.count { sealed = live.sealFinal(points) }
         }
         #endif
-        let nativeHandoff = final != nil && !shape && !dest.markerSource.needsComposite &&
+        let nativeHandoff = c.nib != .marker && final != nil && !shape && !dest.markerSource.needsComposite &&
             metalPreview?.ready == true && onFinishMetal != nil
         let handoff = nativeHandoff || sealed
         // Un aperçu composé déjà visible peut lui aussi être conservé.
         // Si le transfert est refusé, finishLive prépare le repli canonique.
-        if !nativeHandoff, !(sealed && metalPreview?.ready == true), let final { present(final) }
+        let markerPresented = c.nib == .marker && metalPreview?.ready == true
+        if !markerPresented, !nativeHandoff, !(sealed && metalPreview?.ready == true), let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil

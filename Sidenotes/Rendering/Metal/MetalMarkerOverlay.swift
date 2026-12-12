@@ -76,6 +76,15 @@ struct MetalMarkerOverlay: View {
                     PageMarkerOverlay(paints: source.paints, dark: dark,
                                       erasure: source.erasure, activePaints: source.active)
                 }
+                // Une couverture R8 = un geste. Le drawable transparent
+                // colorisé est fusionné une fois, après tous les objets.
+                if let live = source.liveMetalMarker {
+                    MetalLiveStrokeHost(view: live.view)
+                        .frame(width: live.rect.width, height: live.rect.height)
+                        .position(x: live.rect.midX, y: live.rect.midY)
+                        .blendMode(dark ? .screen : .multiply)
+                        .allowsHitTesting(false)
+                }
             }
                 .onChange(of: demand, initial: true) { _, next in
                     cache.tileBatch = energy.profile.tileBatch

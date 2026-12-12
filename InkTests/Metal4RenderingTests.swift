@@ -26,6 +26,22 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI04MarkerPreviewAdmission() {
+        func allowed(_ metal: Bool, _ enabled: Bool, _ alpha: CGFloat, _ straight: Bool = false) -> Bool {
+            GPenTEngine.permitsMetalMarkerPreview(experimentalMetal: metal, settingEnabled: enabled,
+                inkType: .monoline, straight: straight, alpha: alpha)
+        }
+        XCTAssertTrue(allowed(true, true, 0.1))
+        XCTAssertTrue(allowed(true, true, 0.85))
+        XCTAssertFalse(allowed(true, true, 0.9))
+        XCTAssertFalse(allowed(true, true, 0))
+        XCTAssertFalse(allowed(false, true, 0.5))
+        XCTAssertFalse(allowed(true, false, 0.5))
+        XCTAssertFalse(allowed(true, true, 0.5, true))
+        XCTAssertFalse(allowed(true, true, .nan))
+    }
+
+    @MainActor
     func testRG141ComposedFallbackIsDeferredUntilInvalidation() throws {
         let source = PageMarkerSource(experimentalMetal: true)
         source.setMarkerVisible(true)

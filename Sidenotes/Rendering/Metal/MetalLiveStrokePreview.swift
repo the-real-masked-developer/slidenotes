@@ -95,6 +95,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private let originalZoom: CGFloat
     private let originalWindowOrigin: CGPoint
     private let wasComposite: Bool
+    private let marker: Bool
     private weak var coordinateView: UIView?
     private weak var source: PageMarkerSource?
     private let compositor: MetalAnnotationCompositor
@@ -128,7 +129,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private(set) var offeredCount = 0
     private(set) var ready = false
 
-    init?(target: GPenTEngine.Destination, color: UIColor,
+    init?(target: GPenTEngine.Destination, color: UIColor, marker: Bool = false,
           onReady: @escaping () -> Void, onFailure: @escaping () -> Void) {
         guard target.markerSource.experimentalMetal, let window = target.coordinateView.window,
               let parent = target.coordinateView.superview,
@@ -154,15 +155,16 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         guard color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
                 .getRed(&red, green: &green, blue: &blue, alpha: &alpha),
               [red, green, blue, alpha].allSatisfy({ $0.isFinite && (0...1).contains($0) }),
-              let renderer = LiveStrokeRenderer(grid: grid, smoothCurves: true) else { return nil }
+              let renderer = LiveStrokeRenderer(grid: grid, smoothCurves: !marker) else { return nil }
         self.viewport = rect
         alignedForCache = aligned != nil
         pixelScale = scale
         originalBounds = logical
         originalZoom = target.zoom
         originalWindowOrigin = target.coordinateView.convert(CGPoint.zero, to: window)
-        let composite = target.markerSource.needsComposite
+        let composite = marker || target.markerSource.needsComposite
         wasComposite = composite
+        self.marker = marker
         coordinateView = target.coordinateView
         source = target.markerSource
         self.compositor = compositor
@@ -179,7 +181,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         }
         view.attachmentChanged = { [weak self] in self?.attachmentChanged() }
         if composite {
-            target.markerSource.addLiveMetalPreview(.init(view: view, rect: rect))
+            target.markerSource.addLiveMetalPreview(.init(view: view, rect: rect), marker: marker)
         } else {
             view.layer.zPosition = 11.5
             parent.addSubview(view)
@@ -227,7 +229,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     /// La queue finale ne contient que les contrôles réellement reçus.
     /// La dernière span spline est dans displayed après le reçu final.
     func sealFinal(_ points: [LiveStrokePoint]) -> Bool {
-        guard alignedForCache, !stopped, !frozen, finalCount == nil,
+        guard !marker, alignedForCache, !stopped, !frozen, finalCount == nil,
               offeredCount <= points.count,
               LiveStrokeCacheTransfer.containsAll(points, in: renderer.grid),
               offer(appending: Array(points.dropFirst(offeredCount)), tail: []) else { return false }
