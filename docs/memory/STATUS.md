@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-05 — aperçu de sélection en couches (12/12/2026)
+- Candidat : sélection Metal admissible conserve médias, textes et marques en couches SwiftUI, plan d'encre présenté par MetalPlanePresentation, sans ImageRenderer de toute la sélection. Transformation du groupe existant ; PNG historique calculé à la demande lors de la copie. Le raster canonique de l'encre ancienne reste préparé par PencilKit, les marques sur fond transparent utilisent les blends du système, pas un facteur opaque. Repli de référence si hors budget/Normal. Compositor de présentation accepte plusieurs couleurs R8 et BGRA8 dans une passe, masque persistant préservé.
+- Test de conservation du contenu canonique ajouté ; vérifier parité visuelle, copie PNG et lasso sur appareil. Pas de preuve de suppression de toutes les rasterisations ni de gain énergétique.
+
 ## RTI-04 — transfert final R8 vers le facteur (12/12/2026)
 - Demande explicite : transfert final R8, aperçu de sélection initial GPU, RTI-06/07. Base `2a9b0a2c8281d8a39790c3a7a9e167df1bc3cc70`. Premier candidat : sceller les contrôles du marqueur canonique, conserver préfixe si contrôles identiques, sinon recalcul GPU final des contrôles sérialisés. Transfert par identité exacte, même échelle et grille 256, leases conservés, attente hors permis, shaders Replace/Append R8 → RGBA16F Multiply/Screen dans le lot facteur existant. Une seule source transférée par tuile/lot de peintures admissible ; autres cas gardent le facteur vectoriel/raster. Pas de readback de production. Suffixe canonique reste visible pendant le handoff.
 - Test physique du kernel ajouté, compilation Apple et parité non confirmées. Les autres objectifs de la demande sont traités séparément. Ne pas annoncer une validation physique.

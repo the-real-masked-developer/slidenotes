@@ -42,6 +42,20 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI05LayeredSelectionPreviewDoesNotReplaceCanonicalContent() {
+        let page = UUID()
+        let stroke = GPenTEngine.makeStroke(type:.pen,color:.black,
+            samples:[(CGPoint(x:10,y:10),0,3),(CGPoint(x:80,y:10),0.1,3)],created:Date())
+        var sel = EditorSelection(pageID:page,strokes:[stroke],boxes:[],images:[],bounds:CGRect(x:0,y:0,width:100,height:40))
+        let layers = SelectionLayeredPreview(ink:nil,files:[:],marks:[],dark:false,pageHeight:100)
+        sel.layeredPreview = layers
+        XCTAssertNil(sel.preview)
+        XCTAssertEqual(sel.layeredPreview?.id,layers.id)
+        XCTAssertTrue(EditorInkEquality.sameRendering(sel.strokes,[stroke]))
+        XCTAssertEqual(sel.pageID,page)
+    }
+
+    @MainActor
     func testRTI04R8FactorKernel() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),

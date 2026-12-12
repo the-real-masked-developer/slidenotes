@@ -84,16 +84,53 @@ extension NotebookEditorModel {
         var files: [UUID: UIImage] = [:]
         for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
         for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
-        let view = SelectionPreviewContent(selection: sel, ink: writing.strokes.isEmpty ? nil : inkImage, files: files,
-                                           pageHeight: slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        if let base = renderer.uiImage, !marks.isEmpty {
-            let dark = document.flatMap { doc in slide(sel.pageID).map { PaperSpec.of($0, in: doc).tone.isDark } } ?? false
-            selection?.preview = GPenMarkerRenderer.composite(base, marks: marks, rect: sel.bounds, dark: dark, scale: 2)
-        } else {
-            selection?.preview = renderer.uiImage
+        let pageHeight = slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight
+        let ink = writing.strokes.isEmpty ? nil : inkImage
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *),
+           UserDefaults.standard.bool(forKey:"render.metal4.experimental"),
+           MetalAnnotationCompositor.hardwareSupported,
+           RenderEnergyEnvironment.shared.profile.allowed,
+           sel.bounds.width.isFinite, sel.bounds.height.isFinite,
+           sel.bounds.width <= 2048, sel.bounds.height <= 2048,
+           sel.bounds.width * sel.bounds.height <= 2_000_000 {
+            // Les objets, l'encre et les marques restent des couches
+            // réutilisables. Aucun ImageRenderer de la sélection entière.
+            // Le PNG inter-app reste calculé seulement lors d'une copie.
+            let dark = document.flatMap { doc in slide(sel.pageID).map { PaperSpec.of($0, in:doc).tone.isDark } } ?? false
+            var next = sel
+            next.preview = nil
+            next.layeredPreview = SelectionLayeredPreview(ink:ink,files:files,
+                marks:PageMarkerSource.prepare(marks),dark:dark,pageHeight:pageHeight)
+            selection = next
+            return
         }
+        #endif
+        var next = sel
+        next.layeredPreview = nil
+        next.preview = referenceSelectionPreview(sel,ink:ink,files:files,pageHeight:pageHeight)
+        selection = next
+    }
+
+    /// Le PNG et le repli Normal gardent exactement le rendu historique.
+    func referenceSelectionPreview(_ sel: Selection, ink: UIImage?, files: [UUID: UIImage],
+                                   pageHeight: CGFloat) -> UIImage? {
+        let view = SelectionPreviewContent(selection:sel,ink:ink,files:files,pageHeight:pageHeight)
+        let renderer = ImageRenderer(content:view)
+        renderer.scale = 2
+        let marks = sel.strokes.filter(InkOrder.isHighlight)
+        if let base = renderer.uiImage, !marks.isEmpty {
+            let dark = document.flatMap { doc in slide(sel.pageID).map { PaperSpec.of($0,in:doc).tone.isDark } } ?? false
+            return GPenMarkerRenderer.composite(base,marks:marks,rect:sel.bounds,dark:dark,scale:2)
+        }
+        return renderer.uiImage
+    }
+
+    func selectionPNG(_ sel: Selection) -> Data? {
+        if let preview = sel.preview { return preview.pngData() }
+        guard let layers = sel.layeredPreview else { return nil }
+        return referenceSelectionPreview(sel,ink:layers.ink,files:layers.files,
+                                         pageHeight:layers.pageHeight)?.pngData()
     }
 
     /// Applique le nouveau cadre (déplacement + mise à l'échelle uniforme). L'épaisseur des traits est conservée.

@@ -516,3 +516,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - **12/12/2026 — RTI-05 complément** : index signé et borné par geste, repli exact si hors budget ; conserver les contours de marqueur et l'ordre des survivants. Ne pas confondre filtre spatial avec test destructif. Marge du filtre lasso pour les contacts tangents. Aucun GPU readback ni perte de qualité introduits sur ce chemin.
 
 - **12/12/2026 — transfert R8 marqueur** : texture immuable liée au trait sérialisé, échelle exacte, mapping 256 signé, recalcul GPU si contrôle final différent, fusion en une passe avec base du facteur. Refus et sélection multiple de peintures dans une même tuile gardent référence ; pas de changement canonique.
+
+- **12/12/2026 — RTI-05 aperçu** : préférer couches dérivées et composition GPU du plan d'encre à l'aplatissement ImageRenderer systématique ; PNG canonique au moment de la copie. Les marques sur fond transparent ne doivent pas être remplacées par un facteur opaque. Les sources PencilKit historiques restent rasterisées, Normal inchangé.

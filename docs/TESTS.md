@@ -1054,3 +1054,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-05 complément : la parité gomme indexée inclut traits opaques, cellules négatives et frontières à 128 pt ; vérifier aussi les contacts tangents du lasso mixte sur appareil.
 
 - RTI-04 : `testRTI04R8FactorKernel` sur appareil ; vérifier couleur/alpha du facteur issu de couverture R8, append, papier nuit, contacts courts, formes, échelles et refus. Tests physiques non exécutés.
+
+- RTI-05 `testRTI05LayeredSelectionPreviewDoesNotReplaceCanonicalContent` ; sur iPad, comparer sélection mixte (alpha, masques, photos/texte, clair/nuit), redimensionner, tourner, copier vers autre app, annuler. Vérifier repli sous pression mémoire.

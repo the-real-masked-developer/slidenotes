@@ -37,7 +37,7 @@ extension NotebookEditorModel {
             return false
         }
         var item: [String: Any] = [Self.clipType: encoded]
-        if let png = sel.preview?.pngData() { item[UTType.png.identifier] = png }
+        if let png = selectionPNG(sel) { item[UTType.png.identifier] = png }
         let texts = sel.boxes.map(\.plainText) + sel.photos.map(\.displayedText)
             + sel.tables.map { $0.cells.map { $0.joined(separator: "\t") }.joined(separator: "\n") }
         let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")

@@ -99,23 +99,40 @@ final class MetalAnnotationCompositor {
         let drawable = receipt.drawable
         var liveStorage: MetalBufferPool.Allocation?
         var livePipeline: (any MTLRenderPipelineState)?
-        if var color = liveColor {
-            guard items.allSatisfy({ !$0.erases && $0.resource.texture.pixelFormat == .r8Unorm &&
-                $0.resource.coverageColor == color && $0.resource.texture.device === device }),
-                let pipeline = makeCoveragePipeline(),
-                let allocation = MetalBufferPool.shared.acquire(device: device, bytes: 256) else {
+        // Un même passage accepte des sources BGRA8 et plusieurs
+        // couvertures R8 colorisées, sans texture de conversion.
+        var colors: [SIMD4<Float>] = []
+        var encodedItems: [EncodingItem] = []
+        for item in items {
+            let resource = item.resource
+            guard resource.texture.device === device else { throw Failure.unavailable }
+            let color = item.erases ? nil : resource.coverageColor
+            if let liveColor, color != liveColor { throw Failure.encoding }
+            if !item.erases && resource.texture.pixelFormat == .r8Unorm && color == nil { throw Failure.encoding }
+            var offset: Int?
+            if let color {
+                if let index = colors.firstIndex(of:color) { offset = index*256 }
+                else { offset = colors.count*256; colors.append(color) }
+            }
+            encodedItems.append(.init(texture:resource.texture,rect:item.rect,erases:item.erases,
+                                      colorOffset:offset,mask:resource.persistentMask?.buffer))
+        }
+        if !colors.isEmpty {
+            guard colors.count <= 256, let pipeline = makeCoveragePipeline(),
+                  let allocation = MetalBufferPool.shared.acquire(device:device,bytes:colors.count*256) else {
                 throw Failure.unavailable
             }
-            withUnsafeBytes(of: &color) { raw in
-                if let address = raw.baseAddress {
-                    allocation.buffer.contents().copyMemory(from: address, byteCount: raw.count)
+            for (index,color) in colors.enumerated() {
+                var value = color
+                withUnsafeBytes(of:&value) { raw in
+                    if let p = raw.baseAddress { allocation.buffer.contents().advanced(by:index*256).copyMemory(from:p,byteCount:raw.count) }
                 }
             }
             liveStorage = allocation
             livePipeline = pipeline
         }
-        var encodedItems = items.map { EncodingItem(texture: $0.resource.texture, rect: $0.rect,
-                                    erases: $0.erases, colorOffset: liveColor == nil ? nil : 0) }
+        let clipState = encodedItems.contains { $0.mask != nil && !$0.erases } ? makeMaskClipPipeline() : nil
+        if encodedItems.contains(where: { $0.mask != nil && !$0.erases }), clipState == nil { throw Failure.unavailable }
         var pathState: (any MTLRenderPipelineState)?
         if let (geometry, rect) = pathErasure {
             guard let pipeline = makePathErasePipeline() else { throw Failure.unavailable }
@@ -125,7 +142,7 @@ final class MetalAnnotationCompositor {
         let pass = EncodingPass(target: drawable.texture, size: size, clear: clear, items: encodedItems)
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: livePipeline, colors: liveStorage?.buffer,
-                              pathErase: pathState, passes: [pass])
+                              maskClip: clipState, pathErase: pathState, passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après

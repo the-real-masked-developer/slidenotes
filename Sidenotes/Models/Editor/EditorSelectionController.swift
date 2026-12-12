@@ -13,6 +13,17 @@ struct EditorSelection {
     var lectureSourcePage: UUID? = nil  // emplacement initial, même après passage sur une autre page
     var bounds: CGRect
     var preview: UIImage?
+    // Dérivé, jamais sérialisé ni partagé entre sélections.
+    var layeredPreview: SelectionLayeredPreview? = nil
+}
+
+struct SelectionLayeredPreview {
+    let id = UUID()
+    let ink: UIImage?
+    let files: [UUID: UIImage]
+    let marks: [PageMarkerSource.Paint]
+    let dark: Bool
+    let pageHeight: CGFloat
 }
 
 /// Sélection transitoire et geste objet. Les transformations ne dépendent pas du carnet.

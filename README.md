@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — Metal expérimental : aperçu de sélection en couches et plan d'encre GPU ; PNG de copie généré à la demande.
+
 - 12/12/2026 — Metal expérimental : transfert direct des couvertures de surlignage admissibles vers le facteur permanent, sans raster intermédiaire.
 
 - 12/12/2026 — Metal expérimental : index spatial de la gomme objet, avec tests de contact précis préservés.

@@ -86,7 +86,30 @@ struct SelectionLayer: View {
                 let k = 1 / max(model.viewZoom, 0.05)
                 let page = model.displaySize(of: pageID)
                 let lay = Self.chrome(rect: rect, page: page, k: k, menu: menuSize)
-                if let img = sel.preview {
+                if let layers = sel.layeredPreview {
+                    Group {
+                        #if !targetEnvironment(simulator)
+                        if #available(iOS 26.0, macCatalyst 26.0, *), experimentalMetal {
+                            MetalSelectionLayeredView(selection:sel,layers:layers)
+                                .id(layers.id)
+                        } else {
+                            Image(uiImage:model.referenceSelectionPreview(sel,ink:layers.ink,files:layers.files,
+                                  pageHeight:layers.pageHeight) ?? UIImage()).resizable()
+                        }
+                        #else
+                        Image(uiImage:model.referenceSelectionPreview(sel,ink:layers.ink,files:layers.files,
+                              pageHeight:layers.pageHeight) ?? UIImage()).resizable()
+                        #endif
+                    }
+                    .frame(width:sel.bounds.width,height:sel.bounds.height)
+                    .scaleEffect(x:rect.width/max(sel.bounds.width,0.001),y:rect.height/max(sel.bounds.height,0.001))
+                    .rotationEffect(.radians(angle))
+                    .shadow(color:.black.opacity(model.directDragPreview == nil ? 0 : 0.18),radius:4,y:2)
+                    .position(x:rect.midX,y:rect.midY)
+                    .transition(.identity)
+                    .transaction { $0.animation = nil }
+                    .allowsHitTesting(false)
+                } else if let img = sel.preview {
                     Image(uiImage: img).resizable()
                         .frame(width: rect.width, height: rect.height)
                         .rotationEffect(.radians(angle))
@@ -644,3 +667,49 @@ private struct MetalModeLassoOutline: UIViewRepresentable {
         CATransaction.commit()
     }
 }
+
+
+#if !targetEnvironment(simulator)
+/// Composition de sélection sans rasteriser texte et objets dans un PNG.
+/// Le compositor Metal reçoit le plan d'encre ; les objets et marques
+/// conservent leurs couches et la fusion sur fond transparent.
+@available(iOS 26.0, macCatalyst 26.0, *)
+@MainActor
+private struct MetalSelectionLayeredView: View {
+    let selection: NotebookEditorModel.Selection
+    let layers: SelectionLayeredPreview
+    var body: some View {
+        let size = selection.bounds.size
+        let rect = CGRect(origin:.zero,size:size)
+        ZStack(alignment:.topLeading) {
+            SelectionPreviewContent(selection:selection,ink:nil,files:layers.files,pageHeight:layers.pageHeight)
+            if let ink = layers.ink {
+                let raster = PageInkRaster(image:ink,rect:rect,resolution:2)
+                let request = MetalPlaneRequest(kind:.ink,size:size,scale:2,inputs:[.raster(raster)],
+                                                erasure:nil,interactive:true)
+                MetalPlanePresentation(request:request,visible:true) {
+                    Image(uiImage:ink).resizable()
+                }.frame(width:size.width,height:size.height)
+            }
+            // Ne pas employer un facteur opaque sur une sélection
+            // transparente : chaque marque conserve son alpha.
+            ForEach(layers.marks.indices,id:\.self) { i in
+                switch layers.marks[i] {
+                case let .vector(path,color):
+                    Path(path).fill(Color(cgColor:color))
+                        .offset(x:-selection.bounds.minX,y:-selection.bounds.minY)
+                        .blendMode(layers.dark ? .screen : .multiply)
+                case let .raster(image,bounds):
+                    Image(uiImage:image).resizable().frame(width:bounds.width,height:bounds.height)
+                        .position(x:bounds.midX-selection.bounds.minX,y:bounds.midY-selection.bounds.minY)
+                        .blendMode(layers.dark ? .screen : .multiply)
+                }
+            }
+        }
+        .frame(width:size.width,height:size.height,alignment:.topLeading)
+        .clipped()
+        .compositingGroup()
+        .allowsHitTesting(false)
+    }
+}
+#endif
