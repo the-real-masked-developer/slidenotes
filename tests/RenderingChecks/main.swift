@@ -336,3 +336,18 @@ require(thumbPlan.offset(.init(x:2,y:1)) == nil, "thumbnail out-of-region reject
 require(InkThumbnailReductionPlan(keys:[.init(x:0,y:0)],scale:0.5) == nil,"no unnecessary upsampling")
 require(InkThumbnailReductionPlan(keys:[.init(x:-100000,y:0),.init(x:100000,y:0)],scale:4) == nil,"sparse giant crop refused")
 print("PASS: RTI-07 viewport scheduling and thumbnail geometry")
+
+
+// RTI-07 : publication indépendante de région et repli au scroll.
+let visibleRegion = CGRect(x:450,y:650,width:300,height:250)
+let pageRegion = RenderViewportRegion.coverage(viewport:visibleRegion,page:CGSize(width:1200,height:1800),scale:2,tileEdge:512)!
+require(RenderViewportRegion.covers(pageRegion,viewport:visibleRegion),"region contains viewport")
+require(pageRegion.minX*2/512 == (pageRegion.minX*2/512).rounded(),"region aligned")
+require(!RenderViewportRegion.covers(pageRegion,viewport:CGRect(x:1000,y:1400,width:100,height:100)),"scroll invalidates")
+let requiredRegionKeys: Set<RenderTile> = [.init(x:0,y:0),.init(x:1,y:0),.init(x:8,y:8)]
+let firstRegion = CGRect(x:0,y:0,width:512,height:256)
+let keyRect: (RenderTile)->CGRect? = { CGRect(x:$0.x*256,y:$0.y*256,width:256,height:256) }
+require(RenderViewportRegion.completeKeys(required:requiredRegionKeys,ready:[.init(x:0,y:0)],region:firstRegion,rect:keyRect) == nil,"never publish holes")
+require(RenderViewportRegion.completeKeys(required:requiredRegionKeys,ready:[.init(x:0,y:0),.init(x:1,y:0)],region:firstRegion,rect:keyRect) == Set([RenderTile(x:0,y:0),RenderTile(x:1,y:0)]),"visible region independent of distant tile")
+require(RenderViewportRegion.coverage(viewport:CGRect(x:0,y:0,width:1000,height:1000),page:CGSize(width:2000,height:2000),scale:8,tileEdge:512) == nil,"oversized viewport fallback")
+print("PASS: RTI-07 complete regional publication and viewport coverage")

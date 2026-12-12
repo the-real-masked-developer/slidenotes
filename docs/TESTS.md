@@ -1058,3 +1058,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-05 `testRTI05LayeredSelectionPreviewDoesNotReplaceCanonicalContent` ; sur iPad, comparer sélection mixte (alpha, masques, photos/texte, clair/nuit), redimensionner, tourner, copier vers autre app, annuler. Vérifier repli sous pression mémoire.
 
 - RTI-06 `testRTI06OpaqueFactorBlendAlgebra` : équivalence des équations ; iPad, recouvrements sur PDF/photo/texte, clair/nuit, petit/grand facteur, refus, deuxième contact et disparition du facteur séparé sans double alpha.
+
+- RTI-07 : RenderingChecks région complète, alignement, refus de trous/hors budget et `testRTI07RegionalInkReceiptInvalidatedOnScroll`. Sur appareil : carnet dense, scroll rapide à l'intérieur/hors marge, zoom aller-retour, gomme et levée en cours de reconstruction ; aucun trait disparu et miniatures complètes.

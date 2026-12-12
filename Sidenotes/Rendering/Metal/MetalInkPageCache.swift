@@ -20,6 +20,7 @@ final class MetalInkPageCache {
     struct Snapshot {
         let scene: Scene
         let tiles: [Tile]
+        var coverage: CGRect? = nil
     }
     private struct Request {
         let scene: Scene
@@ -29,7 +30,22 @@ final class MetalInkPageCache {
         let viewport: CGRect
     }
     private(set) var snapshot: Snapshot?
+    private(set) var regionalSnapshot: Snapshot?
     private(set) var failedScene: Scene?
+    @ObservationIgnored private var currentViewport: CGRect = .null
+
+    func updateViewport(_ viewport: CGRect) { currentViewport = viewport }
+
+    func visibleSnapshot(scene: Scene, viewport: CGRect) -> Snapshot? {
+        if let full = snapshot, full.scene == scene {
+            guard let region = RenderViewportRegion.coverage(viewport:viewport,page:scene.size,
+                    scale:scene.scale,tileEdge:InkRegionIndex.tilePixels) else { return full }
+            return Snapshot(scene:scene,tiles:full.tiles.filter { $0.rect.intersects(region) },coverage:region)
+        }
+        if let partial = regionalSnapshot, partial.scene == scene,
+           RenderViewportRegion.covers(partial.coverage,viewport:viewport) { return partial }
+        return nil
+    }
     @ObservationIgnored private var cache: MetalInkTileCache?
     @ObservationIgnored private var previous = PKDrawing()
     @ObservationIgnored private var priorIndex: InkRegionIndex?
@@ -41,7 +57,9 @@ final class MetalInkPageCache {
 
     func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
                   eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
+        currentViewport = viewport
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
+        if regionalSnapshot?.scene != scene { regionalSnapshot = nil }
         if snapshot?.scene == scene {
             // Retour au niveau déjà prêt avant la fin de l'hystérésis.
             // Invalider le travail du niveau abandonné.
@@ -72,6 +90,7 @@ final class MetalInkPageCache {
         pending = nil
         worker?.cancel()
         snapshot = nil
+        regionalSnapshot = nil
         cache?.reset()
         cache = nil
         previous = PKDrawing()
@@ -170,8 +189,23 @@ final class MetalInkPageCache {
         // lors d'une mutation non additive. Aucun raster des tuiles intactes.
         // Les traits transférés restent R8 ; PencilKit est le repli de
         // fidélité uniquement pour les sources non transférées.
-        let order = RenderViewportPriority.ordered(Set(nextIDs.keys), viewport: request.viewport) { index.rect(for: $0) }
-        let result = try await target.update(scene: identity, identities: nextIDs, priority: order) { key, first in
+        let allKeys = Set(nextIDs.keys)
+        let order = RenderViewportPriority.ordered(allKeys, viewport:currentViewport) { index.rect(for:$0) }
+        let result = try await target.update(scene: identity, identities: nextIDs, priority: order,
+            priorityProvider: { RenderViewportPriority.ordered(allKeys,viewport:self.currentViewport) { index.rect(for:$0) } },
+            progress: { partial in
+                guard self.serial == request.serial,
+                      let region = RenderViewportRegion.coverage(viewport:self.currentViewport,page:request.scene.size,
+                          scale:request.scene.scale,tileEdge:InkRegionIndex.tilePixels),
+                      self.regionalSnapshot?.coverage != region || self.regionalSnapshot?.scene != request.scene,
+                      let keys = RenderViewportRegion.completeKeys(required:allKeys,ready:Set(partial.textures.keys),
+                          region:region,rect:{ index.rect(for:$0) }), !keys.isEmpty else { return }
+                let tiles = keys.sorted { ($0.y,$0.x) < ($1.y,$1.x) }.compactMap { key in
+                    partial.textures[key].map { Tile(key:key,rect:index.rect(for:key),resource:$0) }
+                }
+                guard tiles.count == keys.count else { return }
+                self.regionalSnapshot = Snapshot(scene:request.scene,tiles:tiles,coverage:region)
+            }) { key, first in
             guard self.serial == request.serial, let members = index.members[key], first < members.count else {
                 throw MetalInkTileCache.Failure.obsolete
             }
@@ -229,6 +263,7 @@ final class MetalInkPageCache {
         ids = nextIDs
         sceneID = identity
         snapshot = Snapshot(scene: request.scene, tiles: tiles)
+        regionalSnapshot = nil
     }
 }
 
@@ -255,12 +290,14 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         let scene = MetalInkPageCache.Scene(scale: source.metalInkScale, size: size, revision: source.writingRevision)
         let eligible = phase == .active && energy.profile.allowed && source.markerVisible
         let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
-        let tiles = cache.snapshot?.scene == scene && eligible ? cache.snapshot?.tiles : nil
+        let presentation = eligible ? cache.visibleSnapshot(scene:scene,viewport:source.markerViewport) : nil
+        let tiles = presentation?.tiles
         let bounds = tiles?.reduce(CGRect.null) { $0.union($1.rect) } ?? .null
         let request: MetalPlaneRequest? = if let tiles, !tiles.isEmpty, !bounds.isNull, !bounds.isEmpty {
             MetalPlaneRequest(kind: .ink, size: bounds.size, scale: scene.scale,
                 inputs: tiles.map { .resource($0.resource, $0.rect) }, erasure: source.erasure,
-                origin: bounds.origin, interactive: source.erasure != nil)
+                origin: bounds.origin, interactive: source.erasure != nil,
+                coveredViewport:presentation?.coverage)
         } else { nil }
 
         ZStack(alignment: .topLeading) {
@@ -286,6 +323,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
                            eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
         }
+        .onChange(of: source.markerViewport) { _, viewport in cache.updateViewport(viewport) }
         .onChange(of: cache.failedScene) { _, failed in
             if failed == scene { source.invalidateMetalInk() }
         }

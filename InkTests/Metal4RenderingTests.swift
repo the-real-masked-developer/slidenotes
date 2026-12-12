@@ -41,6 +41,23 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertFalse(allowed(true, true, .nan))
     }
 
+    @MainActor
+    func testRTI07RegionalInkReceiptInvalidatedOnScroll() {
+        let source = PageMarkerSource(experimentalMetal:true)
+        let viewport = CGRect(x:0,y:0,width:100,height:100)
+        source.setMarkerVisible(true,viewport:viewport)
+        let region = CGRect(x:0,y:0,width:256,height:256)
+        XCTAssertFalse(source.acknowledgeMetalInk(revision:0,scale:2,native:true,
+            coverage:CGRect(x:200,y:200,width:100,height:100)))
+        XCTAssertTrue(source.acknowledgeMetalInk(revision:0,scale:2,native:true,coverage:region))
+        XCTAssertTrue(source.metalInkExact)
+        source.setMarkerVisible(true,viewport:CGRect(x:10,y:10,width:100,height:100))
+        XCTAssertTrue(source.metalInkExact)
+        source.setMarkerVisible(true,viewport:CGRect(x:400,y:400,width:100,height:100))
+        XCTAssertFalse(source.metalInkExact)
+        XCTAssertNil(source.metalInkCoverage)
+    }
+
     func testRTI06OpaqueFactorBlendAlgebra() {
         for base in [0.0,0.2,0.5,1.0] {
             for color in [0.0,0.4,1.0] {

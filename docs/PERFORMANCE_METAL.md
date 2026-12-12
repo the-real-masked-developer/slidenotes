@@ -83,3 +83,5 @@ RTI-04 : transfert direct R8 final dans le lot facteur, Replace/Append, Multiply
 RTI-05 : sélection Metal en couches, plan d'encre Metal, PNG à la demande. Mesurer coût initial, fluidité des transformations, parité alpha et durée de copie. Présentation générique R8/BGRA8 dans une passe ; pas de gain mesuré.
 
 RTI-06 : pipelines Multiply/Screen sur destination opaque, facteur commis et R8 actif dans une passe admissible. Mesurer nombre de drawables, coût du crop et quantification, parité visuelle à la bascule. Fond PDF/SwiftUI reste indépendant.
+
+RTI-07 : publication visible indépendante et crop aligné, priorité dynamique, repli immédiat au-delà de couverture, miniatures sur snapshot intégral. Mesurer premier rendu visible, latence scroll, nombre de redraws et mémoire ; validation physique nécessaire.

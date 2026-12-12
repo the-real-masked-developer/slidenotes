@@ -163,7 +163,15 @@ final class PageMarkerSource {
             markerVisible = value
             updateExperimentalInteraction()
         }
-        if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
+        if experimentalMetal, markerViewport != viewport {
+            markerViewport = viewport
+            if value, (metalInkExact || metalAppendPending),
+               !RenderViewportRegion.covers(metalInkCoverage,viewport:viewport) {
+                // Une région incomplète hors du viewport ne doit jamais
+                // masquer PencilKit lors d'un défilement rapide.
+                invalidateMetalInk()
+            }
+        }
         if !value, changed {
             setNativeMetalReady(false)
             clearMetalStrokeTransfers()
@@ -330,6 +338,7 @@ final class PageMarkerSource {
     // révision exacte n'a pas été présenté. Ne jamais cacher l'encre
     // sur la seule confirmation de calcul du cache.
     private(set) var inkPresentation = InkAppendPresentationState()
+    private(set) var metalInkCoverage: CGRect?
     var metalAppendPending: Bool { inkPresentation.pending != nil }
     var metalInkExact: Bool { inkPresentation.isExact(revision: writingRevision) }
     var nativeMetalReady: Bool { !needsComposite && metalInkExact }
@@ -347,10 +356,11 @@ final class PageMarkerSource {
     /// Le présentateur appelle ceci dans la même CATransaction qui révèle
     /// son nouveau drawable. Aucun acquittement d'une révision ancienne.
     @discardableResult
-    func acknowledgeMetalInk(revision: UInt64, scale: CGFloat, native: Bool) -> Bool {
+    func acknowledgeMetalInk(revision: UInt64, scale: CGFloat, native: Bool, coverage: CGRect? = nil) -> Bool {
         guard experimentalMetal, markerVisible, scale == metalInkScale,
-              native != needsComposite,
+              native != needsComposite, RenderViewportRegion.covers(coverage,viewport:markerViewport),
               inkPresentation.acknowledge(revision, current: writingRevision) else { return false }
+        metalInkCoverage = coverage
         writingRaster = nil
         writingTiles = nil
         inkRegions = nil
@@ -361,6 +371,7 @@ final class PageMarkerSource {
     func invalidateMetalInk() {
         guard inkPresentation.displayed != nil || inkPresentation.pending != nil else { return }
         inkPresentation.invalidate()
+        metalInkCoverage = nil
         refresh()
         onPresentationChanged?()
     }

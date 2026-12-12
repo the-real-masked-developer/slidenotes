@@ -54,9 +54,10 @@ final class MetalAtomicInkPresenter: UIView {
            let request, active.request.key != request.key {
             // Les mêmes annotations au nouveau niveau de zoom peuvent
             // garder leur ancien drawable. Un masque ne le peut pas.
-            let scaleOnly = source.metalInkExact && source.erasure == nil &&
-                active.request.erasure == nil && active.request.scale != request.scale
-            if !scaleOnly { discardActive() }
+            let qualityOnly = source.metalInkExact && source.erasure == nil &&
+                active.request.erasure == nil &&
+                RenderViewportRegion.covers(active.request.coveredViewport,viewport:source.markerViewport)
+            if !qualityOnly { discardActive() }
         }
 
         if let pending, pending.revision != revision || pending.request.key != request?.key {
@@ -96,7 +97,8 @@ final class MetalAtomicInkPresenter: UIView {
         next.view.update(next.request, show: true) { _ in }
         // Ne pas faire disparaître l'overlay avant la confirmation du
         // nouveau drawable. L'acquittement rappelle PageCell synchroniquement.
-        if source.acknowledgeMetalInk(revision: next.revision, scale: next.request.scale, native: native) {
+        if source.acknowledgeMetalInk(revision:next.revision,scale:next.request.scale,native:native,
+                                       coverage:next.request.coveredViewport) {
             discardActive()
             active = next
             pending = nil

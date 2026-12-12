@@ -91,6 +91,8 @@ final class MetalInkTileCache {
     @discardableResult
     func update(scene requestedScene: UUID, identities next: [RenderTile: [UUID]],
                 priority: [RenderTile] = [],
+                priorityProvider: (@MainActor () -> [RenderTile])? = nil,
+                progress: (@MainActor (Snapshot) -> Void)? = nil,
                 load: @MainActor (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
         guard !busy else { throw Failure.busy }
         guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
@@ -106,9 +108,14 @@ final class MetalInkTileCache {
                 reusedTiles += 1
             } else { work.append(change) }
         }
-        var ranks: [RenderTile:Int] = [:]
-        for (i,key) in priority.enumerated() where ranks[key] == nil { ranks[key] = i }
-        work.sort { (ranks[$0.tile] ?? Int.max) < (ranks[$1.tile] ?? Int.max) }
+        var currentPriority = priority
+        func ranks(_ order: [RenderTile]) -> [RenderTile:Int] {
+            var result: [RenderTile:Int] = [:]
+            for (i,key) in order.enumerated() where result[key] == nil { result[key] = i }
+            return result
+        }
+        var rank = ranks(currentPriority)
+        work.sort { (rank[$0.tile] ?? Int.max) < (rank[$1.tile] ?? Int.max) }
         if work.isEmpty {
             scene = requestedScene
             identities = next
@@ -119,9 +126,15 @@ final class MetalInkTileCache {
         busy = true
         defer { busy = false }
         let token = generation
-        // Le lot borné ne monopolisera pas le GPU pendant un carnet dense.
-        // La publication reste atomique pour la révision entière.
+        // Le lot borné ne monopolise pas le GPU. Les régions exactes
+        // peuvent être publiées avant le snapshot intégral.
         for start in stride(from: 0, to: work.count, by: 4) {
+            if let nextPriority = priorityProvider?(), nextPriority != currentPriority {
+                currentPriority = nextPriority
+                rank = ranks(nextPriority)
+                let ordered = work[start...].sorted { (rank[$0.tile] ?? Int.max) < (rank[$1.tile] ?? Int.max) }
+                work.replaceSubrange(start...,with:ordered)
+            }
             try Task.checkCancellation()
             guard token == generation else { throw Failure.obsolete }
             // Admission avant les allocations et la préparation, comme
@@ -158,6 +171,9 @@ final class MetalInkTileCache {
             guard token == generation else { throw Failure.obsolete }
             submissions += 1
             composedTiles += passes.count
+            if start+batch.count < work.count {
+                progress?(Snapshot(scene:requestedScene,textures:proposed))
+            }
         }
         guard proposed.count == next.count, token == generation else { throw Failure.obsolete }
         scene = requestedScene

@@ -27,7 +27,7 @@ struct MetalMarkerOverlay: View {
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
             let erasure = source.erasure
             let hasActive = !source.active.isEmpty
-            let snapshot = cache.snapshot
+            let snapshot = cache.visibleSnapshot(scene:scene,viewport:source.markerViewport,total:source.paints.count)
             // Même contenu, même page et même tone : l'ancien niveau
             // est exact géométriquement même si sa résolution est moindre.
             let showTiles = eligible && !(hasActive && erasure != nil) && (snapshot.map {
@@ -60,7 +60,7 @@ struct MetalMarkerOverlay: View {
                         .frame(width: bounds.width, height: bounds.height)
                         .position(x: bounds.midX, y: bounds.midY)
                         .blendMode(dark ? .screen : .multiply)
-                    } else {
+                    } else if !snapshot.tiles.isEmpty {
                         // Au-delà du budget drawable : surfaces partagées
                         // existantes, aucun nouveau CAMetalLayer par tuile.
                         factorFallback(snapshot, geometry: geometry.size,
@@ -84,7 +84,8 @@ struct MetalMarkerOverlay: View {
                 // Une couverture R8 = un geste. Le drawable transparent
                 // colorisé est fusionné une fois, après tous les objets.
                 if let live = source.liveMetalMarker {
-                    MetalLiveStrokeHost(view: live.view, shown: source.liveMetalMarkerReady)
+                    MetalLiveStrokeHost(view:live.view,shown:source.liveMetalMarkerReady &&
+                        (source.liveMetalCombinedRevision == nil || combinedLive))
                         .frame(width: live.rect.width, height: live.rect.height)
                         .position(x: live.rect.midX, y: live.rect.midY)
                         .blendMode(dark ? .screen : .multiply)
@@ -99,6 +100,7 @@ struct MetalMarkerOverlay: View {
                                    eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport,
                                    transfers: source.markerTransfersByPaint())
                 }
+                .onChange(of:source.markerViewport) { _, viewport in cache.updateViewport(viewport) }
                 .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
                 .onDisappear {
                     if source.markerCacheStorage === cache { source.markerCacheStorage = nil }

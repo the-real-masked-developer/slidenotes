@@ -520,3 +520,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - **12/12/2026 — RTI-05 aperçu** : préférer couches dérivées et composition GPU du plan d'encre à l'aplatissement ImageRenderer systématique ; PNG canonique au moment de la copie. Les marques sur fond transparent ne doivent pas être remplacées par un facteur opaque. Les sources PencilKit historiques restent rasterisées, Normal inchangé.
 
 - **12/12/2026 — RTI-06** : facteur exact et surligneur actif dans une passe Metal si petite empreinte et viewport commun, blend prémultiplié sur fond opaque neutre ; ne pas masquer les facteurs indépendants avant double reçu. Repli séparé pour grandes pages ou refus, ne pas introduire de capture pleine page CPU non mesurée.
+
+- **12/12/2026 — RTI-07** : une région indépendante peut être présentée si toutes ses tuiles nécessaires sont confirmées et si elle contient le viewport courant. Grille alignée, marge bornée sans baisse de résolution ; reçus régionaux invalidés au scroll hors zone, snapshot intégral toujours nécessaire aux miniatures. Priorité dynamique par lot, aucune boucle au repos.

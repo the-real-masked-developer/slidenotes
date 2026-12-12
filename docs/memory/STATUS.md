@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-07 — publication régionale et viewport (12/12/2026)
+- Candidat : couverture alignée aux tuiles avec marge bornée (≤4096 px et 8 Mpx), région publiée dès confirmation de toutes ses tuiles nécessaires, indépendamment du reste. Tuiles hors viewport gardent leur travail en attente pour la miniature/snapshot complet. Priorité encre recalculée par lot si le viewport change, marqueur priorité visible à chaque lot. Un seul drawable d'encre recadré ; reçu associé à la couverture du viewport, retour canonique immédiat si le défilement sort de la région. Facteurs visibles recadrés, ancien niveau exact conservé si disponible. Les miniatures exigent toujours le snapshot entier.
+- Tests purs de couverture/admission, XCTest invalidation au scroll ajoutés. Contrôler physiquement scroll/zoom/première page/régions vides/masques et absence de flash, mesures d'énergie. Ne pas déclarer validation complète avant CI Apple et iPad.
+
 ## RTI-06 — fusion facteur commis et actif dans une passe (12/12/2026)
 - Candidat : pipelines Multiply/Screen prémultipliés sur destination opaque, un même drawable reçoit facteur commis exact et R8 actif, fond neutre. Admission si tous les facteurs commis tiennent dans viewport à la même échelle (≤16 tuiles, empreinte ≤1 million de pixels), sans masque ni révision obsolète ; sinon plans séparés. Le double reçu masque le facteur indépendant. Aucun raster intermédiaire ni changement d'ordre de plans. Le fond PDF/SwiftUI et les objets restent composités par le système, pas de capture pleine page ajoutée.
 - XCTest d'identité algébrique ajouté ; parité colorimétrique (quantification BGRA8), coût du drawable élargi, cadence et bascule à vérifier sur iPad. RTI-06 demeure incomplet pour la fusion complète de tout le fond.

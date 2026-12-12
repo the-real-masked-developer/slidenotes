@@ -39,6 +39,7 @@ struct MetalPlaneRequest {
         let scale: CGFloat
         let items: [ItemKey]
         let mask: ObjectIdentifier?
+        var coveredViewport: CGRect? = nil
     }
 
     let kind: Kind
@@ -48,10 +49,11 @@ struct MetalPlaneRequest {
     let erasure: CGPath?
     var origin: CGPoint = .zero
     var interactive = false
+    var coveredViewport: CGRect? = nil
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
             items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y)) },
-            mask: erasure.map { ObjectIdentifier($0) })
+            mask: erasure.map { ObjectIdentifier($0) },coveredViewport:coveredViewport)
     }
 
     var clear: MTLClearColor {

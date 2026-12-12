@@ -35,6 +35,7 @@ final class MarkerMetalPageCache {
         let scene: MarkerMetalScene
         let tiles: [MetalPlaneTile]
         let paintCount: Int
+        var coverage: CGRect? = nil
     }
     private struct Request {
         let scene: MarkerMetalScene
@@ -47,6 +48,21 @@ final class MarkerMetalPageCache {
     private enum Failure: Error { case unavailable, invalidGeometry, budget, incomplete, obsolete }
 
     private(set) var snapshot: Snapshot?
+    private(set) var regionalSnapshot: Snapshot?
+    @ObservationIgnored private var currentViewport: CGRect = .null
+    func updateViewport(_ viewport: CGRect) { currentViewport = viewport }
+
+    func visibleSnapshot(scene: MarkerMetalScene,viewport: CGRect,total:Int) -> Snapshot? {
+        if let regional = regionalSnapshot, regional.scene == scene,
+           RenderViewportRegion.covers(regional.coverage,viewport:viewport) { return regional }
+        guard let full = snapshot, full.scene.isPresentablePrefix(of:scene,count:full.paintCount,total:total)
+              else { return nil }
+        guard let region = RenderViewportRegion.coverage(viewport:viewport,page:full.scene.size,
+            scale:full.scene.scale,tileEdge:LiveStrokeCacheTransfer.liveEdge) else { return full }
+        return Snapshot(scene:full.scene,tiles:full.tiles.filter { $0.rect.intersects(region) },
+                        paintCount:full.paintCount,coverage:region)
+    }
+
     @ObservationIgnored private var renderer: Metal4TileRenderer?
     @ObservationIgnored private var sceneID = UUID()
     @ObservationIgnored private var index = MarkerTileIndex()
@@ -92,6 +108,8 @@ final class MarkerMetalPageCache {
                   appendedFrom: (revision: UInt64, index: Int)?,
                   eligible: Bool, allowsWork: Bool, viewport: CGRect = .null,
                   transfers: [Int: MetalCommittedStrokeTransfer] = [:]) {
+        currentViewport = viewport
+        if regionalSnapshot?.scene != scene { regionalSnapshot = nil }
         guard eligible, !paints.isEmpty else { suspend(); return }
         guard allowsWork else {
             if pending != nil || worker != nil {
@@ -124,6 +142,7 @@ final class MarkerMetalPageCache {
         pending = nil
         worker?.cancel()
         snapshot = nil
+        regionalSnapshot = nil
         resetResources()
     }
 
@@ -154,6 +173,7 @@ final class MarkerMetalPageCache {
                 // exacte ni les ressources demandées par un événement récent.
                 if request.serial == serial {
                     snapshot = nil
+                    regionalSnapshot = nil
                     resetResources()
                 } else if previousScene != snapshot?.scene {
                     // L'index de travail peut avoir été changé pendant
@@ -250,7 +270,7 @@ final class MarkerMetalPageCache {
             remaining -= 1
             let visible = Set(occupied.filter { tile in
                 guard let r = grid.rect(for: tile) else { return false }
-                return CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale).intersects(request.viewport)
+                return CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale).intersects(currentViewport)
             }.map(address))
             let accepted = try await target.renderPending(maxTiles: tileBatch, priority: visible) { key, _, oldVersion in
                 guard let pixels = grid.rect(for: key.tile), let members = next.byTile[key.tile] else {
@@ -288,6 +308,24 @@ final class MarkerMetalPageCache {
                 return .replace(.init(factor))
             }
             guard request.serial == serial, !accepted.isEmpty else { throw Failure.obsolete }
+            // Publier une région seulement si toutes ses tuiles
+            // nécessaires ont été confirmées, jamais une image trouée.
+            if target.hasWork, let region = RenderViewportRegion.coverage(viewport:currentViewport,
+                    page:scene.size,scale:scene.scale,tileEdge:grid.edge),
+               regionalSnapshot?.coverage != region || regionalSnapshot?.scene != scene {
+                let local = occupied.filter { key in
+                    guard let r = grid.rect(for:key) else { return false }
+                    return CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale).intersects(region)
+                }
+                let tiles = local.sorted { ($0.y,$0.x) < ($1.y,$1.x) }.compactMap { key -> MetalPlaneTile? in
+                    guard let entry = target.texture(for:address(key)), let r = grid.rect(for:key) else { return nil }
+                    return MetalPlaneTile(key:key,version:entry.version,resource:entry.resource,
+                        rect:CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale))
+                }
+                if !tiles.isEmpty, tiles.count == local.count {
+                    regionalSnapshot = Snapshot(scene:scene,tiles:tiles,paintCount:request.paints.count,coverage:region)
+                }
+            }
             // Un lot supplémentaire n'est lancé que s'il reste de vraies
             // tuiles à calculer. Donner la priorité aux événements UI.
             await Task.yield()
@@ -307,6 +345,7 @@ final class MarkerMetalPageCache {
         committedPaints = request.paints
         previousScene = scene
         snapshot = Snapshot(scene: scene, tiles: result, paintCount: request.paints.count)
+        regionalSnapshot = nil
     }
 
     private static func bounds(_ paint: PageMarkerSource.Paint) -> CGRect {

@@ -199,6 +199,45 @@ enum RenderViewportPriority {
 }
 
 
+/// Région présentable indépendante de la révision du contenu. La marge
+/// est un préchargement, jamais un prétexte pour réduire la résolution.
+/// Aligner sur la grille évite les nouvelles demandes à chaque pixel.
+enum RenderViewportRegion {
+    static func coverage(viewport: CGRect, page: CGSize, scale: CGFloat, tileEdge: Int) -> CGRect? {
+        guard scale.isFinite, scale >= 0.125, scale <= 8,
+              page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0,
+              (64...1024).contains(tileEdge), !viewport.isNull, !viewport.isEmpty,
+              [viewport.minX,viewport.minY,viewport.maxX,viewport.maxY].allSatisfy({ $0.isFinite })
+              else { return nil }
+        let pageRect = CGRect(origin:.zero,size:page)
+        let visible = viewport.intersection(pageRect)
+        guard !visible.isNull, !visible.isEmpty else { return nil }
+        let step = CGFloat(tileEdge)/scale
+        for margin in [CGFloat(0.25),0] {
+            let r = visible.insetBy(dx:-visible.width*margin,dy:-visible.height*margin).intersection(pageRect)
+            let x0 = floor(r.minX/step)*step, y0 = floor(r.minY/step)*step
+            let x1 = ceil(r.maxX/step)*step, y1 = ceil(r.maxY/step)*step
+            let result = CGRect(x:x0,y:y0,width:x1-x0,height:y1-y0)
+            let w = (result.width*scale).rounded(), h = (result.height*scale).rounded()
+            if w > 0, h > 0, w <= 4096, h <= 4096, w*h <= 8_000_000,
+               result.insetBy(dx:-0.000001,dy:-0.000001).contains(visible) { return result }
+        }
+        return nil
+    }
+
+    static func covers(_ region: CGRect?, viewport: CGRect) -> Bool {
+        guard let region else { return true }  // snapshot de page complète
+        guard !viewport.isNull, !viewport.isEmpty else { return false }
+        return region.insetBy(dx:-0.000001,dy:-0.000001).contains(viewport)
+    }
+
+    static func completeKeys(required: Set<RenderTile>, ready: Set<RenderTile>,
+                             region: CGRect, rect: (RenderTile) -> CGRect?) -> Set<RenderTile>? {
+        let local = Set(required.filter { rect($0).map { $0.intersects(region) } ?? false })
+        return local.isSubset(of:ready) ? local : nil
+    }
+}
+
 /// Réduction entière des tuiles 512 px vers une grille commune de
 /// miniature. Chaque pixel de sortie appartient à une seule tuile :
 /// pas de recouvrement, de jointure ou de trou de rééchantillonnage.
