@@ -163,6 +163,11 @@ final class PageMarkerSource {
         if !value {
             setNativeMetalReady(false)
             clearMetalStrokeTransfers()
+            #if !targetEnvironment(simulator)
+            if #available(iOS 26.0, macCatalyst 26.0, *) {
+                (inkCacheStorage as? MetalInkPageCache)?.suspend()
+            }
+            #endif
         }
     }
     func updateExperimentalInteraction() {
@@ -205,7 +210,17 @@ final class PageMarkerSource {
     private(set) var previewRaster: PageInkRaster?
     #if !targetEnvironment(simulator)
     @ObservationIgnored private var strokeTransferStorage: AnyObject?
+    // Une page possède un seul cache d'encre, quel que soit le montage
+    // natif ou composé. Le passage à la gomme ne le reconstruit pas.
+    @ObservationIgnored private var inkCacheStorage: AnyObject?
     @ObservationIgnored weak var thumbnailInkCache: AnyObject?
+    @available(iOS 26.0, macCatalyst 26.0, *)
+    var metalInkPageCache: MetalInkPageCache {
+        if let cache = inkCacheStorage as? MetalInkPageCache { return cache }
+        let cache = MetalInkPageCache()
+        inkCacheStorage = cache
+        return cache
+    }
     @available(iOS 26.0, macCatalyst 26.0, *)
     var metalStrokeTransfers: MetalCommittedStrokeStore {
         if let store = strokeTransferStorage as? MetalCommittedStrokeStore { return store }

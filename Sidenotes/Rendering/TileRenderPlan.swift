@@ -183,8 +183,10 @@ struct MarkerTileIndex: Sendable {
 enum RenderViewportPriority {
     static func rank(_ rect: CGRect, viewport: CGRect) -> Int {
         guard !viewport.isNull, !viewport.isEmpty else { return 2 }
-        if rect.intersects(viewport) { return 0 }
-        if rect.intersects(viewport.insetBy(dx: -viewport.width/2, dy: -viewport.height/2)) { return 1 }
+        let visible = rect.intersection(viewport)
+        if !visible.isNull, !visible.isEmpty { return 0 }
+        let overscan = rect.intersection(viewport.insetBy(dx: -viewport.width/2, dy: -viewport.height/2))
+        if !overscan.isNull, !overscan.isEmpty { return 1 }
         return 2
     }
     static func ordered(_ keys: Set<RenderTile>, viewport: CGRect, rect: (RenderTile) -> CGRect?) -> [RenderTile] {

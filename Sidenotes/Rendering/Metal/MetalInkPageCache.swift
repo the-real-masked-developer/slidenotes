@@ -241,7 +241,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
     let size: CGSize
     var native = false
     @ViewBuilder let fallback: () -> Fallback
-    @State private var cache = MetalInkPageCache()
+    private var cache: MetalInkPageCache { source.metalInkPageCache }
     @Environment(\.scenePhase) private var phase
     private let energy = RenderEnergyEnvironment.shared
 
@@ -295,9 +295,13 @@ struct MetalCachedInkPlane<Fallback: View>: View {
             cache.suspend()
         }
         .onDisappear {
-            if source.thumbnailInkCache === cache { source.thumbnailInkCache = nil }
-            cache.suspend()
-            if native != source.needsComposite { source.invalidateMetalInk() }
+            // Le changement de plan réutilise le même cache. Seule la
+            // sortie effective de la page / scène libère ses ressources.
+            if native != source.needsComposite {
+                if source.thumbnailInkCache === cache { source.thumbnailInkCache = nil }
+                cache.suspend()
+                source.invalidateMetalInk()
+            }
         }
         .allowsHitTesting(false)
     }

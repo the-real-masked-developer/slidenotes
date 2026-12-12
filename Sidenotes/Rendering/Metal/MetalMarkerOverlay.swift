@@ -30,7 +30,7 @@ struct MetalMarkerOverlay: View {
             let snapshot = cache.snapshot
             // Même contenu, même page et même tone : l'ancien niveau
             // est exact géométriquement même si sa résolution est moindre.
-            let showTiles = eligible && (snapshot.map {
+            let showTiles = eligible && !(hasActive && erasure != nil) && (snapshot.map {
                 $0.scene.page == scene.page && $0.scene.revision == scene.revision &&
                 $0.scene.size == scene.size && $0.scene.dark == scene.dark
             } ?? false)

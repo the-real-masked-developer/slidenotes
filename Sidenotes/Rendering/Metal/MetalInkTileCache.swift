@@ -106,7 +106,8 @@ final class MetalInkTileCache {
                 reusedTiles += 1
             } else { work.append(change) }
         }
-        let ranks = Dictionary(uniqueKeysWithValues: priority.enumerated().map { ($0.element,$0.offset) })
+        var ranks: [RenderTile:Int] = [:]
+        for (i,key) in priority.enumerated() where ranks[key] == nil { ranks[key] = i }
         work.sort { (ranks[$0.tile] ?? Int.max) < (ranks[$1.tile] ?? Int.max) }
         if work.isEmpty {
             scene = requestedScene
