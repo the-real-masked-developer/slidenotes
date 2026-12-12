@@ -129,4 +129,64 @@ final class DirectCaptureTests: XCTestCase {
         XCTAssertEqual(decoded.photo?.data, photo.data)
         XCTAssertEqual(decoded.photo?.autoCrop, false)
     }
+
+    func testRG147RevisionPacketAndReceiptIdentity() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let t = target(), sender = UUID(), logical = UUID(), packetID = UUID()
+        let revision = CourseCaptureRevision(logicalID: logical, baseMediaID: logical)
+        XCTAssertFalse(revision.valid(packetID: logical))
+        XCTAssertTrue(revision.valid(packetID: packetID))
+        let first = try DirectCapturePhoto(id: packetID, notebook: t.notebook, autoCrop: true,
+                                           data: Data([4, 5, 6]), revision: revision)
+        let decoded = try PropertyListDecoder().decode(DirectCapturePhoto.self,
+                          from: PropertyListEncoder().encode(first))
+        XCTAssertEqual(decoded.revision, revision)
+        XCTAssertTrue(decoded.valid(for: t.notebook))
+        let conflict = try DirectCapturePhoto(id: packetID, notebook: t.notebook, autoCrop: true,
+                        data: first.data, revision: .init(logicalID: logical, baseMediaID: UUID()))
+        XCTAssertEqual(first.digest, conflict.digest)
+        XCTAssertNotEqual(first.receiptDigest, conflict.receiptDigest)
+        let queue = DirectCaptureOutbox(root: root.appendingPathComponent("queue"))
+        try queue.append(first, to: t)
+        try queue.append(decoded, to: t)
+        XCTAssertEqual(try queue.pending(t).count, 1)
+        XCTAssertThrowsError(try queue.append(conflict, to: t))
+        let ledger = DirectCaptureReceipts(root: root.appendingPathComponent("receipts"))
+        try ledger.record(first, sender: sender)
+        XCTAssertTrue(try ledger.contains(decoded, sender: sender))
+        XCTAssertThrowsError(try ledger.contains(conflict, sender: sender))
+    }
+
+    func testRG147RevisionMergePreservesManualTextGeometryAndFiles() throws {
+        let doc = UUID(), replacement = UUID(), earlier = UUID()
+        var base = SlidePhoto(origin: .zero, width: 200, aspect: 1.5)
+        base.text = "Original"; base.ocrText = "Original"; base.slot = 1
+        var ours = base
+        ours.captureMediaID = replacement
+        ours.captureMediaHistory = [earlier]
+        ours.version += 1
+        var theirs = base
+        theirs.text = "Notes personnelles"
+        theirs.origin = CGPoint(x: 12, y: 34)
+        theirs.showNotes = false
+        let merged = Merge.coursePhoto(base: base, ours: ours, theirs: theirs)
+        XCTAssertEqual(merged.id, base.id)
+        XCTAssertEqual(merged.mediaID, replacement)
+        XCTAssertEqual(merged.text, theirs.text)
+        XCTAssertEqual(merged.origin, theirs.origin)
+        XCTAssertEqual(merged.showNotes, false)
+        XCTAssertEqual(merged.slot, base.slot)
+        XCTAssertEqual(Set(merged.retainedMediaIDs), Set([base.id, earlier, replacement]))
+        let paths = LibraryPaths(root: FileManager.default.temporaryDirectory)
+        XCTAssertEqual(Set(paths.photoFiles(doc, merged)), Set([base.id, earlier, replacement].flatMap {
+            [paths.photoOriginal(doc, $0), paths.photoCropped(doc, $0)]
+        }))
+        let decoded = try JSONDecoder().decode(SlidePhoto.self, from: JSONEncoder().encode(merged))
+        XCTAssertEqual(decoded, merged)
+        var copy = merged
+        copy.clearCaptureRevision()
+        XCTAssertEqual(copy.retainedMediaIDs, [base.id])
+    }
+
 }

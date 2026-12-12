@@ -67,7 +67,7 @@ extension LibraryStore {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         let archive = try JSONDecoder().decode(NotebookArchive.self, from: data)
-        guard archive.format == "sidenotes-notebook", [1, 2].contains(archive.version),
+        guard archive.format == "sidenotes-notebook", [1, 2, 3].contains(archive.version),
               Set(archive.document.slides.map(\.id)).count == archive.document.slides.count,
               archive.files.keys.allSatisfy({ !$0.isEmpty && !$0.contains("/") && !$0.contains("..") }) else {
             throw CocoaError(.fileReadCorruptFile)
@@ -76,6 +76,13 @@ extension LibraryStore {
         doc.slides = doc.slides.map { $0.aligningLecturePhotos() }
         for slide in doc.slides {
             guard slide.pdfAspect.map({ $0.isFinite && $0 > 0 }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+            // Un client ancien refuse l'archive v3 plutôt que perdre une révision.
+            if archive.version < 3, slide.photos.contains(where: { $0.captureMediaID != nil || $0.captureMediaHistory?.isEmpty == false }) { throw CocoaError(.fileReadCorruptFile) }
+            for photo in slide.photos where photo.captureMediaID != nil || photo.captureMediaHistory?.isEmpty == false {
+                guard paths.photoFiles(doc.id, photo).allSatisfy({ archive.files[$0.lastPathComponent]?.isEmpty == false }) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+            }
             let required = paths.files(doc.id, slide).keys.filter { name in
                 if name.hasSuffix("-drawing.pk") || name.hasSuffix("-original") { return false }
                 if name == paths.cropped(doc.id, slide.id).lastPathComponent { return slide.hasPhoto }

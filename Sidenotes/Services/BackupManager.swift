@@ -284,7 +284,7 @@ final class BackupManager {
                 if slide.isPDF { urls.append(paths.pdfPage(doc.id, slide.id)) }
                 urls += slide.blocks.filter { $0.kind == .image }.map { paths.blockImage(doc.id, $0.id) }
                 urls += slide.images.map { paths.pageImage(doc.id, $0.id) }
-                urls += slide.photos.flatMap { [paths.photoCropped(doc.id, $0.id), paths.photoOriginal(doc.id, $0.id)] }
+                urls += slide.photos.flatMap { paths.photoFiles(doc.id, $0) }
                 return urls
             }
         }.map { String($0.path.dropFirst(root.path.count + 1)) }
@@ -489,7 +489,7 @@ final class BackupManager {
                 if let current,
                    let oldData = try? Data(contentsOf: current, options: .mappedIfSafe),
                    let oldArchive = try? JSONDecoder().decode(NotebookArchive.self, from: oldData),
-                   oldArchive.format == "sidenotes-notebook", [1, 2].contains(oldArchive.version),
+                   oldArchive.format == "sidenotes-notebook", [1, 2, 3].contains(oldArchive.version),
                    "[\(oldArchive.document.id.uuidString)]" == tag {
                     let prior = dir.appendingPathComponent(".backup-previous-" + UUID().uuidString)
                     defer { try? fm.removeItem(at: prior) }

@@ -34,6 +34,14 @@ struct DirectCaptureTarget: Codable, Equatable, Hashable, Sendable {
     func sameDestination(as other: Self) -> Bool { device == other.device && notebook == other.notebook }
 }
 
+/// Compare-and-swap : UUID logique de la diapo + média qu'on améliore.
+/// L'UUID du paquet reste distinct et immuable (outbox/ACK inchangés).
+struct CourseCaptureRevision: Codable, Equatable, Sendable {
+    let logicalID: UUID
+    let baseMediaID: UUID
+    func valid(packetID: UUID) -> Bool { packetID != logicalID && packetID != baseMediaID }
+}
+
 struct DirectCapturePhoto: Codable, Sendable {
     static let maximumBytes = 32 * 1024 * 1024
     let id: UUID
@@ -43,19 +51,25 @@ struct DirectCapturePhoto: Codable, Sendable {
     let digest: Data
     let chosen: Quad?
     let captureWarning: String?
+    let revision: CourseCaptureRevision?
 
     init(id: UUID = UUID(), notebook: UUID, autoCrop: Bool, data: Data,
-         chosen: Quad? = nil, captureWarning: String? = nil) throws {
+         chosen: Quad? = nil, captureWarning: String? = nil, revision: CourseCaptureRevision? = nil) throws {
         guard !data.isEmpty, data.count <= Self.maximumBytes else { throw DirectCaptureError.invalid }
         self.id = id; self.notebook = notebook; self.autoCrop = autoCrop
         self.data = data; digest = ShareCrypto.sha256(data)
-        self.chosen = chosen; self.captureWarning = captureWarning
+        self.chosen = chosen; self.captureWarning = captureWarning; self.revision = revision
+    }
+
+    var receiptDigest: Data {
+        guard let revision else { return digest }
+        return ShareCrypto.sha256(digest, Data(revision.logicalID.uuidString.utf8), Data(revision.baseMediaID.uuidString.utf8))
     }
 
     func valid(for notebook: UUID) -> Bool {
         self.notebook == notebook && !data.isEmpty && data.count <= Self.maximumBytes &&
         ShareCrypto.same(digest, ShareCrypto.sha256(data)) &&
-        (chosen.map { CropHandleGeometry.valid($0.points) } ?? true) && (captureWarning?.count ?? 0) <= 500
+        (chosen.map { CropHandleGeometry.valid($0.points) } ?? true) && (captureWarning?.count ?? 0) <= 500 && (revision?.valid(packetID: id) ?? true)
     }
 }
 
@@ -81,7 +95,7 @@ struct DirectCaptureOutbox: Sendable {
         let dir = folder(target)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         if let existing = try pending(target).first(where: { $0.lastPathComponent.hasSuffix("-" + photo.id.uuidString + ".photo") }) {
-            guard ShareCrypto.same(try read(existing, target: target).digest, photo.digest) else { throw DirectCaptureError.invalid }
+            guard ShareCrypto.same(try read(existing, target: target).receiptDigest, photo.receiptDigest) else { throw DirectCaptureError.invalid }
             return
         }
         guard let all = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else { throw DirectCaptureError.storage }
@@ -124,14 +138,14 @@ struct DirectCaptureReceipts: Sendable {
     func contains(_ photo: DirectCapturePhoto, sender: UUID) throws -> Bool {
         let file = url(photo, sender: sender)
         guard FileManager.default.fileExists(atPath: file.path) else { return false }
-        guard ShareCrypto.same(try Data(contentsOf: file), photo.digest) else { throw DirectCaptureError.invalid }
+        guard ShareCrypto.same(try Data(contentsOf: file), photo.receiptDigest) else { throw DirectCaptureError.invalid }
         return true
     }
     func record(_ photo: DirectCapturePhoto, sender: UUID) throws {
         if try contains(photo, sender: sender) { return }
         let file = url(photo, sender: sender)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try photo.digest.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try photo.receiptDigest.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
 
@@ -150,6 +164,8 @@ struct DirectCaptureMessage: Codable, Sendable {
     var photo: DirectCapturePhoto? = nil
     var id: UUID? = nil
     var accepted: Bool? = nil
+    // Extension négociée après authentification ; absence = ancien récepteur.
+    var courseRevisions: Bool? = nil
 }
 
 /// Séparation cryptographique du partage PC, même primitives déjà éprouvées.

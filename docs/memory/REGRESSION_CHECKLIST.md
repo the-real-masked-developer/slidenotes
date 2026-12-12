@@ -294,3 +294,5 @@
 - RG-145 : tester quatre côtés, quatre coins, loupe, bord incliné, limites et croisement, orientation iPhone/iPad, Auto depuis original sur diapo lointaine et décor, ambiguïté et annulation, échec rendu, conservation du texte édité, notes, encre et position du cadre. Vérifier COURS-27/RG-93.
 
 - RG-146 : masque personne, identité incertaine, amélioration sans perte de couverture, reprises bornées, changement pendant photo, arrêt/veille, échec disque, reprise du même carnet et refus d'une autre destination, ACK, pas de duplication ni modification des notes. Vérifier source et cadre, photo partielle signalée ; test physique requis.
+
+- RG-147 : vérifier identité logique stable / médias immuables, ACK par révision et base attendue, repli sans écrasement, fusion concurrente texte/notes/géométrie, copie aplatie, archives et sauvegardes contenant chaque original, protection des anciens lecteurs, détection à 1 Hz, sonde bornée et désactivée en économie/chauffe, profil d’exposition réel EXIF. CI exacte et mesures physiques indispensables.

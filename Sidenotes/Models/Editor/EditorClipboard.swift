@@ -18,7 +18,7 @@ extension NotebookEditorModel {
         if !sel.strokes.isEmpty { clip.drawing = PKDrawing(strokes: sel.strokes).dataRepresentation() }
         clip.boxes = sel.boxes
         clip.images = sel.images
-        clip.photos = sel.photos
+        clip.photos = sel.photos.map { photo in var copy = photo; copy.clearCaptureRevision(); return copy }
         clip.tables = sel.tables
         let p = store.paths
         let encoded: Data
@@ -27,8 +27,8 @@ extension NotebookEditorModel {
                 clip.files["\(img.id.uuidString)-img"] = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
             }
             for ph in sel.photos {
-                clip.files["\(ph.id.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, ph.id))
-                clip.files["\(ph.id.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, ph.id))
+                clip.files["\(ph.id.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, ph.mediaID))
+                clip.files["\(ph.id.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, ph.mediaID))
             }
             try clip.validateMedia()
             encoded = try JSONEncoder().encode(clip)
@@ -195,7 +195,7 @@ extension NotebookEditorModel {
             photos = try clip.photos.map { ph in
                 let original = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo-original"])
                 let cropped = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo"])
-                var c = ph; c.id = UUID(); c.slot = nil
+                var c = ph; c.id = UUID(); c.slot = nil; c.clearCaptureRevision()
                 try writeNewPhoto(original, cropped: cropped, id: c.id)
                 c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
             }

@@ -44,6 +44,7 @@ struct EditorScreen: View {
 
     struct PhotoEdit: Identifiable {
         let photoID: UUID
+        let mediaID: UUID
         let review: ReviewModel
         var id: UUID { review.id }
     }

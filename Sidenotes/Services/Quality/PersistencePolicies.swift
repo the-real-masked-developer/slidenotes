@@ -105,8 +105,11 @@ enum NotebookFormat {
     // 4 : préférences par carnet et par bloc de notes, que les anciens clients ne doivent pas effacer.
     // 5 : choix typographiques propres au carnet, protégés des clients antérieurs.
     // 6 : retranscription IA distincte du texte OCR ; les carnets sans ce champ restent au format 5.
-    static let current = 6
-    static func required(hasAITranscription: Bool) -> Int { hasAITranscription ? 6 : 5 }
+    // 7 : identité logique stable et médias de capture révisables, originaux conservés.
+    static let current = 7
+    static func required(hasAITranscription: Bool, hasCaptureRevision: Bool = false) -> Int {
+        hasCaptureRevision ? 7 : hasAITranscription ? 6 : 5
+    }
 
     static func canWrite(stored: Int?, app: Int = current) -> Bool { (stored ?? 1) <= app }
 }

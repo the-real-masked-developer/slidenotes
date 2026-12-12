@@ -12,7 +12,7 @@ final class CameraService: NSObject, ObservableObject {
     @Published var zoom: CGFloat = 1               // facteur affiché (1× = objectif grand-angle)
     @Published var autoCapture = false {
         didSet {
-            if oldValue != autoCapture { stableSince = nil; stability = 0; automaticProgress = 0; changeConfirmation.reset() }
+            if oldValue != autoCapture { stableSince = nil; stability = 0; automaticProgress = 0; changeConfirmation.reset(); updateCourseOpportunity() }
         }
     }
     @Published private(set) var automaticProgress: Double = 0
@@ -26,6 +26,9 @@ final class CameraService: NSObject, ObservableObject {
     private(set) var courseDraftStore: CourseDraftStore?
     private var failedCourseDraft: (draft: CourseCaptureDraft, store: CourseDraftStore)?
     var courseAutoCrop = true
+    var courseSupportsRevisions = false
+    private var deliveredCourseLogical: UUID?
+    private var deliveredCourseMedia: UUID?
     @Published private(set) var courseNotice: String?
     private var courseDraft: (draft: CourseCaptureDraft, store: CourseDraftStore, assessment: CoursePhotoAssessment?)?
     private var courseAlternates: [(id: UUID, store: CourseDraftStore, assessment: CoursePhotoAssessment)] = []
@@ -45,10 +48,12 @@ final class CameraService: NSObject, ObservableObject {
             courseDraft = nil; courseAttempts = 0
             courseNotice = "Photo de secours conservée dans le carnet précédent."
         }
+        deliveredCourseLogical = nil; deliveredCourseMedia = nil
         courseAlternates.removeAll() // les fichiers restent dans leur journal
         courseDraftStore = store
         hasPendingCoursePhoto = failedCourseDraft != nil
-        lastCourseAssessment = nil; shotSignature = nil; changeConfirmation.reset()
+        lastCourseAssessment = nil; recentAssessments.removeAll(); exposureProfile.reset(); shotSignature = nil; changeConfirmation.reset()
+        updateCourseOpportunity()
     }
     @Published private(set) var hasPendingCoursePhoto = false
     var detectionPaused = false {
@@ -61,6 +66,9 @@ final class CameraService: NSObject, ObservableObject {
     /// avec des analyses espacées pour économiser la batterie.
     var continuous = false { didSet { updateAnalysis() } }
     var courseFrequency = 0
+    private var exposureProfile = CourseExposureProfile()
+    private var pendingFrequency = 0
+    private var recentAssessments: [CoursePhotoAssessment] = []
     private var shotSignature: [UInt8]?
     private var observedSignature: [UInt8]?
     private var changeConfirmation = SlideChange.Confirmation()
@@ -75,7 +83,11 @@ final class CameraService: NSObject, ObservableObject {
             guard let self, self.pipeline.accepts(generation: generation, epoch: epoch) else { return }
             self.handleLive(candidates, signature: signature)
         },
-        onPhoto: { [weak self] request, data in self?.completeCapture(id: request, data: data) }
+        onPhoto: { [weak self] request, data in self?.completeCapture(id: request, data: data) },
+        onOpportunity: { [weak self] generation, epoch in
+            guard let self, self.pipeline.acceptsOpportunity(generation: generation, epoch: epoch) else { return }
+            self.handleCourseOpportunity()
+        }
     )
     var session: AVCaptureSession { pipeline.session }
     @Published private var zoomLimits: CameraCapturePipeline.ZoomLimits?
@@ -84,6 +96,24 @@ final class CameraService: NSObject, ObservableObject {
     private func updateAnalysis() {
         pipeline.setAnalysis(generation: sessionGeneration,
                              paused: detectionPaused || isZooming || !wantsSession, continuous: continuous)
+        updateCourseOpportunity()
+    }
+
+    private func updateCourseOpportunity() {
+        pipeline.setOpportunity(continuous && autoCapture && courseDraft != nil &&
+                                courseDraft?.assessment?.metrics.usable != true && !isCapturing)
+    }
+
+    private var courseOpportunityDelay: Double {
+        courseAttempts < 4 ? 2 : courseAttempts < 8 ? 5 : 12
+    }
+
+    private func handleCourseOpportunity() {
+        guard continuous, autoCapture, wantsSession, !detectionPaused, !isZooming, !phoneMoving,
+              !isCapturing, courseAnchor != nil, courseDraft != nil,
+              courseDraft?.assessment?.metrics.usable != true,
+              CACurrentMediaTime() - lastCourseAttempt >= courseOpportunityDelay else { return }
+        capture(automatic: true, opportunity: true)
     }
     // Les entrées de cycle de vie et le résultat photo sont traités sur le fil principal.
     private var wantsSession = false
@@ -221,7 +251,7 @@ final class CameraService: NSObject, ObservableObject {
 
     // MARK: Actions
 
-    func capture(automatic: Bool = false) {
+    func capture(automatic: Bool = false, opportunity: Bool = false) {
         guard wantsSession, !isCapturing, !isZooming, zoomLimits != nil else { return }
         if continuous && failedCourseDraft != nil && !flushCourseDraft() { return }
         if !automatic && continuous && !flushCourseDraft() { return }
@@ -238,12 +268,14 @@ final class CameraService: NSObject, ObservableObject {
         automaticProgress = 0
         let id = UUID()
         activePhotoID = id
-        pendingShotSignature = continuous ? observedSignature : nil
+        pendingShotSignature = continuous && !opportunity ? observedSignature : nil
         changeConfirmation.reset()
         isCapturing = true
+        updateCourseOpportunity()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
-        let frequency = pendingAutomatic && courseFrequency == 0 && courseAttempts > 0 ? (courseAttempts.isMultiple(of: 2) ? 60 : 50) : courseFrequency
+        let frequency = pendingAutomatic && courseFrequency == 0 ? exposureProfile.select(retry: courseAttempts > 0) : courseFrequency
+        pendingFrequency = frequency
         pipeline.capture(request: id, angle: angle,
                          flashRaw: continuous ? AVCaptureDevice.FlashMode.off.rawValue : UserDefaults.standard.integer(forKey: SettingsKeys.flashMode),
                          courseFrequency: continuous ? frequency : nil)
@@ -413,7 +445,7 @@ final class CameraService: NSObject, ObservableObject {
             courseAnchor = selected
             target = nil
             lastExposureUpdate = now
-            setPointOfInterest(selected.center, focus: false)
+            setPointOfInterest(selected.center, focus: true)
         }
         let anchor = courseAnchor ?? selected
         pipeline.setQuad(anchor)
@@ -434,7 +466,7 @@ final class CameraService: NSObject, ObservableObject {
         // En présence d'un secours, saisir un changement opportuniste avec
         // délai minimal ; l'identité est vérifiée sur la vraie photo ensuite.
         let opportunity = courseDraft != nil && signature != nil && !liveSame &&
-            now - lastCourseAttempt >= 2.0
+            now - lastCourseAttempt >= courseOpportunityDelay
         automaticProgress = (first || confirmed || retry || opportunity) ? stability : 0
         if (first || confirmed || retry || opportunity), stability >= 1 { capture(automatic: true) }
     }
@@ -442,12 +474,17 @@ final class CameraService: NSObject, ObservableObject {
     @discardableResult
     func flushCourseDraft() -> Bool {
         if let current = courseDraft {
-            guard onCourseDraft?(current.draft, current.store) == true else {
+            guard deliveredCourseMedia == current.draft.id || onCourseDraft?(current.draft, current.store) == true else {
                 courseNotice = "Photo de secours conservée · envoi à réessayer"
                 return false
             }
             lastCourseAssessment = current.assessment
+            if let assessment = current.assessment, assessment.metrics.usable {
+                recentAssessments.append(assessment)
+                if recentAssessments.count > 128 { recentAssessments.removeFirst() }
+            }
             courseDraft = nil; courseAttempts = 0
+            deliveredCourseLogical = nil; deliveredCourseMedia = nil
             courseNotice = current.draft.warning
         }
         while let alternate = courseAlternates.first {
@@ -484,6 +521,7 @@ final class CameraService: NSObject, ObservableObject {
             failedCourseDraft = nil
         }
         hasPendingCoursePhoto = false
+        updateCourseOpportunity()
         return true
     }
 
@@ -504,6 +542,7 @@ final class CameraService: NSObject, ObservableObject {
                     courseNotice = "Photo non sauvegardée · réessaie sans quitter."
                 }
                 activePhotoID = nil; pendingShotSignature = nil; isCapturing = false
+                updateCourseOpportunity()
                 return
             }
             let before = pendingShotSignature
@@ -511,11 +550,19 @@ final class CameraService: NSObject, ObservableObject {
                 let assessment = await Task.detached(priority: .userInitiated) { CoursePhotoEvaluator.assess(data) }.value
                 guard let self, self.wantsSession, self.activePhotoID == id else { return }
                 if store == self.courseDraftStore {
+                    if let assessment, let seconds = assessment.exposureSeconds, self.courseFrequency == 0 {
+                        let cycles = seconds * Double(self.pendingFrequency)
+                        let actual = cycles.isFinite && cycles >= 0.9 && abs(cycles - cycles.rounded()) <= 0.08
+                        let metrics = assessment.metrics
+                        self.exposureProfile.record(frequency: self.pendingFrequency, stripes: metrics.stripes,
+                                                    reliable: actual && metrics.hasCrop && metrics.hasMask && metrics.obscured < 0.02)
+                    }
                     self.acceptCourseDraft(draft, store: store, assessment: assessment, signature: before)
                 } else {
                     self.courseNotice = "Photo de secours conservée dans le carnet de destination précédent."
                 }
                 self.activePhotoID = nil; self.pendingShotSignature = nil; self.isCapturing = false
+                self.updateCourseOpportunity()
             }
             return
         }
@@ -531,6 +578,19 @@ final class CameraService: NSObject, ObservableObject {
         }
         pendingShotSignature = nil
         isCapturing = false
+        updateCourseOpportunity()
+    }
+
+    /// Une prise provisoire peut rejoindre le carnet immédiatement. Les
+    /// améliorations suivantes sont des paquets distincts avec CAS du média.
+    /// Ancien récepteur ou contour incertain : conserver le lot RG-146.
+    private func publishCoursePreviewIfPossible() {
+        guard let current = courseDraft, current.draft.autoCrop,
+              current.assessment?.quad != nil, deliveredCourseMedia != current.draft.id,
+              courseSupportsRevisions || deliveredCourseLogical != nil else { return }
+        guard onCourseDraft?(current.draft, current.store) == true else { return }
+        deliveredCourseLogical = deliveredCourseLogical ?? current.draft.id
+        deliveredCourseMedia = current.draft.id
     }
 
     private func acceptCourseDraft(_ raw: CourseCaptureDraft, store: CourseDraftStore,
@@ -557,8 +617,18 @@ final class CameraService: NSObject, ObservableObject {
                    CoursePhotoIdentity.retainsCoverage(old: oldMask, new: newMask) {
                     // Le candidat est déjà sur disque ; garder le meilleur UUID. Si
                     // la suppression échoue, l'ancien original reste récupérable.
+                    if let logical = deliveredCourseLogical, let media = deliveredCourseMedia {
+                        draft.revision = CourseCaptureRevision(logicalID: logical, baseMediaID: media)
+                        do { try store.save(draft) } catch {
+                            courseNotice = "Meilleur original conservé · révision à réessayer"
+                            return
+                        }
+                    }
                     courseDraft = (draft, store, assessment)
-                    try? current.store.remove(current.draft.id)
+                    // Ne jamais supprimer le journal d'une prise déjà remise ;
+                    // il appartient à la chaîne de livraison jusqu'à sa persistance.
+                    if deliveredCourseMedia != current.draft.id { try? current.store.remove(current.draft.id) }
+                    publishCoursePreviewIfPossible()
                 } else if let assessment, let old = current.assessment, let oldMask = old.mask,
                           let newMask = assessment.mask,
                           !CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask) {
@@ -583,10 +653,11 @@ final class CameraService: NSObject, ObservableObject {
                 return
             }
         }
-        if let assessment, let lastCourseAssessment, lastCourseAssessment.metrics.usable,
-           assessment.same(as: lastCourseAssessment),
-           let oldMask = lastCourseAssessment.mask, let newMask = assessment.mask,
-           CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask) {
+        if let assessment, let newMask = assessment.mask, recentAssessments.contains(where: { previous in
+            guard let oldMask = previous.mask else { return false }
+            return previous.metrics.usable && assessment.same(as: previous) &&
+                CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask)
+        }) {
             try? store.remove(draft.id)
             if let signature { shotSignature = signature }
             return
@@ -595,6 +666,7 @@ final class CameraService: NSObject, ObservableObject {
         hasPendingCoursePhoto = true
         courseAttempts = 1
         if let signature { shotSignature = signature }
+        publishCoursePreviewIfPossible()
         if assessment?.metrics.usable == true { flushCourseDraft() }
         else { courseNotice = "Secours conservé · recherche d’une meilleure vue" }
     }

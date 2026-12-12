@@ -83,7 +83,7 @@ extension NotebookEditorModel {
         }
         var files: [UUID: UIImage] = [:]
         for img in sel.images { files[img.id] = UIImage(contentsOfFile: store.pageImageURL(docID, img.id).path) }
-        for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.id).path) }
+        for ph in sel.photos { files[ph.id] = UIImage(contentsOfFile: store.paths.photoCropped(docID, ph.mediaID).path) }
         let pageHeight = slide(sel.pageID)?.pageMinHeight ?? PageMetrics.minHeight
         let ink = writing.strokes.isEmpty ? nil : inkImage
         #if !targetEnvironment(simulator)
@@ -253,12 +253,12 @@ extension NotebookEditorModel {
             // Les nouveaux fichiers sont préparés avant de toucher à la sélection ou à l'original.
             copy.photos = try sel.photos.map { ph in
                 var c = ph
-                c.id = UUID()
+                c.id = UUID(); c.clearCaptureRevision()
                 c.layerOrder = nil
                 c.slot = nil
                 let paths = store.paths
-                let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, ph.id))
-                let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, ph.id))
+                let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, ph.mediaID))
+                let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, ph.mediaID))
                 try writeNewPhoto(original, cropped: cropped, id: c.id)
                 return c
             }

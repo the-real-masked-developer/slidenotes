@@ -88,6 +88,27 @@ extension NotebookEditorModel {
         }
     }
 
+    /// Même récepteur logique pour les photos locales et distantes.
+    func acceptLocalCourseDraft(_ draft: CourseCaptureDraft, onInserted: @escaping (UUID?) -> Void) {
+        guard let revision = draft.revision else {
+            addLectureSlide(draft.data, autoCrop: draft.autoCrop, captureID: draft.id,
+                            chosen: draft.chosen, warning: draft.warning, onInserted: onInserted)
+            return
+        }
+        Task {
+            switch await applyCourseMediaRevision(data: draft.data, packetID: draft.id, revision: revision,
+                                                  chosen: draft.chosen, warning: draft.warning,
+                                                  autoCrop: draft.autoCrop, remote: false) {
+            case .applied: onInserted(revision.logicalID)
+            case .retry: onInserted(nil)
+            case .separate:
+                addLectureSlide(draft.data, autoCrop: draft.autoCrop, captureID: draft.id,
+                                chosen: draft.chosen, warning: "Vue complémentaire : révision non appliquée au cadre initial.",
+                                onInserted: onInserted)
+            }
+        }
+    }
+
     /// Fiche « photo à gauche » : le texte lu va dans une zone de texte modifiable, colonne de droite.
     private func placeSlideTextBox(for id: UUID, on page: UUID) {
         guard let p = photo(id), let slide = slide(page) else { return }

@@ -33,7 +33,7 @@ extension NotebookEditorModel {
         store.appendChat(AIChatMessage(role: .user, text: q), page: page, in: docID)
         let context = aiContext(page)
         let messages = chat(page)
-        let image = (pagePhotos[page]?.first).flatMap { UIImage(contentsOfFile: store.paths.photoCropped(docID, $0.id).path) }
+        let image = (pagePhotos[page]?.first).flatMap { UIImage(contentsOfFile: store.paths.photoCropped(docID, $0.mediaID).path) }
         Task {
             let response = await captureState.answerChat(page: page, question: q, context: context,
                                                          messages: messages, image: image, system: Self.chatSystem)
@@ -76,13 +76,18 @@ extension NotebookEditorModel {
 
     /// Lecture du texte d'une diapo en arrière-plan, puis notes en marge automatiques.
     func recognizeText(of id: UUID, image: UIImage) async {
-        guard let text = await captureState.recognize(photo: id, image: image), photo(id) != nil else { return }
+        guard let source = photo(id) else { return }
+        guard let text = await captureState.recognize(photo: id, image: image),
+              let current = photo(id), current.mediaID == source.mediaID, current.version == source.version else { return }
         // Le texte complet reste toujours enregistré (`ocrText` : recherche, IA, flashcards) ; le texte affiché peut
         // laisser de côté les étiquettes des schémas si on l'a choisi.
         let keep = keepSchemaText
         let shown = keep ? text : text.components(separatedBy: TextRecognizer.diagramMarker)[0]
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        updatePhoto(id) { $0.text = shown; $0.ocrText = text }
+        updatePhoto(id) { p in
+            if p.text == source.text { p.text = shown }
+            p.ocrText = text
+        }
         relayout()
         // Notes en marge automatiques (pas en mode Raccourcis : il ferait sortir de l'app à chaque photo).
         if autoAINotes, AIProvider.current != .shortcut, ReviewModel.aiAvailable {

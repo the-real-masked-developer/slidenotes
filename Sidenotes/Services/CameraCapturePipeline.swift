@@ -46,6 +46,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         var continuous = false
         var quad: Quad?
         var signature: [UInt8]?
+        var opportunity = false
     }
 
     let session = AVCaptureSession()
@@ -60,17 +61,24 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     private var exposureRequest: UUID?
     private var exposurePhotoID: Int64?
     private var lastDetection: CFTimeInterval = 0
+    private var lastVisibilityCheck: CFTimeInterval = 0
+    private var visibilityEpoch: UInt64?
+    private var visibilityReference: [UInt8]?
+    private var visibilityStreak = 0
     private let analysis = OSAllocatedUnfairLock(initialState: Analysis())
     private let onReady: @MainActor @Sendable (UInt64, ZoomLimits?) -> Void
     private let onFrame: @MainActor @Sendable (UInt64, UInt64, [Quad], [UInt8]?) -> Void
     private let onPhoto: @MainActor @Sendable (UUID, Data?) -> Void
+    private let onOpportunity: @MainActor @Sendable (UInt64, UInt64) -> Void
 
     init(onReady: @escaping @MainActor @Sendable (UInt64, ZoomLimits?) -> Void,
          onFrame: @escaping @MainActor @Sendable (UInt64, UInt64, [Quad], [UInt8]?) -> Void,
-         onPhoto: @escaping @MainActor @Sendable (UUID, Data?) -> Void) {
+         onPhoto: @escaping @MainActor @Sendable (UUID, Data?) -> Void,
+         onOpportunity: @escaping @MainActor @Sendable (UInt64, UInt64) -> Void = { _, _ in }) {
         self.onReady = onReady
         self.onFrame = onFrame
         self.onPhoto = onPhoto
+        self.onOpportunity = onOpportunity
         super.init()
     }
 
@@ -81,6 +89,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
             if state.generation != generation || state.continuous != continuous || state.paused != paused {
                 state.quad = nil
                 state.signature = nil
+                state.opportunity = false
             }
             state.generation = generation
             state.paused = paused
@@ -94,6 +103,12 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     }
 
     func setQuad(_ quad: Quad?) { analysis.withLock { $0.quad = quad } }
+    func acceptsOpportunity(generation: UInt64, epoch: UInt64) -> Bool {
+        analysis.withLock { !$0.paused && $0.opportunity && $0.generation == generation && $0.epoch == epoch }
+    }
+    func setOpportunity(_ active: Bool) {
+        analysis.withLock { state in state.opportunity = active && !state.paused && state.continuous }
+    }
     func currentSignature() -> [UInt8]? { analysis.withLock { $0.signature } }
 
     func start(generation: UInt64) {
@@ -291,7 +306,30 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         guard !state.paused else { return }
         let now = CACurrentMediaTime()
         let interval = state.continuous ? SlideChange.analysisInterval : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
-        guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // Sonde de 384 pixels à ~3 Hz uniquement si un secours attend une
+        // meilleure vue. La détection complète reste strictement à 1 Hz.
+        if state.opportunity, let quad = state.quad, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+           ProcessInfo.processInfo.thermalState != .serious, ProcessInfo.processInfo.thermalState != .critical {
+            if visibilityEpoch != state.epoch { visibilityEpoch = state.epoch; visibilityReference = nil; visibilityStreak = 0 }
+            if now - lastVisibilityCheck >= 0.33 {
+                lastVisibilityCheck = now
+                if let sample = Self.visibilitySample(buffer, quad: quad) {
+                    if let reference = visibilityReference, CourseVisibilityProbe.significant(reference, sample) {
+                        visibilityStreak += 1
+                        if visibilityStreak >= 2 {
+                            visibilityReference = sample; visibilityStreak = 0
+                            let callback = onOpportunity
+                            DispatchQueue.main.async { callback(state.generation, state.epoch) }
+                        }
+                    } else {
+                        if visibilityReference == nil { visibilityReference = sample }
+                        visibilityStreak = 0
+                    }
+                }
+            }
+        } else { visibilityReference = nil; visibilityStreak = 0 }
+        guard now - lastDetection > interval else { return }
         lastDetection = now
         let candidates = QuadDetector.detectLiveCandidates(in: buffer, locked: state.continuous ? state.quad : nil, course: state.continuous)
         // Même image pour la géométrie et l'empreinte. La zone suivie lissée
@@ -312,6 +350,27 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         DispatchQueue.main.async { callback(state.generation, state.epoch, candidates, observedSignature) }
     }
 
+    private static func visibilitySample(_ buffer: CVPixelBuffer, quad: Quad) -> [UInt8]? {
+        guard CVPixelBufferGetPlaneCount(buffer) > 0,
+              let projection = CourseTargetGeometry.Projection(quad.points) else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+        let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        guard w > 8, h > 8 else { return nil }
+        let px = base.assumingMemoryBound(to: UInt8.self)
+        let gw = CourseVisibilityProbe.width, gh = CourseVisibilityProbe.height
+        var result = [UInt8](repeating: 0, count: CourseVisibilityProbe.count)
+        for y in 0..<gh { for x in 0..<gw {
+            let p = projection.point(u: (CGFloat(x)+0.5)/CGFloat(gw), v: (CGFloat(y)+0.5)/CGFloat(gh))
+            guard p.x.isFinite, p.y.isFinite else { return nil }
+            let sx = min(w-1, max(0, Int(p.x*CGFloat(w)))), sy = min(h-1, max(0, Int(p.y*CGFloat(h))))
+            result[y*gw+x] = px[sy*row+sx]
+        } }
+        return result
+    }
+
     /// Échantillonnage surfacique 96 × 64, à l'intérieur du quadrilatère suivi.
     /// 16 points répartis dans chaque cellule réduisent l'aliasing et le moiré.
     static func signature(_ buffer: CVPixelBuffer, quad: Quad) -> [UInt8]? {
@@ -326,10 +385,18 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
         guard let projection = CourseTargetGeometry.Projection(corners) else { return nil }
         let gx = SlideChange.width, gy = SlideChange.height, samples = 4
-        var out = [UInt8](repeating: 0, count: gx * gy)
+        let uvBase = CVPixelBufferGetPlaneCount(buffer) > 1 ? CVPixelBufferGetBaseAddressOfPlane(buffer, 1) : nil
+        let uv = uvBase?.assumingMemoryBound(to: UInt8.self)
+        let uw = uv == nil ? 0 : CVPixelBufferGetWidthOfPlane(buffer, 1)
+        let uh = uv == nil ? 0 : CVPixelBufferGetHeightOfPlane(buffer, 1)
+        let ur = uv == nil ? 0 : CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+        let color = uv != nil && uw > 0 && uh > 0 && ur >= uw * 2
+        let detailStart = gx * gy * (color ? 3 : 1), detailWidth = gx * 2
+        var out = [UInt8](repeating: 0, count: detailStart + gx * gy * 4)
         for j in 0..<gy {
             for i in 0..<gx {
-                var sum = 0
+                var sum = 0, cb = 0, cr = 0
+                var d00 = 0, d01 = 0, d10 = 0, d11 = 0
                 for sy in 0..<samples {
                     let v = 0.025 + 0.95 * (CGFloat(j) + (CGFloat(sy) + 0.5) / CGFloat(samples)) / CGFloat(gy)
                     for sx in 0..<samples {
@@ -337,10 +404,26 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
                         let point = projection.point(u: u, v: v)
                         let x = min(w - 1, max(0, Int(point.x * CGFloat(w))))
                         let y = min(h - 1, max(0, Int(point.y * CGFloat(h))))
-                        sum += Int(px[y * row + x])
+                        let luminance = Int(px[y * row + x])
+                        sum += luminance
+                        if sy < 2 { if sx < 2 { d00 += luminance } else { d01 += luminance } }
+                        else { if sx < 2 { d10 += luminance } else { d11 += luminance } }
+                        if color, let uv {
+                            let cx = min(uw - 1, max(0, Int(point.x * CGFloat(uw))))
+                            let cy = min(uh - 1, max(0, Int(point.y * CGFloat(uh))))
+                            cb += Int(uv[cy * ur + cx * 2]); cr += Int(uv[cy * ur + cx * 2 + 1])
+                        }
                     }
                 }
-                out[j * gx + i] = UInt8(sum / (samples * samples))
+                let index = j * gx + i
+                out[index] = UInt8(sum / (samples * samples))
+                let detail = detailStart + j * 2 * detailWidth + i * 2
+                out[detail] = UInt8(d00 / 4); out[detail + 1] = UInt8(d01 / 4)
+                out[detail + detailWidth] = UInt8(d10 / 4); out[detail + detailWidth + 1] = UInt8(d11 / 4)
+                if color {
+                    out[gx * gy + index] = UInt8(cb / (samples * samples))
+                    out[2 * gx * gy + index] = UInt8(cr / (samples * samples))
+                }
             }
         }
         return out

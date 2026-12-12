@@ -68,6 +68,8 @@ struct StoredNotebook: Codable, Equatable {
         typingFont = d.typingFont; typingSize = d.typingSize
         format = NotebookFormat.required(hasAITranscription: d.slides.contains { page in
             page.photos.contains { $0.aiTranscription != nil }
+        }, hasCaptureRevision: d.slides.contains { page in
+            page.photos.contains { $0.captureMediaID != nil || $0.captureMediaHistory?.isEmpty == false }
         })
         self.rev = rev; device = SyncIO.deviceID
     }
@@ -168,6 +170,44 @@ enum Merge {
         return result
     }
 
+    /// Fusion à granularité photo pour une révision de capture concurrente à
+    /// une édition de notes. Le média, son quad et son aspect restent cohérents.
+    static func coursePhoto(base: SlidePhoto, ours: SlidePhoto, theirs: SlidePhoto) -> SlidePhoto {
+        let ownMedia = ours.mediaID != base.mediaID, otherMedia = theirs.mediaID != base.mediaID
+        guard ownMedia || otherMedia else { return ours == base ? theirs : ours }
+        let media = ownMedia ? ours : theirs
+        var result = media
+        // Une correction explicite de la géométrie ou du recadrage a priorité
+        // sur la révision automatique concurrente ; garder les autres originaux.
+        if ownMedia && !otherMedia && theirs.quad != base.quad {
+            result = theirs
+        } else if otherMedia && !ownMedia && ours.quad != base.quad {
+            result = ours
+        }
+        let preserved = ours.retainedMediaIDs + theirs.retainedMediaIDs
+        var seen = Set<UUID>()
+        let history = preserved.filter { $0 != result.id && $0 != result.mediaID && seen.insert($0).inserted }
+        result.captureMediaHistory = history.isEmpty ? nil : history
+        // Les champs saisis par l'utilisateur ne sont pas un effet du média.
+        let other = ownMedia ? theirs : ours
+        if other.text != base.text { result.text = other.text }
+        if other.showText != base.showText { result.showText = other.showText }
+        if other.notes != base.notes { result.notes = other.notes }
+        if other.aiTranscription != base.aiTranscription { result.aiTranscription = other.aiTranscription }
+        if other.diagram != base.diagram { result.diagram = other.diagram }
+        if other.showNotes != base.showNotes { result.showNotes = other.showNotes }
+        if other.notesInBox != base.notesInBox { result.notesInBox = other.notesInBox }
+        if other.textSize != base.textSize { result.textSize = other.textSize }
+        if other.notesSize != base.notesSize { result.notesSize = other.notesSize }
+        if other.origin != base.origin { result.origin = other.origin }
+        if other.width != base.width { result.width = other.width }
+        if other.rotation != base.rotation { result.rotation = other.rotation }
+        if other.layerOrder != base.layerOrder { result.layerOrder = other.layerOrder }
+        if other.slot != base.slot { result.slot = other.slot; result.slotFrameAspect = other.slotFrameAspect }
+        result.version = max(ours.version, theirs.version) + 1
+        return result
+    }
+
     static func slide(base: Slide, ours: Slide, theirs: Slide) -> Slide {
         var r = theirs
         pick(\Slide.text, base: base, ours: ours, into: &r)
@@ -193,8 +233,17 @@ enum Merge {
         r.textBoxes = list(base: base.textBoxes, ours: ours.textBoxes, theirs: theirs.textBoxes)
         r.images = list(base: base.images, ours: ours.images, theirs: theirs.images)
         // Comparer des géométries canoniques : ne pas confondre une ancienne position avec une édition.
-        r.photos = list(base: base.aligningLecturePhotos().photos, ours: ours.aligningLecturePhotos().photos,
-                        theirs: theirs.aligningLecturePhotos().photos)
+        let basePhotos = base.aligningLecturePhotos().photos, ownPhotos = ours.aligningLecturePhotos().photos
+        let otherPhotos = theirs.aligningLecturePhotos().photos
+        r.photos = list(base: basePhotos, ours: ownPhotos, theirs: otherPhotos)
+        for i in r.photos.indices {
+            let id = r.photos[i].id
+            guard let b = basePhotos.first(where: { $0.id == id }),
+                  let o = ownPhotos.first(where: { $0.id == id }),
+                  let t = otherPhotos.first(where: { $0.id == id }),
+                  o.mediaID != b.mediaID || t.mediaID != b.mediaID else { continue }
+            r.photos[i] = coursePhoto(base: b, ours: o, theirs: t)
+        }
         r.blocks = list(base: base.blocks, ours: ours.blocks, theirs: theirs.blocks)
         return r.aligningLecturePhotos()
     }

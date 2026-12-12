@@ -36,7 +36,7 @@ extension LibraryStore {
             }
             files += slide.blocks.filter { $0.kind == .image }.map { p.blockImage(doc.id, $0.id) }
             files += slide.images.map { p.pageImage(doc.id, $0.id) }
-            files += slide.photos.flatMap { [p.photoCropped(doc.id, $0.id), p.photoOriginal(doc.id, $0.id)] }
+            files += slide.photos.flatMap { p.photoFiles(doc.id, $0) }
             return files
         }.map(\.lastPathComponent))
         return try await Task.detached(priority: .utility) {
@@ -55,7 +55,8 @@ extension LibraryStore {
                 }
             }
             guard required.isSubset(of: Set(files.keys)) else { throw CocoaError(.fileReadNoSuchFile) }
-            return try JSONEncoder().encode(NotebookArchive(version: 2, document: doc, files: files))
+            let version = doc.slides.contains { $0.photos.contains { $0.captureMediaID != nil || $0.captureMediaHistory?.isEmpty == false } } ? 3 : 2
+            return try JSONEncoder().encode(NotebookArchive(version: version, document: doc, files: files))
         }.value
     }
 

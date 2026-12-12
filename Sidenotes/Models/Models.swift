@@ -146,6 +146,15 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var enhance = true
     var version = 0
     var captureWarning: String? = nil  // photo de cours à vérifier ; anciens fichiers compatibles
+    // UUID du cadre stable ; chaque révision photo a ses propres fichiers.
+    var captureMediaID: UUID? = nil
+    var captureMediaHistory: [UUID]? = nil
+    var mediaID: UUID { captureMediaID ?? id }
+    var retainedMediaIDs: [UUID] {
+        var seen = Set<UUID>()
+        return ([id] + (captureMediaHistory ?? []) + [mediaID]).filter { seen.insert($0).inserted }
+    }
+    mutating func clearCaptureRevision() { captureMediaID = nil; captureMediaHistory = nil }
     var notes: [SideNote] = []          // notes en marge générées par l'IA
     var aiTranscription: String?        // lecture fidèle de l'image par IA, distincte de l'OCR et du texte édité
     var showNotes = true

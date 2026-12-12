@@ -27,6 +27,14 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 ---
 
+## Mode cours : capture intelligente (candidat RG-147)
+
+- Une analyse par seconde distingue les changements de couleur, de texte et de structure. Une surveillance légère supplémentaire n'est active que pour améliorer une diapo incomplète.
+- Le secours est conservé même si quelqu’un masque l’écran. Un meilleur cliché peut remplacer le média de la même diapo, sans changer son cadre ni écraser ses notes ; les originaux précédents sont conservés. Si le rapprochement est incertain, les vues restent séparées.
+- Le recadrage est calculé sur la photo réelle. L'exposition Auto apprend empiriquement quelles poses réduisent les bandes ; aucune garantie universelle contre le scintillement.
+- Mets les deux appareils à jour avant d'éditer un carnet contenant des révisions de diapo. Les versions antérieures protègent ces carnets en lecture seule. Sans révisions, les carnets gardent leur format précédent.
+- Candidat à valider sur iPhone/iPad ; la qualité et l'autonomie ne sont pas encore mesurées.
+
 ## ⚡ En 30 secondes
 
 | Tu veux… | Tu fais… |

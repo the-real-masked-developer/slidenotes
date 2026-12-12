@@ -75,16 +75,18 @@ extension NotebookEditorModel {
     /// Après un nouveau rognage : nouvelle image, nouvelles proportions, texte relu si l'utilisateur ne l'avait pas modifié.
     func applyRecrop(_ id: UUID, from review: ReviewModel) {
         guard !inkReadBlocked, !store.newerFormat.contains(docID),
-              photo(id) != nil, let cropped = review.cropped else { return }
+              let current = photo(id), let cropped = review.cropped else { return }
         do {
             try SyncIO.writeMedia(cropped.jpegData(compressionQuality: 0.88),
-                                  to: store.paths.photoCropped(docID, id))
+                                  to: store.paths.photoCropped(docID, current.mediaID))
         } catch {
             toast = "Rognage non enregistré : la photo précédente est conservée."
             return
         }
         updatePhoto(id) { p in
             p.quad = review.quad
+            // Une correction manuelle ne doit plus être écrasée par une prise automatique.
+            p.captureWarning = nil
             p.enhance = review.enhance
             p.aspect = cropped.size.width / max(cropped.size.height, 1)
             p.version += 1

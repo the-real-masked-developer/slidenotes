@@ -26,12 +26,13 @@ final class DirectCaptureService {
     private(set) var destination: DirectCaptureTarget?
     private(set) var offeredDestination: DirectCaptureTarget?
     private(set) var connected = false
+    private(set) var supportsCourseRevisions = false
     private(set) var status = "Prêt"
     private(set) var pendingCount = 0
     private(set) var deliveredCount = 0
     private(set) var captureError: String?
     private(set) var hasUnsavedCapture = false
-    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, id: UUID, data: Data, autoCrop: Bool, chosen: Quad?, warning: String?)?
+    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, id: UUID, data: Data, autoCrop: Bool, chosen: Quad?, warning: String?, revision: CourseCaptureRevision?)?
     @ObservationIgnored private var pairAnswer: Bool?
     @ObservationIgnored private var destinationAnswer: Bool?
     @ObservationIgnored private var browser: NWBrowser?
@@ -296,7 +297,7 @@ final class DirectCaptureService {
         reconnect?.cancel(); reconnect = nil
         task?.cancel(); task = nil
         channel?.close(); channel = nil
-        connected = false; pairing = nil; offeredDestination = nil
+        connected = false; supportsCourseRevisions = false; pairing = nil; offeredDestination = nil
         pairAnswer = nil; destinationAnswer = nil
     }
     private func stopCandidate() {
@@ -387,16 +388,16 @@ final class DirectCaptureService {
     /// Ne confirme la capture qu'après écriture de la file locale.
     @discardableResult
     func enqueue(_ data: Data, autoCrop: Bool, id: UUID = UUID(), chosen: Quad? = nil,
-                 warning: String? = nil) -> Bool {
+                 warning: String? = nil, revision: CourseCaptureRevision? = nil) -> Bool {
         guard unsaved == nil, let target = destination else { captureError = "Choisis un carnet de destination ou réessaie la photo en attente."; return false }
-        unsaved = (target, id, data, autoCrop, chosen, warning); hasUnsavedCapture = true
+        unsaved = (target, id, data, autoCrop, chosen, warning, revision); hasUnsavedCapture = true
         return retryUnsavedCapture()
     }
     @discardableResult
     func retryUnsavedCapture() -> Bool {
         guard let item = unsaved else { return true }
         do {
-            let photo = try DirectCapturePhoto(id: item.id, notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data, chosen: item.chosen, captureWarning: item.warning)
+            let photo = try DirectCapturePhoto(id: item.id, notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data, chosen: item.chosen, captureWarning: item.warning, revision: item.revision)
             try outbox.append(photo, to: item.target)
             unsaved = nil; hasUnsavedCapture = false; captureError = nil
             refreshCount()
@@ -454,6 +455,7 @@ final class DirectCaptureService {
             try await confirmTarget(target, ch: ch, run: run)
             try ensure(ch, run: run)
             retry = true
+            supportsCourseRevisions = response.courseRevisions == true
             connected = true; status = "Connecté directement"
             while true {
                 try ensure(ch, run: run)
@@ -462,6 +464,11 @@ final class DirectCaptureService {
                     let queue = outbox
                     let photo = try await StorageIOWorker.perform { try queue.read(file, target: target) }
                     try ensure(ch, run: run)
+                    if photo.revision != nil && response.courseRevisions != true {
+                        status = "Révision conservée · mets l’iPad à jour"
+                        try await Task.sleep(for: .seconds(3))
+                        continue
+                    }
                     try await ch.send(DirectCaptureMessage(kind: "photo", photo: photo))
                     let ack = try await ch.receive(DirectCaptureMessage.self)
                     try ensure(ch, run: run)
@@ -469,7 +476,7 @@ final class DirectCaptureService {
                     if ack.accepted == true {
                         try await StorageIOWorker.perform { try queue.acknowledge(file, id: photo.id, target: target) }
                         try ensure(ch, run: run)
-                        deliveredCount += 1; refreshCount(); status = "Connecté directement"
+                        if photo.revision == nil { deliveredCount += 1 }; refreshCount(); status = "Connecté directement"
                     } else {
                         status = "Photo conservée · iPad occupé ou enregistrement en attente"
                         try await Task.sleep(for: .seconds(3))
@@ -573,7 +580,7 @@ final class DirectCaptureService {
                 _ = Keychain.setData(nil, for: keyName(old))
             }
             UserDefaults.standard.set(hello.device.uuidString, forKey: "capture.direct.lastSender")
-            try await ch.send(DirectCaptureMessage(kind: "ready", target: target))
+            try await ch.send(DirectCaptureMessage(kind: "ready", target: target, courseRevisions: true))
             connected = true; status = "iPhone connecté"
             while true {
                 try ensure(ch, run: run)
@@ -605,7 +612,7 @@ final class DirectCaptureService {
                     if ok {
                         try await StorageIOWorker.perform { try ledger.record(photo, sender: hello.device) }
                         try ensure(ch, run: run)
-                        deliveredCount += 1
+                        if photo.revision == nil { deliveredCount += 1 }
                     }
                 }
                 try ensure(ch, run: run)

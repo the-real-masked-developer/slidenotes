@@ -101,11 +101,13 @@ struct PhotoTextSheet: View {
     }
 
     private func reread() {
-        let url = model.store.paths.photoCropped(model.docID, photoID)
+        guard let source = photo else { return }
+        let url = model.store.paths.photoCropped(model.docID, source.mediaID)
         reading = true
         Task {
             if let cg = UIImage(contentsOfFile: url.path)?.cgImage {
                 let t = await TextRecognizer.recognize(cg)
+                guard model.photo(photoID)?.mediaID == source.mediaID else { reading = false; return }
                 text = t
                 model.updatePhoto(photoID) { $0.ocrText = t }
             }

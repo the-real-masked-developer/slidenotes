@@ -17,13 +17,17 @@ struct LibraryPaths: Sendable {
     func photoCropped(_ d: UUID, _ p: UUID) -> URL { folder(d).appendingPathComponent("\(p.uuidString)-photo.jpg") }
     func pdfPage(_ d: UUID, _ s: UUID) -> URL { folder(d).appendingPathComponent("\(s.uuidString)-page.pdf") }
 
+    func photoFiles(_ d: UUID, _ photo: SlidePhoto) -> [URL] {
+        photo.retainedMediaIDs.flatMap { [photoOriginal(d, $0), photoCropped(d, $0)] }
+    }
+
     /// Tous les fichiers d'une page, indexés par leur nom.
     func files(_ d: UUID, _ slide: Slide) -> [String: URL] {
         var urls = [original(d, slide.id), cropped(d, slide.id), drawing(d, slide.id)]
         if slide.isPDF { urls.append(pdfPage(d, slide.id)) }
         urls += slide.blocks.filter { $0.kind == .image }.map { blockImage(d, $0.id) }
         urls += slide.images.map { pageImage(d, $0.id) }
-        urls += slide.photos.flatMap { [photoOriginal(d, $0.id), photoCropped(d, $0.id)] }
+        urls += slide.photos.flatMap { photoFiles(d, $0) }
         return Dictionary(urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -37,7 +41,7 @@ struct LibraryPaths: Sendable {
         var imageFiles: [UUID: UIImage] = [:]
         for img in slide.images { imageFiles[img.id] = load(pageImage(doc.id, img.id)) }
         var photoFiles: [UUID: UIImage] = [:]
-        for ph in slide.photos { photoFiles[ph.id] = load(photoCropped(doc.id, ph.id)) }
+        for ph in slide.photos { photoFiles[ph.id] = load(photoCropped(doc.id, ph.mediaID)) }
         var c = PageContent(cropped: slide.hasPhoto ? load(cropped(doc.id, slide.id)) : nil,
                            text: slide.text, blocks: slide.blocks, blockImages: blockImages,
                            paper: paper.style, tone: paper.tone,

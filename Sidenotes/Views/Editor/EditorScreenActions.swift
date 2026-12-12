@@ -51,9 +51,9 @@ extension EditorScreen {
             let paths = store.paths
             let isCrop: Bool = { if case .crop = req { return true } else { return false } }()
             Task {
-                guard let review = await ReviewModel.fromPhoto(p, originalURL: paths.photoOriginal(model.docID, id),
-                                                               croppedURL: paths.photoCropped(model.docID, id)) else { return }
-                let edit = PhotoEdit(photoID: id, review: review)
+                guard let review = await ReviewModel.fromPhoto(p, originalURL: paths.photoOriginal(model.docID, p.mediaID),
+                                                               croppedURL: paths.photoCropped(model.docID, p.mediaID)) else { return }
+                let edit = PhotoEdit(photoID: id, mediaID: p.mediaID, review: review)
                 if isCrop { lastEdit = edit; photoEdit = edit } else { lastAI = edit; photoAI = edit }
             }
         }
@@ -63,7 +63,11 @@ extension EditorScreen {
     func finishCrop() {
         guard let edit = lastEdit else { return }
         lastEdit = nil
-        let original = model.photo(edit.photoID)?.quad
+        guard let current = model.photo(edit.photoID), current.mediaID == edit.mediaID else {
+            model.toast = "La photo a été améliorée entre-temps. Rouvre le recadrage."
+            return
+        }
+        let original = current.quad
         if edit.review.cropConfirmed, edit.review.quad != original, !edit.review.isProcessing {
             model.applyRecrop(edit.photoID, from: edit.review)
         }

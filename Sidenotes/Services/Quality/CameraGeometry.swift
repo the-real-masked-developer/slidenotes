@@ -83,7 +83,10 @@ enum CourseExposure {
                      minISO: Double, maxISO: Double, frequency: Int) -> Plan? {
         guard [seconds, iso, minDuration, maxDuration, minISO, maxISO].allSatisfy({ $0.isFinite && $0 > 0 }),
               minDuration <= maxDuration, minISO <= maxISO else { return nil }
-        let divisors: [Double] = frequency == 50 ? [50, 25] : frequency == 60 ? [60, 30] : [60, 50, 30, 25]
+        let divisors: [Double]
+        if [50, 60, 75, 90, 100, 120, 144, 165, 240].contains(frequency) {
+            divisors = [Double(frequency), Double(frequency) / 2, Double(frequency) / 3].filter { $0 >= 25 }
+        } else { divisors = [60, 50, 30, 25] }
         let candidates = divisors.compactMap { hz -> Plan? in
             let duration = 1 / hz
             let adjustedISO = iso * seconds / duration
@@ -96,6 +99,85 @@ enum CourseExposure {
             abs(log($0.duration / seconds)) + ($0.duration > 0.021 ? 0.35 : 0)
                 < abs(log($1.duration / seconds)) + ($1.duration > 0.021 ? 0.35 : 0)
         }
+    }
+}
+
+/// Apprentissage empirique du réglage qui produit le moins de bandes sur
+/// les vrais clichés. Les fréquences sont des candidats d'exposition, pas une
+/// mesure du PWM. Aucun balayage continu du capteur.
+struct CourseExposureProfile: Sendable {
+    private var scores: [Int: Double] = [:]
+    private var counts: [Int: Int] = [:]
+    private var last: Int?
+    private var lastWasBad = false
+    private static let candidates = [60, 50, 120, 100, 144, 90, 75, 165, 240]
+
+    mutating func reset() { scores.removeAll(); counts.removeAll(); last = nil; lastWasBad = false }
+
+    mutating func select(retry: Bool) -> Int {
+        let best = Self.candidates.filter { scores[$0] != nil }.min {
+            let a = scores[$0] ?? 100, b = scores[$1] ?? 100
+            return a == b ? (counts[$0] ?? 0) > (counts[$1] ?? 0) : a < b
+        }
+        let choice: Int
+        if let best, (scores[best] ?? 100) < 3, !(retry && lastWasBad) { choice = best }
+        else if retry, let next = Self.candidates.first(where: { counts[$0] == nil && $0 != last }) { choice = next }
+        else { choice = best ?? 60 }
+        last = choice
+        return choice
+    }
+
+    mutating func record(frequency: Int, stripes: Int, reliable: Bool) {
+        guard reliable, Self.candidates.contains(frequency) else { return }
+        let value = Double(min(20, max(0, stripes)))
+        lastWasBad = value >= 3
+        scores[frequency] = scores[frequency].map { $0 * 0.6 + value * 0.4 } ?? value
+        counts[frequency, default: 0] += 1
+    }
+}
+
+/// Comparaison couleur indépendante de la luminance, avec tolérance aux petits
+/// décalages de balance des blancs. Les grands changements de teinte uniforme
+/// restent volontairement détectables. Deux plans chromatiques sont facultatifs.
+enum CourseColorEvidence {
+    static func differs(_ a: [UInt8], _ b: [UInt8], maskA: [UInt8]? = nil, maskB: [UInt8]? = nil) -> Bool {
+        let n = SlideChange.count
+        guard SlideChange.hasColor(a), SlideChange.hasColor(b),
+              maskA.map({ $0.count == n }) ?? true, maskB.map({ $0.count == n }) ?? true else { return false }
+        let w = SlideChange.width, h = SlideChange.height
+        // Échantillonnage sous-pixel et translation d'une cellule : même stratégie
+        // que pour la luminance. Estimer seulement une faible dérive globale.
+        for dy in [0, -1, 1] {
+            for dx in [0, -1, 1] {
+                var deltasU = [Int](), deltasV = [Int]()
+                for y in 1..<(h - 1) {
+                    for x in 1..<(w - 1) {
+                        let i = y * w + x, j = (y + dy) * w + x + dx
+                        if maskA?[i] == 1 || maskB?[j] == 1 { continue }
+                        deltasU.append(Int(a[n + i]) - Int(b[n + j]))
+                        deltasV.append(Int(a[n * 2 + i]) - Int(b[n * 2 + j]))
+                    }
+                }
+                guard deltasU.count >= n / 2 else { continue }
+                let u = max(-8, min(8, deltasU.sorted()[deltasU.count / 2]))
+                let v = max(-8, min(8, deltasV.sorted()[deltasV.count / 2]))
+                var tiles = [Int](repeating: 0, count: ((w + 7) / 8) * ((h + 7) / 8))
+                for y in 1..<(h - 1) {
+                    for x in 1..<(w - 1) {
+                        let i = y * w + x, j = (y + dy) * w + x + dx
+                        if maskA?[i] == 1 || maskB?[j] == 1 { continue }
+                        let du = Int(a[n+i]) - Int(b[n+j]) - u
+                        let dv = Int(a[2*n+i]) - Int(b[2*n+j]) - v
+                        if du * du + dv * dv >= 18 * 18 {
+                            tiles[(y / 8) * ((w + 7) / 8) + x / 8] += 1
+                        }
+                    }
+                }
+                let meaningful = tiles.filter { $0 >= 5 }
+                if meaningful.reduce(0, +) < 20 || (meaningful.count < 2 && !meaningful.contains { $0 >= 24 }) { return false }
+            }
+        }
+        return true
     }
 }
 
@@ -284,20 +366,132 @@ struct CoursePhotoMetrics: Sendable {
     }
 }
 
+/// Détails sous-cellulaires : le même échantillonnage vidéo produit une
+/// grille 192 × 128 sans nouveaux accès capteur. Comparer les contrastes locaux
+/// plutôt que la luminance absolue pour ne pas déclencher sur une bande uniforme.
+enum CourseDetailEvidence {
+    static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard SlideChange.hasDetail(a), SlideChange.hasDetail(b) else { return false }
+        let w = SlideChange.width * 2, h = SlideChange.height * 2
+        let n = SlideChange.count
+        func highPass(_ value: [UInt8]) -> [Int] {
+            let start = value.count - n * 4
+            var result = [Int](repeating: 0, count: w*h)
+            for y in 0..<h { for x in 0..<w {
+                let i = y*w+x
+                result[i] = Int(value[start+i]) - Int(value[(y/2)*SlideChange.width+x/2])
+            } }
+            return result
+        }
+        let lhs = highPass(a), rhs = highPass(b)
+        let offsets = [0, -2, 2, -1, 1]
+        let tile = 12, cols = (w+tile-1)/tile
+        for dy in offsets { for dx in offsets {
+            var regions = [Int](repeating: 0, count: cols*((h+tile-1)/tile))
+            for y in 2..<(h-2) { for x in 2..<(w-2) {
+                let v = lhs[y*w+x], u = rhs[(y+dy)*w+x+dx]
+                if max(abs(v),abs(u)) >= 15 && abs(v-u) >= 20 {
+                    regions[(y/tile)*cols+x/tile] += 1
+                }
+            } }
+            let meaningful = regions.filter { $0 >= 4 }
+            if meaningful.reduce(0,+) < 28 || (meaningful.count < 2 && !meaningful.contains { $0 >= 32 }) { return false }
+        } }
+        return true
+    }
+}
+
+/// Sonde légère de visibilité (24 × 16). Ce signal déclenche seulement
+/// une tentative opportuniste ; il ne valide jamais un changement de diapo.
+enum CourseVisibilityProbe {
+    static let width = 24, height = 16
+    static let count = width * height
+    static func significant(_ reference: [UInt8], _ next: [UInt8]) -> Bool {
+        guard reference.count == count, next.count == count else { return false }
+        let deltas = zip(reference, next).map { Int($1) - Int($0) }
+        let offset = deltas.sorted()[count / 2]
+        var regions = Set<Int>(), changed = 0
+        for i in deltas.indices where abs(deltas[i] - offset) >= 24 {
+            changed += 1
+            regions.insert((i / width / 4) * 6 + (i % width / 4))
+        }
+        return changed >= 20 && regions.count >= 2
+    }
+}
+
+/// Lignes OCR comparables dans les régions non masquées. Conserver les chiffres,
+/// signes et unités (un seul caractère peut changer le sens d'une diapo).
+enum CourseTextEvidence {
+    struct Line: Sendable {
+        let text: String
+        let box: CGRect
+    }
+    static func visible(_ box: CGRect, mask: [UInt8]) -> Bool {
+        guard mask.count == SlideChange.count, !box.isEmpty, box.minX >= 0, box.minY >= 0, box.maxX <= 1, box.maxY <= 1 else { return false }
+        let w = SlideChange.width, h = SlideChange.height
+        let x0 = max(0, Int(box.minX * CGFloat(w))), x1 = min(w-1, Int(box.maxX * CGFloat(w)))
+        let y0 = max(0, Int(box.minY * CGFloat(h))), y1 = min(h-1, Int(box.maxY * CGFloat(h)))
+        guard x0 <= x1, y0 <= y1 else { return false }
+        for y in y0...y1 { for x in x0...x1 where mask[y*w+x] != 0 { return false } }
+        return true
+    }
+    static func normalized(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    static func conflicts(_ a: [Line], _ b: [Line]) -> Bool {
+        for x in a {
+            guard let y = b.max(by: { overlap(x.box, $0.box) < overlap(x.box, $1.box) }), overlap(x.box, y.box) >= 0.65 else { continue }
+            let lhs = normalized(x.text), rhs = normalized(y.text)
+            if !lhs.isEmpty && !rhs.isEmpty && lhs != rhs { return true }
+        }
+        return false
+    }
+    static func corroborates(_ a: [Line], _ b: [Line]) -> Bool {
+        a.contains { x in
+            normalized(x.text).count >= 4 && b.contains { y in
+                overlap(x.box, y.box) >= 0.5 && normalized(x.text) == normalized(y.text)
+            }
+        }
+    }
+    private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let r = a.intersection(b)
+        guard !r.isNull else { return 0 }
+        let area = r.width*r.height
+        return area / max(0.000001, a.width*a.height+b.width*b.height-area)
+    }
+}
+
 /// Comparaison uniquement sur les pixels communs visibles. En cas d'incertitude,
 /// ne pas fusionner deux diapos : préférer une sauvegarde supplémentaire.
 enum CoursePhotoIdentity {
     static func same(_ a: [UInt8], maskA: [UInt8], _ b: [UInt8], maskB: [UInt8]) -> Bool {
         let n = SlideChange.count
-        guard a.count == n, b.count == n, maskA.count == n, maskB.count == n else { return false }
-        var x = a, y = b, common = 0
+        guard SlideChange.valid(a), SlideChange.valid(b), maskA.count == n, maskB.count == n else { return false }
+        if CourseColorEvidence.differs(a, b, maskA: maskA, maskB: maskB) { return false }
+        var x = Array(a.prefix(n)), y = Array(b.prefix(n)), common = 0
         for i in 0..<n {
             if maskA[i] != 0 || maskB[i] != 0 {
                 x[i] = 128; y[i] = 128
             } else { common += 1 }
         }
         guard common * 100 >= n * 65 else { return false }
-        return !SlideChange.differs(x, y)
+        return !SlideChange.luminanceDiffers(x, y)
+    }
+
+    /// Preuve positive d'un contenu partagé, pas seulement absence de différence
+    /// sur un fond uniforme. Utilisée avant déduplication et remplacement.
+    static func hasSharedStructure(_ a: [UInt8], maskA: [UInt8], _ b: [UInt8], maskB: [UInt8]) -> Bool {
+        let n = SlideChange.count, w = SlideChange.width, h = SlideChange.height
+        guard SlideChange.valid(a), SlideChange.valid(b), maskA.count == n, maskB.count == n else { return false }
+        var edges = 0
+        for y in 1..<(h-1) { for x in 1..<(w-1) {
+            let i = y*w+x, j = i+1, k = i+w
+            if maskA[i] != 0 || maskB[i] != 0 || maskA[j] != 0 || maskB[j] != 0 || maskA[k] != 0 || maskB[k] != 0 { continue }
+            let aa = max(abs(Int(a[i])-Int(a[j])), abs(Int(a[i])-Int(a[k])))
+            let bb = max(abs(Int(b[i])-Int(b[j])), abs(Int(b[i])-Int(b[k])))
+            if aa >= 22 && bb >= 22 { edges += 1 }
+        } }
+        return edges >= 24
     }
 
     /// Une vue nouvelle ne doit pas masquer une région précédemment visible.
@@ -324,6 +518,16 @@ enum SlideChange {
     static let analysisInterval: TimeInterval = 1
 
     static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard valid(a), valid(b) else { return a != b }
+        if luminanceDiffers(Array(a.prefix(count)), Array(b.prefix(count))) { return true }
+        return CourseColorEvidence.differs(a, b) || CourseDetailEvidence.differs(a, b)
+    }
+
+    static func valid(_ value: [UInt8]) -> Bool { [count, count*3, count*5, count*7].contains(value.count) }
+    static func hasColor(_ value: [UInt8]) -> Bool { value.count == count*3 || value.count == count*7 }
+    static func hasDetail(_ value: [UInt8]) -> Bool { value.count == count*5 || value.count == count*7 }
+
+    static func luminanceDiffers(_ a: [UInt8], _ b: [UInt8]) -> Bool {
         guard a.count == count, b.count == count else { return a != b }
         // Un petit déplacement du contour ne doit pas transformer les lettres en changement de page.
         // On garde le meilleur alignement parmi les translations d'une cellule.
@@ -411,7 +615,7 @@ enum SlideChange {
         mutating func reset() { candidate = nil }
 
         mutating func observe(_ current: [UInt8]?, lastShot: [UInt8]?) -> Bool {
-            guard let current, current.count == SlideChange.count,
+            guard let current, SlideChange.valid(current),
                   lastShot.map({ SlideChange.differs($0, current) }) ?? true else {
                 reset()
                 return false

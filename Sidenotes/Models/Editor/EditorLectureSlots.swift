@@ -133,7 +133,7 @@ extension NotebookEditorModel {
         }
         let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
         var photo = SlidePhoto(id: id, origin: .zero, width: 100, aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
-        photo.captureWarning = directPhoto?.captureWarning ?? captureWarning
+        photo.captureWarning = directPhoto?.revision != nil ? "Vue complémentaire : révision non appliquée au cadre initial." : (directPhoto?.captureWarning ?? captureWarning)
         if let warning = photo.captureWarning { toast = warning }
         fitPhoto(&photo, slot: reserved.slot, page: reserved.page)
         releaseSlot(reserved.slot, on: reserved.page)
@@ -189,6 +189,15 @@ extension NotebookEditorModel {
     /// entre écriture et ACK ne peut pas créer un deuxième cadre.
     func receiveDirectLecturePhoto(_ photo: DirectCapturePhoto) async -> Bool {
         guard photo.notebook == docID, await waitForDirectCaptureIdle() else { return false }
+        if let revision = photo.revision {
+            let result = await applyCourseMediaRevision(data: photo.data, packetID: photo.id, revision: revision,
+                                                        chosen: photo.chosen, warning: photo.captureWarning,
+                                                        autoCrop: photo.autoCrop, remote: true)
+            if result == .applied { return true }
+            if result == .retry { return false }
+            // Identité/recadrage incertains ou modification manuelle : garder
+            // le nouveau cliché séparé plutôt que détruire une information.
+        }
         if document?.slides.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) == true ||
             pageIDs.contains(where: { pagePhotos[$0]?.contains(where: { $0.id == photo.id }) == true }) {
             // Refuser une collision d'UUID avec un original différent.

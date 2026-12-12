@@ -3,6 +3,7 @@ import UIKit
 import Vision
 import CoreVideo
 import CoreGraphics
+import ImageIO
 
 /// Aucun traitement continu lourd : analyse de la photo originale seulement.
 struct CoursePhotoAssessment: Sendable {
@@ -10,30 +11,88 @@ struct CoursePhotoAssessment: Sendable {
     let signature: [UInt8]
     let mask: [UInt8]?
     let metrics: CoursePhotoMetrics
+    let text: [CourseTextEvidence.Line]
+    let exposureSeconds: Double?
 
     func same(as other: Self) -> Bool {
         guard quad != nil, other.quad != nil, let mask, let otherMask = other.mask else { return false }
+        guard !CourseTextEvidence.conflicts(text, other.text),
+              CourseTextEvidence.corroborates(text, other.text) ||
+                CoursePhotoIdentity.hasSharedStructure(signature, maskA: mask, other.signature, maskB: otherMask) else { return false }
         return CoursePhotoIdentity.same(signature, maskA: mask, other.signature, maskB: otherMask)
     }
 }
 
 enum CoursePhotoEvaluator {
-    static func assess(_ data: Data) -> CoursePhotoAssessment? {
-        guard let original = ImageProcessor.uprightImage(from: data) else { return nil }
+    static func assess(_ data: Data, fixedQuad: Quad? = nil) -> CoursePhotoAssessment? {
+        guard !data.isEmpty, data.count <= DirectCapturePhoto.maximumBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
+              width.doubleValue > 0, height.doubleValue > 0,
+              width.doubleValue <= 12000, height.doubleValue <= 12000,
+              width.doubleValue * height.doubleValue <= 64_000_000,
+              fixedQuad.map({ CropHandleGeometry.valid($0.points) }) ?? true,
+              let original = ImageProcessor.uprightImage(from: data) else { return nil }
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let exposure = (exif?[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue
         // La recherche approfondie refuse les contours ambigus ; conserver le plein cadre.
-        let quad = QuadDetector.detect(in: original, thorough: true)
+        let quad = fixedQuad ?? QuadDetector.detect(in: original, thorough: true)
         let selected = quad ?? .full
-        guard let cropped = ImageProcessor.crop(original, quad: selected, enhance: false, maxDimension: 640)?.cgImage,
-              let gray = raster(cropped, width: cropped.width, height: cropped.height),
-              let signature = raster(cropped, width: SlideChange.width, height: SlideChange.height) else { return nil }
-        let mask = personMask(cropped)
+        guard let cropped = ImageProcessor.crop(original, quad: selected, enhance: false, maxDimension: 1600)?.cgImage,
+              let preview = ImageProcessor.crop(cropped, quad: .full, enhance: false, maxDimension: 640)?.cgImage,
+              let gray = raster(preview, width: preview.width, height: preview.height),
+              let signature = colorSignature(preview) else { return nil }
+        let mask = personMask(preview)
         let top = hypot((selected.topRight.x - selected.topLeft.x) * CGFloat(original.width),
                         (selected.topRight.y - selected.topLeft.y) * CGFloat(original.height))
         let bottom = hypot((selected.bottomRight.x - selected.bottomLeft.x) * CGFloat(original.width),
                            (selected.bottomRight.y - selected.bottomLeft.y) * CGFloat(original.height))
-        let metrics = CoursePhotoMetrics.measure(gray, width: cropped.width, height: cropped.height,
+        let metrics = CoursePhotoMetrics.measure(gray, width: preview.width, height: preview.height,
                                                   mask: mask, sourceWidth: Int(min(top, bottom)), hasCrop: quad != nil)
-        return .init(quad: quad, signature: signature, mask: mask, metrics: metrics)
+        return .init(quad: quad, signature: signature, mask: mask, metrics: metrics,
+                     text: textEvidence(cropped, mask: mask), exposureSeconds: exposure)
+    }
+
+    private static func colorSignature(_ cg: CGImage) -> [UInt8]? {
+        let w = SlideChange.width, h = SlideChange.height, n = SlideChange.count
+        var rgba = [UInt8](repeating: 0, count: n * 4)
+        let ok = rgba.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h)); return true
+        }
+        guard ok else { return nil }
+        var result = [UInt8](repeating: 0, count: n * 3)
+        for i in 0..<n {
+            let red = Double(rgba[i*4]), green = Double(rgba[i*4+1]), blue = Double(rgba[i*4+2])
+            let y = 0.299 * red + 0.587 * green + 0.114 * blue
+            func byte(_ value: Double) -> UInt8 { UInt8(max(0, min(255, Int(value.rounded())))) }
+            result[i] = byte(y); result[n+i] = byte(128 + (blue-y)*0.564); result[2*n+i] = byte(128 + (red-y)*0.713)
+        }
+        return result
+    }
+
+    // OCR local uniquement sur un vrai cliché ; une divergence de lignes lisibles
+    // protège les diapos au thème identique. Ne jamais utiliser un résultat OCR
+    // absent ou incertain comme preuve d'identité.
+    private static func textEvidence(_ cg: CGImage, mask: [UInt8]?) -> [CourseTextEvidence.Line] {
+        guard let mask else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
+        do { try handler.perform([request]) } catch { return [] }
+        return (request.results ?? []).prefix(100).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.75 else { return nil }
+            let b = observation.boundingBox
+            let box = CGRect(x: b.minX, y: 1-b.maxY, width: b.width, height: b.height)
+            guard CourseTextEvidence.visible(box, mask: mask) else { return nil }
+            return CourseTextEvidence.Line(text: candidate.string, box: box)
+        }
     }
 
     private static func raster(_ cg: CGImage, width: Int, height: Int) -> [UInt8]? {
@@ -95,6 +154,7 @@ struct CourseCaptureDraft: Codable, Sendable {
     let data: Data
     let autoCrop: Bool
     var chosen: Quad? = nil
+    var revision: CourseCaptureRevision? = nil
     var warning: String? = "Qualité non vérifiée : cliché de secours."
 }
 
@@ -113,7 +173,8 @@ struct CourseDraftStore: Equatable, Sendable {
     }
     private func url(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".draft") }
     func save(_ draft: CourseCaptureDraft) throws {
-        guard !draft.data.isEmpty, draft.data.count <= DirectCapturePhoto.maximumBytes else { throw DirectCaptureError.invalid }
+        guard !draft.data.isEmpty, draft.data.count <= DirectCapturePhoto.maximumBytes,
+              draft.revision.map({ $0.valid(packetID: draft.id) }) ?? true else { throw DirectCaptureError.invalid }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: url(draft.id).path) {
             let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
@@ -141,7 +202,8 @@ struct CourseDraftStore: Equatable, Sendable {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0, size <= DirectCapturePhoto.maximumBytes + 65536 else { throw DirectCaptureError.invalid }
         let draft = try PropertyListDecoder().decode(CourseCaptureDraft.self, from: Data(contentsOf: file))
-        guard draft.id == id, !draft.data.isEmpty else { throw DirectCaptureError.invalid }
+        guard draft.id == id, !draft.data.isEmpty, draft.data.count <= DirectCapturePhoto.maximumBytes,
+              draft.revision.map({ $0.valid(packetID: draft.id) }) ?? true else { throw DirectCaptureError.invalid }
         return draft
     }
     func remove(_ id: UUID) throws {

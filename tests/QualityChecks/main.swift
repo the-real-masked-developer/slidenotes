@@ -306,6 +306,44 @@ require(CoursePhotoIdentity.retainsCoverage(old: courseMask, new: courseCleanMas
 require(CoursePhotoIdentity.retryDelay(attempts: 1) == 3 && CoursePhotoIdentity.retryDelay(attempts: 4) == nil,
         "reprises temporisées et bornées")
 
+// RG-147 : chrominance, OCR conservateur et apprentissage anti-bandes.
+var courseColorA = [UInt8](repeating: 170, count: SlideChange.count) + [UInt8](repeating: 128, count: SlideChange.count*2)
+var courseColorB = courseColorA
+for y in 12..<25 { for x in 20..<35 { courseColorB[SlideChange.count + y*SlideChange.width+x] = 180 } }
+require(SlideChange.differs(courseColorA, courseColorB), "changement uniquement chromatique")
+require(!SlideChange.differs(courseColorA, courseColorA), "empreinte couleur identique")
+for i in SlideChange.count..<(SlideChange.count*3) { courseColorA[i] = 132 }
+require(!SlideChange.differs(courseColorA, [UInt8](repeating: 170, count: SlideChange.count) + [UInt8](repeating: 128, count: SlideChange.count*2)), "petite dérive de balance des blancs")
+let textBoxRG147 = CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.06)
+require(CourseTextEvidence.conflicts([.init(text: "5 mg", box: textBoxRG147)], [.init(text: "50 mg", box: textBoxRG147)]), "un chiffre modifié n'est pas un doublon")
+require(!CourseTextEvidence.conflicts([.init(text: "5  mg", box: textBoxRG147)], [.init(text: "5 mg", box: textBoxRG147)]), "espaces OCR ignorés")
+require(CourseTextEvidence.corroborates([.init(text: "5 mg", box: textBoxRG147)], [.init(text: "5 mg", box: textBoxRG147)]), "preuve OCR positive")
+require(!CoursePhotoIdentity.hasSharedStructure(courseMasked, maskA: courseMask, courseMasked, maskB: courseMask), "fond uniforme masqué : pas de preuve d'identité")
+var flickerProfileRG147 = CourseExposureProfile()
+let initialRG147 = flickerProfileRG147.select(retry: false)
+flickerProfileRG147.record(frequency: initialRG147, stripes: 8, reliable: true)
+let alternativeRG147 = flickerProfileRG147.select(retry: true)
+require(alternativeRG147 != initialRG147, "explorer une autre exposition si bandes")
+flickerProfileRG147.record(frequency: alternativeRG147, stripes: 0, reliable: true)
+require(flickerProfileRG147.select(retry: false) == alternativeRG147, "réutiliser le profil propre")
+
+let visibilityBaseRG147 = [UInt8](repeating: 150, count: CourseVisibilityProbe.count)
+var visibilityChangedRG147 = visibilityBaseRG147
+for y in 4..<12 { for x in 7..<12 { visibilityChangedRG147[y * CourseVisibilityProbe.width + x] = 45 } }
+require(CourseVisibilityProbe.significant(visibilityBaseRG147, visibilityChangedRG147), "silhouette : opportunité locale")
+require(!CourseVisibilityProbe.significant(visibilityBaseRG147, [UInt8](repeating: 100, count: CourseVisibilityProbe.count)), "variation globale : pas d'opportunité")
+require(!CourseVisibilityProbe.significant(visibilityBaseRG147, visibilityBaseRG147), "repos : pas d'opportunité")
+
+// Le détail partage exactement les échantillons de la grille luma.
+let detailN = SlideChange.count, detailW = SlideChange.width * 2
+let detailBaseRG147 = [UInt8](repeating: 170, count: detailN*5)
+var detailChangeRG147 = detailBaseRG147
+for y in 20..<32 { for x in 30..<44 {
+    detailChangeRG147[detailN + y*detailW+x] = (x+y).isMultiple(of: 2) ? 120 : 220
+} }
+require(SlideChange.differs(detailBaseRG147, detailChangeRG147), "détail fin malgré luma moyenne inchangée")
+require(!SlideChange.differs(detailBaseRG147, detailBaseRG147), "détails identiques")
+
 // Couverture : étiquette choisie, « Auto », anciens fichiers, couleur du texte.
 require(CoverLayout.label(style: "classic", chosen: nil) == "card", "Auto : carte pour le style Classique (comme avant)")
 require(CoverLayout.label(style: "minimal", chosen: nil) == "none", "Auto : pas d'étiquette pour le style Minimal (comme avant)")
@@ -884,13 +922,15 @@ require(GPenTMath.hoverWidth(.fountain, nominal: 12, azimuth: nil, altitude: nil
 require(GPenTMath.hoverWidth(.ball, nominal: 12, azimuth: nil, altitude: nil, pressureEnabled: true, tiltEnabled: false) == 12, "hover bille constant")
 print("PASS: localized fountain joins and hover diameter")
 
-require(NotebookFormat.current == 6, "format de la retranscription IA")
+require(NotebookFormat.current == 7, "format des révisions de capture")
+require(NotebookFormat.required(hasAITranscription: false, hasCaptureRevision: true) == 7, "protection des médias révisés")
+require(!NotebookFormat.canWrite(stored: 7, app: 6), "ancien client protégé après révision")
 require(NotebookFormat.required(hasAITranscription: false) == 5, "carnet sans retranscription : format antérieur")
 require(NotebookFormat.required(hasAITranscription: true) == 6, "protéger la retranscription des clients antérieurs")
 require(!NotebookFormat.canWrite(stored: 6, app: 5), "ancien client en lecture seule")
 require(NotebookFormat.canWrite(stored: 2), "format cours précédent encore lisible et modifiable")
 require(NotebookFormat.canWrite(stored: 4), "format des notes précédent modifiable")
-require(!NotebookFormat.canWrite(stored: 7), "format futur : lecture seule")
+require(!NotebookFormat.canWrite(stored: 8), "format futur : lecture seule")
 require(!NotebookFormat.canWrite(stored: 5, app: 4), "les anciens clients ne peuvent pas effacer les préférences typographiques")
 
 // MARK: RG-47 — Texte au bord de page

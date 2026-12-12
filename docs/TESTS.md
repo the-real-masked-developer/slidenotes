@@ -1096,3 +1096,6 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RG-146 : huit assertions isolées reproduites sous Swift 6 Linux avant le dernier resserrement des seuils ; toutes réussies. Compilation Apple, QualityChecks du commit final et XCTest requis.
 
 - RG-146 complément : une vue dégagée qui satisfait déjà les seuils absolus prime sur une prise masquée plus nette ; une vue très floue ne remplace pas le secours. Correctif du seuil de comparaison et assertion ciblée.
+
+
+- RG-147 : 14 assertions ciblées reproduites isolément sous Swift 6 Linux (couleur, détail, OCR, couverture, profil exposition, sonde de visibilité) réussies. XCTest ajouté : `testRG147RevisionPacketAndReceiptIdentity`, `testRG147RevisionMergePreservesManualTextGeometryAndFiles` ; pas exécuté localement. CI Apple intégrale requise. Appareils : changement d’un mot/chiffre, couleur seule, professeur qui masque puis se retire, écran LCD/OLED/PWM/VRR, décor mouvant, diapo éloignée, arrêt/reprise, chauffe/économie d’énergie, notes/texte/recadrage concurrents, ACK perdu, révision hors ordre, destination changée, disque plein, ancien récepteur, copie/import/export/sauvegarde des carnets v1–7 et archives v1–3. Mesurer rappel/précision, lisibilité, latence, énergie et bandes ; aucune garantie universelle sans campagne physique.

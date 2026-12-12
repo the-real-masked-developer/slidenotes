@@ -158,6 +158,22 @@ extension LibraryStore {
         catch { reportError("Enregistrement impossible : " + error.localizedDescription); return }
         var base = bases[doc.id] ?? DocBase(meta: StoredNotebook(doc, rev: ""), pages: [:])
 
+        // Avant la première page utilisant des médias révisés, promouvoir le
+        // format. Les clients anciens restent en lecture seule et voient le
+        // cliché de secours sous le nom historique. Aucune rétrogradation.
+        if (base.meta.format ?? 1) < 7, !base.meta.rev.isEmpty,
+           doc.slides.contains(where: { $0.photos.contains { $0.captureMediaID != nil || $0.captureMediaHistory?.isEmpty == false } }) {
+            let metaURL = SyncIO.metaURL(dir)
+            guard var disk = SyncIO.read(StoredNotebook.self, at: metaURL),
+                  disk.rev == base.meta.rev, NotebookFormat.canWrite(stored: disk.format) else {
+                reportError("Révision photo en attente : synchronise le carnet avant de réessayer."); return
+            }
+            disk.format = 7; disk.rev = SyncIO.newRev(); disk.device = SyncIO.deviceID
+            let receipt = SyncIO.writeStamped(disk, to: metaURL)
+            guard receipt.written else { reportError("Protection du format non enregistrée."); return }
+            base.meta = disk; base.seen["document.json"] = receipt.date; bases[doc.id] = base
+        }
+
         // 1) Pages modifiées
         for j in scoped ?? Array(doc.slides.indices) {
             let slide = doc.slides[j]

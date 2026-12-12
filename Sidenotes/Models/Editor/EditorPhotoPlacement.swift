@@ -156,7 +156,7 @@ extension NotebookEditorModel {
         let wantsTranscription = (includeTranscription ?? panel) && p.aiTranscription == nil
         guard !kinds.isEmpty || wantsTranscription else { return }
         guard ReviewModel.aiAvailable else { toast = "Configure l'assistant IA dans Réglages pour les notes en marge"; return }
-        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, id).path)
+        let image = UIImage(contentsOfFile: store.paths.photoCropped(docID, p.mediaID).path)
         guard !wantsTranscription || image != nil else { toast = "Image indisponible pour la retranscription IA"; return }
         guard captureState.beginNotes(photo: id) else { return }
         invalidateThumbnails()

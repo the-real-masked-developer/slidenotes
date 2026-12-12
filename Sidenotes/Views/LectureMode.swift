@@ -510,6 +510,7 @@ struct LectureCameraView: View {
     @StateObject private var camera = CameraService()
     @State private var captured = 0
     @State private var deliveringDrafts: Set<UUID> = []
+    @State private var queuedDraftIDs: [UUID] = []
     @State private var draftError: String?
     @State private var gallery: [CaptureGalleryItem] = []
     @State private var showingGallery = false
@@ -656,6 +657,7 @@ struct LectureCameraView: View {
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
             camera.courseFrequency = antiFlickerHz
             camera.courseAutoCrop = autoCrop
+            camera.courseSupportsRevisions = direct == nil || direct?.supportsCourseRevisions == true
             camera.onCourseDraft = { draft, journal in deliverDraft(draft, journal: journal) }
             configureDraftJournal()
             applyMode()
@@ -700,12 +702,13 @@ struct LectureCameraView: View {
         .onChange(of: antiFlickerHz) { _, value in camera.courseFrequency = value }
         .onChange(of: autoCrop) { _, value in camera.courseAutoCrop = value }
         .onChange(of: direct?.destination) { _, _ in configureDraftJournal() }
+        .onChange(of: direct?.supportsCourseRevisions) { _, value in camera.courseSupportsRevisions = direct == nil || value == true }
         .onChange(of: camera.isCapturing) { _, capturing in
             if finishing && !capturing {
                 if !camera.flushCourseDraft() { finishing = false; return }
             }
             if !finishing && !capturing && !camera.hasCourseDraft && draftError == nil { configureDraftJournal() }
-            if finishing && !capturing && !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty {
+            if finishing && !capturing && !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty && queuedDraftIDs.isEmpty {
                 if direct?.hasUnsavedCapture == true { finishing = false; confirmAbandon = true }
                 else { closeCamera() }
             }
@@ -717,11 +720,13 @@ struct LectureCameraView: View {
             }
         } message: { Text("Les autres photos sont conservées. Cette dernière photo n'a pas pu être enregistrée sur l'iPhone.") }
         .onChange(of: gallery.filter { $0.pending }.count) { _, count in
-            if finishing && count == 0 && !camera.isCapturing && deliveringDrafts.isEmpty { closeCamera() }
+            if finishing && count == 0 && !camera.isCapturing && deliveringDrafts.isEmpty && queuedDraftIDs.isEmpty { closeCamera() }
         }
         .onChange(of: deliveringDrafts.count) { _, count in
-            if finishing && count == 0 && !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
-            else if count == 0 && draftError == nil && !camera.hasCourseDraft && !camera.isCapturing { configureDraftJournal() }
+            guard count == 0, draftError == nil else { return }
+            if drainReadyCourseDrafts() { return }
+            if finishing && !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
+            else if !camera.hasCourseDraft && !camera.isCapturing { configureDraftJournal() }
         }
         .onChange(of: direct?.offeredDestination) { _, offered in
             if offered != nil {
@@ -775,6 +780,7 @@ struct LectureCameraView: View {
         if camera.courseDraftStore != journal {
             camera.configureCourseStore(journal)
         }
+        if drainReadyCourseDrafts() { return }
         guard let journal, !camera.hasCourseDraft, !camera.isCapturing else { return }
         if direct == nil && !deliveringDrafts.isEmpty { return }
         do {
@@ -785,6 +791,19 @@ struct LectureCameraView: View {
         } catch { draftError = "Photo de secours à récupérer : " + error.localizedDescription }
     }
 
+    private func drainReadyCourseDrafts() -> Bool {
+        guard direct == nil, deliveringDrafts.isEmpty, let journal = currentDraftJournal,
+              let id = queuedDraftIDs.first else { return false }
+        do {
+            let draft = try journal.read(id)
+            queuedDraftIDs.removeFirst()
+            if deliverDraft(draft, journal: journal) { return true }
+            queuedDraftIDs.insert(id, at: 0)
+        } catch { draftError = "Photo de secours à récupérer : " + error.localizedDescription }
+        finishing = false
+        return false
+    }
+
     @discardableResult
     private func deliverDraft(_ draft: CourseCaptureDraft, journal: CourseDraftStore) -> Bool {
         guard journal == currentDraftJournal else { return false }
@@ -792,30 +811,48 @@ struct LectureCameraView: View {
         if let direct {
             guard !direct.hasUnsavedCapture else { return false }
             guard direct.enqueue(draft.data, autoCrop: draft.autoCrop, id: draft.id,
-                                 chosen: draft.chosen, warning: draft.warning) else {
+                                 chosen: draft.chosen, warning: draft.warning, revision: draft.revision) else {
                 paused = true; camera.autoCapture = false; camera.detectionPaused = true
                 return false
             }
             do { try journal.remove(draft.id); draftError = nil }
             catch { draftError = "Original de secours encore conservé : " + error.localizedDescription }
-            captured += 1
+            if draft.revision == nil { captured += 1 }
             return true
         }
         guard let model else { return false }
+        // Le fichier est durable ; le récepteur local traite les insertions et
+        // révisions dans l'ordre, jamais deux mutations du carnet simultanées.
+        // Un échec du journal ne peut pas être acquitté par une simple tâche en mémoire.
+        if (try? journal.read(draft.id)) == nil {
+            do { try journal.save(draft) } catch {
+                draftError = "Photo non sauvegardée · réessaie sans quitter"
+                return false
+            }
+        }
+        if !deliveringDrafts.isEmpty {
+            if !queuedDraftIDs.contains(draft.id) { queuedDraftIDs.append(draft.id) }
+            return true
+        }
+        queuedDraftIDs.removeAll { $0 == draft.id }
         deliveringDrafts.insert(draft.id)
-        model.addLectureSlide(draft.data, autoCrop: draft.autoCrop, captureID: draft.id,
-                              chosen: draft.chosen, warning: draft.warning) { id in
+        model.acceptLocalCourseDraft(draft) { id in
             Task { @MainActor in
                 defer { deliveringDrafts.remove(draft.id) }
-                guard id == draft.id, await model.saveNowOffMain() else {
+                guard let id, (id == draft.id || id == draft.revision?.logicalID), await model.saveNowOffMain() else {
                     draftError = "Photo de secours conservée · enregistrement à réessayer"
                     finishing = false; paused = true; camera.autoCapture = false; camera.detectionPaused = true
                     return
                 }
-                do { try journal.remove(draft.id); draftError = nil; captured += 1 }
+                do {
+                    try journal.remove(draft.id); draftError = nil
+                    if draft.revision == nil || id == draft.id { captured += 1 }
+                }
                 catch { draftError = "Original de secours encore conservé : " + error.localizedDescription }
                 if var item = try? CaptureGalleryItem.make(draft.data, temporary: false) {
-                    item.placedID = draft.id; gallery.append(item)
+                    item.placedID = id
+                    if let existing = gallery.firstIndex(where: { $0.placedID == id }) { gallery[existing] = item }
+                    else { gallery.append(item) }
                 }
             }
         }
@@ -874,7 +911,7 @@ struct LectureCameraView: View {
         camera.detectionPaused = true
         if !camera.isCapturing {
             if !camera.flushCourseDraft() { finishing = false; return }
-            if !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty { closeCamera() }
+            if !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty && queuedDraftIDs.isEmpty { closeCamera() }
         }
     }
 

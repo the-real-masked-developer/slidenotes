@@ -28,6 +28,8 @@ extension LibraryStore {
               let i = index(docID), let positions = scopedPagePositions(ids, in: i),
               let base = bases[docID], base.deleted.isEmpty, !base.meta.rev.isEmpty,
               base.meta.slides == nil, documents[i].deletedAt == nil else { return .fallback }
+        // Le chemin différentiel ne peut pas promouvoir le format d'un carnet.
+        guard (base.meta.format ?? 1) >= 7 || !notes.values.contains(where: { $0.photos.contains { $0.captureMediaID != nil || $0.captureMediaHistory?.isEmpty == false } }) else { return .fallback }
         var actualMeta = StoredNotebook(documents[i], rev: base.meta.rev)
         actualMeta.updatedAt = base.meta.updatedAt
         actualMeta.device = base.meta.device

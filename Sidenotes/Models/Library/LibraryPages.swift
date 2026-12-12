@@ -174,9 +174,9 @@ extension LibraryStore {
             }
             copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
             copy.photos = try original.photos.map { ph in
-                var n = ph; n.id = UUID()
-                try copyFile(paths.photoCropped(docID, ph.id), paths.photoCropped(docID, n.id))
-                try copyFile(paths.photoOriginal(docID, ph.id), paths.photoOriginal(docID, n.id))
+                var n = ph; n.id = UUID(); n.clearCaptureRevision()
+                try copyFile(paths.photoCropped(docID, ph.mediaID), paths.photoCropped(docID, n.id))
+                try copyFile(paths.photoOriginal(docID, ph.mediaID), paths.photoOriginal(docID, n.id))
                 return n
             }
             if fm.fileExists(atPath: drawingURL(docID, copy.id).path) {
@@ -229,9 +229,9 @@ extension LibraryStore {
             }
             copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
             copy.photos = try original.photos.map { ph in
-                var n = ph; n.id = UUID()
-                try copyFile(paths.photoCropped(src, ph.id), paths.photoCropped(dst, n.id), required: false)
-                try copyFile(paths.photoOriginal(src, ph.id), paths.photoOriginal(dst, n.id), required: false)
+                var n = ph; n.id = UUID(); n.clearCaptureRevision()
+                try copyFile(paths.photoCropped(src, ph.mediaID), paths.photoCropped(dst, n.id), required: false)
+                try copyFile(paths.photoOriginal(src, ph.mediaID), paths.photoOriginal(dst, n.id), required: false)
                 return n
             }
             if fm.fileExists(atPath: drawingURL(dst, copy.id).path) {
