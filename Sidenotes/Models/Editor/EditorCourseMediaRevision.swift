@@ -10,6 +10,8 @@ extension NotebookEditorModel {
     func applyCourseMediaRevision(data: Data, packetID: UUID, revision: CourseCaptureRevision,
                                   chosen: Quad?, warning: String?, autoCrop: Bool,
                                   remote: Bool) async -> CourseMediaRevisionResult {
+        guard CourseCaptureCompatibility.canGenerateMediaRevisions,
+              revision.combineVisibleRegions != true || CourseCaptureCompatibility.canGenerateComposites else { return .retry }
         guard revision.valid(packetID: packetID), !data.isEmpty,
               data.count <= DirectCapturePhoto.maximumBytes,
               !inkReadBlocked, !store.newerFormat.contains(docID) else { return .retry }
@@ -24,7 +26,7 @@ extension NotebookEditorModel {
                   ShareCrypto.same(expected, actual) else { return .retry }
             return await confirmCourseRevision(logical: revision.logicalID, media: packetID) ? .applied : .retry
         }
-        guard previous.mediaID == revision.baseMediaID, previous.captureWarning != nil,
+        guard previous.mediaID == revision.baseMediaID, previous.captureWarning != nil, previous.captureComposite != true,
               previous.slot != nil, previous.quad == previous.detectedQuad, previous.quad != .full,
               autoCrop, let chosen, chosen != .full, CropHandleGeometry.valid(chosen.points) else { return .separate }
         if remote {
@@ -37,8 +39,14 @@ extension NotebookEditorModel {
             guard let oldData = try? Data(contentsOf: url),
                   let old = CoursePhotoEvaluator.assess(oldData, fixedQuad: previous.quad),
                   let next = CoursePhotoEvaluator.assess(data, fixedQuad: chosen), next.same(as: old),
-                  let oldMask = old.mask, let newMask = next.mask,
-                  CoursePhotoIdentity.retainsCoverage(old: oldMask, new: newMask),
+                  let oldMask = old.mask, let newMask = next.mask else { return nil }
+            if revision.combineVisibleRegions == true {
+                guard let image = CoursePhotoFusion.compose(baseData: oldData, base: old, donorData: data, donor: next) else { return nil }
+                let aspect = image.size.width / max(image.size.height, 1)
+                guard previous.aspect > 0, abs(aspect/previous.aspect-1) <= 0.005 else { return nil }
+                return (image, "Image composite : pixels de deux clichés réels, originaux conservés. Vérifie la diapo.")
+            }
+            guard CoursePhotoIdentity.retainsCoverage(old: oldMask, new: newMask),
                   next.metrics.improves(old.metrics),
                   let cg = ImageProcessor.uprightImage(from: data),
                   let image = ImageProcessor.crop(cg, quad: chosen, enhance: previous.enhance) else { return nil }
@@ -71,12 +79,13 @@ extension NotebookEditorModel {
             p.quad = chosen; p.detectedQuad = chosen
             p.aspect = image.size.width / max(image.size.height, 1)
             p.captureWarning = qualityWarning ?? warning
+            p.captureComposite = revision.combineVisibleRegions == true ? true : nil
             p.version += 1
         }
         commit()
         relayout()
         guard await confirmCourseRevision(logical: currentID, media: packetID) else { return .retry }
-        toast = "Diapo améliorée · notes conservées"
+        toast = revision.combineVisibleRegions == true ? "Vue composite · originaux conservés" : "Diapo améliorée · notes conservées"
         // OCR de la révision, sans déclencher de nouveau les notes automatiques.
         if let cg = image.cgImage {
             Task { [weak self] in

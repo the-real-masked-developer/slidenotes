@@ -149,12 +149,29 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     // UUID du cadre stable ; chaque révision photo a ses propres fichiers.
     var captureMediaID: UUID? = nil
     var captureMediaHistory: [UUID]? = nil
+    // La dérivée affichée utilise les pixels de deux originaux. Les deux sont conservés.
+    var captureComposite: Bool? = nil
     var mediaID: UUID { captureMediaID ?? id }
     var retainedMediaIDs: [UUID] {
         var seen = Set<UUID>()
         return ([id] + (captureMediaHistory ?? []) + [mediaID]).filter { seen.insert($0).inserted }
     }
-    mutating func clearCaptureRevision() { captureMediaID = nil; captureMediaHistory = nil }
+    mutating func clearCaptureRevision() { captureMediaID = nil; captureMediaHistory = nil; captureComposite = nil }
+
+    /// Copier tous les médias avant de publier une nouvelle référence ; le
+    /// remappage évite les collisions et conserve la provenance des composites.
+    func duplicatingMedia(_ write: (UUID, UUID) throws -> Void) rethrows -> Self {
+        var copy = self; copy.id = UUID()
+        var ids = [id: copy.id]
+        for old in retainedMediaIDs {
+            let new = ids[old] ?? UUID()
+            ids[old] = new
+            try write(old, new)
+        }
+        copy.captureMediaID = captureMediaID.flatMap { ids[$0] }
+        copy.captureMediaHistory = captureMediaHistory?.compactMap { ids[$0] }
+        return copy
+    }
     var notes: [SideNote] = []          // notes en marge générées par l'IA
     var aiTranscription: String?        // lecture fidèle de l'image par IA, distincte de l'OCR et du texte édité
     var showNotes = true

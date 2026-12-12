@@ -86,7 +86,8 @@ extension NotebookEditorModel {
         updatePhoto(id) { p in
             p.quad = review.quad
             // Une correction manuelle ne doit plus être écrasée par une prise automatique.
-            p.captureWarning = nil
+            p.captureWarning = current.captureComposite == true ? "Recadrage sur un seul cliché source ; les autres originaux sont conservés." : nil
+            p.captureComposite = nil
             p.enhance = review.enhance
             p.aspect = cropped.size.width / max(cropped.size.height, 1)
             p.version += 1

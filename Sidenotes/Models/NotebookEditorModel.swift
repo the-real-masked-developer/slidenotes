@@ -593,8 +593,11 @@ final class NotebookEditorModel {
         var tables: [PageTable] = []
         var files: [String: Data] = [:]        // « <id>-img », « <id>-photo », « <id>-photo-original »
         func validateMedia() throws {
+            guard [1,2].contains(version), version == 2 || !photos.contains(where: { $0.retainedMediaIDs.count > 1 || $0.captureComposite == true }) else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
             let required = images.map { "\($0.id.uuidString)-img" }
-                + photos.flatMap { ["\($0.id.uuidString)-photo", "\($0.id.uuidString)-photo-original"] }
+                + photos.flatMap { photo in photo.retainedMediaIDs.flatMap { ["\($0.uuidString)-photo", "\($0.uuidString)-photo-original"] } }
             try SyncIO.validateClipMedia(files, required: required)
         }
     }

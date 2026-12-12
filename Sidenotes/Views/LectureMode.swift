@@ -657,7 +657,8 @@ struct LectureCameraView: View {
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
             camera.courseFrequency = antiFlickerHz
             camera.courseAutoCrop = autoCrop
-            camera.courseSupportsRevisions = direct == nil || direct?.supportsCourseRevisions == true
+            camera.courseSupportsRevisions = CourseCaptureCompatibility.canGenerateMediaRevisions && (direct == nil || direct?.supportsCourseRevisions == true)
+            camera.courseSupportsFusion = CourseCaptureCompatibility.canGenerateComposites && (direct == nil || direct?.supportsCourseFusion == true)
             camera.onCourseDraft = { draft, journal in deliverDraft(draft, journal: journal) }
             configureDraftJournal()
             applyMode()
@@ -702,7 +703,8 @@ struct LectureCameraView: View {
         .onChange(of: antiFlickerHz) { _, value in camera.courseFrequency = value }
         .onChange(of: autoCrop) { _, value in camera.courseAutoCrop = value }
         .onChange(of: direct?.destination) { _, _ in configureDraftJournal() }
-        .onChange(of: direct?.supportsCourseRevisions) { _, value in camera.courseSupportsRevisions = direct == nil || value == true }
+        .onChange(of: direct?.supportsCourseRevisions) { _, value in camera.courseSupportsRevisions = CourseCaptureCompatibility.canGenerateMediaRevisions && (direct == nil || value == true) }
+        .onChange(of: direct?.supportsCourseFusion) { _, value in camera.courseSupportsFusion = CourseCaptureCompatibility.canGenerateComposites && (direct == nil || value == true) }
         .onChange(of: camera.isCapturing) { _, capturing in
             if finishing && !capturing {
                 if !camera.flushCourseDraft() { finishing = false; return }

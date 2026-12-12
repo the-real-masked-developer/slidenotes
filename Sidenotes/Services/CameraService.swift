@@ -27,6 +27,8 @@ final class CameraService: NSObject, ObservableObject {
     private var failedCourseDraft: (draft: CourseCaptureDraft, store: CourseDraftStore)?
     var courseAutoCrop = true
     var courseSupportsRevisions = false
+    var courseSupportsFusion = false
+    private var fusionBase: CourseCaptureRevision?
     private var deliveredCourseLogical: UUID?
     private var deliveredCourseMedia: UUID?
     @Published private(set) var courseNotice: String?
@@ -49,6 +51,7 @@ final class CameraService: NSObject, ObservableObject {
             courseNotice = "Photo de secours conservée dans le carnet précédent."
         }
         deliveredCourseLogical = nil; deliveredCourseMedia = nil
+        fusionBase = nil
         courseAlternates.removeAll() // les fichiers restent dans leur journal
         courseDraftStore = store
         hasPendingCoursePhoto = failedCourseDraft != nil
@@ -121,6 +124,8 @@ final class CameraService: NSObject, ObservableObject {
     private var activePhotoID: UUID?
     // Une diapo n'est reconnue comme prise qu'après remise d'une photo valide.
     private var pendingShotSignature: [UInt8]?
+    private var pendingTargetSignature: [UInt8]?
+    private var pendingTargetQuad: Quad?
 
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
@@ -269,6 +274,8 @@ final class CameraService: NSObject, ObservableObject {
         let id = UUID()
         activePhotoID = id
         pendingShotSignature = continuous && !opportunity ? observedSignature : nil
+        pendingTargetSignature = continuous ? observedSignature : nil
+        pendingTargetQuad = continuous ? courseAnchor : nil
         changeConfirmation.reset()
         isCapturing = true
         updateCourseOpportunity()
@@ -442,6 +449,7 @@ final class CameraService: NSObject, ObservableObject {
             return
         }
         if courseAnchor == nil {
+            exposureProfile.reset()
             courseAnchor = selected
             target = nil
             lastExposureUpdate = now
@@ -483,6 +491,13 @@ final class CameraService: NSObject, ObservableObject {
                 recentAssessments.append(assessment)
                 if recentAssessments.count > 128 { recentAssessments.removeFirst() }
             }
+            // Une seule tentative de fusion, après clôture de la diapo. Le
+            // récepteur garde un cadre séparé si la preuve est insuffisante.
+            if courseSupportsFusion, current.draft.autoCrop, let a = current.assessment,
+               a.quad != nil, a.mask != nil, !a.metrics.usable {
+                fusionBase = .init(logicalID: deliveredCourseLogical ?? current.draft.id,
+                                   baseMediaID: current.draft.id, combineVisibleRegions: true)
+            } else { fusionBase = nil }
             courseDraft = nil; courseAttempts = 0
             deliveredCourseLogical = nil; deliveredCourseMedia = nil
             courseNotice = current.draft.warning
@@ -495,7 +510,13 @@ final class CameraService: NSObject, ObservableObject {
                    best.metrics.usable || best.metrics.improves(alternate.assessment.metrics) {
                     try alternate.store.remove(alternate.id)
                 } else {
-                    let draft = try alternate.store.read(alternate.id)
+                    var draft = try alternate.store.read(alternate.id)
+                    if draft.revision == nil, let fusionBase, let best = lastCourseAssessment,
+                       draft.autoCrop, CoursePhotoFusion.mayCombine(base: best, donor: alternate.assessment) {
+                        draft.revision = fusionBase
+                        try alternate.store.save(draft)
+                        self.fusionBase = nil
+                    }
                     guard onCourseDraft?(draft, alternate.store) == true else {
                         courseNotice = "Vue complémentaire conservée · envoi à réessayer"
                         return false
@@ -520,6 +541,7 @@ final class CameraService: NSObject, ObservableObject {
             }
             failedCourseDraft = nil
         }
+        fusionBase = nil
         hasPendingCoursePhoto = false
         updateCourseOpportunity()
         return true
@@ -545,9 +567,11 @@ final class CameraService: NSObject, ObservableObject {
                 updateCourseOpportunity()
                 return
             }
-            let before = pendingShotSignature
+            let before = pendingShotSignature, targetReference = pendingTargetSignature, targetQuad = pendingTargetQuad
             Task { [weak self] in
-                let assessment = await Task.detached(priority: .userInitiated) { CoursePhotoEvaluator.assess(data) }.value
+                let assessment = await Task.detached(priority: .userInitiated) {
+                    CoursePhotoEvaluator.assess(data, liveReference: targetReference, liveAnchor: targetQuad)
+                }.value
                 guard let self, self.wantsSession, self.activePhotoID == id else { return }
                 if store == self.courseDraftStore {
                     if let assessment, let seconds = assessment.exposureSeconds, self.courseFrequency == 0 {
@@ -655,7 +679,7 @@ final class CameraService: NSObject, ObservableObject {
         }
         if let assessment, let newMask = assessment.mask, recentAssessments.contains(where: { previous in
             guard let oldMask = previous.mask else { return false }
-            return previous.metrics.usable && assessment.same(as: previous) &&
+            return assessment.provenDuplicate(of: previous) &&
                 CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask)
         }) {
             try? store.remove(draft.id)

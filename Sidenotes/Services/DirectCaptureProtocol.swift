@@ -39,6 +39,7 @@ struct DirectCaptureTarget: Codable, Equatable, Hashable, Sendable {
 struct CourseCaptureRevision: Codable, Equatable, Sendable {
     let logicalID: UUID
     let baseMediaID: UUID
+    var combineVisibleRegions: Bool? = nil
     func valid(packetID: UUID) -> Bool { packetID != logicalID && packetID != baseMediaID }
 }
 
@@ -63,7 +64,8 @@ struct DirectCapturePhoto: Codable, Sendable {
 
     var receiptDigest: Data {
         guard let revision else { return digest }
-        return ShareCrypto.sha256(digest, Data(revision.logicalID.uuidString.utf8), Data(revision.baseMediaID.uuidString.utf8))
+        let base = ShareCrypto.sha256(digest, Data(revision.logicalID.uuidString.utf8), Data(revision.baseMediaID.uuidString.utf8))
+        return revision.combineVisibleRegions == true ? ShareCrypto.sha256(base, Data("course-fusion-v1".utf8)) : base
     }
 
     func valid(for notebook: UUID) -> Bool {
@@ -166,6 +168,7 @@ struct DirectCaptureMessage: Codable, Sendable {
     var accepted: Bool? = nil
     // Extension négociée après authentification ; absence = ancien récepteur.
     var courseRevisions: Bool? = nil
+    var courseFusion: Bool? = nil
 }
 
 /// Séparation cryptographique du partage PC, même primitives déjà éprouvées.

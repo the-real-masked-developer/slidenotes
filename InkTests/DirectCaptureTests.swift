@@ -189,4 +189,30 @@ final class DirectCaptureTests: XCTestCase {
         XCTAssertEqual(copy.retainedMediaIDs, [base.id])
     }
 
+    func testRG148CompositeCopyPreservesAllMedia() throws {
+        var photo = SlidePhoto(origin: .zero, width: 200, aspect: 1.5)
+        photo.captureMediaID = UUID()
+        photo.captureMediaHistory = [UUID()]
+        photo.captureComposite = true
+        var copied = [UUID: UUID]()
+        let clone = photo.duplicatingMedia { old, new in copied[old] = new }
+        XCTAssertEqual(Set(copied.keys), Set(photo.retainedMediaIDs))
+        XCTAssertEqual(Set(copied.values), Set(clone.retainedMediaIDs))
+        XCTAssertNotEqual(clone.id, photo.id)
+        XCTAssertEqual(clone.captureComposite, true)
+        XCTAssertEqual(clone.mediaID, copied[photo.mediaID])
+        XCTAssertTrue(Set(photo.retainedMediaIDs).isDisjoint(with: clone.retainedMediaIDs))
+    }
+    func testRG148FusionReceiptBindsIntent() throws {
+        let t = target(), id = UUID(), logical = UUID()
+        let normal = try DirectCapturePhoto(id: id, notebook: t.notebook, autoCrop: true, data: Data([1,2]),
+                                            revision: .init(logicalID: logical, baseMediaID: logical))
+        let fusion = try DirectCapturePhoto(id: id, notebook: t.notebook, autoCrop: true, data: normal.data,
+                                            revision: .init(logicalID: logical, baseMediaID: logical, combineVisibleRegions: true))
+        XCTAssertNotEqual(normal.receiptDigest, fusion.receiptDigest)
+        let decoded = try PropertyListDecoder().decode(DirectCapturePhoto.self, from: PropertyListEncoder().encode(fusion))
+        XCTAssertEqual(decoded.revision?.combineVisibleRegions, true)
+        XCTAssertEqual(decoded.receiptDigest, fusion.receiptDigest)
+    }
+
 }

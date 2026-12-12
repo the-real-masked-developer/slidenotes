@@ -252,14 +252,14 @@ extension NotebookEditorModel {
         do {
             // Les nouveaux fichiers sont préparés avant de toucher à la sélection ou à l'original.
             copy.photos = try sel.photos.map { ph in
-                var c = ph
-                c.id = UUID(); c.clearCaptureRevision()
+                let paths = store.paths
+                var c = try ph.duplicatingMedia { old, new in
+                    let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, old))
+                    let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, old))
+                    try writeNewPhoto(original, cropped: cropped, id: new)
+                }
                 c.layerOrder = nil
                 c.slot = nil
-                let paths = store.paths
-                let original = try SyncIO.readRequiredMedia(at: paths.photoOriginal(docID, ph.mediaID))
-                let cropped = try SyncIO.readRequiredMedia(at: paths.photoCropped(docID, ph.mediaID))
-                try writeNewPhoto(original, cropped: cropped, id: c.id)
                 return c
             }
             copy.images = try sel.images.map { img in

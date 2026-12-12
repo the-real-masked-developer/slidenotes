@@ -7,6 +7,7 @@ struct PhotoTextSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var reading = false
+    @State private var showSources = false
 
     private var photo: SlidePhoto? { model.photo(photoID) }
 
@@ -17,6 +18,13 @@ struct PhotoTextSheet: View {
                     Label(warning, systemImage: "exclamationmark.triangle")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                }
+                if let photo, photo.retainedMediaIDs.count > 1 {
+                    Button { showSources = true } label: {
+                        Label("Clichés sources (\(photo.retainedMediaIDs.count))", systemImage: "photo.stack")
+                            .font(.subheadline)
+                    }.padding(8)
                     Divider()
                 }
                 TextEditor(text: $text)
@@ -45,6 +53,11 @@ struct PhotoTextSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
             .onAppear { text = photo?.text ?? "" }
+            .sheet(isPresented: $showSources) {
+                if let photo {
+                    CourseSourceGallery(paths: model.store.paths, docID: model.docID, media: photo.retainedMediaIDs, active: photo.mediaID)
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }
@@ -112,6 +125,50 @@ struct PhotoTextSheet: View {
                 model.updatePhoto(photoID) { $0.ocrText = t }
             }
             reading = false
+        }
+    }
+}
+
+
+/// Consultation des preuves originales ; aucun recadrage ou remplacement ici.
+private struct CourseSourceGallery: View {
+    let paths: LibraryPaths
+    let docID: UUID
+    let media: [UUID]
+    let active: UUID
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(media.enumerated()), id: \.element) { index, id in
+                    NavigationLink {
+                        CourseSourcePreview(url: paths.photoOriginal(docID,id), label: "Cliché \(index+1)")
+                    } label: {
+                        Label("Cliché \(index+1)" + (id == active ? " · source active" : ""), systemImage: "photo")
+                    }
+                }
+            }
+            .navigationTitle("Originaux")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+}
+private struct CourseSourcePreview: View {
+    let url: URL
+    let label: String
+    @State private var image: UIImage?
+    @State private var loaded = false
+    var body: some View {
+        ScrollView {
+            if let image { Image(uiImage: image).resizable().scaledToFit().padding() }
+            else if loaded { Text("Original indisponible : réessaie après synchronisation.").padding() }
+            else { ProgressView().padding() }
+        }
+        .navigationTitle(label)
+        .task {
+            image = await ThumbnailCache.load(url: url, key: "course-source-"+url.path, maxPixel: 1600)
+            loaded = true
         }
     }
 }

@@ -61,6 +61,8 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     private var exposureRequest: UUID?
     private var exposurePhotoID: Int64?
     private var lastDetection: CFTimeInterval = 0
+    private var lastContourCheck: CFTimeInterval = 0
+    private var contourEpoch: UInt64?
     private var lastVisibilityCheck: CFTimeInterval = 0
     private var visibilityEpoch: UInt64?
     private var visibilityReference: [UInt8]?
@@ -102,7 +104,12 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
         analysis.withLock { !$0.paused && $0.generation == generation && $0.epoch == epoch }
     }
 
-    func setQuad(_ quad: Quad?) { analysis.withLock { $0.quad = quad } }
+    func setQuad(_ quad: Quad?) {
+        analysis.withLock { state in
+            guard state.quad != quad else { return }
+            state.quad = quad; state.signature = nil; state.epoch &+= 1
+        }
+    }
     func acceptsOpportunity(generation: UInt64, epoch: UInt64) -> Bool {
         analysis.withLock { !$0.paused && $0.opportunity && $0.generation == generation && $0.epoch == epoch }
     }
@@ -331,7 +338,16 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         } else { visibilityReference = nil; visibilityStreak = 0 }
         guard now - lastDetection > interval else { return }
         lastDetection = now
-        let candidates = QuadDetector.detectLiveCandidates(in: buffer, locked: state.continuous ? state.quad : nil, course: state.continuous)
+        let constrained = ProcessInfo.processInfo.isLowPowerModeEnabled ||
+            ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
+        let contourInterval = CourseWorkPolicy.contourInterval(locked: state.quad != nil,
+                                                               seekingBetterView: state.opportunity, constrained: constrained)
+        let checkContour = !state.continuous || state.quad == nil || contourEpoch != state.epoch || now-lastContourCheck >= contourInterval
+        let candidates: [Quad]
+        if checkContour {
+            contourEpoch = state.epoch; lastContourCheck = now
+            candidates = QuadDetector.detectLiveCandidates(in: buffer, locked: state.continuous ? state.quad : nil, course: state.continuous)
+        } else { candidates = [] }
         // Même image pour la géométrie et l'empreinte. La zone suivie lissée
         // évite le scintillement des contours ; aucun résultat ancien si elle disparaît.
         var signature: [UInt8]?

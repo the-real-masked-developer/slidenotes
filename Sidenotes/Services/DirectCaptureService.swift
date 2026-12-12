@@ -27,6 +27,7 @@ final class DirectCaptureService {
     private(set) var offeredDestination: DirectCaptureTarget?
     private(set) var connected = false
     private(set) var supportsCourseRevisions = false
+    private(set) var supportsCourseFusion = false
     private(set) var status = "Prêt"
     private(set) var pendingCount = 0
     private(set) var deliveredCount = 0
@@ -297,7 +298,7 @@ final class DirectCaptureService {
         reconnect?.cancel(); reconnect = nil
         task?.cancel(); task = nil
         channel?.close(); channel = nil
-        connected = false; supportsCourseRevisions = false; pairing = nil; offeredDestination = nil
+        connected = false; supportsCourseRevisions = false; supportsCourseFusion = false; pairing = nil; offeredDestination = nil
         pairAnswer = nil; destinationAnswer = nil
     }
     private func stopCandidate() {
@@ -456,6 +457,7 @@ final class DirectCaptureService {
             try ensure(ch, run: run)
             retry = true
             supportsCourseRevisions = response.courseRevisions == true
+            supportsCourseFusion = supportsCourseRevisions && response.courseFusion == true
             connected = true; status = "Connecté directement"
             while true {
                 try ensure(ch, run: run)
@@ -464,7 +466,8 @@ final class DirectCaptureService {
                     let queue = outbox
                     let photo = try await StorageIOWorker.perform { try queue.read(file, target: target) }
                     try ensure(ch, run: run)
-                    if photo.revision != nil && response.courseRevisions != true {
+                    if (photo.revision != nil && response.courseRevisions != true) ||
+                        (photo.revision?.combineVisibleRegions == true && response.courseFusion != true) {
                         status = "Révision conservée · mets l’iPad à jour"
                         try await Task.sleep(for: .seconds(3))
                         continue
@@ -580,7 +583,9 @@ final class DirectCaptureService {
                 _ = Keychain.setData(nil, for: keyName(old))
             }
             UserDefaults.standard.set(hello.device.uuidString, forKey: "capture.direct.lastSender")
-            try await ch.send(DirectCaptureMessage(kind: "ready", target: target, courseRevisions: true))
+            try await ch.send(DirectCaptureMessage(kind: "ready", target: target,
+                                                   courseRevisions: CourseCaptureCompatibility.canGenerateMediaRevisions,
+                                                   courseFusion: CourseCaptureCompatibility.canGenerateComposites))
             connected = true; status = "iPhone connecté"
             while true {
                 try ensure(ch, run: run)

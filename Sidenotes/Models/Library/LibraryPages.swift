@@ -174,10 +174,10 @@ extension LibraryStore {
             }
             copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
             copy.photos = try original.photos.map { ph in
-                var n = ph; n.id = UUID(); n.clearCaptureRevision()
-                try copyFile(paths.photoCropped(docID, ph.mediaID), paths.photoCropped(docID, n.id))
-                try copyFile(paths.photoOriginal(docID, ph.mediaID), paths.photoOriginal(docID, n.id))
-                return n
+                try ph.duplicatingMedia { old, new in
+                    try copyFile(paths.photoCropped(docID, old), paths.photoCropped(docID, new))
+                    try copyFile(paths.photoOriginal(docID, old), paths.photoOriginal(docID, new))
+                }
             }
             if fm.fileExists(atPath: drawingURL(docID, copy.id).path) {
                 inkHashes[copy.id] = SyncIO.hash(try Data(contentsOf: drawingURL(docID, copy.id)))
@@ -229,10 +229,11 @@ extension LibraryStore {
             }
             copy.textBoxes = original.textBoxes.map { var t = $0; t.id = UUID(); return t }
             copy.photos = try original.photos.map { ph in
-                var n = ph; n.id = UUID(); n.clearCaptureRevision()
-                try copyFile(paths.photoCropped(src, ph.mediaID), paths.photoCropped(dst, n.id), required: false)
-                try copyFile(paths.photoOriginal(src, ph.mediaID), paths.photoOriginal(dst, n.id), required: false)
-                return n
+                try ph.duplicatingMedia { old, new in
+                    let required = ph.retainedMediaIDs.count > 1 || ph.captureComposite == true
+                    try copyFile(paths.photoCropped(src, old), paths.photoCropped(dst, new), required: required)
+                    try copyFile(paths.photoOriginal(src, old), paths.photoOriginal(dst, new), required: required)
+                }
             }
             if fm.fileExists(atPath: drawingURL(dst, copy.id).path) {
                 inkHashes[copy.id] = SyncIO.hash(try Data(contentsOf: drawingURL(dst, copy.id)))

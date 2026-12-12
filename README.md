@@ -27,13 +27,13 @@ Tu prends la diapo projetée en photo : elle arrive sur ta page, déjà recadré
 
 ---
 
-## Mode cours : capture intelligente (candidat RG-147)
+## Mode cours : capture intelligente (RG-148, à valider)
 
-- Une analyse par seconde distingue les changements de couleur, de texte et de structure. Une surveillance légère supplémentaire n'est active que pour améliorer une diapo incomplète.
-- Le secours est conservé même si quelqu’un masque l’écran. Un meilleur cliché peut remplacer le média de la même diapo, sans changer son cadre ni écraser ses notes ; les originaux précédents sont conservés. Si le rapprochement est incertain, les vues restent séparées.
-- Le recadrage est calculé sur la photo réelle. L'exposition Auto apprend empiriquement quelles poses réduisent les bandes ; aucune garantie universelle contre le scintillement.
-- Mets les deux appareils à jour avant d'éditer un carnet contenant des révisions de diapo. Les versions antérieures protègent ces carnets en lecture seule. Sans révisions, les carnets gardent leur format précédent.
-- Candidat à valider sur iPhone/iPad ; la qualité et l'autonomie ne sont pas encore mesurées.
+- Le moteur suit l'écran choisi, compare couleur, luminance et détails à 1 Hz, puis vérifie la photo par rapport au contenu réellement visé. Si le recadrage est incertain, il conserve la photo entière.
+- Il conserve un secours lorsqu'une personne masque l'écran, cherche une meilleure occasion, sélectionne le meilleur cliché avant insertion. Le contrôle qualité mesure aussi les bandes progressives ; l'exposition Auto apprend empiriquement quelles poses sont favorables.
+- La recherche géométrique est espacée lorsque le téléphone et la cible sont stables ; une sonde légère reste disponible uniquement pour les vues incomplètes, hors contrainte thermique et économie d'énergie.
+- Le remplacement après insertion et la fusion de deux clichés authentiques sont développés mais désactivés tant que le format de carnet v7 n'est pas validé. Ils conserveront les originaux et proposeront une vue séparée en cas d'incertitude. Les carnets ordinaires ne migrent pas automatiquement.
+- Résultat sur appareil, qualité, bandes et autonomie à vérifier ; aucune garantie universelle.
 
 ## ⚡ En 30 secondes
 
@@ -1216,3 +1216,5 @@ En mode Diapos et notes, le volet s'ouvre par défaut à droite, aligné avec ce
 - 09/12/2026 — RG-139 : le papier et l'encre utilisent la même hauteur en mode cours, notamment quatre diapos 4:3 ; les anciens carnets et leurs annotations restent intacts. Validation sur iPad requise.
 
 - 12/12/2026 — Metal expérimental : fond papier uni fusionné avec le facteur de surlignage dans le drawable existant, contrôle d'identité du transfert final R8. Autres fonds et mode Normal inchangés.
+
+- 12/12/2026 — RG-148 : cadrage guidé par la diapo suivie, vérification plus fine du cliché, détection des bandes progressives, réduction des recherches de contours au repos. Fusion et révisions expérimentales désactivées avant validation v7 ; CI et appareil requis.

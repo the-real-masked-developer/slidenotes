@@ -38,6 +38,27 @@ enum CourseTargetGeometry {
             && ratio >= 0.75 && ratio <= 1.33 && delta <= max(0.004, min(a.width, a.height) * 0.15)
     }
 
+    /// Uniquement pour classer un rectangle réellement détecté sur la photo.
+    /// Les quatre rotations traitent EXIF ; ne jamais utiliser cette estimation
+    /// comme quad de rognage, le cadrage capteur/still pouvant différer.
+    static func stillAffinity(_ candidate: [CGPoint], anchor: [CGPoint]) -> Double {
+        guard let b = bounds(candidate), bounds(anchor) != nil else { return 0 }
+        var best = 0.0, points = anchor
+        for _ in 0..<4 {
+            if let a = bounds(points) {
+                let overlap = a.intersection(b), aa = a.width*a.height, bb = b.width*b.height
+                let ratio = bb/aa, distance = hypot(a.midX-b.midX,a.midY-b.midY)
+                if !overlap.isNull, ratio >= 0.7, ratio <= 1.43,
+                   distance <= max(0.018,min(a.width,a.height)*0.12) {
+                    let common = overlap.width*overlap.height
+                    best = max(best, Double(common / max(0.000001,aa+bb-common)))
+                }
+            }
+            points = points.map { CGPoint(x: 1-$0.y, y: $0.x) }
+        }
+        return best
+    }
+
     static func visionROI(_ points: [CGPoint]) -> CGRect? {
         guard let b = bounds(points) else { return nil }
         let r = b.insetBy(dx: -b.width * 0.25, dy: -b.height * 0.25)
@@ -320,10 +341,16 @@ struct CoursePhotoMetrics: Sendable {
         let validMask = mask?.count == SlideChange.count
         let obscured = validMask ? Double(mask!.filter { $0 != 0 }.count) / Double(SlideChange.count) : 1
         var histogram = [Int](repeating: 0, count: 256)
-        var edgeSum = 0, edgeCount = 0
+        var edgeSum = 0, edgeCount = 0, visibleCount = 0
+        func visible(_ x: Int, _ y: Int) -> Bool {
+            guard validMask, let mask else { return true }
+            return mask[(y*SlideChange.height/height)*SlideChange.width+x*SlideChange.width/width] == 0
+        }
         for y in 1..<(height - 1) {
             for x in 1..<(width - 1) {
                 let i = y * width + x
+                guard visible(x,y), visible(x-1,y), visible(x+1,y), visible(x,y-1), visible(x,y+1) else { continue }
+                visibleCount += 1
                 histogram[Int(pixels[i])] += 1
                 let gx = abs(Int(pixels[i + 1]) - Int(pixels[i - 1]))
                 let gy = abs(Int(pixels[i + width]) - Int(pixels[i - width]))
@@ -331,7 +358,7 @@ struct CoursePhotoMetrics: Sendable {
                 if edge >= 8 { edgeSum += edge; edgeCount += 1 }
             }
         }
-        let n = (width - 2) * (height - 2)
+        let n = max(1, visibleCount)
         func percentile(_ fraction: Double) -> Int {
             var sum = 0
             for i in histogram.indices {
@@ -340,27 +367,8 @@ struct CoursePhotoMetrics: Sendable {
             }
             return 255
         }
-        // Bandes cohérentes sur presque toute une ligne/colonne, dans les deux sens.
-        // Un trait isolé ne suffit pas ; un thème rayé peut rester ambigu.
-        func stripeCount(transposed: Bool) -> Int {
-            let rows = transposed ? width : height, cols = transposed ? height : width
-            var signs = [Int]()
-            for r in 1..<rows {
-                var up = 0, down = 0
-                for c in 0..<cols {
-                    let i = transposed ? c * width + r : r * width + c
-                    let j = transposed ? i - 1 : i - width
-                    let delta = Int(pixels[i]) - Int(pixels[j])
-                    if delta >= 12 { up += 1 }
-                    if delta <= -12 { down += 1 }
-                }
-                let sign = up * 100 >= cols * 78 ? 1 : down * 100 >= cols * 78 ? -1 : 0
-                if sign != 0, signs.last != sign { signs.append(sign) }
-            }
-            return signs.count
-        }
         return .init(obscured: obscured, sharpness: edgeCount == 0 ? 0 : Double(edgeSum) / Double(edgeCount),
-                     stripes: max(stripeCount(transposed: false), stripeCount(transposed: true)),
+                     stripes: CourseBandEvidence.severity(pixels, width: width, height: height, mask: validMask ? mask : nil),
                      contrast: Double(percentile(0.98) - percentile(0.02)),
                      sourceWidth: sourceWidth, hasCrop: hasCrop, hasMask: validMask)
     }
@@ -370,8 +378,10 @@ struct CoursePhotoMetrics: Sendable {
 /// grille 192 × 128 sans nouveaux accès capteur. Comparer les contrastes locaux
 /// plutôt que la luminance absolue pour ne pas déclencher sur une bande uniforme.
 enum CourseDetailEvidence {
-    static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        guard SlideChange.hasDetail(a), SlideChange.hasDetail(b) else { return false }
+    static func differs(_ a: [UInt8], _ b: [UInt8], maskA: [UInt8]? = nil, maskB: [UInt8]? = nil) -> Bool {
+        guard SlideChange.hasDetail(a), SlideChange.hasDetail(b),
+              maskA.map({ $0.count == SlideChange.count }) ?? true,
+              maskB.map({ $0.count == SlideChange.count }) ?? true else { return false }
         let w = SlideChange.width * 2, h = SlideChange.height * 2
         let n = SlideChange.count
         func highPass(_ value: [UInt8]) -> [Int] {
@@ -389,6 +399,9 @@ enum CourseDetailEvidence {
         for dy in offsets { for dx in offsets {
             var regions = [Int](repeating: 0, count: cols*((h+tile-1)/tile))
             for y in 2..<(h-2) { for x in 2..<(w-2) {
+                let ai = (y/2)*SlideChange.width+x/2
+                let bi = ((y+dy)/2)*SlideChange.width+(x+dx)/2
+                if maskA?[ai] == 1 || maskB?[bi] == 1 { continue }
                 let v = lhs[y*w+x], u = rhs[(y+dy)*w+x+dx]
                 if max(abs(v),abs(u)) >= 15 && abs(v-u) >= 20 {
                     regions[(y/tile)*cols+x/tile] += 1
@@ -451,6 +464,12 @@ enum CourseTextEvidence {
             normalized(x.text).count >= 4 && b.contains { y in
                 overlap(x.box, y.box) >= 0.5 && normalized(x.text) == normalized(y.text)
             }
+        }
+    }
+    static func preserves(_ source: [Line], _ observed: [Line]) -> Bool {
+        guard !source.isEmpty, !observed.isEmpty else { return false }
+        return source.allSatisfy { line in
+            observed.contains { other in overlap(line.box, other.box) >= 0.55 && normalized(line.text) == normalized(other.text) }
         }
     }
     private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
@@ -519,6 +538,7 @@ enum SlideChange {
 
     static func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
         guard valid(a), valid(b) else { return a != b }
+        if a == b { return false }
         if luminanceDiffers(Array(a.prefix(count)), Array(b.prefix(count))) { return true }
         return CourseColorEvidence.differs(a, b) || CourseDetailEvidence.differs(a, b)
     }

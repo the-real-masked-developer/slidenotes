@@ -344,6 +344,61 @@ for y in 20..<32 { for x in 30..<44 {
 require(SlideChange.differs(detailBaseRG147, detailChangeRG147), "détail fin malgré luma moyenne inchangée")
 require(!SlideChange.differs(detailBaseRG147, detailBaseRG147), "détails identiques")
 
+// RG-148 : reconnaissance de la cible réelle et preuve de fusion conservatrice.
+do {
+    let w=96,h=64,n=w*h
+    var target=[UInt8](repeating: 210,count:n)
+    for (x0,y0) in [(7,8),(42,11),(18,37),(65,42),(74,20)] {
+        for y in y0..<(y0+5) { for x in x0..<(x0+12) { target[y*w+x]=35 } }
+    }
+    let dim=target.map{UInt8(max(0,Int($0)-20))}
+    require(CourseStillEvidence.score(reference:target,candidate:dim) != nil,"RG-148 cible avec exposition différente")
+    require(CourseStillEvidence.score(reference:target,candidate:[UInt8](repeating:120,count:n)) == nil,"RG-148 rectangle uniforme")
+    var wrong=[UInt8](repeating:210,count:n)
+    for (x0,y0) in [(25,15),(60,5),(5,47),(40,53)] {
+        for y in y0..<(y0+5) { for x in x0..<(x0+12) { wrong[y*w+x]=35 } }
+    }
+    require(CourseStillEvidence.score(reference:target,candidate:wrong) == nil,"RG-148 autre écran")
+    var shift=[UInt8](repeating:210,count:n)
+    for y in 1..<h {for x in 1..<w {shift[y*w+x]=target[(y-1)*w+x-1]}}
+    require(CourseStillEvidence.score(reference:target,candidate:shift) != nil,"RG-148 translation")
+    var a=[UInt8](repeating:0,count:n),b=a
+    for y in 0..<h {for x in 0..<w {a[y*w+x]=(x/3+y/3).isMultiple(of:2) ? 205:80 }}
+    b=a
+    var ma=[UInt8](repeating:0,count:n),mb=ma
+    for y in 15..<24 {for x in 10..<20 {ma[y*w+x]=1;a[y*w+x]=0}}
+    for y in 38..<48 {for x in 64..<74 {mb[y*w+x]=1;b[y*w+x]=0}}
+    let plan=CourseFusionEvidence.plan(base:a,donor:b,baseMask:ma,donorMask:mb,width:w,height:h)
+    require(plan?.repaired==90,"RG-148 vues complémentaires")
+    require(plan?.donor==ma,"RG-148 provenance exacte")
+    mb[18*w+15]=1
+    require(CourseFusionEvidence.plan(base:a,donor:b,baseMask:ma,donorMask:mb,width:w,height:h)==nil,"RG-148 région jamais visible")
+    mb[18*w+15]=0
+    var changed=b
+    for y in 1..<12 {for x in 35..<55 {changed[y*w+x]=0}}
+    require(CourseFusionEvidence.plan(base:a,donor:changed,baseMask:ma,donorMask:mb,width:w,height:h)==nil,"RG-148 contenu distinct")
+    require(CourseFusionEvidence.plan(base:[UInt8](repeating:100,count:n),donor:[UInt8](repeating:100,count:n),baseMask:ma,donorMask:mb,width:w,height:h)==nil,"RG-148 aucune preuve positive")
+    require(CourseWorkPolicy.contourInterval(locked:true,seekingBetterView:false,constrained:false)==4,"RG-148 budget stable")
+    require(CourseWorkPolicy.contourInterval(locked:true,seekingBetterView:true,constrained:true)==1,"RG-148 budget secours")
+}
+do {
+    let bw=320,bh=240
+    let bands=(0..<bw*bh).map { i in UInt8(160 + Int(35*sin(Double(i/bw)*2*Double.pi/36))) }
+    require(CourseBandEvidence.severity(bands,width:bw,height:bh)>=3,"RG-148 bandes progressives")
+    let ramp=(0..<bw*bh).map { UInt8(90+($0/bw)/2) }
+    require(CourseBandEvidence.severity(ramp,width:bw,height:bh)<3,"RG-148 dégradé")
+    let step=(0..<bw*bh).map { UInt8($0/bw<bh/2 ? 80:190) }
+    require(CourseBandEvidence.severity(step,width:bw,height:bh)<3,"RG-148 bord isolé")
+}
+do {
+    let a = [CGPoint(x:0.1,y:0.2),CGPoint(x:0.5,y:0.2),CGPoint(x:0.5,y:0.5),CGPoint(x:0.1,y:0.5)]
+    let rotated = a.map { CGPoint(x:1-$0.y,y:$0.x) }
+    require(CourseTargetGeometry.stillAffinity(rotated, anchor:a) > 0.99, "RG-148 cible tournée EXIF")
+    let wrong = a.map { CGPoint(x:$0.x+0.4,y:$0.y+0.35) }
+    require(CourseTargetGeometry.stillAffinity(wrong, anchor:a) < 0.78, "RG-148 autre rectangle")
+}
+require(!CourseCaptureCompatibility.canGenerateMediaRevisions && !CourseCaptureCompatibility.canGenerateComposites,
+        "RG-148 compatibilité : pas de migration automatique avant validation")
 // Couverture : étiquette choisie, « Auto », anciens fichiers, couleur du texte.
 require(CoverLayout.label(style: "classic", chosen: nil) == "card", "Auto : carte pour le style Classique (comme avant)")
 require(CoverLayout.label(style: "minimal", chosen: nil) == "none", "Auto : pas d'étiquette pour le style Minimal (comme avant)")

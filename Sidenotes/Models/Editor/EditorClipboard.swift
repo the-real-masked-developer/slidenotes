@@ -18,7 +18,8 @@ extension NotebookEditorModel {
         if !sel.strokes.isEmpty { clip.drawing = PKDrawing(strokes: sel.strokes).dataRepresentation() }
         clip.boxes = sel.boxes
         clip.images = sel.images
-        clip.photos = sel.photos.map { photo in var copy = photo; copy.clearCaptureRevision(); return copy }
+        clip.photos = sel.photos
+        if clip.photos.contains(where: { $0.retainedMediaIDs.count > 1 || $0.captureComposite == true }) { clip.version = 2 }
         clip.tables = sel.tables
         let p = store.paths
         let encoded: Data
@@ -27,8 +28,10 @@ extension NotebookEditorModel {
                 clip.files["\(img.id.uuidString)-img"] = try SyncIO.readRequiredMedia(at: store.pageImageURL(docID, img.id))
             }
             for ph in sel.photos {
-                clip.files["\(ph.id.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, ph.mediaID))
-                clip.files["\(ph.id.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, ph.mediaID))
+                for media in ph.retainedMediaIDs {
+                    clip.files["\(media.uuidString)-photo"] = try SyncIO.readRequiredMedia(at: p.photoCropped(docID, media))
+                    clip.files["\(media.uuidString)-photo-original"] = try SyncIO.readRequiredMedia(at: p.photoOriginal(docID, media))
+                }
             }
             try clip.validateMedia()
             encoded = try JSONEncoder().encode(clip)
@@ -169,7 +172,7 @@ extension NotebookEditorModel {
         let shift = CGAffineTransform(translationX: dx, y: dy)
         var strokes: [PKStroke] = []
         do {
-            guard clip.version == 1 else { throw CocoaError(.fileReadUnsupportedScheme) }
+            guard [1, 2].contains(clip.version) else { throw CocoaError(.fileReadUnsupportedScheme) }
             try clip.validateMedia()
             if let data = clip.drawing {
                 let d = try SyncIO.verifiedDrawing(data, expectedHash: "")
@@ -193,10 +196,12 @@ extension NotebookEditorModel {
                 c.center = CGPoint(x: img.center.x + dx, y: img.center.y + dy); return c
             }
             photos = try clip.photos.map { ph in
-                let original = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo-original"])
-                let cropped = try SyncIO.requireMedia(clip.files["\(ph.id.uuidString)-photo"])
-                var c = ph; c.id = UUID(); c.slot = nil; c.clearCaptureRevision()
-                try writeNewPhoto(original, cropped: cropped, id: c.id)
+                var c = try ph.duplicatingMedia { old, new in
+                    let original = try SyncIO.requireMedia(clip.files["\(old.uuidString)-photo-original"])
+                    let cropped = try SyncIO.requireMedia(clip.files["\(old.uuidString)-photo"])
+                    try writeNewPhoto(original, cropped: cropped, id: new)
+                }
+                c.slot = nil
                 c.origin = CGPoint(x: ph.origin.x + dx, y: ph.origin.y + dy); return c
             }
         } catch {

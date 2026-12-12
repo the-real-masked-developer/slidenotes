@@ -167,3 +167,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — #86 confirmé : objectif 100 % observé dans domaine validé, zéro perte silencieuse ; secours même masqué, meilleure vue opportuniste et rognage automatique en post-traitement, préservation des notes et autonomie. Hotfix demandé, tests additionnels ciblés, sans contourner les gates stables.
 
 - 12/12/2026 — #86 : demande confirmée de développer l'architecture complète de capture intelligente, secours opportuniste, amélioration après insertion et post-rognage automatique, priorité à la conservation des notes, à la lisibilité et à l'autonomie. Le passage au format 7 et archive v3 est une proposition technique de compatibilité à valider avant intégration.
+
+- 12/12/2026 — #86 : demande de pousser la capture automatique au meilleur niveau raisonnable sur téléphone en cours. Priorité à la fidélité réelle (aucun texte inventé), aux occasions fugaces, au recadrage fondé sur la cible, à la lisibilité et à l’autonomie. Compatibilité v7 toujours non explicitement autorisée ; séparation du moteur compatible et des révisions/fusions.

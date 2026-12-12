@@ -19,12 +19,21 @@ struct CoursePhotoAssessment: Sendable {
         guard !CourseTextEvidence.conflicts(text, other.text),
               CourseTextEvidence.corroborates(text, other.text) ||
                 CoursePhotoIdentity.hasSharedStructure(signature, maskA: mask, other.signature, maskB: otherMask) else { return false }
-        return CoursePhotoIdentity.same(signature, maskA: mask, other.signature, maskB: otherMask)
+        return CoursePhotoIdentity.same(signature, maskA: mask, other.signature, maskB: otherMask) &&
+            !CourseDetailEvidence.differs(signature, other.signature, maskA: mask, maskB: otherMask)
+    }
+
+    /// Déduplication longue durée plus stricte que le rapprochement temporel.
+    /// Une diapo incomplète peut cacher précisément le mot qui a changé.
+    func provenDuplicate(of previous: Self) -> Bool {
+        guard metrics.usable, previous.metrics.usable, !text.isEmpty, !previous.text.isEmpty,
+              SlideChange.hasDetail(signature), SlideChange.hasDetail(previous.signature), same(as: previous) else { return false }
+        return CourseTextEvidence.preserves(text, previous.text) && CourseTextEvidence.preserves(previous.text, text)
     }
 }
 
 enum CoursePhotoEvaluator {
-    static func assess(_ data: Data, fixedQuad: Quad? = nil) -> CoursePhotoAssessment? {
+    static func assess(_ data: Data, fixedQuad: Quad? = nil, liveReference: [UInt8]? = nil, liveAnchor: Quad? = nil) -> CoursePhotoAssessment? {
         guard !data.isEmpty, data.count <= DirectCapturePhoto.maximumBytes,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -38,12 +47,20 @@ enum CoursePhotoEvaluator {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let exposure = (exif?[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue
         // La recherche approfondie refuse les contours ambigus ; conserver le plein cadre.
-        let quad = fixedQuad ?? QuadDetector.detect(in: original, thorough: true)
+        let quad = fixedQuad ?? QuadDetector.detect(in: original, thorough: true, liveReference: liveReference, liveAnchor: liveAnchor)
         let selected = quad ?? .full
         guard let cropped = ImageProcessor.crop(original, quad: selected, enhance: false, maxDimension: 1600)?.cgImage,
               let preview = ImageProcessor.crop(cropped, quad: .full, enhance: false, maxDimension: 640)?.cgImage,
               let gray = raster(preview, width: preview.width, height: preview.height),
-              let signature = colorSignature(preview) else { return nil }
+              let color = colorSignature(preview),
+              let detail = raster(cropped, width: SlideChange.width*2, height: SlideChange.height*2) else { return nil }
+        var signature = color + detail
+        // La luma fine et grossière partagent exactement le même transfert.
+        let gw = SlideChange.width, gh = SlideChange.height, dw = gw*2
+        for y in 0..<gh { for x in 0..<gw {
+            let i = y*2*dw+x*2
+            signature[y*gw+x] = UInt8((Int(detail[i])+Int(detail[i+1])+Int(detail[i+dw])+Int(detail[i+dw+1]))/4)
+        } }
         let mask = personMask(preview)
         let top = hypot((selected.topRight.x - selected.topLeft.x) * CGFloat(original.width),
                         (selected.topRight.y - selected.topLeft.y) * CGFloat(original.height))
@@ -79,7 +96,7 @@ enum CoursePhotoEvaluator {
     // OCR local uniquement sur un vrai cliché ; une divergence de lignes lisibles
     // protège les diapos au thème identique. Ne jamais utiliser un résultat OCR
     // absent ou incertain comme preuve d'identité.
-    private static func textEvidence(_ cg: CGImage, mask: [UInt8]?) -> [CourseTextEvidence.Line] {
+    static func textEvidence(_ cg: CGImage, mask: [UInt8]?) -> [CourseTextEvidence.Line] {
         guard let mask else { return [] }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
