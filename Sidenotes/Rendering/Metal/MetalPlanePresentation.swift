@@ -180,7 +180,8 @@ final class MetalPlaneUIView: UIView {
     private func render(_ request: MetalPlaneRequest, id: UUID) async throws {
         guard let compositor = MetalAnnotationCompositor.shared,
               request.scale.isFinite, request.scale > 0 else { throw MetalAnnotationCompositor.Failure.unavailable }
-        let w = ceil(request.size.width * request.scale), h = ceil(request.size.height * request.scale)
+        let w = UnifiedPageCompositionPlan.pixelCeiling(request.size.width * request.scale)
+        let h = UnifiedPageCompositionPlan.pixelCeiling(request.size.height * request.scale)
         guard w.isFinite, h.isFinite, w > 0, h > 0, w <= 4096, h <= 4096,
               w * h <= 8_000_000 else { throw MetalAnnotationCompositor.Failure.unavailable }
         // Un seul présentateur peut préparer/acquérir un drawable. Il ne

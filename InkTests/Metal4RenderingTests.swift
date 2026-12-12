@@ -65,8 +65,8 @@ final class Metal4RenderingTests: XCTestCase {
         guard #available(iOS 26.0, macCatalyst 26.0, *),
               let compositor = MetalAnnotationCompositor.shared else { return }
         let view = VStack(spacing: 0) {
-            Color.red.frame(height: 8)
-            Color.blue.frame(height: 8)
+            Color(red:1,green:0,blue:0).frame(height: 8)
+            Color(red:0,green:0,blue:1).frame(height: 8)
         }.frame(width: 16, height: 16)
         let resources = MetalAnnotationResources.shared
         let plane = try XCTUnwrap(resources.staticPlane(view, size: CGSize(width:16,height:16),
@@ -89,6 +89,73 @@ final class Metal4RenderingTests: XCTestCase {
         let transparent = try XCTUnwrap(resources.staticPlane(Color.clear.frame(width:16,height:16),
             size:CGSize(width:16,height:16),scale:2,opaque:false,device:compositor.device))
         XCTAssertEqual(pixel(transparent.texture,x:8,y:8)[3],0)
+        #endif
+    }
+
+    @MainActor
+    func testRTI06UnifiedPageLayerOrderAndFactorPixels() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let device = compositor.device
+        let budget = MarkerSurfaceBudget(limit: 1_048_576)
+        let extent = CGRect(x:0,y:0,width:16,height:16)
+        func texture(_ color: [UInt8], output: Bool = false) throws -> MetalAnnotationResources.Texture {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,
+                width:16,height:16,mipmapped:false)
+            descriptor.storageMode = .shared
+            descriptor.usage = output ? [.renderTarget,.shaderRead] : [.shaderRead]
+            let t = try XCTUnwrap(device.makeTexture(descriptor:descriptor))
+            let lease = try XCTUnwrap(budget.acquire(max(1024,t.allocatedSize)))
+            if !output {
+                let pixels = (0..<256).flatMap { _ in color }
+                pixels.withUnsafeBytes { raw in
+                    if let p = raw.baseAddress {
+                        t.replace(region:MTLRegionMake2D(0,0,16,16),mipmapLevel:0,
+                                  withBytes:p,bytesPerRow:64)
+                    }
+                }
+            }
+            return .init(texture:t,owner:lease)
+        }
+        let background = try texture([100,150,200,255])
+        let ink = try texture([0,0,0,255])
+        let front = try texture([0,0,128,128]) // rouge prémultiplié
+        let factor = try texture([255,128,64,255])
+        let result = try texture([],output:true)
+        func pixel(_ x:Int,_ y:Int) -> [UInt8] {
+            var bytes = [UInt8](repeating:0,count:4)
+            bytes.withUnsafeMutableBytes { raw in
+                if let p = raw.baseAddress {
+                    result.texture.getBytes(p,bytesPerRow:4,from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0)
+                }
+            }
+            return bytes
+        }
+        let first = CGRect(x:0,y:0,width:8,height:16)
+        let second = CGRect(x:8,y:0,width:8,height:16)
+        let foreground = CGRect(x:0,y:0,width:16,height:8)
+        let layers: [MetalAnnotationCompositor.Item] = [
+            .init(resource:background,rect:extent),
+            .init(resource:ink,rect:first),
+            .init(resource:front,rect:foreground)
+        ]
+        for dark in [false,true] {
+            try await compositor.composePage(output:result,size:extent.size,
+                clear:MTLClearColorMake(1,1,1,1),items:layers + [
+                    .init(resource:factor,rect:second,factorDark:dark),
+                    .init(resource:factor,rect:first,factorDark:dark)
+                ],stillCurrent:{ true })
+            // En haut à gauche, le premier plan rouge recouvre l'encre
+            // noire avant Multiply/Screen. En bas, encre et papier seuls.
+            let top = pixel(4,4), bottomInk = pixel(4,12), bottomPaper = pixel(12,12)
+            XCTAssertEqual(Double(top[2]),dark ? 160 : 32,accuracy:2)
+            XCTAssertEqual(Double(bottomInk[2]),dark ? 64 : 0,accuracy:2)
+            XCTAssertEqual(Double(bottomPaper[2]),dark ? 214 : 50,accuracy:2)
+            XCTAssertEqual(Double(bottomPaper[1]),dark ? 203 : 75,accuracy:2)
+            XCTAssertEqual(Double(bottomPaper[0]),dark ? 255 : 100,accuracy:2)
+            XCTAssertEqual(top[3],255)
+        }
         #endif
     }
 

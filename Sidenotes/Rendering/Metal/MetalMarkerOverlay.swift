@@ -55,27 +55,47 @@ struct MetalMarkerOverlay: View {
             } else { nil }
             let combinedLive = source.liveMetalMarkerReady && source.liveMetalCombinedRevision == scene.revision &&
                 erasure == nil && eligible
-            let staticPage = staticContent.map {
-                MetalPageStaticContent(content: $0, boxes: staticBoxes, size: geometry.size)
-            }
-            let env = MetalPageStaticCache.EnvironmentKey(dynamicType: dynamicType, direction: direction,
-                                                           locale: locale, colorScheme: colorScheme)
-            let inkCache = source.metalInkPageCache
-            let inkSnapshot = inkCache.snapshot
+            let writingRevision = source.writingRevision
             let hasInk = !source.committedWriting.strokes.isEmpty
             // Garder le cache statique au travers des gestes, mais ne
             // jamais présenter une page figée pendant une interaction.
             let staticAllowed = eligible && source.markerWorkAllowed && erasure == nil &&
                 !hasActive && !source.metalAppendPending && source.liveMetalMarker == nil &&
                 source.liveMetalPreviews.isEmpty && source.previewRaster == nil &&
-                (solidPaper == nil || hasInk)
-            let staticDemand = staticAllowed ? staticPage.flatMap {
+                (solidPaper == nil || hasInk) && (hasInk || !source.paints.isEmpty)
+            // Ne pas reconstruire la clé (texte/médias) à chaque point.
+            let staticPage = staticAllowed ? staticContent.map {
+                MetalPageStaticContent(content: $0, boxes: staticBoxes, size: geometry.size)
+            } : nil
+            let env = MetalPageStaticCache.EnvironmentKey(dynamicType: dynamicType, direction: direction,
+                                                           locale: locale, colorScheme: colorScheme)
+            let proposed = staticPage.flatMap {
                 staticCache.demand(for: $0, viewport: source.markerViewport,
                                    scale: source.metalInkScale, environment: env)
-            } : nil
-            let unified: MetalPlaneRequest? = if let staticDemand, let markers = cache.snapshot {
-                staticCache.request(demand: staticDemand, ink: inkSnapshot, markers: markers,
-                    needsInk: hasInk, writingRevision: source.writingRevision,
+            }
+            // Les deux caches doivent couvrir tout le crop. Les snapshots
+            // régionaux exacts conviennent : pas besoin d'attendre le reste.
+            let inkCache = source.metalInkPageCache
+            let inkSnapshot = proposed.flatMap { demand in
+                [inkCache.snapshot,inkCache.regionalSnapshot].compactMap { $0 }.first {
+                    $0.scene.revision == writingRevision && $0.scene.scale == source.metalInkScale &&
+                    $0.scene.size == demand.page.size &&
+                    UnifiedPageCompositionPlan.covers($0.coverage,region:demand.region,page:demand.page.size)
+                }
+            }
+            let markerSnapshot = proposed.flatMap { demand in
+                [cache.snapshot,cache.regionalSnapshot].compactMap { $0 }.first {
+                    $0.scene == scene && $0.paintCount == source.paints.count &&
+                    UnifiedPageCompositionPlan.covers($0.coverage,region:demand.region,page:demand.page.size)
+                }
+            }
+            // Priorité aux annotations visibles avant de préparer un
+            // nouveau fond ; le rendu précédent fait foi entre-temps.
+            let staticDemand = (!hasInk || inkSnapshot != nil) &&
+                (source.paints.isEmpty || markerSnapshot != nil) ? proposed : nil
+            let unified: MetalPlaneRequest? = if let staticDemand {
+                staticCache.request(demand: staticDemand, ink: inkSnapshot, markers: markerSnapshot,
+                    needsInk: hasInk, writingRevision: writingRevision,
                     writingScale: source.metalInkScale, markerScene: scene,
                     markerCount: source.paints.count)
             } else { nil }

@@ -174,13 +174,15 @@ final class MetalPageStaticCache {
     /// Fond/objets inférieurs, encre, objets supérieurs, facteur :
     /// une seule passe opaque, jamais une gomme sur le fond.
     func request(demand: Demand, ink: MetalInkPageCache.Snapshot?,
-                 markers: MarkerMetalPageCache.Snapshot, needsInk: Bool,
+                 markers: MarkerMetalPageCache.Snapshot?, needsInk: Bool,
                  writingRevision: UInt64, writingScale: CGFloat,
                  markerScene: MarkerMetalScene, markerCount: Int) -> MetalPlaneRequest? {
-        guard let layers = snapshot, layers.demand == demand,
-              markers.scene == markerScene, markers.paintCount == markerCount,
-              UnifiedPageCompositionPlan.covers(markers.coverage, region: demand.region,
-                                                page: demand.page.size) else { return nil }
+        guard let layers = snapshot, layers.demand == demand else { return nil }
+        if markerCount > 0 {
+            guard let markers, markers.scene == markerScene, markers.paintCount == markerCount,
+                  UnifiedPageCompositionPlan.covers(markers.coverage, region: demand.region,
+                                                    page: demand.page.size) else { return nil }
+        }
         if needsInk {
             guard let ink, ink.scene.revision == writingRevision,
                   ink.scene.scale == writingScale, ink.scene.size == demand.page.size,
@@ -193,8 +195,10 @@ final class MetalPageStaticCache {
             inputs += ink.tiles.filter { $0.rect.intersects(region) }.map { .resource($0.resource, $0.rect) }
         }
         if let front = layers.front { inputs.append(.resource(front, region)) }
-        inputs += markers.tiles.filter { $0.rect.intersects(region) }
-            .map { .blendedFactor($0, dark: markerScene.dark) }
+        if markerCount > 0, let markers {
+            inputs += markers.tiles.filter { $0.rect.intersects(region) }
+                .map { .blendedFactor($0, dark: markerScene.dark) }
+        }
         return MetalPlaneRequest(kind: .ink, size: region.size, scale: demand.scale,
                                  inputs: inputs, erasure: nil, origin: region.origin,
                                  coveredViewport: region, opaqueBackdrop: SIMD4<Double>(1,1,1,1))

@@ -101,6 +101,36 @@ final class MetalAnnotationCompositor {
         try Task.checkCancellation()
         guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
         let drawable = receipt.drawable
+        let prepared = try preparePage(target:drawable.texture,size:size,clear:clear,items:items,
+                                       liveColor:liveColor,pathErasure:pathErasure)
+        defer { allocator.reset() }
+        let encoded = try await Self.encode(prepared.job)
+        // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
+        // le changement d'exécuteur, immédiatement avant commit.
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
+        drawable.addPresentedHandler { _ in presented() }
+        queue.waitForDrawable(drawable)
+        let ok: Bool = await withCheckedContinuation { continuation in
+            let options = MTL4CommitOptions()
+            options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
+            queue.commit([command], options: options)
+            queue.signalDrawable(drawable)
+            drawable.present()
+        }
+        withExtendedLifetime((items, drawable, encoded, prepared, pathErasure)) {}
+        guard ok else { throw Failure.gpu }
+    }
+    private struct PreparedPage {
+        let job: EncodingJob
+        let colors: MetalBufferPool.Allocation?
+    }
+
+    /// Une seule préparation de passe pour le drawable et les vérifications
+    /// de pixels hors écran. Aucun second moteur d'assemblage.
+    private func preparePage(target: any MTLTexture, size: CGSize, clear: MTLClearColor,
+                             items: [Item], liveColor: SIMD4<Float>?,
+                             pathErasure: (MetalBufferPool.Allocation, CGRect)?) throws -> PreparedPage {
         var liveStorage: MetalBufferPool.Allocation?
         var livePipeline: (any MTLRenderPipelineState)?
         // Un même passage accepte des sources BGRA8 et plusieurs
@@ -153,28 +183,47 @@ final class MetalAnnotationCompositor {
             }
             factorStates[Self.factorPipelineKey(dark:dark,coverage:item.colorOffset != nil)] = pipeline
         }
-        let pass = EncodingPass(target: drawable.texture, size: size, clear: clear, items: encodedItems)
+        let pass = EncodingPass(target: target, size: size, clear: clear, items: encodedItems)
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: livePipeline, colors: liveStorage?.buffer,
                               maskClip: clipState, pathErase: pathState, factorBlends: factorStates, passes: [pass])
-        defer { allocator.reset() }
-        let encoded = try await Self.encode(job)
-        // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
-        // le changement d'exécuteur, immédiatement avant commit.
+        return PreparedPage(job: job, colors: liveStorage)
+    }
+
+    /// Même passe que present(), sans acquisition de drawable. Utilisé
+    /// par les tests physiques de parité du plan complet.
+    func composePage(output: MetalAnnotationResources.Texture, size: CGSize, clear: MTLClearColor,
+                     items: [Item], stillCurrent: () -> Bool) async throws {
+        let target = output.texture
+        guard target.device === device, target.pixelFormat == .bgra8Unorm,
+              target.textureType == .type2D, target.sampleCount == 1,
+              target.usage.contains(.renderTarget), size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0, !items.isEmpty,
+              items.allSatisfy({ $0.resource.texture !== target }), stillCurrent() else {
+            throw Failure.encoding
+        }
+        let scheduler = RenderEnergyScheduler.shared
+        let permit = try await scheduler.acquire(.maintenance)
+        defer { scheduler.release(permit) }
         try Task.checkCancellation()
-        guard stillCurrent(), scheduler.maySubmit(admitted) else { throw Failure.obsolete }
-        drawable.addPresentedHandler { _ in presented() }
-        queue.waitForDrawable(drawable)
+        guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
+        let prepared = try preparePage(target:target,size:size,clear:clear,items:items,
+                                       liveColor:nil,pathErasure:nil)
+        defer { allocator.reset() }
+        let encoded = try await Self.encode(prepared.job)
+        try Task.checkCancellation()
+        guard stillCurrent(), scheduler.maySubmit(permit) else { throw Failure.obsolete }
         let ok: Bool = await withCheckedContinuation { continuation in
             let options = MTL4CommitOptions()
             options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
             queue.commit([command], options: options)
-            queue.signalDrawable(drawable)
-            drawable.present()
         }
-        withExtendedLifetime((items, drawable, encoded, liveStorage, pathErasure)) {}
+        withExtendedLifetime((output,items,prepared,encoded)) {}
         guard ok else { throw Failure.gpu }
+        try Task.checkCancellation()
+        guard stillCurrent() else { throw Failure.obsolete }
     }
+
     /// RTI-03 : composition hors écran, sans acquisition de drawable et
     /// sans nouvelle queue/pipeline. Le même blend prémultiplié est utilisé.
     struct InkTilePass {

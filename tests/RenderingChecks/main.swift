@@ -361,3 +361,7 @@ require(!UnifiedPageCompositionPlan.covers(CGRect(x:300,y:300,width:400,height:4
 require(UnifiedPageCompositionPlan.covers(CGRect(x:256,y:256,width:444,height:444),region:unifiedRegion,page:unifiedPage),"outside page needs no annotation")
 require(!UnifiedPageCompositionPlan.covers(nil,region:CGRect(x:900,y:900,width:10,height:10),page:unifiedPage),"off page refused")
 print("PASS: RTI-06 unified composition coverage")
+
+require(UnifiedPageCompositionPlan.pixelCeiling(1536.0000000000002) == 1536,"no phantom pixel from floating point")
+require(UnifiedPageCompositionPlan.pixelCeiling(1536.01) == 1537,"fractional physical extent preserved")
+require(UnifiedPageCompositionPlan.pixelCeiling(0.5) == 1,"fractional minimum")

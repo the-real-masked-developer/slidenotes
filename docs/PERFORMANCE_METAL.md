@@ -89,3 +89,5 @@ RTI-07 : publication visible indépendante et crop aligné, priorité dynamique,
 - RTI-06 : comparer fond uni blanc/crème/nuit avec facteur GPU opaque vs référence, transition vers encre, objet, motif, sélection, gomme, et changement de teinte. Contrôler absence de masque sur les autres plans ; aucun résultat physique disponible.
 
 RTI-06 page complexe : mesurer séparément première préparation des textures statiques, réutilisation après ajout d'encre, changements de viewport/échelle, nombre de passes et drawables réellement actifs, mémoire de repli, parité PDF/texte/motif/grain et plans transparents. Le compositeur ne redessine pas le fond statique à chaque révision d'encre ; génération des pixels par SwiftUI/Core Graphics, composition finale Metal. Pas de résultat physique à ce jour.
+
+- RTI-06 : vérifier l'ordre réel GPU avec `testRTI06UnifiedPageLayerOrderAndFactorPixels`, précision du crop (pas de ligne fantôme) et masque sur encre sans marqueur. Même encodage que le drawable, tests de pixels physiques non exécutés.

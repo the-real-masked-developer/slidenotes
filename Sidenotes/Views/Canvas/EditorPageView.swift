@@ -224,7 +224,8 @@ private struct PageCompositedMarkers: View {
         if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
             // Ne pas monter un cache/ordonnanceur de facteurs pour une page
             // qui ne contient que de l'encre opaque.
-            if source.committedCount > 0 || !source.active.isEmpty || source.liveMetalMarker != nil {
+            if source.committedCount > 0 || !source.active.isEmpty || source.liveMetalMarker != nil ||
+                (staticContent != nil && source.hasMaskedWriting) {
                 MetalMarkerOverlay(source: source, pageID: pageID, dark: dark, solidPaper: solidPaper,
                                    staticContent: staticContent, staticBoxes: staticBoxes)
             }

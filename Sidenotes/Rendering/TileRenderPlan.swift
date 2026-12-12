@@ -241,6 +241,14 @@ enum RenderViewportRegion {
 /// Un snapshot régional de l'encre ou du facteur doit couvrir tout le
 /// crop du compositor, pas seulement le centre actuellement visible.
 enum UnifiedPageCompositionPlan {
+    /// Le produit d'une largeur alignée par son échelle peut dépasser
+    /// l'entier d'un ulp. Éviter la ligne supplémentaire et le resampling.
+    static func pixelCeiling(_ pixels: CGFloat) -> CGFloat {
+        guard pixels.isFinite else { return pixels }
+        let nearest = pixels.rounded()
+        return abs(nearest-pixels) <= 0.000001 ? nearest : ceil(pixels)
+    }
+
     static func covers(_ coverage: CGRect?, region: CGRect, page: CGSize) -> Bool {
         guard page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0,
               !region.isNull, !region.isEmpty else { return false }
