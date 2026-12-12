@@ -216,11 +216,13 @@ struct CoursePhotoMetrics: Sendable {
         guard hasCrop || !old.hasCrop else { return false }
         guard hasMask || !old.hasMask else { return false }
         if obscured > old.obscured + 0.005 { return false }
+        // Un cliché dégagé qui satisfait déjà les critères absolus prime sur
+        // une prise partiellement masquée, même si sa netteté relative baisse.
+        if usable && !old.usable { return true }
         if obscured + 0.005 < old.obscured {
             return sharpness >= old.sharpness * 0.65 && contrast >= old.contrast * 0.65 &&
                 Double(sourceWidth) >= Double(old.sourceWidth) * 0.8 && stripes <= max(2, old.stripes + 2)
         }
-        if usable && !old.usable { return true }
         if old.usable && !usable { return false }
         if stripes + 1 < old.stripes && sharpness >= old.sharpness * 0.8 { return true }
         if stripes > old.stripes { return false }

@@ -281,6 +281,9 @@ let courseBlocked = CoursePhotoMetrics(obscured: 0.2, sharpness: 80, stripes: 0,
                                        sourceWidth: 1400, hasCrop: true, hasMask: true)
 require(courseGood.usable && !courseBlocked.usable, "secours distingué du cliché exploitable")
 require(courseGood.improves(courseBlocked) && !courseBlocked.improves(courseGood), "couverture prioritaire")
+let courseBlurred = CoursePhotoMetrics(obscured: 0, sharpness: 5, stripes: 0, contrast: 100,
+                                      sourceWidth: 1400, hasCrop: true, hasMask: true)
+require(!courseBlurred.improves(courseBlocked), "image très floue refusée malgré une meilleure couverture")
 let courseCleanMask = [UInt8](repeating: 0, count: SlideChange.count)
 var courseMask = courseCleanMask, courseVisible = [UInt8](repeating: 190, count: SlideChange.count)
 var courseMasked = courseVisible

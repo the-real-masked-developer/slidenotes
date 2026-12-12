@@ -1094,3 +1094,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RG-146 XCTest ciblé `testRG146CourseDraftPersistsOriginalAndCropMetadata` : destination, réécriture atomique des métadonnées, original inchangé, paquet et suppression après prise en charge. Non exécuté localement.
 
 - RG-146 : huit assertions isolées reproduites sous Swift 6 Linux avant le dernier resserrement des seuils ; toutes réussies. Compilation Apple, QualityChecks du commit final et XCTest requis.
+
+- RG-146 complément : une vue dégagée qui satisfait déjà les seuils absolus prime sur une prise masquée plus nette ; une vue très floue ne remplace pas le secours. Correctif du seuil de comparaison et assertion ciblée.
