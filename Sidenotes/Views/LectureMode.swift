@@ -528,6 +528,12 @@ struct LectureCameraView: View {
     private let dimTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        cameraLifecycle
+    }
+
+    // Les frontières some View limitent le travail du solveur de types SwiftUI.
+    // Même arbre de vues et même ordre des modificateurs qu'avant RG-149.
+    private var cameraContent: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { geometry in
@@ -642,6 +648,10 @@ struct LectureCameraView: View {
         .statusBarHidden()
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { lastTouch = Date() })
+    }
+
+    private var cameraStartup: some View {
+        cameraContent
         .onReceive(dimTimer) { _ in
             // Une erreur de stockage doit rester lisible, jamais masquée par la veille.
             if direct?.hasUnsavedCapture == true || draftError != nil { if dimmed { wake() }; return }
@@ -651,46 +661,11 @@ struct LectureCameraView: View {
                 UIScreen.main.brightness = 0.02
             }
         }
-        .onAppear {
-            savedBrightness = UIScreen.main.brightness
-            UIApplication.shared.isIdleTimerDisabled = true      // l'appareil ne se verrouille pas pendant le cours
-            camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
-            camera.courseFrequency = antiFlickerHz
-            camera.courseAutoCrop = autoCrop
-            camera.courseSupportsRevisions = CourseCaptureCompatibility.canGenerateMediaRevisions && (direct == nil || direct?.supportsCourseRevisions == true)
-            camera.courseSupportsFusion = CourseCaptureCompatibility.canGenerateComposites && (direct == nil || direct?.supportsCourseFusion == true)
-            camera.onCourseDraft = { draft, journal in deliverDraft(draft, journal: journal) }
-            configureDraftJournal()
-            applyMode()
-            camera.onPhoto = { data in
-                if let direct {
-                    if direct.enqueue(data, autoCrop: autoCrop) {
-                        captured += 1
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    } else {
-                        paused = true; camera.autoCapture = false; camera.detectionPaused = true
-                        UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    }
-                } else if let model, var item = try? CaptureGalleryItem.make(data, temporary: false) {
-                    item.pending = true
-                    let id = item.id
-                    withAnimation(.snappy) { gallery.append(item) }
-                    model.addLectureSlide(data, autoCrop: autoCrop) { photoID in
-                        guard let i = gallery.firstIndex(where: { $0.id == id }) else { return }
-                        if let photoID {
-                            gallery[i].placedID = photoID; gallery[i].pending = false
-                            captured += 1
-                        } else { gallery.remove(at: i) }
-                    }
-                } else if let model {
-                    model.addLectureSlide(data, autoCrop: autoCrop) { id in if id != nil { captured += 1 } }
-                }
-                if direct == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-                withAnimation(.easeOut(duration: 0.08)) { flash = true }
-                withAnimation(.easeIn(duration: 0.3).delay(0.1)) { flash = false }
-            }
-            camera.start()
-        }
+        .onAppear { startCamera() }
+    }
+
+    private var cameraPresentation: some View {
+        cameraStartup
         .sheet(isPresented: $showingGallery, onDismiss: {
             camera.detectionPaused = paused || finishing
         }) {
@@ -700,11 +675,19 @@ struct LectureCameraView: View {
                 withAnimation(.snappy) { gallery.removeAll { $0.id == id } }
             }, live: true)
         }
+    }
+
+    private var cameraSettingsObservation: some View {
+        cameraPresentation
         .onChange(of: antiFlickerHz) { _, value in camera.courseFrequency = value }
         .onChange(of: autoCrop) { _, value in camera.courseAutoCrop = value }
         .onChange(of: direct?.destination) { _, _ in configureDraftJournal() }
         .onChange(of: direct?.supportsCourseRevisions) { _, value in camera.courseSupportsRevisions = CourseCaptureCompatibility.canGenerateMediaRevisions && (direct == nil || value == true) }
         .onChange(of: direct?.supportsCourseFusion) { _, value in camera.courseSupportsFusion = CourseCaptureCompatibility.canGenerateComposites && (direct == nil || value == true) }
+    }
+
+    private var cameraCaptureObservation: some View {
+        cameraSettingsObservation
         .onChange(of: camera.isCapturing) { _, capturing in
             if finishing && !capturing {
                 if !camera.flushCourseDraft() { finishing = false; return }
@@ -730,6 +713,10 @@ struct LectureCameraView: View {
             if finishing && !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
             else if !camera.hasCourseDraft && !camera.isCapturing { configureDraftJournal() }
         }
+    }
+
+    private var cameraConnectionObservation: some View {
+        cameraCaptureObservation
         .onChange(of: direct?.offeredDestination) { _, offered in
             if offered != nil {
                 camera.autoCapture = false
@@ -747,6 +734,10 @@ struct LectureCameraView: View {
                 applyMode()
             }
         }
+    }
+
+    private var cameraLifecycle: some View {
+        cameraConnectionObservation
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 suspendedCamera = true
@@ -770,6 +761,47 @@ struct LectureCameraView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             UIScreen.main.brightness = savedBrightness
         }
+    }
+
+    private func startCamera() {
+        savedBrightness = UIScreen.main.brightness
+        UIApplication.shared.isIdleTimerDisabled = true      // l'appareil ne se verrouille pas pendant le cours
+        camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
+        camera.courseFrequency = antiFlickerHz
+        camera.courseAutoCrop = autoCrop
+        camera.courseSupportsRevisions = CourseCaptureCompatibility.canGenerateMediaRevisions && (direct == nil || direct?.supportsCourseRevisions == true)
+        camera.courseSupportsFusion = CourseCaptureCompatibility.canGenerateComposites && (direct == nil || direct?.supportsCourseFusion == true)
+        camera.onCourseDraft = { draft, journal in deliverDraft(draft, journal: journal) }
+        configureDraftJournal()
+        applyMode()
+        camera.onPhoto = { data in
+            if let direct {
+                if direct.enqueue(data, autoCrop: autoCrop) {
+                    captured += 1
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                } else {
+                    paused = true; camera.autoCapture = false; camera.detectionPaused = true
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
+                }
+            } else if let model, var item = try? CaptureGalleryItem.make(data, temporary: false) {
+                item.pending = true
+                let id = item.id
+                withAnimation(.snappy) { gallery.append(item) }
+                model.addLectureSlide(data, autoCrop: autoCrop) { photoID in
+                    guard let i = gallery.firstIndex(where: { $0.id == id }) else { return }
+                    if let photoID {
+                        gallery[i].placedID = photoID; gallery[i].pending = false
+                        captured += 1
+                    } else { gallery.remove(at: i) }
+                }
+            } else if let model {
+                model.addLectureSlide(data, autoCrop: autoCrop) { id in if id != nil { captured += 1 } }
+            }
+            if direct == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            withAnimation(.easeOut(duration: 0.08)) { flash = true }
+            withAnimation(.easeIn(duration: 0.3).delay(0.1)) { flash = false }
+        }
+        camera.start()
     }
 
     private var currentDraftJournal: CourseDraftStore? {

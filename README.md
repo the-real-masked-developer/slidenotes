@@ -1218,3 +1218,5 @@ En mode Diapos et notes, le volet s'ouvre par défaut à droite, aligné avec ce
 - 12/12/2026 — Metal expérimental : fond papier uni fusionné avec le facteur de surlignage dans le drawable existant, contrôle d'identité du transfert final R8. Autres fonds et mode Normal inchangés.
 
 - 12/12/2026 — RG-148 : cadrage guidé par la diapo suivie, vérification plus fine du cliché, détection des bandes progressives, réduction des recherches de contours au repos. Fusion et révisions expérimentales désactivées avant validation v7 ; CI et appareil requis.
+
+- 12/12/2026 — RG-149 : correction de la compilation de l'écran caméra en mode cours, sans changement visible ni retrait du moteur RG-148.
