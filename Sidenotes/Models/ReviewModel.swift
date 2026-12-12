@@ -79,6 +79,7 @@ final class ReviewModel: Identifiable {
     var isProcessing = false
     var isRecognizing = false
     var processingError: String?
+    @ObservationIgnored var cropConfirmed = false
     @ObservationIgnored private var cropRevision = UUID()
     @ObservationIgnored private var ocrRevision = UUID()
 
@@ -221,8 +222,9 @@ final class ReviewModel: Identifiable {
         }
     }
 
-    func recrop(thenOCR: Bool = true) async {
-        guard let cg = original else { return }
+    @discardableResult
+    func recrop(thenOCR: Bool = true) async -> Bool {
+        guard let cg = original else { return false }
         isProcessing = true
         processingError = nil
         let revision = UUID()
@@ -231,11 +233,12 @@ final class ReviewModel: Identifiable {
         isRecognizing = false
         let q = quad, e = enhance
         let img = await Task.detached(priority: .userInitiated) { ImageProcessor.crop(cg, quad: q, enhance: e) }.value
-        guard cropRevision == revision else { return }
+        guard cropRevision == revision else { return false }
         isProcessing = false
-        guard let img else { processingError = "Recadrage impossible. La photo précédente est conservée."; return }
+        guard let img else { processingError = "Recadrage impossible. La photo précédente est conservée."; return false }
         cropped = img
         if thenOCR { await runOCR() }
+        return cropRevision == revision
     }
 
     func toggleEnhance() {

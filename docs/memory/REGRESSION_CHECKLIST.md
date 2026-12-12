@@ -290,3 +290,5 @@
 - RG-143 : vérifier écran LCD/OLED avec bandes de rafraîchissement, thème constant et texte modifié, pointeur, passage bref, zoom/pause/reprise, veille interne, photo manuelle et caméra ponctuelle. À 1 Hz, une observation isolée ne déclenche jamais ; une perte de cadre invalide le candidat, seule une photo réussie actualise la référence. Vérifier les tests AUTO-07 et COURS-01–05.
 
 - RG-144 : écran éloigné, verrou persistant et perte temporaire, toucher nouvelle cible, mouvement, exposition 50/60/Auto et repli ISO, sortie/pause, prise manuelle et en veille ; comparer les vrais clichés et autonomie. Le mode ponctuel reste intact.
+
+- RG-145 : tester quatre côtés, quatre coins, loupe, bord incliné, limites et croisement, orientation iPhone/iPad, Auto depuis original sur diapo lointaine et décor, ambiguïté et annulation, échec rendu, conservation du texte édité, notes, encre et position du cadre. Vérifier COURS-27/RG-93.

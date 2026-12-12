@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RG-145 — recadrage des diapos (12/12/2026)
+- RG-145 : quatre poignées de côté normales au bord dans le repère affiché, quatre coins et loupe conservés, déplacements bornés et quad convexe ; Auto relance Vision sur l'original, avec seconde passe petits rectangles à la demande, preuve de bord luminance 640 px, faible préférence pour le cadre courant et refus d'ambiguïté entre régions distinctes. Le pipeline photo initial bénéficie du classement par contours sans seconde passe coûteuse. Rognage depuis original, confirmation du rendu avant fermeture, échec conserve l'image et le cadre précédent ; notes et alignement des cadres historiques inchangés. Tests purs ajoutés, CI Apple et validation physique nécessaires ; qualité réelle non mesurée.
+
 ## RG-144 — cible verrouillée et anti-bandes (12/12/2026)
 - RG-144 / #86, lot initial : cible fixe de cours, recherche Vision limitée à sa ROI, tolérance relative à la taille, maintien du verrou si perte momentanée et réacquisition après mouvement ou toucher ; homographie de l'empreinte ; gyro à 10 Hz et écran noir opaque en veille. Anti-bandes sur le cliché : exposition custom candidate avec ISO compensé, .speed, flash coupé en cours, confirmation matériel et repli après 1 s, retour auto après photo. Choix Auto (heuristique), 50/60 Hz. Pas de calibration mesurée de PWM/VRR, contrôle du cliché final/recapture, OCR conditionnel ni baisse de cadence capteur dans ce lot. 10 assertions synthétiques de la logique géométrie/exposition reproduite isolément sous Swift 6 Linux réussies ; SDK Apple et validation physique nécessaires.
 

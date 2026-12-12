@@ -249,6 +249,31 @@ require(side > 0.5 * slide169, "diapo vue de côté toujours bien notée")
 require(skewed < side, "forme très déformée moins bien notée")
 require(SlideShape.score(corners: [], image: photo, confidence: 1) == 0, "pas de coins : note nulle")
 
+// RG-145 : poignées de côté et preuve de bord.
+let cropHandleStart = [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+                       CGPoint(x: 0.8, y: 0.8), CGPoint(x: 0.2, y: 0.8)]
+let cropHandleMoved = CropHandleGeometry.drag(cropHandleStart, handle: 4,
+                                               translation: CGSize(width: 80, height: 50),
+                                               display: CGSize(width: 400, height: 250))
+require(abs(cropHandleMoved[0].y - 0.4) < 0.0001 && abs(cropHandleMoved[1].y - 0.4) < 0.0001,
+        "côté supérieur : deux coins déplacés selon la normale")
+require(cropHandleMoved[0].x == cropHandleStart[0].x && cropHandleMoved[2] == cropHandleStart[2] &&
+        cropHandleMoved[3] == cropHandleStart[3], "pas de glissement tangent ni de déplacement des coins opposés")
+for handle in 0..<8 {
+    for translation in [CGSize(width: -900, height: -800), CGSize(width: 900, height: 800),
+                        CGSize(width: 400, height: -800)] {
+        let moved = CropHandleGeometry.drag(cropHandleStart, handle: handle, translation: translation,
+                                            display: CGSize(width: 400, height: 250))
+        require(CropHandleGeometry.valid(moved), "cadre convexe et borné même avec grand glissé")
+    }
+}
+let cropEvidence = PhotoCropEvidence.boundary(cropHandleStart) { point in
+    point.x >= 0.2 && point.x <= 0.8 && point.y >= 0.2 && point.y <= 0.8 ? 220 : 30
+}
+require(cropEvidence > 0.95, "vrai contour lumineux reconnu sur quatre côtés")
+require(PhotoCropEvidence.boundary(cropHandleStart) { _ in 150 } == 0, "pas de preuve sur surface uniforme")
+require(PhotoCropEvidence.overlap(cropHandleStart, cropHandleStart) > 0.999, "recouvrement identique")
+
 // Couverture : étiquette choisie, « Auto », anciens fichiers, couleur du texte.
 require(CoverLayout.label(style: "classic", chosen: nil) == "card", "Auto : carte pour le style Classique (comme avant)")
 require(CoverLayout.label(style: "minimal", chosen: nil) == "none", "Auto : pas d'étiquette pour le style Minimal (comme avant)")

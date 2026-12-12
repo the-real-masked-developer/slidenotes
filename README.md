@@ -487,7 +487,7 @@ La mini-barre :
 | Icône | Action |
 |---|---|
 | 📝 | Afficher ou masquer le texte reconnu |
-| ✂️ | **Rogner** à nouveau : déplace les 4 coins, avec une loupe pour la précision |
+| ✂️ | **Rogner** à nouveau : déplace les 4 coins ou les 4 côtés, avec une loupe ; **Auto** recherche de nouveau la diapo dans la photo originale. Si le contour est incertain, ajuste les poignées. |
 | I | **Modifier le texte** : fusionner les lignes coupées, relire la photo |
 | ✨ | **Assistant IA** sur cette diapo |
 | 🗑 | Supprimer |
@@ -827,6 +827,8 @@ Sidenotes/
 ---
 
 ## 📝 Journal des versions
+
+- 12/12/2026 — RG-145 (candidat) : poignées sur les quatre côtés, redétection Auto depuis l'original avec classement des contours, confirmation du rendu avant fermeture. À vérifier sur iPhone/iPad.
 
 - 12/12/2026 — RG-144 (candidat) : verrouillage de cible du cours, correction de perspective pour la comparaison, réglage anti-bandes Auto/50/60 Hz ; à vérifier sur appareil. Le mode Auto est une estimation, pas une mesure de fréquence.
 

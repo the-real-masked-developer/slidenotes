@@ -99,6 +99,93 @@ enum CourseExposure {
     }
 }
 
+/// Le recadrage reste convexe et borné. Les côtés se déplacent le long de leur normale
+/// dans le repère affiché (donc sans déformer le côté ni déplacer les deux autres coins).
+enum CropHandleGeometry {
+    static func valid(_ points: [CGPoint]) -> Bool {
+        guard points.count == 4, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite &&
+            $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1 }) else { return false }
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4], c = points[(i + 2) % 4]
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            if cross < 0.00001 || hypot(b.x - a.x, b.y - a.y) < 0.01 { return false }
+        }
+        return true
+    }
+
+    static func drag(_ points: [CGPoint], handle: Int, translation: CGSize, display: CGSize) -> [CGPoint] {
+        guard valid(points), (0..<8).contains(handle), display.width > 0, display.height > 0,
+              translation.width.isFinite, translation.height.isFinite else { return points }
+        let i = handle % 4
+        var dx = translation.width / display.width, dy = translation.height / display.height
+        let indices: [Int]
+        if handle >= 4 {
+            let j = (i + 1) % 4
+            let ex = (points[j].x - points[i].x) * display.width
+            let ey = (points[j].y - points[i].y) * display.height
+            let length = hypot(ex, ey)
+            guard length > 0 else { return points }
+            let nx = -ey / length, ny = ex / length
+            let distance = translation.width * nx + translation.height * ny
+            dx = distance * nx / display.width; dy = distance * ny / display.height
+            indices = [i, j]
+        } else { indices = [i] }
+        // Une seule amplitude pour les deux coins d'un côté, même aux limites.
+        func proposal(_ fraction: CGFloat) -> [CGPoint] {
+            var result = points
+            for index in indices {
+                result[index] = CGPoint(x: points[index].x + dx * fraction,
+                                        y: points[index].y + dy * fraction)
+            }
+            return result
+        }
+        let full = proposal(1)
+        if valid(full) { return full }
+        var lo: CGFloat = 0, hi: CGFloat = 1
+        for _ in 0..<22 {
+            let mid = (lo + hi) / 2
+            if valid(proposal(mid)) { lo = mid } else { hi = mid }
+        }
+        return proposal(lo)
+    }
+}
+
+/// Indice de bord réel : contraste intérieur/extérieur répété le long de chaque côté.
+/// L'échantillonnage est indépendant de Vision et ne modifie aucun pixel source.
+enum PhotoCropEvidence {
+    static func boundary(_ points: [CGPoint], sample: (CGPoint) -> Double?) -> Double {
+        guard CropHandleGeometry.valid(points) else { return 0 }
+        var scores = [Double]()
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let length = hypot(dx, dy)
+            let inset = min(0.012, length * 0.06)
+            let nx = -dy / length * inset, ny = dx / length * inset
+            var values = [Double]()
+            for k in 1...15 {
+                let fraction = CGFloat(k) / 16
+                let x = a.x + dx * fraction, y = a.y + dy * fraction
+                if let inside = sample(CGPoint(x: x + nx, y: y + ny)),
+                   let outside = sample(CGPoint(x: x - nx, y: y - ny)) {
+                    values.append(min(1, abs(inside - outside) / 55))
+                }
+            }
+            // Un bord contre la limite de la photo ne constitue pas une preuve.
+            scores.append(values.count >= 8 ? values.sorted()[values.count / 2] : 0)
+        }
+        return scores.reduce(0, +) / 4
+    }
+
+    static func overlap(_ a: [CGPoint], _ b: [CGPoint]) -> Double {
+        guard let x = CourseTargetGeometry.bounds(a), let y = CourseTargetGeometry.bounds(b) else { return 0 }
+        let intersection = x.intersection(y)
+        guard !intersection.isNull else { return 0 }
+        let area = intersection.width * intersection.height
+        return Double(area / max(x.width * x.height + y.width * y.height - area, 0.000001))
+    }
+}
+
 /// Mode cours : comparaison locale de la structure, indépendante de l'exposition globale.
 enum SlideChange {
     static let width = 96

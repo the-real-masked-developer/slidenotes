@@ -1084,3 +1084,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - 12/12/2026 — RG-144 : géométrie ROI, rejet décor/rectangle imbriqué, coins projectifs, exposition et ISO en QualityChecks ; sur appareil valider ROI Vision, cible en mouvement, LCD/OLED/PWM, netteté et bandes, repli et restauration auto, COURS-01–05. CI et test physique requis.
 
 - RG-144 : 10 assertions de la géométrie et du calcul d'exposition reproduits isolément sous Swift 6 Linux réussies ; pipeline AVFoundation/Vision non compilé localement.
+
+- 12/12/2026 — RG-145 : QualityChecks poignées normales, coins opposés fixes, 24 grands glissés bornés et convexes, preuve de contour et recouvrement. Sur appareil tester les huit poignées doigt/Pencil, loupe, Auto sur ancien cadrage erroné, écran en biais et lointain, deux écrans, aucun rectangle, annuler/OK, texte et encre conservés ; tester COURS-27 et RG-93. CI et appareil requis.

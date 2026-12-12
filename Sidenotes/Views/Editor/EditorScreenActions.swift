@@ -59,18 +59,13 @@ extension EditorScreen {
         }
     }
 
-    /// Le rognage se termine en arrière-plan après la fermeture de l'éditeur : on attend puis on applique.
+    /// L'éditeur ferme uniquement après réussite du rendu ; pas de polling ni de délai arbitraire.
     func finishCrop() {
         guard let edit = lastEdit else { return }
         lastEdit = nil
         let original = model.photo(edit.photoID)?.quad
-        Task {
-            try? await Task.sleep(for: .milliseconds(250))
-            var waited = 0
-            while (edit.review.isProcessing || edit.review.isRecognizing) && waited < 200 {
-                try? await Task.sleep(for: .milliseconds(100)); waited += 1
-            }
-            if edit.review.quad != original { model.applyRecrop(edit.photoID, from: edit.review) }
+        if edit.review.cropConfirmed, edit.review.quad != original, !edit.review.isProcessing {
+            model.applyRecrop(edit.photoID, from: edit.review)
         }
     }
 
