@@ -25,10 +25,13 @@ final class MetalAnnotationResources {
         /// Une autre couleur impose une autre identité de couche.
         let coverageColor: SIMD4<Float>?
         private let owner: AnyObject
-        init(texture: any MTLTexture, owner: AnyObject, coverageColor: SIMD4<Float>? = nil) {
+        let persistentMask: MetalBufferPool.Allocation?
+        init(texture: any MTLTexture, owner: AnyObject, coverageColor: SIMD4<Float>? = nil,
+             persistentMask: MetalBufferPool.Allocation? = nil) {
             self.texture = texture
             self.owner = owner
             self.coverageColor = coverageColor
+            self.persistentMask = persistentMask
         }
 
         var isInkLayer: Bool {
@@ -79,6 +82,25 @@ final class MetalAnnotationResources {
         rasters = rasters.filter { $0.value.image != nil && $0.value.resource != nil }
         rasters[key] = Cached(image: image, resource: resource)
         return resource
+    }
+
+    /// Le masque visible est appliqué au trait seul dans sa passe source-over.
+    /// Les autres traits, même superposés, ne subissent jamais sa découpe.
+    func persistentlyMasked(_ source: Texture, path: CGPath, rect: CGRect,
+                            scale: CGFloat, device: any MTLDevice) -> Texture? {
+        guard source.texture.pixelFormat == .bgra8Unorm, source.persistentMask == nil,
+              let edges = PersistentMaskEdges.make(path, rect: rect, scale: scale),
+              let allocation = MetalBufferPool.shared.acquire(device: device, bytes: 16 + edges.count * 16) else { return nil }
+        var header = SIMD4<UInt32>(UInt32(edges.count), 0, 0, 0)
+        withUnsafeBytes(of: &header) { raw in
+            if let address = raw.baseAddress { allocation.buffer.contents().copyMemory(from: address, byteCount: raw.count) }
+        }
+        edges.withUnsafeBytes { raw in
+            if let address = raw.baseAddress, !raw.isEmpty {
+                allocation.buffer.contents().advanced(by: 16).copyMemory(from: address, byteCount: raw.count)
+            }
+        }
+        return Texture(texture: source.texture, owner: source, persistentMask: allocation)
     }
 
     /// Couverture du masque d'effacement : raster limité à son empreinte,

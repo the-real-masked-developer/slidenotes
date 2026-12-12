@@ -26,6 +26,46 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI05PersistentMaskGeometry() throws {
+        let path = CGMutablePath()
+        path.addRect(CGRect(x: -5,y: -5,width: 25,height: 25))
+        let edges = try XCTUnwrap(PersistentMaskEdges.make(path, rect: CGRect(x: -5,y: -5,width: 30,height: 30),scale: 2))
+        XCTAssertEqual(edges.count,4)
+        XCTAssertNil(PersistentMaskEdges.make(path,rect: CGRect(x: 0,y: 0,width: 30,height: 30),scale: 0))
+    }
+
+    @MainActor
+    func testRTI05PersistentMaskDoesNotEraseUnderlyingStroke() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = false
+        let rect = CGRect(x: 0,y: 0,width: 64,height: 64)
+        func image(_ color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: rect.size,format:format).image { context in
+                context.cgContext.setFillColor(color.cgColor); context.cgContext.fill(rect)
+            }
+        }
+        let manager = MetalAnnotationResources.shared
+        let blue = try XCTUnwrap(manager.ink(image(.blue),device:compositor.device))
+        let red = try XCTUnwrap(manager.ink(image(.red),device:compositor.device))
+        let mask = CGPath(rect: CGRect(x: 0,y: 0,width: 32,height: 64), transform:nil)
+        let clipped = try XCTUnwrap(manager.persistentlyMasked(red,path:mask,rect:rect,scale:1,device:compositor.device))
+        let cache = try XCTUnwrap(MetalInkTileCache(edge:64,storageMode:.shared))
+        let key = RenderTile(x:0,y:0)
+        let result = try await cache.update(.init(scene:UUID(),layers:[key:[blue,clipped]]))
+        let texture = try XCTUnwrap(result.textures[key]).texture
+        func pixel(_ x: Int) -> [UInt8] {
+            var bytes = [UInt8](repeating:0,count:4)
+            bytes.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!,bytesPerRow:4,from:MTLRegionMake2D(x,32,1,1),mipmapLevel:0) }
+            return bytes
+        }
+        XCTAssertEqual(pixel(16),[0,0,255,255])
+        XCTAssertEqual(pixel(48),[255,0,0,255])
+        #endif
+    }
+
+    @MainActor
     func testRTI03LazySourceOnlyLoadsChangedTiles() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),

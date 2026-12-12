@@ -107,14 +107,18 @@ extension NotebookEditorModel {
     }
 
     /// Sélection au lasso (polygone en coordonnées de page).
-    func select(polygon: [CGPoint], on page: UUID) {
+    func select(polygon: [CGPoint], on page: UUID, gpuStrokeHits: Set<Int>? = nil) {
         finalizeSelection()
         guard polygon.count > 2, pageIDs.contains(page) else { return }
         let originalOrder = objectOrder(page)
         let lassoBounds = GPenTMath.bounds(polygon)
         var keep: [PKStroke] = []
         var picked: [PKStroke] = []
-        for stroke in inks[page]?.strokes ?? [] {
+        for (index, stroke) in (inks[page]?.strokes ?? []).enumerated() {
+            if let gpuStrokeHits {
+                if gpuStrokeHits.contains(index) { picked.append(stroke) } else { keep.append(stroke) }
+                continue
+            }
             guard stroke.renderBounds.intersects(lassoBounds) else { keep.append(stroke); continue }
             let scale = max(hypot(stroke.transform.a, stroke.transform.b), hypot(stroke.transform.c, stroke.transform.d))
             let points = stroke.path.map { $0.location.applying(stroke.transform) }

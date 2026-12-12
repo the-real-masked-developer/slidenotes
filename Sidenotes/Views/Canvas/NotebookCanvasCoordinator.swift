@@ -25,6 +25,7 @@ extension NotebookCanvas {
         }
         var erasing: EraseSession?
         var lassoOrigin: CGPoint?
+        var lassoSelectionTask: Task<Void, Never>?
         var pencilInContact = false
         weak var fingerTap: UITapGestureRecognizer?
         // Si le host de sélection reçoit le doigt, SelectionLayer possède ce tap.

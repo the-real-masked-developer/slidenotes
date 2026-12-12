@@ -32,6 +32,7 @@ final class MetalAnnotationCompositor {
     private let over: any MTLRenderPipelineState
     private let erase: any MTLRenderPipelineState
     private var coveragePipeline: (any MTLRenderPipelineState)?
+    private var maskClipPipeline: (any MTLRenderPipelineState)?
 
     private init?() {
         // Un premier geste opaque n'a pas besoin de compiler les
@@ -172,7 +173,8 @@ final class MetalAnnotationCompositor {
                     coverageColors.append(color)
                     return value
                 }
-                items.append(.init(texture: input.texture, rect: rect, erases: false, colorOffset: offset))
+                items.append(.init(texture: input.texture, rect: rect, erases: false, colorOffset: offset,
+                                   mask: input.persistentMask?.buffer))
             }
             encodedPasses.append(EncodingPass(target: target, size: size,
                 clear: MTLClearColorMake(0, 0, 0, 0), items: items))
@@ -202,9 +204,14 @@ final class MetalAnnotationCompositor {
             colorStorage = allocation
             coverageState = state
         }
+        var maskState: (any MTLRenderPipelineState)?
+        if encodedPasses.contains(where: { $0.items.contains { $0.mask != nil } }) {
+            guard let state = makeMaskClipPipeline() else { throw Failure.unavailable }
+            maskState = state
+        }
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: coverageState, colors: colorStorage?.buffer,
-                              passes: encodedPasses)
+                              maskClip: maskState, passes: encodedPasses)
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         try Task.checkCancellation()
@@ -242,6 +249,26 @@ final class MetalAnnotationCompositor {
         return state
     }
 
+    private func makeMaskClipPipeline() -> (any MTLRenderPipelineState)? {
+        if let maskClipPipeline { return maskClipPipeline }
+        guard let library = device.makeDefaultLibrary(),
+              let vertex = library.makeFunction(name: "sidenotes_plane_vertex"),
+              let fragment = library.makeFunction(name: "sidenotes_persistent_mask_fragment") else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = fragment
+        let attachment = descriptor.colorAttachments[0]!
+        attachment.pixelFormat = .bgra8Unorm
+        attachment.isBlendingEnabled = true
+        attachment.sourceRGBBlendFactor = .one
+        attachment.sourceAlphaBlendFactor = .one
+        attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        let state = try? device.makeRenderPipelineState(descriptor: descriptor)
+        maskClipPipeline = state
+        return state
+    }
+
     // Pont étroit pour l'emprunt EXCLUSIF des objets Metal d'encodage.
     // Le permis global est détenu jusqu'au reçu GPU. Aucun UIKit, aucun
     // propriétaire de cache, aucune mutation concurrente des textures.
@@ -250,6 +277,7 @@ final class MetalAnnotationCompositor {
         let rect: CGRect
         let erases: Bool
         var colorOffset: Int? = nil
+        var mask: (any MTLBuffer)? = nil
     }
     private struct EncodingPass {
         let target: any MTLTexture
@@ -266,6 +294,7 @@ final class MetalAnnotationCompositor {
         let erase: any MTLRenderPipelineState
         let coverage: (any MTLRenderPipelineState)?
         let colors: (any MTLBuffer)?
+        var maskClip: (any MTLRenderPipelineState)? = nil
         let passes: [EncodingPass]
     }
     private struct Encoded: @unchecked Sendable {
@@ -281,6 +310,7 @@ final class MetalAnnotationCompositor {
             for item in pass.items {
                 residency.addAllocation(item.texture)
                 if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
+                if let mask = item.mask { residency.addAllocation(mask) }
             }
         }
         if let colors = job.colors { residency.addAllocation(colors) }
@@ -303,7 +333,15 @@ final class MetalAnnotationCompositor {
                 let rect = item.rect
                 guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
                       rect.maxX.isFinite, rect.maxY.isFinite else { continue }
-                if let offset = item.colorOffset {
+                if let mask = item.mask {
+                    guard let pipeline = job.maskClip else {
+                        encoder.endEncoding()
+                        job.command.endCommandBuffer()
+                        throw Failure.encoding
+                    }
+                    encoder.setRenderPipelineState(pipeline)
+                    job.arguments.setAddress(mask.gpuAddress, index: 0)
+                } else if let offset = item.colorOffset {
                     guard let pipeline = job.coverage, let colors = job.colors else {
                         encoder.endEncoding()
                         job.command.endCommandBuffer()

@@ -125,14 +125,40 @@ final class MetalInkPageCache {
             guard self.serial == request.serial, let members = index.members[key], first < members.count else {
                 throw MetalInkTileCache.Failure.obsolete
             }
-            let image = autoreleasepool {
-                MaskedInkRaster.image(PKDrawing(strokes: members.dropFirst(first).map { strokes[$0] }),
-                                      rect: index.rect(for: key), scale: index.scale)
+            let rect = index.rect(for: key)
+            let selected = members.dropFirst(first).map { strokes[$0] }
+            let manager = MetalAnnotationResources.shared
+            func raster(_ list: [PKStroke]) throws -> MetalAnnotationResources.Texture {
+                let image = autoreleasepool { MaskedInkRaster.image(PKDrawing(strokes: list), rect: rect, scale: index.scale) }
+                guard let texture = manager.ink(image, device: compositor.device) else { throw MetalInkTileCache.Failure.budget }
+                return texture
             }
-            guard let texture = MetalAnnotationResources.shared.ink(image, device: compositor.device) else {
-                throw MetalInkTileCache.Failure.budget
+            // Conserver l'ordre exact : groupes non masqués, puis chaque
+            // trait masqué isolé. Le shader clippe sa source avant fusion.
+            // Une géométrie refusée reste sur le raster canonique.
+            guard selected.contains(where: MaskedInkRaster.hasMask) else { return [try raster(selected)] }
+            let maskedCount = selected.filter(MaskedInkRaster.hasMask).count
+            guard maskedCount <= 8 else { return [try raster(selected)] }
+            var layers: [MetalAnnotationResources.Texture] = []
+            var plain: [PKStroke] = []
+            func flush() throws {
+                if !plain.isEmpty { layers.append(try raster(plain)); plain.removeAll(keepingCapacity: true) }
             }
-            return [texture]
+            for stroke in selected {
+                let prepared = MaskedInkRaster.prepare(stroke)
+                if !prepared.masked { plain.append(stroke); continue }
+                try flush()
+                guard let unmasked = prepared.unmasked, let mask = prepared.pageMask else {
+                    layers.append(try raster([stroke])); continue
+                }
+                let raw = try raster([unmasked])
+                if let clipped = manager.persistentlyMasked(raw, path: mask, rect: rect,
+                                                            scale: index.scale, device: compositor.device) {
+                    layers.append(clipped)
+                } else { layers.append(try raster([stroke])) }
+            }
+            try flush()
+            return layers
         }
         guard serial == request.serial else { throw MetalInkTileCache.Failure.obsolete }
         let tiles = result.textures.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { key -> Tile? in

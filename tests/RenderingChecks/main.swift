@@ -255,3 +255,20 @@ require(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 60, displayFPS: 
 require(LiveStrokeCadence.preferredFPS(metal: true, profileFPS: 120, displayFPS: 60) == 60, "display cap")
 require(LiveStrokeCadence.preferredFPS(metal: false, profileFPS: 60, displayFPS: 120) == 60, "Normal unchanged")
 print("PASS: RG-140 incremental cubic geometry and Metal cadence")
+
+
+// RTI-05 : contours orientés, fermeture implicite, coordonnées signées.
+let persistentPath = CGMutablePath()
+persistentPath.move(to: CGPoint(x: -10, y: -10))
+persistentPath.addLine(to: CGPoint(x: 20, y: -10))
+persistentPath.addLine(to: CGPoint(x: 20, y: 20))
+persistentPath.addLine(to: CGPoint(x: -10, y: 20))
+let persistentEdges = PersistentMaskEdges.make(persistentPath, rect: CGRect(x: -10,y: -10,width: 40,height: 40), scale: 2)!
+require(persistentEdges.count == 4, "persistent mask implicit closure")
+require(persistentEdges.last == SIMD4<Float>(0,60,0,0), "persistent mask local pixel coordinates")
+let persistentCurve = CGMutablePath()
+persistentCurve.addEllipse(in: CGRect(x: 0,y: 0,width: 30,height: 30))
+let curveMask = PersistentMaskEdges.make(persistentCurve, rect: CGRect(x: 0,y: 0,width: 40,height: 40),scale: 2)!
+require(curveMask.count > 8, "persistent mask curve subdivision")
+require(PersistentMaskEdges.make(persistentPath,rect: CGRect(x: 0,y: 0,width: 40,height: 40),scale: 0) == nil,"invalid mask scale")
+print("PASS: RTI-05 persistent mask geometry")

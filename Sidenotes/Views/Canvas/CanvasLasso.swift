@@ -12,6 +12,8 @@ extension NotebookCanvas.Coordinator {
             let q = CGPoint(x: p.x / zoom, y: p.y / zoom)
             // Laisser les poignées et les commandes de la sélection courante traiter leurs propres gestes.
             guard model.selection?.pageID != id else { return false }
+            lassoSelectionTask?.cancel()
+            lassoSelectionTask = nil
             cell.cancelLiveHandoff()
             lassoOrigin = q
             model.lassoPageID = id
@@ -40,6 +42,24 @@ extension NotebookCanvas.Coordinator {
         let distance = hypot(p.x - origin.x * zoom, p.y - origin.y * zoom)
         cancelLasso()
         if polygon.count > 2, GPenTMath.bounds(polygon).width * zoom > 3 || GPenTMath.bounds(polygon).height * zoom > 3 {
+            #if !targetEnvironment(simulator)
+            if cell.markerSource.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *),
+               model.selection == nil, let backend = MetalLassoGeometry.shared {
+                let revision = model.drawingRevision, layout = model.layoutRevision
+                let strokes = model.inks[id]?.strokes ?? []
+                lassoSelectionTask = Task { @MainActor [weak self, weak cell] in
+                    let hits = await backend.hits(strokes: strokes, polygon: polygon)
+                    guard !Task.isCancelled, let self, let cell,
+                          self.cells[id] === cell, cell.window != nil,
+                          self.model.tool == .lasso, self.model.selection == nil,
+                          self.model.lassoPageID == nil,
+                          self.model.drawingRevision == revision, self.model.layoutRevision == layout else { return }
+                    self.lassoSelectionTask = nil
+                    self.model.select(polygon: polygon, on: id, gpuStrokeHits: hits)
+                }
+                return
+            }
+            #endif
             model.select(polygon: polygon, on: id)
         } else if distance < 3 {
             model.touchPhoto(at: origin, on: id)
@@ -47,6 +67,8 @@ extension NotebookCanvas.Coordinator {
     }
 
     func cancelLasso() {
+        lassoSelectionTask?.cancel()
+        lassoSelectionTask = nil
         lassoOrigin = nil
         model.lassoPageID = nil
         model.lassoPath = []

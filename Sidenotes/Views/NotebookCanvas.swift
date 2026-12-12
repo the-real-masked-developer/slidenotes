@@ -150,6 +150,10 @@ struct NotebookCanvas: UIViewRepresentable {
         c.hoverEnabled = hoverEnabled
         c.onDismissToolOptions = onDismissToolOptions
         c.onAddLink = onAddLink
+        if model.tool != .lasso {
+            c.lassoSelectionTask?.cancel()
+            c.lassoSelectionTask = nil
+        }
         c.applyTool()
         if c.drawingRevision != model.drawingRevision {
             c.drawingRevision = model.drawingRevision
