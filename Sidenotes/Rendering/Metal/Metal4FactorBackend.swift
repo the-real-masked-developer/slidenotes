@@ -21,6 +21,11 @@ final class Metal4FactorBackend {
         let packet: MetalBufferPool.Allocation
         let dark: Bool
     }
+    private struct VectorEncoding {
+        let base: (any MTLTexture)?
+        let output: any MTLTexture
+        let packet: any MTLBuffer
+    }
 
     enum Failure: Error {
         case busy, invalidTexture, aliasedTexture, encoding, gpu, cancelled
@@ -125,7 +130,8 @@ final class Metal4FactorBackend {
         }
         let encoded = try await Self.encode(EncodingJob(device: device, commandBuffer: commandBuffer,
             allocator: allocator, arguments: arguments, pipeline: pipeline, screenPipeline: screenPipeline,
-            operations: operations, vectors: vectors, vectorPipeline: vectorPipeline,
+            operations: operations, vectors: vectors.map { .init(base:$0.base,output:$0.output,packet:$0.packet.buffer) },
+            vectorPipeline: vectorPipeline,
             vectorAppendPipeline: vectorAppendPipeline))
         try Task.checkCancellation()
         guard RenderEnergyScheduler.shared.maySubmit(permit) else { throw Failure.cancelled }
@@ -160,7 +166,7 @@ final class Metal4FactorBackend {
         let pipeline: any MTLComputePipelineState
         let screenPipeline: any MTLComputePipelineState
         let operations: [Operation]
-        let vectors: [VectorOperation]
+        let vectors: [VectorEncoding]
         let vectorPipeline: (any MTLComputePipelineState)?
         let vectorAppendPipeline: (any MTLComputePipelineState)?
     }
@@ -185,7 +191,7 @@ final class Metal4FactorBackend {
                 residency.addAllocation(base)
                 if let buffer = base.buffer { residency.addAllocation(buffer) }
             }
-            residency.addAllocation(operation.packet.buffer)
+            residency.addAllocation(operation.packet)
         }
         residency.commit()
         job.commandBuffer.beginCommandBuffer(allocator: job.allocator)
@@ -218,7 +224,7 @@ final class Metal4FactorBackend {
             let height = max(1,min(8,state.maxTotalThreadsPerThreadgroup/width))
             if let base = operation.base { job.arguments.setTexture(base.gpuResourceID,index:0) }
             job.arguments.setTexture(operation.output.gpuResourceID,index:2)
-            job.arguments.setAddress(operation.packet.buffer.gpuAddress,index:0)
+            job.arguments.setAddress(operation.packet.gpuAddress,index:0)
             encoder.setArgumentTable(job.arguments)
             encoder.dispatchThreads(threadsPerGrid: MTLSize(width:operation.output.width,height:operation.output.height,depth:1),
                 threadsPerThreadgroup: MTLSize(width:width,height:height,depth:1))

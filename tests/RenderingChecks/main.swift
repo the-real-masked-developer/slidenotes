@@ -311,3 +311,28 @@ require(handoffState.begin(revision:20,empty:true), "first stroke on blank page"
 require(!handoffState.retainsPrevious(revision:21), "blank page has no previous drawable")
 require(handoffState.acknowledge(21,current:21), "first stroke receipt")
 print("PASS: RG-141 deferred ink presentation")
+
+
+// RTI-07 : priorité de travail et réduction sans jointure de tuiles signées.
+let viewportKeys: Set<RenderTile> = [.init(x:-2,y:0),.init(x:0,y:0),.init(x:1,y:0),.init(x:5,y:1)]
+let viewportRect = CGRect(x:512,y:0,width:512,height:512)
+let viewportOrder = RenderViewportPriority.ordered(viewportKeys,viewport:viewportRect) {
+    CGRect(x:$0.x*512,y:$0.y*512,width:512,height:512)
+}
+require(viewportOrder.first == RenderTile(x:1,y:0), "visible tile scheduled first")
+require(viewportOrder[1] == RenderTile(x:0,y:0), "overscan scheduled next")
+require(Set(viewportOrder) == viewportKeys, "priority does not drop offscreen content")
+var viewportDemand = RenderDemand()
+viewportDemand.setVisible([a,b])
+let visibleFirst = viewportDemand.begin(maxTiles:1,priority:[b])!
+require(Set(visibleFirst.versions.keys) == [b], "marker viewport admission")
+require(viewportDemand.complete(visibleFirst,succeeded:[b]) == [b], "priority receipt")
+require(Set(viewportDemand.begin(maxTiles:1)!.versions.keys) == [a], "remaining work retained")
+let thumbPlan = InkThumbnailReductionPlan(keys:[.init(x:-1,y:0),.init(x:1,y:1)],scale:4)!
+require(thumbPlan.divisor == 8 && thumbPlan.width == 192 && thumbPlan.height == 128, "thumbnail integer reduction")
+require(thumbPlan.rect == CGRect(x:-128,y:0,width:384,height:256), "thumbnail signed logical crop")
+require(thumbPlan.offset(.init(x:1,y:1))?.x == 128 && thumbPlan.offset(.init(x:1,y:1))?.y == 64, "thumbnail non-overlapping offsets")
+require(thumbPlan.offset(.init(x:2,y:1)) == nil, "thumbnail out-of-region rejected")
+require(InkThumbnailReductionPlan(keys:[.init(x:0,y:0)],scale:0.5) == nil,"no unnecessary upsampling")
+require(InkThumbnailReductionPlan(keys:[.init(x:-100000,y:0),.init(x:100000,y:0)],scale:4) == nil,"sparse giant crop refused")
+print("PASS: RTI-07 viewport scheduling and thumbnail geometry")

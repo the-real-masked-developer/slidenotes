@@ -58,6 +58,80 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI05PathErasureWithoutMaskTexture() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let device = compositor.device
+        let budget = MarkerSurfaceBudget(limit: 4*1024*1024)
+        func resource(_ usage: MTLTextureUsage) throws -> MetalAnnotationResources.Texture {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:64,height:64,mipmapped:false)
+            d.storageMode = .shared; d.usage = usage
+            let t = try XCTUnwrap(device.makeTexture(descriptor:d))
+            let lease = try XCTUnwrap(budget.acquire(max(64*64*4,t.allocatedSize)))
+            return .init(texture:t,owner:lease)
+        }
+        let input = try resource(.shaderRead)
+        let output = try resource([.renderTarget,.shaderRead])
+        let bytes = [UInt8](repeating:255,count:64*64*4)
+        bytes.withUnsafeBytes { input.texture.replace(region:MTLRegionMake2D(0,0,64,64),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:64*4) }
+        let page = CGRect(x:0,y:0,width:64,height:64)
+        let path = CGPath(ellipseIn:CGRect(x:16,y:16,width:32,height:32),transform:nil)
+        let mask = try XCTUnwrap(MetalAnnotationResources.shared.erasureGeometry(path,page:page,scale:1,device:device))
+        XCTAssertLessThan(mask.0.bytes,64*64)
+        try await compositor.composeInkTiles([.init(output:output,inputs:[input],pathErasure:mask)],stillCurrent:{true})
+        func alpha(_ x:Int,_ y:Int) -> UInt8 {
+            var px = [UInt8](repeating:0,count:4)
+            px.withUnsafeMutableBytes { output.texture.getBytes($0.baseAddress!,bytesPerRow:4,from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0) }
+            return px[3]
+        }
+        XCTAssertEqual(alpha(32,32),0)
+        XCTAssertEqual(alpha(2,2),255)
+        #endif
+    }
+
+    @MainActor
+    func testRTI07SignedThumbnailReduction() async throws {
+        let plan = try XCTUnwrap(InkThumbnailReductionPlan(keys:[.init(x:-1,y:0),.init(x:1,y:1)],scale:4))
+        XCTAssertEqual(plan.divisor,8)
+        XCTAssertEqual(plan.width,192)
+        XCTAssertEqual(plan.rect,CGRect(x:-128,y:0,width:384,height:256))
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared,
+              let reducer = MetalInkThumbnailReducer.shared else { return }
+        let budget = MarkerSurfaceBudget(limit: 8*1024*1024)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:512,height:512,mipmapped:false)
+        descriptor.storageMode = .shared; descriptor.usage = .shaderRead
+        func tile(_ key:RenderTile,_ bgra:[UInt8]) throws -> MetalInkPageCache.Tile {
+            let texture = try XCTUnwrap(compositor.device.makeTexture(descriptor:descriptor))
+            let lease = try XCTUnwrap(budget.acquire(max(512*512*4,texture.allocatedSize)))
+            var bytes = [UInt8](repeating:0,count:512*512*4)
+            for i in stride(from:0,to:bytes.count,by:4) {
+                for j in 0..<4 { bytes[i+j] = bgra[j] }
+            }
+            bytes.withUnsafeBytes { texture.replace(region:MTLRegionMake2D(0,0,512,512),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:512*4) }
+            return .init(key:key,rect:CGRect(x:key.x*128,y:key.y*128,width:128,height:128),
+                         resource:.init(texture:texture,owner:lease))
+        }
+        let snapshot = MetalInkPageCache.Snapshot(scene:.init(scale:4,size:CGSize(width:512,height:512),revision:1),
+            tiles:[try tile(.init(x:-1,y:0),[0,0,255,255]),try tile(.init(x:1,y:1),[255,0,0,255])])
+        let rendered = await reducer.render(snapshot,stillCurrent:{true})
+        let result = try XCTUnwrap(rendered)
+        XCTAssertEqual(result.rect,plan.rect)
+        let cg = try XCTUnwrap(result.image.cgImage)
+        let data = try XCTUnwrap(cg.dataProvider?.data) as Data
+        func px(_ x:Int,_ y:Int)->[UInt8] {
+            let i=y*cg.bytesPerRow+x*4
+            return Array(data[i..<i+4])
+        }
+        XCTAssertEqual(px(20,20),[0,0,255,255])
+        XCTAssertEqual(px(150,90),[255,0,0,255])
+        XCTAssertEqual(px(90,20),[0,0,0,0])
+        #endif
+    }
+
+    @MainActor
     func testRTI03FinalCoverageSubtileTransfer() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),
@@ -1002,14 +1076,16 @@ final class Metal4RenderingTests: XCTestCase {
         await cache.awaitIdle()
         let initial = try XCTUnwrap(cache.currentImages(for: scene(1)))
         XCTAssertEqual(initial.count, 2)
-        XCTAssertEqual(cache.gpuSubmissions, 0, "Facteur initial : aucun produit GPU inutile")
+        let initialSubmissions = cache.gpuSubmissions
+        XCTAssertEqual(initialSubmissions, backend.prepareVectorPipelines() ? 1 : 0,
+                       "Facteurs vectoriels en un seul lot GPU ; sinon raster de référence")
         cache.schedule(scene: scene(2), paints: [first, right, delta], appendedFrom: (1, 2), eligible: true, allowsWork: false)
         XCTAssertNil(cache.currentImages(for: scene(2)))
-        XCTAssertEqual(cache.gpuSubmissions, 0)
+        XCTAssertEqual(cache.gpuSubmissions, initialSubmissions)
         cache.schedule(scene: scene(2), paints: [first, right, delta], appendedFrom: (1, 2), eligible: true, allowsWork: true)
         await cache.awaitIdle()
         let appended = try XCTUnwrap(cache.currentImages(for: scene(2)))
-        XCTAssertEqual(cache.gpuSubmissions, 1)
+        XCTAssertEqual(cache.gpuSubmissions, initialSubmissions + 1)
         XCTAssertTrue(initial[1].image === appended[1].image, "Tuile intacte réutilisée")
         XCTAssertFalse(initial[0].image === appended[0].image)
         XCTAssertNil(cache.currentImages(for: scene(1)))

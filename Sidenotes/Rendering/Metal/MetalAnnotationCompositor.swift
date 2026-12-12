@@ -149,6 +149,7 @@ final class MetalAnnotationCompositor {
     struct InkTilePass {
         let output: MetalAnnotationResources.Texture
         let inputs: [MetalAnnotationResources.Texture]
+        var pathErasure: (MetalBufferPool.Allocation, CGRect)? = nil
     }
 
     func composeInkTiles(_ passes: [InkTilePass], admitted: UUID? = nil,
@@ -186,6 +187,10 @@ final class MetalAnnotationCompositor {
                 items.append(.init(texture: input.texture, rect: input.tilePlacement ?? rect, erases: false, colorOffset: offset,
                                    mask: input.persistentMask?.buffer))
             }
+            if let (geometry, region) = pass.pathErasure {
+                guard geometry.buffer.device === device else { throw Failure.encoding }
+                items.append(.init(texture: nil, rect: region, erases: true, mask: geometry.buffer))
+            }
             encodedPasses.append(EncodingPass(target: target, size: size,
                 clear: MTLClearColorMake(0, 0, 0, 0), items: items))
         }
@@ -215,13 +220,18 @@ final class MetalAnnotationCompositor {
             coverageState = state
         }
         var maskState: (any MTLRenderPipelineState)?
-        if encodedPasses.contains(where: { $0.items.contains { $0.mask != nil } }) {
+        if encodedPasses.contains(where: { $0.items.contains { $0.mask != nil && !$0.erases } }) {
             guard let state = makeMaskClipPipeline() else { throw Failure.unavailable }
             maskState = state
         }
+        var pathState: (any MTLRenderPipelineState)?
+        if encodedPasses.contains(where: { $0.items.contains { $0.mask != nil && $0.erases } }) {
+            guard let state = makePathErasePipeline() else { throw Failure.unavailable }
+            pathState = state
+        }
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: coverageState, colors: colorStorage?.buffer,
-                              maskClip: maskState, passes: encodedPasses)
+                              maskClip: maskState, pathErase: pathState, passes: encodedPasses)
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         try Task.checkCancellation()
