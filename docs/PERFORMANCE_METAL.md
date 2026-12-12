@@ -61,3 +61,6 @@ Calcul des contacts de segments de l'encre Metal sur demande, résultats UInt32 
 
 ## RTI-02/03 — transfert direct
 Sous-tuiles R8 256 px alignées en pixels physiques, placées sans copie dans la passe BGRA8 512 px. Suffixe réel final drainé hors présentation ; attente hors permis, store de 8 transferts maximum et budget partagé. Mesurer fréquence, coût du suffixe, durée de vie des leases, taux d'adoption et raster évité dans fournisseur. Les fallbacks PencilKit natif/régional sont encore préparés : aucun gain énergétique global revendiqué, présentation atomique et reconstruction sans PencilKit restent à réaliser.
+
+## RG-141 — présentation et secours paresseux
+Ajouts directs : pas d'affectation de la toile native cachée, pas de préparation du raster composé, ancien drawable et overlays (max. 4) maintenus jusqu'au double reçu du successeur. Transaction CA unique ; deux montages bornés par les réservations existantes. Mesurer taux d'admission, nombre de préparations du secours, mémoire des deux drawables, p95/p99 levée et continuité vidéo. Repli immédiat sur refus, mutation ou changement de géométrie, ouverture initiale avec référence ; pas de gain ni suppression physique du flash revendiqués.

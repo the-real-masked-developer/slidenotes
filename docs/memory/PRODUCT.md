@@ -147,3 +147,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — demande confirmée de poursuivre RTI-05 : géométrie de sélection sur GPU et masques persistants GPU. Préserver la sélection, les fragments, les transformations, le Normal et les données.
 
 - 12/12/2026 — demande confirmée de transférer directement la couverture finale RTI-02 vers RTI-03 sans rasterisation PencilKit intermédiaire. Conserver qualité, Normal et données canoniques ; validation physique du flash requise.
+
+- 12/12/2026 — demande confirmée de secours PencilKit paresseux et bascule atomique entre tracé Metal et cache pour supprimer le flash à la levée. Respect du mode Normal et du format ; objectif physique non encore confirmé.
