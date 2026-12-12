@@ -671,8 +671,9 @@ private struct MetalModeLassoOutline: UIViewRepresentable {
 
 #if !targetEnvironment(simulator)
 /// Composition de sélection sans rasteriser texte et objets dans un PNG.
-/// Le compositor Metal reçoit le plan d'encre ; les objets et marques
-/// conservent leurs couches et la fusion sur fond transparent.
+/// Core Animation compose directement l'image d'encre déjà préparée.
+/// Ne pas l'uploader dans une texture puis la recopier dans un drawable
+/// dédié : les transformations sont déjà accélérées par le système.
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
 private struct MetalSelectionLayeredView: View {
@@ -680,17 +681,8 @@ private struct MetalSelectionLayeredView: View {
     let layers: SelectionLayeredPreview
     var body: some View {
         let size = selection.bounds.size
-        let rect = CGRect(origin:.zero,size:size)
         ZStack(alignment:.topLeading) {
-            SelectionPreviewContent(selection:selection,ink:nil,files:layers.files,pageHeight:layers.pageHeight)
-            if let ink = layers.ink {
-                let raster = PageInkRaster(image:ink,rect:rect,resolution:2)
-                let request = MetalPlaneRequest(kind:.ink,size:size,scale:2,inputs:[.raster(raster)],
-                                                erasure:nil,interactive:true)
-                MetalPlanePresentation(request:request,visible:true) {
-                    Image(uiImage:ink).resizable()
-                }.frame(width:size.width,height:size.height)
-            }
+            SelectionPreviewContent(selection:selection,ink:layers.ink,files:layers.files,pageHeight:layers.pageHeight)
             // Ne pas employer un facteur opaque sur une sélection
             // transparente : chaque marque conserve son alpha.
             ForEach(layers.marks.indices,id:\.self) { i in

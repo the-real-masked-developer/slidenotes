@@ -47,6 +47,7 @@ struct MetalPlaneRequest {
         let mask: ObjectIdentifier?
         var coveredViewport: CGRect? = nil
         var opaqueBackdrop: SIMD4<Double>? = nil
+        var origin: CGPoint = .zero
     }
 
     let kind: Kind
@@ -61,7 +62,7 @@ struct MetalPlaneRequest {
     var key: Key {
         Key(kind: kind, size: size, scale: scale,
             items: inputs.map { ItemKey(identity: $0.identity, rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y), factorDark: $0.factorDark) },
-            mask: erasure.map { ObjectIdentifier($0) }, coveredViewport: coveredViewport, opaqueBackdrop: opaqueBackdrop)
+            mask: erasure.map { ObjectIdentifier($0) }, coveredViewport: coveredViewport, opaqueBackdrop: opaqueBackdrop, origin: origin)
     }
 
     var clear: MTLClearColor {

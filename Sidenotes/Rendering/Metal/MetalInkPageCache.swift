@@ -71,6 +71,7 @@ final class MetalInkPageCache {
             scale:scene.scale,tileEdge:InkRegionIndex.tilePixels)
         // Un viewport hors budget ne devient jamais une demande pleine page.
         if !viewport.isNull && region == nil {
+            plannedRegion = .null
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
             return
         }
@@ -78,6 +79,7 @@ final class MetalInkPageCache {
         if snapshot?.scene == scene ||
            (regionalSnapshot?.scene == scene &&
             RenderViewportRegion.covers(regionalSnapshot?.coverage,viewport:viewport)) {
+            plannedRegion = snapshot?.scene == scene ? nil : regionalSnapshot?.coverage
             // Retour au niveau déjà prêt avant la fin de l'hystérésis.
             // Invalider le travail du niveau abandonné.
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
@@ -153,7 +155,7 @@ final class MetalInkPageCache {
     private func build(_ request: Request) async throws {
         guard request.serial == serial, let compositor = MetalAnnotationCompositor.shared,
               RenderEnergyEnvironment.shared.refreshMemoryHeadroom(device: compositor.device),
-              var index = InkRegionIndex(scale: request.scene.scale) else { throw MetalInkTileCache.Failure.unavailable }
+              var index = InkRegionIndex(scale: request.scene.scale, tileLimit: 1024, referenceLimit: 65_536) else { throw MetalInkTileCache.Failure.unavailable }
         let strokes = request.drawing.strokes
         let sameGeometry = lastScene?.scale == request.scene.scale && lastScene?.size == request.scene.size
         let old = previous.strokes
@@ -227,8 +229,9 @@ final class MetalInkPageCache {
                 guard self.serial == request.serial,
                       let region = RenderViewportRegion.coverage(viewport:self.currentViewport,page:request.scene.size,
                           scale:request.scene.scale,tileEdge:InkRegionIndex.tilePixels),
+                      UnifiedPageCompositionPlan.covers(request.region,region:region,page:request.scene.size),
                       self.regionalSnapshot?.coverage != region || self.regionalSnapshot?.scene != request.scene,
-                      let keys = RenderViewportRegion.completeKeys(required:allKeys,ready:Set(partial.textures.keys),
+                      let keys = RenderViewportRegion.completeKeys(required:occupied,ready:Set(partial.textures.keys),
                           region:region,rect:{ index.rect(for:$0) }), !keys.isEmpty else { return }
                 let tiles = keys.sorted { ($0.y,$0.x) < ($1.y,$1.x) }.compactMap { key in
                     partial.textures[key].map { Tile(key:key,rect:index.rect(for:key),resource:$0) }

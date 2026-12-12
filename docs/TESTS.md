@@ -1068,3 +1068,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-06 : `testRTI06UnifiedPageLayerOrderAndFactorPixels` (GPU physique, source-over puis Multiply/Screen sur plan complet) et RenderingChecks arrondi proche entier/étendue fractionnaire. Vérifier également une page à encre masquée sans surligneur et l'absence de nouvelle rasterisation statique à chaque trait.
 
 - RTI-07 demande stricte : RenderingChecks `requestedKeys` (tangence, région vide, demande intégrale explicite). Sur iPad : défilement dans la marge puis sortie, zone sans traits, retour à une tuile commune, zoom hors budget, annulation d'append pendant GPU, page dense/miniature complète. Vérifier aucune disparition/double application de facteur et pas de calcul distant systématique.
+
+- Chantier A : tests RenderingChecks index 80 tuiles et refus atomique du budget de références ; contrôler sur iPad région progressant pendant pan, sortie et retour d'un viewport hors budget, ancien facteur régional après append, et sélection mixte déplacée/tournée avec PNG identique.

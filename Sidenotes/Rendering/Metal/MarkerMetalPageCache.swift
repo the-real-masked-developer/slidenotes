@@ -61,7 +61,8 @@ final class MarkerMetalPageCache {
     }
 
     func visibleSnapshot(scene: MarkerMetalScene,viewport: CGRect,total:Int) -> Snapshot? {
-        if let regional = regionalSnapshot, regional.scene == scene,
+        if let regional = regionalSnapshot,
+           regional.scene.isPresentablePrefix(of:scene,count:regional.paintCount,total:total),
            RenderViewportRegion.covers(regional.coverage,viewport:viewport) { return regional }
         guard let full = snapshot, full.scene.isPresentablePrefix(of:scene,count:full.paintCount,total:total)
               else { return nil }
@@ -117,7 +118,10 @@ final class MarkerMetalPageCache {
                   eligible: Bool, allowsWork: Bool, viewport: CGRect = .null,
                   transfers: [Int: MetalCommittedStrokeTransfer] = [:]) {
         currentViewport = viewport
-        if regionalSnapshot?.scene != scene { regionalSnapshot = nil }
+        if let regional = regionalSnapshot,
+           !regional.scene.isPresentablePrefix(of:scene,count:regional.paintCount,total:paints.count) {
+            regionalSnapshot = nil
+        }
         guard eligible, !paints.isEmpty else { suspend(); return }
         guard allowsWork else {
             if pending != nil || worker != nil {
@@ -130,12 +134,14 @@ final class MarkerMetalPageCache {
         let region = RenderViewportRegion.coverage(viewport:viewport,page:scene.size,
             scale:scene.scale,tileEdge:LiveStrokeCacheTransfer.liveEdge)
         if !viewport.isNull && region == nil {
+            plannedRegion = .null
             if pending != nil || worker != nil { serial &+= 1; pending = nil; worker?.cancel() }
             return
         }
         if snapshot?.scene == scene ||
            (regionalSnapshot?.scene == scene &&
             RenderViewportRegion.covers(regionalSnapshot?.coverage,viewport:viewport)) {
+            plannedRegion = snapshot?.scene == scene ? nil : regionalSnapshot?.coverage
             if pending != nil || worker != nil { serial &+= 1; pending = nil; worker?.cancel() }
             return
         }
@@ -342,8 +348,9 @@ final class MarkerMetalPageCache {
             // nécessaires ont été confirmées, jamais une image trouée.
             if target.hasWork, let region = RenderViewportRegion.coverage(viewport:currentViewport,
                     page:scene.size,scale:scene.scale,tileEdge:grid.edge),
+               UnifiedPageCompositionPlan.covers(request.region,region:region,page:scene.size),
                regionalSnapshot?.coverage != region || regionalSnapshot?.scene != scene {
-                let local = occupied.filter { key in
+                let local = allOccupied.filter { key in
                     guard let r = grid.rect(for:key) else { return false }
                     return CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale).intersects(region)
                 }

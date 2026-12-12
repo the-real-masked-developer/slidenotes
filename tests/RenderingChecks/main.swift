@@ -374,3 +374,13 @@ require(RenderViewportRegion.requestedKeys(demandKeys,region:CGRect(x:0,y:0,widt
 require(RenderViewportRegion.requestedKeys(demandKeys,region:nil,rect:demandRect) == demandKeys,"explicit full demand")
 require(RenderViewportRegion.requestedKeys(demandKeys,region:CGRect(x:1024,y:0,width:256,height:256),rect:demandRect).isEmpty,"empty region does not force work")
 print("PASS: strict visible tile demand")
+
+
+// L'index spatial peut couvrir une page dense sans créer ses textures.
+var regionalIndex = InkRegionIndex(scale:2,tileLimit:1024,referenceLimit:256)!
+let remoteBounds = (0..<80).map { CGRect(x:CGFloat($0)*256+20,y:20,width:8,height:8) }
+require(regionalIndex.append(remoteBounds) != nil,"regional index can address more than 40 tiles")
+require(regionalIndex.members.count == 80,"80 metadata tiles, no texture allocation")
+let beforeLimit = regionalIndex.members
+require(regionalIndex.append(Array(repeating:remoteBounds[0],count:177)) == nil,"reference budget")
+require(regionalIndex.members == beforeLimit && regionalIndex.count == 80,"atomic index refusal")
