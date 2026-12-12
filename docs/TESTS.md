@@ -1052,3 +1052,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-04 complément : `testRTI04MarkerEpochChangesOnlyOnNonAppend`, admission des droites. iPad : formes aimantées pendant rotation/agrandissement, deux gestes rapprochés, undo/gomme après cache, pas de double opacité à la bascule ni à la levée.
 
 - RTI-05 complément : la parité gomme indexée inclut traits opaques, cellules négatives et frontières à 128 pt ; vérifier aussi les contacts tangents du lasso mixte sur appareil.
+
+- RTI-04 : `testRTI04R8FactorKernel` sur appareil ; vérifier couleur/alpha du facteur issu de couverture R8, append, papier nuit, contacts courts, formes, échelles et refus. Tests physiques non exécutés.

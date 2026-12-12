@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-04 — transfert final R8 vers le facteur (12/12/2026)
+- Demande explicite : transfert final R8, aperçu de sélection initial GPU, RTI-06/07. Base `2a9b0a2c8281d8a39790c3a7a9e167df1bc3cc70`. Premier candidat : sceller les contrôles du marqueur canonique, conserver préfixe si contrôles identiques, sinon recalcul GPU final des contrôles sérialisés. Transfert par identité exacte, même échelle et grille 256, leases conservés, attente hors permis, shaders Replace/Append R8 → RGBA16F Multiply/Screen dans le lot facteur existant. Une seule source transférée par tuile/lot de peintures admissible ; autres cas gardent le facteur vectoriel/raster. Pas de readback de production. Suffixe canonique reste visible pendant le handoff.
+- Test physique du kernel ajouté, compilation Apple et parité non confirmées. Les autres objectifs de la demande sont traités séparément. Ne pas annoncer une validation physique.
+
 ## RTI-05 — index spatial signé et contacts tangents (12/12/2026)
 - Complément de `6de7a6910bcb68683b19191290d992eaaba70ea8` : index de gomme objet par cellules signées de 128 pt, références bornées à 65 536, repli exact pour géométries étendues/requêtes larges. Les contours canoniques des surligneurs sont calculés une fois par geste ; tests de contact uniquement pour candidats vivants, ordre d'encre préservé. Marge conservative pour le rejet bbox des rectangles du lasso GPU afin de conserver tangences et objets dégénérés.
 - Étendu le test de parité gomme aux coordonnées négatives, frontières de cellule et traits opaques. Normal, format et décisions destructives exactes inchangés. Validation Apple/iPad et profil énergétique nécessaires.

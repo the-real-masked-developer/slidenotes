@@ -149,7 +149,18 @@ extension NotebookCanvas.Coordinator {
         // Le trait pointillé ou une transformation ne correspond pas à
         // l'aperçu continu : ne jamais maintenir le calque dans ces cas.
         let retained: Bool
-        if !isShape, !model.dashed, let metalHandoff, let cell = cells[ink.pageID] {
+        if let metalHandoff, let cell = cells[ink.pageID], strokes.count == 1, InkOrder.isHighlight(strokes[0]) {
+            #if !targetEnvironment(simulator)
+            if #available(iOS 26.0, macCatalyst 26.0, *),
+               let live = metalHandoff as? MetalLiveStrokePreview,
+               let entry = live.beginTransfer(stroke:strokes[0]) {
+                cell.markerSource.metalMarkerTransfers.insert(entry)
+            }
+            #endif
+            // Le suffixe canonique reste visible jusqu'au facteur exact.
+            // La tâche conserve le lease même après retrait du drawable.
+            retained = false
+        } else if !isShape, !model.dashed, let metalHandoff, let cell = cells[ink.pageID] {
             var directTransfer = false
             #if !targetEnvironment(simulator)
             if strokes.count == 1, #available(iOS 26.0, macCatalyst 26.0, *),

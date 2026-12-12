@@ -214,6 +214,27 @@ final class PageMarkerSource {
     private(set) var previewRaster: PageInkRaster?
     #if !targetEnvironment(simulator)
     @ObservationIgnored private var strokeTransferStorage: AnyObject?
+    @ObservationIgnored private var markerTransferStorage: AnyObject?
+    @available(iOS 26.0, macCatalyst 26.0, *)
+    var metalMarkerTransfers: MetalCommittedStrokeStore {
+        if let store = markerTransferStorage as? MetalCommittedStrokeStore { return store }
+        let store = MetalCommittedStrokeStore()
+        markerTransferStorage = store
+        return store
+    }
+
+    @available(iOS 26.0, macCatalyst 26.0, *)
+    func markerTransfersByPaint() -> [Int: MetalCommittedStrokeTransfer] {
+        // Chaque trait produit au plus un Paint. Une géométrie vide rend
+        // la correspondance ambiguë : conserver le facteur de référence.
+        guard let store = markerTransferStorage as? MetalCommittedStrokeStore,
+              let strokes = markers?.strokes, strokes.count == paints.count else { return [:] }
+        var result: [Int: MetalCommittedStrokeTransfer] = [:]
+        for (i,stroke) in strokes.enumerated() {
+            if let entry = store.matching(stroke,scale:markerScale) { result[i] = entry }
+        }
+        return result
+    }
     // Une page possède un seul cache d'encre, quel que soit le montage
     // natif ou composé. Le passage à la gomme ne le reconstruit pas.
     @ObservationIgnored private var inkCacheStorage: AnyObject?
@@ -277,6 +298,8 @@ final class PageMarkerSource {
         if #available(iOS 26.0, macCatalyst 26.0, *) {
             (strokeTransferStorage as? MetalCommittedStrokeStore)?.reset()
             strokeTransferStorage = nil
+            (markerTransferStorage as? MetalCommittedStrokeStore)?.reset()
+            markerTransferStorage = nil
         }
         #endif
     }

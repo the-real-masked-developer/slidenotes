@@ -26,7 +26,8 @@ final class Metal4TileRenderer {
         case replace(Resource)
         /// Facteur du seul nouveau geste, base exacte exigée.
         case append(baseVersion: UInt64, delta: Resource, output: Resource? = nil, dark: Bool = false)
-        case vector(baseVersion: UInt64?, packet: MetalBufferPool.Allocation, output: Resource, dark: Bool)
+        case vector(baseVersion: UInt64?, packet: MetalBufferPool.Allocation, output: Resource, dark: Bool,
+                    coverage: MetalAnnotationResources.Texture? = nil)
     }
 
     enum Failure: Error { case missingBase, invalidTexture, budget, inactive }
@@ -48,6 +49,7 @@ final class Metal4TileRenderer {
     var isBusy: Bool { demand.isBusy }
     var device: any MTLDevice { backend.device }
     func supportsVectorFactors() -> Bool { backend.prepareVectorPipelines() }
+    func supportsCoverageFactors() -> Bool { backend.prepareCoveragePipelines() }
 
     init?(byteLimit: Int = 32 * 1024 * 1024) {
         guard byteLimit > 0, let backend = Metal4FactorBackend.shared else { return nil }
@@ -139,7 +141,7 @@ final class Metal4TileRenderer {
                 operations.append(.init(base: old.texture, delta: delta.texture, output: resource.texture, dark: dark))
                 retained.append(delta)
                 retained.append(old.resource)
-            case .vector(let baseVersion, let packet, let output, let dark):
+            case .vector(let baseVersion, let packet, let output, let dark, let coverage):
                 var base: (any MTLTexture)?
                 if let baseVersion {
                     guard let old, old.version == baseVersion else { throw Failure.missingBase }
@@ -150,7 +152,7 @@ final class Metal4TileRenderer {
                 guard backend.isCompatible(output.texture),
                       addCost(packet.bytes, to: &staging), addCost(output.cost, to: &staging),
                       reserve(staging, preserving: protected) else { throw Failure.budget }
-                vectors.append(.init(base:base,output:output.texture,packet:packet,dark:dark))
+                vectors.append(.init(base:base,output:output.texture,packet:packet,dark:dark,coverage:coverage))
             }
             proposed[key] = Entry(version: version, resource: resource)
             succeeded.insert(key)

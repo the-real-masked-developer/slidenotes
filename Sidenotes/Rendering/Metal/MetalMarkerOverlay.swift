@@ -93,7 +93,8 @@ struct MetalMarkerOverlay: View {
                     cache.tileBatch = energy.profile.tileBatch
                     cache.coverageLimit = min(24 * 1024 * 1024, energy.profile.surfaceBytes / 2)
                     cache.schedule(scene: next.scene, paints: source.paints, appendedFrom: source.appendedFrom,
-                                   eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
+                                   eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport,
+                                   transfers: source.markerTransfersByPaint())
                 }
                 .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
                 .onDisappear { cache.suspend() }

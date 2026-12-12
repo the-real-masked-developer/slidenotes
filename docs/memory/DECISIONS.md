@@ -514,3 +514,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - **12/12/2026 — RTI-04 complément** : remplacement GPU borné des formes, dernier état coalescé ; aucune géométrie obsolète ajoutée au trait. Préfixe de facteur présentable uniquement à époque identique, même page/taille/tone, avec suffixe canonique indépendant. Aucune réduction de résolution volontaire. Garde des anciennes données et des chemins de repli.
 
 - **12/12/2026 — RTI-05 complément** : index signé et borné par geste, repli exact si hors budget ; conserver les contours de marqueur et l'ordre des survivants. Ne pas confondre filtre spatial avec test destructif. Marge du filtre lasso pour les contacts tangents. Aucun GPU readback ni perte de qualité introduits sur ce chemin.
+
+- **12/12/2026 — transfert R8 marqueur** : texture immuable liée au trait sérialisé, échelle exacte, mapping 256 signé, recalcul GPU si contrôle final différent, fusion en une passe avec base du facteur. Refus et sélection multiple de peintures dans une même tuile gardent référence ; pas de changement canonique.

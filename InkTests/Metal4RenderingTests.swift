@@ -42,6 +42,33 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI04R8FactorKernel() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let backend = Metal4FactorBackend.shared else { return }
+        let grid = try XCTUnwrap(RenderTileGrid(width:256,height:256))
+        let renderer = try XCTUnwrap(LiveStrokeRenderer(grid:grid))
+        let a = try XCTUnwrap(LiveStrokePoint(x:40,y:40,radius:12))
+        let b = try XCTUnwrap(LiveStrokePoint(x:80,y:40,radius:12))
+        _ = try await renderer.update(appending:[a,b],tail:[])
+        let coverage = try XCTUnwrap(renderer.coverage(for:.init(x:0,y:0))?.inkLayer(color:SIMD4<Float>(1,1,0,0.5)))
+        let surface = try XCTUnwrap(MarkerSharedSurface(device:backend.device,width:256,height:256))
+        let packet = try XCTUnwrap(MetalBufferPool.shared.acquire(device:backend.device,bytes:32))
+        var color = SIMD4<Float>(1,1,0,0.5)
+        var flags = SIMD4<UInt32>(0,0,0,0)
+        withUnsafeBytes(of:&color) { if let p = $0.baseAddress { packet.buffer.contents().copyMemory(from:p,byteCount:16) } }
+        withUnsafeBytes(of:&flags) { if let p = $0.baseAddress { packet.buffer.contents().advanced(by:16).copyMemory(from:p,byteCount:16) } }
+        try await backend.compose([],vectors:[.init(base:nil,output:surface.texture,packet:packet,dark:false,coverage:coverage)])
+        var pixel = [UInt16](repeating:0,count:4)
+        pixel.withUnsafeMutableBytes { raw in
+            if let p = raw.baseAddress { surface.texture.getBytes(p,bytesPerRow:8,from:MTLRegionMake2D(60,40,1,1),mipmapLevel:0) }
+        }
+        XCTAssertEqual(Float(Float16(bitPattern:pixel[0])),1,accuracy:0.01)
+        XCTAssertEqual(Float(Float16(bitPattern:pixel[2])),0.5,accuracy:0.01)
+        #endif
+    }
+
+    @MainActor
     func testRTI04MarkerEpochChangesOnlyOnNonAppend() {
         let source = PageMarkerSource(experimentalMetal: true)
         func marker(_ y: CGFloat) -> PKStroke {

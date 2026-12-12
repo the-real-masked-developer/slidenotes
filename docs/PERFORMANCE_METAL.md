@@ -77,3 +77,5 @@ Lasso : un dispatch mixte, frontières incertaines et inclusion inverse CPU ; v�
 RTI-04 complément : droites/formes GPU par remplacement borné, host prêt après GPU + drawable. Facteur antérieur conservé sur ajout exact, suffixe seul en attendant révision nouvelle ; aucune conservation après gomme/undo. Mesurer coût des changements de forme, absence de double fusion et de flash au lever. Pas de preuve physique.
 
 RTI-05 complément : cellules 128 pt signées, 65 536 références maximum, repli large exact, contours de marqueur réutilisés ; mesurer construction du premier index, nombre de candidats et durée des contacts, comparaison à Normal. Aucun gain chiffré.
+
+RTI-04 : transfert direct R8 final dans le lot facteur, Replace/Append, Multiply/Screen ; mesurer admission réelle, coût du recalcul canonique et comparaison d'alpha. Aucun readback de production ni gain mesuré.

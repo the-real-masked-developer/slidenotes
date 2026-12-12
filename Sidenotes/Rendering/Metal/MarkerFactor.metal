@@ -213,3 +213,33 @@ kernel void sidenotes_vector_factor_append(texture2d<half,access::read> base [[t
     if (p.x>=output.get_width() || p.y>=output.get_height()) return;
     output.write(half4(half3(sidenotes_vector_apply(float3(base.read(p).rgb),float2(p)+0.5f,packet)),half(1)),p);
 }
+
+
+// RTI-04 : la couverture finale immuable est consommée directement.
+// Un seul produit (ou Screen) par geste, aucune texture delta.
+struct SidenotesR8FactorParameters { float4 color; uint4 flags; };
+static float3 sidenotes_r8_factor_value(float3 base, float alpha, float3 color, bool dark) {
+    return dark ? base + (1.0f-base)*color*alpha : base*(1.0f-alpha+color*alpha);
+}
+kernel void sidenotes_r8_factor(
+    texture2d<float, access::read> coverage [[texture(1)]],
+    texture2d<half, access::write> output [[texture(2)]],
+    constant SidenotesR8FactorParameters &params [[buffer(0)]],
+    uint2 p [[thread_position_in_grid]]) {
+    if (p.x>=output.get_width() || p.y>=output.get_height()) return;
+    bool dark=params.flags.x!=0;
+    float a=coverage.read(p).r*params.color.a;
+    float3 result=sidenotes_r8_factor_value(float3(dark ? 0.0f : 1.0f),a,params.color.rgb,dark);
+    output.write(half4(half3(clamp(result,0.0f,1.0f)),half(1)),p);
+}
+kernel void sidenotes_r8_factor_append(
+    texture2d<half, access::read> base [[texture(0)]],
+    texture2d<float, access::read> coverage [[texture(1)]],
+    texture2d<half, access::write> output [[texture(2)]],
+    constant SidenotesR8FactorParameters &params [[buffer(0)]],
+    uint2 p [[thread_position_in_grid]]) {
+    if (p.x>=output.get_width() || p.y>=output.get_height()) return;
+    float a=coverage.read(p).r*params.color.a;
+    float3 result=sidenotes_r8_factor_value(float3(base.read(p).rgb),a,params.color.rgb,params.flags.x!=0);
+    output.write(half4(half3(clamp(result,0.0f,1.0f)),half(1)),p);
+}

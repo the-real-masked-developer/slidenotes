@@ -586,7 +586,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         // gardent le handoff raster canonique de référence.
         var sealed = false
         #if !targetEnvironment(simulator)
-        if c.nib != .marker, !shape, final != nil, onFinishMetal != nil,
+        if (c.nib == .marker || !shape), let final, onFinishMetal != nil,
            #available(iOS 26.0, macCatalyst 26.0, *),
            let live = metalPreview as? MetalLiveStrokePreview, live.matches(target: dest) {
             let dots = penDots()
@@ -594,7 +594,11 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                 LiveStrokePoint(point: $0.point,opticalWidth: $0.width,
                                 scale: live.pixelScale,origin: live.viewport.origin)
             }
-            if points.count == dots.count { sealed = live.sealFinal(points) }
+            if points.count == dots.count {
+                sealed = c.nib == .marker
+                    ? live.sealMarkerFinal(final,original:points,replacing:shape || c.straight)
+                    : live.sealFinal(points)
+            }
         }
         #endif
         let nativeHandoff = c.nib != .marker && final != nil && !shape && !dest.markerSource.needsComposite &&

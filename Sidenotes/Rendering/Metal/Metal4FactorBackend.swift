@@ -20,11 +20,13 @@ final class Metal4FactorBackend {
         let output: any MTLTexture
         let packet: MetalBufferPool.Allocation
         let dark: Bool
+        var coverage: MetalAnnotationResources.Texture? = nil
     }
     private struct VectorEncoding {
         let base: (any MTLTexture)?
         let output: any MTLTexture
         let packet: any MTLBuffer
+        let coverage: (any MTLTexture)?
     }
 
     enum Failure: Error {
@@ -41,6 +43,8 @@ final class Metal4FactorBackend {
     private let screenPipeline: any MTLComputePipelineState
     private var vectorPipeline: (any MTLComputePipelineState)?
     private var vectorAppendPipeline: (any MTLComputePipelineState)?
+    private var coveragePipeline: (any MTLComputePipelineState)?
+    private var coverageAppendPipeline: (any MTLComputePipelineState)?
     private var busy = false
 
     init?() {
@@ -112,6 +116,13 @@ final class Metal4FactorBackend {
             guard isCompatible(job.output), job.output.usage.contains(.shaderWrite),
                   job.packet.buffer.device === device,
                   outputs.insert(identity(job.output)).inserted else { throw Failure.invalidTexture }
+            if let coverage = job.coverage {
+                let t = coverage.texture
+                guard t.device === device, t.pixelFormat == .r8Unorm, t.usage.contains(.shaderRead),
+                      t.width >= job.output.width, t.height >= job.output.height,
+                      coverage.coverageColor != nil else { throw Failure.invalidTexture }
+                inputs.insert(identity(t))
+            }
             if let base = job.base {
                 guard isCompatible(base), base.usage.contains(.shaderRead),
                       base.width == job.output.width, base.height == job.output.height else { throw Failure.invalidTexture }
@@ -119,8 +130,11 @@ final class Metal4FactorBackend {
             }
         }
         guard inputs.isDisjoint(with: outputs) else { throw Failure.aliasedTexture }
-        if !vectors.isEmpty {
+        if vectors.contains(where: { $0.coverage == nil }) {
             guard prepareVectorPipelines() else { throw Failure.encoding }
+        }
+        if vectors.contains(where: { $0.coverage != nil }) {
+            guard prepareCoveragePipelines() else { throw Failure.encoding }
         }
 
         busy = true
@@ -130,9 +144,10 @@ final class Metal4FactorBackend {
         }
         let encoded = try await Self.encode(EncodingJob(device: device, commandBuffer: commandBuffer,
             allocator: allocator, arguments: arguments, pipeline: pipeline, screenPipeline: screenPipeline,
-            operations: operations, vectors: vectors.map { .init(base:$0.base,output:$0.output,packet:$0.packet.buffer) },
+            operations: operations, vectors: vectors.map { .init(base:$0.base,output:$0.output,packet:$0.packet.buffer,coverage:$0.coverage?.texture) },
             vectorPipeline: vectorPipeline,
-            vectorAppendPipeline: vectorAppendPipeline))
+            vectorAppendPipeline: vectorAppendPipeline, coveragePipeline: coveragePipeline,
+            coverageAppendPipeline: coverageAppendPipeline))
         try Task.checkCancellation()
         guard RenderEnergyScheduler.shared.maySubmit(permit) else { throw Failure.cancelled }
         let success: Bool = await withCheckedContinuation { continuation in
@@ -156,6 +171,18 @@ final class Metal4FactorBackend {
         return true
     }
 
+    func prepareCoveragePipelines() -> Bool {
+        if coveragePipeline != nil, coverageAppendPipeline != nil { return true }
+        guard let library = device.makeDefaultLibrary(),
+              let replace = library.makeFunction(name: "sidenotes_r8_factor"),
+              let append = library.makeFunction(name: "sidenotes_r8_factor_append"),
+              let a = try? device.makeComputePipelineState(function: replace),
+              let b = try? device.makeComputePipelineState(function: append) else { return false }
+        coveragePipeline = a
+        coverageAppendPipeline = b
+        return true
+    }
+
     // Exclusivité assurée par le permis GPU et busy jusqu'au feedback.
     // Les opérations ne contiennent que des textures Metal, pas d'objet UI.
     private struct EncodingJob: @unchecked Sendable {
@@ -169,6 +196,8 @@ final class Metal4FactorBackend {
         let vectors: [VectorEncoding]
         let vectorPipeline: (any MTLComputePipelineState)?
         let vectorAppendPipeline: (any MTLComputePipelineState)?
+        let coveragePipeline: (any MTLComputePipelineState)?
+        let coverageAppendPipeline: (any MTLComputePipelineState)?
     }
     private struct Encoded: @unchecked Sendable {
         let residency: any MTLResidencySet
@@ -192,6 +221,7 @@ final class Metal4FactorBackend {
                 if let buffer = base.buffer { residency.addAllocation(buffer) }
             }
             residency.addAllocation(operation.packet)
+            if let coverage = operation.coverage { residency.addAllocation(coverage) }
         }
         residency.commit()
         job.commandBuffer.beginCommandBuffer(allocator: job.allocator)
@@ -214,7 +244,10 @@ final class Metal4FactorBackend {
                                     threadsPerThreadgroup: group)
         }
         for operation in job.vectors {
-            guard let state = operation.base == nil ? job.vectorPipeline : job.vectorAppendPipeline else {
+            let selected = operation.coverage == nil
+                ? (operation.base == nil ? job.vectorPipeline : job.vectorAppendPipeline)
+                : (operation.base == nil ? job.coveragePipeline : job.coverageAppendPipeline)
+            guard let state = selected else {
                 encoder.endEncoding()
                 job.commandBuffer.endCommandBuffer()
                 throw Failure.encoding
@@ -223,6 +256,7 @@ final class Metal4FactorBackend {
             let width = max(1,state.threadExecutionWidth)
             let height = max(1,min(8,state.maxTotalThreadsPerThreadgroup/width))
             if let base = operation.base { job.arguments.setTexture(base.gpuResourceID,index:0) }
+            if let coverage = operation.coverage { job.arguments.setTexture(coverage.gpuResourceID,index:1) }
             job.arguments.setTexture(operation.output.gpuResourceID,index:2)
             job.arguments.setAddress(operation.packet.gpuAddress,index:0)
             encoder.setArgumentTable(job.arguments)

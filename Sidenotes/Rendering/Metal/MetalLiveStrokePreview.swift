@@ -134,6 +134,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private var stopped = false
     private var frozen = false
     private var finalCount: Int?
+    private var finalMarkerReplacement: [LiveStrokePoint]?
     private var transferInFlight = false
     private var attached = false
     private var observers: [AnyCancellable] = []
@@ -262,10 +263,35 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         return true
     }
 
+    /// Le trait sérialisé est la référence, y compris le rayon moyen du
+    /// marqueur et les points dupliqués pour un contact ponctuel.
+    func sealMarkerFinal(_ stroke: PKStroke, original: [LiveStrokePoint], replacing: Bool) -> Bool {
+        guard marker, alignedForCache, !stopped, !frozen, finalCount == nil,
+              GPenMarkerRenderer.supports(stroke), !MaskedInkRaster.hasMask(stroke),
+              stroke.transform == .identity, stroke.path.count > 0 else { return false }
+        let width = max(0.05, stroke.path.reduce(CGFloat.zero) { $0 + $1.size.width } /
+                        CGFloat(stroke.path.count) * InkCalibration.ratio(.monoline))
+        let canonical = stroke.path.compactMap {
+            LiveStrokePoint(point:$0.location,opticalWidth:width,scale:pixelScale,origin:viewport.origin)
+        }
+        guard canonical.count == stroke.path.count, canonical.count <= 4096,
+              LiveStrokeCacheTransfer.containsAll(canonical,in:renderer.grid) else { return false }
+        if !replacing, canonical == original, offeredCount <= canonical.count,
+           offer(appending:Array(canonical.dropFirst(offeredCount)),tail:[]) {
+            finalCount = canonical.count
+        } else {
+            // Si la compression PencilKit ou la forme a modifié les
+            // contrôles, recalcul GPU final, jamais un raster CPU.
+            finalMarkerReplacement = canonical
+            finalCount = canonical.count
+        }
+        return true
+    }
+
     func beginTransfer(stroke: PKStroke) -> MetalCommittedStrokeTransfer? {
         guard frozen, let finalCount, !transferInFlight, !stopped,
-              let source, source.metalInkScale == pixelScale,
-              !InkOrder.isHighlight(stroke), !MaskedInkRaster.hasMask(stroke),
+              let source, (marker ? source.markerScale : source.metalInkScale) == pixelScale,
+              InkOrder.isHighlight(stroke) == marker, !MaskedInkRaster.hasMask(stroke),
               viewport.contains(stroke.renderBounds.insetBy(dx: -4,dy: -4)) else { return nil }
         let entry = MetalCommittedStrokeTransfer(stroke: stroke, scale: pixelScale)
         transferInFlight = true
@@ -284,6 +310,11 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
             transferInFlight = false
         }
         guard !Task.isCancelled, !feed.failed, RenderEnergyEnvironment.shared.profile.allowed else { return nil }
+        if let points = finalMarkerReplacement {
+            renderer.reset()
+            feed.reset()
+            guard feed.offer(appending:points,tail:[]) else { return nil }
+        }
         while let batch = feed.begin() {
             do {
                 _ = try await renderer.update(appending: batch.settled, tail: batch.tail)

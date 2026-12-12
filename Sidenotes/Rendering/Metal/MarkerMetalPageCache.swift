@@ -42,6 +42,7 @@ final class MarkerMetalPageCache {
         let appendedFrom: (revision: UInt64, index: Int)?
         let serial: UInt64
         let viewport: CGRect
+        let transfers: [Int: MetalCommittedStrokeTransfer]
     }
     private enum Failure: Error { case unavailable, invalidGeometry, budget, incomplete, obsolete }
 
@@ -89,7 +90,8 @@ final class MarkerMetalPageCache {
     /// validée tant que sa révision est exacte.
     func schedule(scene: MarkerMetalScene, paints: [PageMarkerSource.Paint],
                   appendedFrom: (revision: UInt64, index: Int)?,
-                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
+                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null,
+                  transfers: [Int: MetalCommittedStrokeTransfer] = [:]) {
         guard eligible, !paints.isEmpty else { suspend(); return }
         guard allowsWork else {
             if pending != nil || worker != nil {
@@ -107,7 +109,8 @@ final class MarkerMetalPageCache {
         // Seule la révision exacte est affichable.
         worker?.cancel()
         serial &+= 1
-        pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial, viewport: viewport)
+        pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial, viewport: viewport,
+                          transfers: transfers)
         startIfNeeded()
     }
 
@@ -209,6 +212,31 @@ final class MarkerMetalPageCache {
                 }
             })
         } else { dirty = occupied }
+        // Attendre la couverture finale hors permis GPU. La grille du
+        // facteur a exactement la même échelle physique et des tuiles 256.
+        var direct: [Int: [RenderTile: MetalAnnotationResources.Texture]] = [:]
+        if grid.edge == LiveStrokeCacheTransfer.liveEdge {
+            for (i, entry) in request.transfers where request.paints.indices.contains(i) && entry.scale == scene.scale {
+                guard let result = await entry.resolve() else { continue }
+                try Task.checkCancellation()
+                guard request.serial == serial else { throw Failure.obsolete }
+                var mapped: [RenderTile: MetalAnnotationResources.Texture] = [:]
+                var valid = true
+                for (parent, layers) in result {
+                    for layer in layers {
+                        guard let r = layer.tilePlacement,
+                              LiveStrokeCacheTransfer.validPlacement(r,width:layer.texture.width,height:layer.texture.height,
+                                  edge:LiveStrokeCacheTransfer.cacheEdge),
+                              layer.texture.width == grid.edge, layer.texture.height == grid.edge else { valid = false; break }
+                        let key = RenderTile(x:parent.x*2+Int(r.minX)/grid.edge,y:parent.y*2+Int(r.minY)/grid.edge)
+                        guard next.byTile[key]?.contains(i) == true, mapped[key] == nil else { valid = false; break }
+                        mapped[key] = layer
+                    }
+                    if !valid { break }
+                }
+                if valid, !mapped.isEmpty { direct[i] = mapped }
+            }
+        }
         target.invalidate(Set(dirty.map(address)))
         for key in Array(images.keys) where !occupied.contains(key) || dirty.contains(key) {
             images.removeValue(forKey: key)
@@ -233,6 +261,16 @@ final class MarkerMetalPageCache {
                 let selected = append ? appendMembers : members
                 guard let factor = MarkerSharedSurface(device: target.device, width: Int(pixels.width), height: Int(pixels.height)) else {
                     throw Failure.budget
+                }
+                if selected.count == 1, let i = selected.first, let coverage = direct[i]?[key.tile],
+                   let color = coverage.coverageColor, target.supportsCoverageFactors(),
+                   let packet = MetalBufferPool.shared.acquire(device:target.device,bytes:32) {
+                    var c = color
+                    var flags = SIMD4<UInt32>(scene.dark ? 1 : 0,0,0,0)
+                    withUnsafeBytes(of: &c) { if let a = $0.baseAddress { packet.buffer.contents().copyMemory(from:a,byteCount:16) } }
+                    withUnsafeBytes(of: &flags) { if let a = $0.baseAddress { packet.buffer.contents().advanced(by:16).copyMemory(from:a,byteCount:16) } }
+                    return .vector(baseVersion: append ? oldVersion : nil,packet:packet,output:.init(factor),
+                                   dark:scene.dark,coverage:coverage)
                 }
                 if let packet = Self.vectorPacket(pixels:pixels,scale:scene.scale,dark:scene.dark,
                         paints:request.paints,indices:selected,device:target.device), target.supportsVectorFactors() {
