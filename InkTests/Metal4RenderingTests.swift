@@ -26,6 +26,54 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI03FinalCoverageSubtileTransfer() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let grid = try XCTUnwrap(RenderTileGrid(width: 512,height: 512))
+        let renderer = try XCTUnwrap(LiveStrokeRenderer(grid: grid, storageMode: .shared,smoothCurves: true))
+        let a = try XCTUnwrap(LiveStrokePoint(x: 240,y: 100,radius: 4))
+        let b = try XCTUnwrap(LiveStrokePoint(x: 260,y: 100,radius: 4))
+        let c = try XCTUnwrap(LiveStrokePoint(x: 290,y: 120,radius: 4))
+        _ = try await renderer.update(appending: [a],tail: [b])
+        _ = try await renderer.update(appending: [b,c],tail: [])
+        XCTAssertEqual(renderer.settledCount,3)
+        var layers: [RenderTile: [MetalAnnotationResources.Texture]] = [:]
+        let color = SIMD4<Float>(1,0,0,1)
+        for key in renderer.visibleTiles {
+            let placement = try XCTUnwrap(LiveStrokeCacheTransfer.placement(origin: .zero,local: key))
+            let coverage = try XCTUnwrap(renderer.coverage(for: key))
+            let resource = try XCTUnwrap(coverage.inkLayer(color: color,tilePlacement: placement.rect))
+            XCTAssertTrue(resource.texture === coverage.texture)
+            layers[placement.tile,default: []].append(resource)
+        }
+        renderer.reset() // les leases des ressources transférées survivent
+        let cache = try XCTUnwrap(MetalInkTileCache(storageMode: .shared))
+        let scene = UUID()
+        let key = RenderTile(x:0,y:0)
+        let snapshot = try await cache.update(.init(scene:scene,layers:layers))
+        let output = try XCTUnwrap(snapshot.textures[key]).texture
+        XCTAssertTrue(output.device === compositor.device)
+        func pixel(_ x: Int,_ y: Int) -> [UInt8] {
+            var bytes = [UInt8](repeating:0,count:4)
+            bytes.withUnsafeMutableBytes { output.getBytes($0.baseAddress!,bytesPerRow:4,
+                from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0) }
+            return bytes
+        }
+        XCTAssertEqual(pixel(240,100),[0,0,255,255])
+        XCTAssertGreaterThan(pixel(290,120)[3],0)
+        XCTAssertEqual(pixel(10,10),[0,0,0,0])
+        let empty = RenderTile(x:1,y:0)
+        let blank = try await cache.update(scene: UUID(),identities:[empty:[UUID()]]) { _,_ in [] }
+        let blankTexture = try XCTUnwrap(blank.textures[empty]).texture
+        var transparent = [UInt8](repeating:255,count:4)
+        transparent.withUnsafeMutableBytes { blankTexture.getBytes($0.baseAddress!,bytesPerRow:4,
+            from:MTLRegionMake2D(0,0,1,1),mipmapLevel:0) }
+        XCTAssertEqual(transparent,[0,0,0,0])
+        #endif
+    }
+
+    @MainActor
     func testRTI05MetalLassoMatchesReference() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),

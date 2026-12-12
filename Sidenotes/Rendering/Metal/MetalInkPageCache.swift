@@ -25,6 +25,7 @@ final class MetalInkPageCache {
         let scene: Scene
         let drawing: PKDrawing
         let serial: UUID
+        let transfers: MetalCommittedStrokeStore
     }
     private(set) var snapshot: Snapshot?
     @ObservationIgnored private var cache: MetalInkTileCache?
@@ -36,7 +37,8 @@ final class MetalInkPageCache {
     @ObservationIgnored private var serial = UUID()
     @ObservationIgnored private var worker: Task<Void, Never>?
 
-    func schedule(scene: Scene, drawing: PKDrawing, eligible: Bool, allowsWork: Bool) {
+    func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
+                  eligible: Bool, allowsWork: Bool) {
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
         if snapshot?.scene == scene { return }
         if !allowsWork {
@@ -45,7 +47,7 @@ final class MetalInkPageCache {
         }
         serial = UUID()
         worker?.cancel()
-        pending = Request(scene: scene, drawing: drawing, serial: serial)
+        pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers)
         start()
     }
 
@@ -114,9 +116,30 @@ final class MetalInkPageCache {
             nextIDs[key] = next
         }
         let identity = sameGeometry ? sceneID : UUID()
-        guard InkTileCachePlan.diff(previous: ids, next: nextIDs, sameScene: sameGeometry) != nil,
+        guard let delta = InkTileCachePlan.diff(previous: ids, next: nextIDs, sameScene: sameGeometry),
               let target = cache ?? MetalInkTileCache() else { throw MetalInkTileCache.Failure.invalidGeometry }
         cache = target
+        var needed: Set<Int> = []
+        for change in delta.changes {
+            guard let members = index.members[change.tile] else { continue }
+            switch change.action {
+            case .keep: break
+            case .append(let first): needed.formUnion(members.dropFirst(first))
+            case .rebuild: needed.formUnion(members)
+            }
+        }
+        var direct: [Int: [RenderTile: [MetalAnnotationResources.Texture]]] = [:]
+        for i in needed.sorted() {
+            guard let entry = request.transfers.matching(strokes[i],scale: request.scene.scale) else { continue }
+            let allowed = Set(index.members.compactMap { key, members in members.contains(i) ? key : nil })
+            // Attendre le reçu final hors permis GPU. Ne jamais adopter
+            // une couverture hors de l'empreinte indexée.
+            if let result = await entry.resolve(), Set(result.keys).isSubset(of: allowed) {
+                direct[i] = result
+            }
+            try Task.checkCancellation()
+            guard request.serial == serial else { throw MetalInkTileCache.Failure.obsolete }
+        }
         // Raster canonique groupé : un suffixe à l'ajout, une tuile entière
         // lors d'une mutation non additive. Aucun raster des tuiles intactes.
         // Le choix de PencilKit ici est le repli de fidélité par lot ; la
@@ -126,9 +149,9 @@ final class MetalInkPageCache {
                 throw MetalInkTileCache.Failure.obsolete
             }
             let rect = index.rect(for: key)
-            let selected = members.dropFirst(first).map { strokes[$0] }
+            let selected = Array(members.dropFirst(first))
             let manager = MetalAnnotationResources.shared
-            func raster(_ list: [PKStroke]) throws -> MetalAnnotationResources.Texture {
+            @MainActor func raster(_ list: [PKStroke]) throws -> MetalAnnotationResources.Texture {
                 let image = autoreleasepool { MaskedInkRaster.image(PKDrawing(strokes: list), rect: rect, scale: index.scale) }
                 guard let texture = manager.ink(image, device: compositor.device) else { throw MetalInkTileCache.Failure.budget }
                 return texture
@@ -136,15 +159,24 @@ final class MetalInkPageCache {
             // Conserver l'ordre exact : groupes non masqués, puis chaque
             // trait masqué isolé. Le shader clippe sa source avant fusion.
             // Une géométrie refusée reste sur le raster canonique.
-            guard selected.contains(where: MaskedInkRaster.hasMask) else { return [try raster(selected)] }
-            let maskedCount = selected.filter(MaskedInkRaster.hasMask).count
-            guard maskedCount <= 8 else { return [try raster(selected)] }
+            if !selected.contains(where: { direct[$0] != nil || MaskedInkRaster.hasMask(strokes[$0]) }) {
+                return [try raster(selected.map { strokes[$0] })]
+            }
+            let maskedCount = selected.filter { MaskedInkRaster.hasMask(strokes[$0]) }.count
             var layers: [MetalAnnotationResources.Texture] = []
             var plain: [PKStroke] = []
-            func flush() throws {
+            @MainActor func flush() throws {
                 if !plain.isEmpty { layers.append(try raster(plain)); plain.removeAll(keepingCapacity: true) }
             }
-            for stroke in selected {
+            for i in selected {
+                let stroke = strokes[i]
+                if let transferred = direct[i] {
+                    try flush()
+                    // Sous-tuiles absentes = transparence, pas de raster CPU.
+                    layers.append(contentsOf: transferred[key] ?? [])
+                    continue
+                }
+                if maskedCount > 8 { plain.append(stroke); continue }
                 let prepared = MaskedInkRaster.prepare(stroke)
                 if !prepared.masked { plain.append(stroke); continue }
                 try flush()
@@ -193,7 +225,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
     }
 
     var body: some View {
-        let scene = MetalInkPageCache.Scene(scale: source.markerScale, size: size, revision: source.writingRevision)
+        let scene = MetalInkPageCache.Scene(scale: source.metalInkScale, size: size, revision: source.writingRevision)
         let eligible = phase == .active && energy.profile.allowed && source.markerVisible
         let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
         let tiles = cache.snapshot?.scene == scene && eligible ? cache.snapshot?.tiles : nil
@@ -228,10 +260,11 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         .clipped()
         .onChange(of: demand, initial: true) { _, next in
             if !next.eligible, native { source.setNativeMetalReady(false) }
-            cache.schedule(scene: next.scene, drawing: source.committedWriting,
+            cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
                            eligible: next.eligible, allowsWork: next.allowsWork)
         }
         .onChange(of: energy.pressureEpoch) { _, _ in
+            source.clearMetalStrokeTransfers()
             cache.suspend()
             if native { source.setNativeMetalReady(false) }
         }

@@ -272,3 +272,19 @@ let curveMask = PersistentMaskEdges.make(persistentCurve, rect: CGRect(x: 0,y: 0
 require(curveMask.count > 8, "persistent mask curve subdivision")
 require(PersistentMaskEdges.make(persistentPath,rect: CGRect(x: 0,y: 0,width: 40,height: 40),scale: 0) == nil,"invalid mask scale")
 print("PASS: RTI-05 persistent mask geometry")
+
+
+// RTI-02/03 : alignement physique et placement exact sans rééchantillonnage.
+let transferAligned = LiveStrokeCacheTransfer.aligned(CGRect(x: 33,y: 260,width: 500,height: 300),scale: 2)!
+require(transferAligned == CGRect(x: 0,y: 512,width: 1280,height: 768), "transfer physical alignment")
+let transferNegative = LiveStrokeCacheTransfer.placement(origin: CGPoint(x: -256,y: -256),local: .init(x: 0,y: 0))!
+require(transferNegative.tile == RenderTile(x: -1,y: -1) && transferNegative.rect == CGRect(x: 256,y: 256,width: 256,height: 256), "signed transfer tile")
+let transferPositive = LiveStrokeCacheTransfer.placement(origin: CGPoint(x: 256,y: 0),local: .init(x: 1,y: 1))!
+require(transferPositive.tile == RenderTile(x: 1,y: 0) && transferPositive.rect == CGRect(x: 0,y: 256,width: 256,height: 256), "transfer boundary")
+require(LiveStrokeCacheTransfer.placement(origin: CGPoint(x: 3,y: 0),local: .init(x: 0,y: 0)) == nil, "unaligned transfer rejected")
+let transferGrid = RenderTileGrid(width: 512,height: 512)!
+require(LiveStrokeCacheTransfer.containsAll([LiveStrokePoint(x: 128,y: 128,radius: 3)!],in: transferGrid), "complete stroke")
+require(!LiveStrokeCacheTransfer.containsAll([LiveStrokePoint(x: 1,y: 128,radius: 3)!],in: transferGrid), "clipped stroke rejected")
+require(LiveStrokeCacheTransfer.validPlacement(transferPositive.rect,width:256,height:256,edge:512), "subtile accepted")
+require(!LiveStrokeCacheTransfer.validPlacement(CGRect(x: 400,y: 0,width: 256,height: 256),width:256,height:256,edge:512), "subtile outside cache rejected")
+print("PASS: RTI-02/03 physical transfer geometry")
