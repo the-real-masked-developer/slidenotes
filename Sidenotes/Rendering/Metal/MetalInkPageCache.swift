@@ -202,7 +202,7 @@ final class MetalInkPageCache {
         let tiles = result.textures.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { key -> Tile? in
             result.textures[key].map { Tile(key: key, rect: index.rect(for: key), resource: $0) }
         }
-        guard tiles.count == nextIDs.count else { throw MetalInkTileCache.Failure.invalidGeometry }
+        guard !tiles.isEmpty, tiles.count == nextIDs.count else { throw MetalInkTileCache.Failure.invalidGeometry }
         previous = request.drawing
         priorIndex = index
         ids = nextIDs

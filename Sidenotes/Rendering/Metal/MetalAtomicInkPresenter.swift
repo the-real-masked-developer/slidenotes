@@ -81,7 +81,8 @@ final class MetalAtomicInkPresenter: UIView {
         guard generation == token, pending?.view === next.view, window != nil,
               let source, source.writingRevision == next.revision,
               source.metalInkScale == next.request.scale,
-              source.markerVisible, native != source.needsComposite else {
+              source.markerVisible, native != source.needsComposite,
+              next.request.key.mask == source.erasure.map({ ObjectIdentifier($0) }) else {
             discardPending()
             return
         }

@@ -26,6 +26,38 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRG141ComposedFallbackIsDeferredUntilInvalidation() throws {
+        let source = PageMarkerSource(experimentalMetal: true)
+        source.setMarkerVisible(true)
+        let marker = GPenTEngine.makeStroke(type: .monoline,
+            color: UIColor.yellow.withAlphaComponent(0.35),
+            samples: [(CGPoint(x: 20,y: 20),0,8),(CGPoint(x: 80,y: 20),0.1,8)],
+            created: Date(), calibrate: false)
+        let pen = GPenTEngine.makeStroke(type: .pen,color: .black,
+            samples: [(CGPoint(x: 30,y: 60),0,3),(CGPoint(x: 90,y: 60),0.1,3)],created: Date())
+        let old = PKDrawing(strokes:[marker])
+        let next = PKDrawing(strokes:[marker,pen])
+        source.setDrawing(old)
+        XCTAssertTrue(source.needsComposite)
+        let before = source.writingRevision
+        XCTAssertTrue(source.beginMetalAppend(expected:next))
+        source.setDrawing(next)
+        XCTAssertTrue(source.metalAppendPending)
+        XCTAssertNil(source.writingRaster)
+        XCTAssertNil(source.writingTiles)
+        XCTAssertFalse(source.acknowledgeMetalInk(revision:before,scale:source.metalInkScale,native:false))
+        XCTAssertTrue(source.metalAppendPending)
+        XCTAssertTrue(source.acknowledgeMetalInk(revision:source.writingRevision,scale:source.metalInkScale,native:false))
+        XCTAssertTrue(source.metalInkExact)
+        XCTAssertFalse(source.metalAppendPending)
+        XCTAssertNil(source.writingRaster)
+        XCTAssertNil(source.writingTiles)
+        source.invalidateMetalInk()
+        XCTAssertFalse(source.metalInkExact)
+        XCTAssertTrue(source.writingTiles != nil || source.writingRaster != nil)
+    }
+
+    @MainActor
     func testRTI03FinalCoverageSubtileTransfer() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),
