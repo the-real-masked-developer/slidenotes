@@ -1033,3 +1033,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - 12/12/2026 — testRTI05MetalLassoMatchesReference compare le résultat du calcul de contact sur appareil à InkHitGeometry pour un polygone à 80 sommets et 32 traits, plus test de trou orienté et conservation de l'encre sous-jacente. Tests écrits, non exécutés physiquement.
 
 - 12/12/2026 — RTI-02/03 : RenderingChecks vérifie grille physique, placement signé, limites et refus de troncature ; testRTI03FinalCoverageSubtileTransfer compare identité texture R8, conservation lease après reset, couleur aux extrémités, clear transparent et franchissement de tuile sur appareil. Corriger aussi isolation MainActor du fournisseur RTI-05. Tests ajoutés non exécutés physiquement.
+
+- 12/12/2026 — contrôle local Swift 6 strict isolé de LiveStrokeCacheTransfer : 8 assertions fixes et 430 336 positions signées vérifiées, sans SDK Apple. Ne remplace pas la CI du fichier réel ni les tests physiques.

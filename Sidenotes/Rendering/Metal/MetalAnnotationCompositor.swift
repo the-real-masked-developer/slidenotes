@@ -156,12 +156,12 @@ final class MetalAnnotationCompositor {
             let target = pass.output.texture
             guard target.device === device, target.pixelFormat == .bgra8Unorm,
                   target.textureType == .type2D, target.sampleCount == 1,
-                  target.usage.contains(.renderTarget),
+                  target.usage.contains(.renderTarget), target.width == target.height,
                   pass.inputs.allSatisfy({ input in
                       let t = input.texture
                       return t.device === device && input.isInkLayer &&
                           LiveStrokeCacheTransfer.validPlacement(input.tilePlacement ?? CGRect(x: 0,y: 0,width: target.width,height: target.height),
-                            width: t.width, height: t.height, edge: target.width) && target.width == target.height &&
+                            width: t.width, height: t.height, edge: target.width) &&
                           t.textureType == .type2D && t.sampleCount == 1 &&
                           t.usage.contains(.shaderRead) && !targets.contains(ObjectIdentifier(t))
                   }) else { throw Failure.encoding }

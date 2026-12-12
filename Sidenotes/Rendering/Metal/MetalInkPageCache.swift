@@ -142,8 +142,8 @@ final class MetalInkPageCache {
         }
         // Raster canonique groupé : un suffixe à l'ajout, une tuile entière
         // lors d'une mutation non additive. Aucun raster des tuiles intactes.
-        // Le choix de PencilKit ici est le repli de fidélité par lot ; la
-        // tessellation des traits finaux et le transfert R8 restent séparés.
+        // Les traits transférés restent R8 ; PencilKit est le repli de
+        // fidélité uniquement pour les sources non transférées.
         let result = try await target.update(scene: identity, identities: nextIDs) { key, first in
             guard self.serial == request.serial, let members = index.members[key], first < members.count else {
                 throw MetalInkTileCache.Failure.obsolete
@@ -259,7 +259,10 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
         .onChange(of: demand, initial: true) { _, next in
-            if !next.eligible, native { source.setNativeMetalReady(false) }
+            if !next.eligible {
+                source.clearMetalStrokeTransfers()
+                if native { source.setNativeMetalReady(false) }
+            }
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
                            eligible: next.eligible, allowsWork: next.allowsWork)
         }
