@@ -28,6 +28,7 @@ final class MetalInkPageCache {
         let transfers: MetalCommittedStrokeStore
     }
     private(set) var snapshot: Snapshot?
+    private(set) var failedScene: Scene?
     @ObservationIgnored private var cache: MetalInkTileCache?
     @ObservationIgnored private var previous = PKDrawing()
     @ObservationIgnored private var priorIndex: InkRegionIndex?
@@ -40,18 +41,20 @@ final class MetalInkPageCache {
     func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
                   eligible: Bool, allowsWork: Bool) {
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
-        if snapshot?.scene == scene { return }
+        if snapshot?.scene == scene || failedScene == scene { return }
         if !allowsWork {
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
             return
         }
         serial = UUID()
+        failedScene = nil
         worker?.cancel()
         pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers)
         start()
     }
 
     func suspend() {
+        failedScene = nil
         serial = UUID()
         pending = nil
         worker?.cancel()
@@ -75,7 +78,10 @@ final class MetalInkPageCache {
             pending = nil
             do { try await build(request) }
             catch {
-                if request.serial == serial { suspend() }
+                if request.serial == serial {
+                    suspend()
+                    failedScene = request.scene
+                }
             }
         }
     }
@@ -230,50 +236,45 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
         let tiles = cache.snapshot?.scene == scene && eligible ? cache.snapshot?.tiles : nil
         let bounds = tiles?.reduce(CGRect.null) { $0.union($1.rect) } ?? .null
+        let request: MetalPlaneRequest? = if let tiles, !tiles.isEmpty, !bounds.isNull, !bounds.isEmpty {
+            MetalPlaneRequest(kind: .ink, size: bounds.size, scale: scene.scale,
+                inputs: tiles.map { .resource($0.resource, $0.rect) }, erasure: source.erasure,
+                origin: bounds.origin, interactive: source.erasure != nil)
+        } else { nil }
+
         ZStack(alignment: .topLeading) {
             Color.clear
-            if let tiles, !tiles.isEmpty, !bounds.isNull, !bounds.isEmpty {
-                let request = MetalPlaneRequest(kind: .ink, size: bounds.size, scale: scene.scale,
-                    inputs: tiles.map { .resource($0.resource, $0.rect) }, erasure: source.erasure,
-                    origin: bounds.origin, interactive: source.erasure != nil)
-                MetalPlanePresentation(request: request, visible: eligible,
-                    allowsNewWork: source.markerWorkAllowed || source.erasure != nil,
-                    onDisplayed: { shown in
-                        if native { source.setNativeMetalReady(shown, revision: scene.revision, scale: scene.scale) }
-                    }) {
-                    if native { Color.clear }
-                    else {
-                        fallback()
-                            .frame(width: size.width, height: size.height, alignment: .topLeading)
-                            .offset(x: -bounds.minX, y: -bounds.minY)
-                            .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
-                            .clipped()
-                    }
-                }
-                .frame(width: bounds.width, height: bounds.height)
-                .position(x: bounds.midX, y: bounds.midY)
-            } else {
+            if !native, !source.metalAppendPending, !source.metalInkExact {
                 fallback()
+                    .onAppear { source.onCompositeFallbackMounted?() }
             }
+            // Toujours le même hôte à la taille de la page : ne jamais
+            // démonter le dernier drawable sur un snapshot en construction.
+            MetalAtomicInkHost(source: source, native: native, request: request,
+                               revision: scene.revision, eligible: eligible,
+                               allowsWork: source.markerWorkAllowed || source.erasure != nil)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
         .onChange(of: demand, initial: true) { _, next in
             if !next.eligible {
+                source.invalidateMetalInk()
                 source.clearMetalStrokeTransfers()
-                if native { source.setNativeMetalReady(false) }
             }
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
                            eligible: next.eligible, allowsWork: next.allowsWork)
         }
+        .onChange(of: cache.failedScene) { _, failed in
+            if failed == scene { source.invalidateMetalInk() }
+        }
         .onChange(of: energy.pressureEpoch) { _, _ in
+            source.invalidateMetalInk()
             source.clearMetalStrokeTransfers()
             cache.suspend()
-            if native { source.setNativeMetalReady(false) }
         }
         .onDisappear {
             cache.suspend()
-            if native { source.setNativeMetalReady(false) }
+            source.invalidateMetalInk()
         }
         .allowsHitTesting(false)
     }

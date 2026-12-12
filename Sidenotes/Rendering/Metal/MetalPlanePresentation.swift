@@ -68,7 +68,7 @@ struct MetalPlaneRequest {
 /// requête exacte. Pas de CADisplayLink, ni d'attente de GPU sur MainActor.
 @available(iOS 26.0, macCatalyst 26.0, *)
 @MainActor
-private final class MetalPlaneUIView: UIView {
+final class MetalPlaneUIView: UIView {
     private var surface: CAMetalLayer?
     private var reservation: MetalAnnotationResources.DrawableLease?
     private var requested: MetalPlaneRequest?

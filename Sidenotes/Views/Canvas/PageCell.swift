@@ -161,10 +161,6 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     func refreshCompositionVisibility() {
         let composite = markerSource.needsComposite
         if markerSource.metalInkExact { cancelLiveHandoff() }
-        else if composite && !markerSource.metalAppendPending && pendingLiveHandoff != nil {
-            // Le raster composé est prêt sur CPU ; le host de repli
-            // acquittera son montage, pas la simple fin de rasterisation.
-        }
         let deferred = markerSource.metalAppendPending
         if markerSource.experimentalMetal, !composite, !deferred, !markerSource.metalInkExact,
            !EditorInkEquality.same(ink.drawing, markerSource.committedWriting) {

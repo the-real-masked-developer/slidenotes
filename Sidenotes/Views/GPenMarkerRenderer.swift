@@ -438,7 +438,7 @@ final class PageMarkerSource {
 
     func setErasure(_ path: CGPath?) {
         if path == nil && erasure == nil { return }
-        if path != nil, metalAppendPending { invalidateMetalInk() }
+        if metalAppendPending || metalInkExact { invalidateMetalInk() }
         erasure = path
         refreshMarkerWork()
         refresh()
