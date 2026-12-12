@@ -209,6 +209,25 @@ confirmation.reset()
 require(!confirmation.observe(slideA, lastShot: nil), "pause ou perte du cadre invalide le candidat")
 require(confirmation.observe(slideA, lastShot: nil), "première photo stable confirmée")
 
+// RG-144 : écran éloigné, décor et perspective, exposition compatible.
+let courseCorners = [CGPoint(x: 0.3, y: 0.2), CGPoint(x: 0.6, y: 0.23),
+                     CGPoint(x: 0.59, y: 0.42), CGPoint(x: 0.31, y: 0.39)]
+let courseShifted = courseCorners.map { CGPoint(x: $0.x + 0.004, y: $0.y) }
+let courseOutside = courseCorners.map { CGPoint(x: $0.x + 0.3, y: $0.y) }
+require(CourseTargetGeometry.matches(courseShifted, anchor: courseCorners), "petite variation de contour")
+require(!CourseTargetGeometry.matches(courseOutside, anchor: courseCorners), "décor distant rejeté")
+require(!CourseTargetGeometry.matches(courseCorners.map { CGPoint(x: $0.x * 0.5 + 0.2, y: $0.y * 0.5 + 0.15) }, anchor: courseCorners), "rectangle intérieur rejeté")
+require(CourseTargetGeometry.visionROI(courseCorners).map { $0.minX >= 0 && $0.maxY <= 1 && $0.width < 1 } == true, "ROI bornée")
+if let projection = CourseTargetGeometry.Projection(courseCorners) {
+    for (i, uv) in [(0, 0), (1, 0), (1, 1), (0, 1)].enumerated() {
+        let result = projection.point(u: CGFloat(uv.0), v: CGFloat(uv.1))
+        require(hypot(result.x - courseCorners[i].x, result.y - courseCorners[i].y) < 0.00001, "coin projectif exact")
+    }
+} else { require(false, "projection valide") }
+let coursePlan = CourseExposure.plan(seconds: 1.0 / 120, iso: 200, minDuration: 0.001, maxDuration: 0.1, minISO: 20, maxISO: 800, frequency: 60)
+require(coursePlan.map { abs($0.duration - 1.0 / 60) < 0.00001 && abs($0.iso - 100) < 0.01 } == true, "60 Hz et compensation ISO")
+require(CourseExposure.plan(seconds: 0.001, iso: 20, minDuration: 0.001, maxDuration: 0.1, minISO: 20, maxISO: 800, frequency: 50) == nil, "repli si exposition incompatible")
+
 // Détection des diapos : forme de diapo, taille, cadre de la photo.
 func rectCorners(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [CGPoint] {
     [CGPoint(x: x, y: y), CGPoint(x: x + w, y: y), CGPoint(x: x + w, y: y + h), CGPoint(x: x, y: y + h)]

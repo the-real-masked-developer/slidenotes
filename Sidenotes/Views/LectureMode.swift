@@ -521,6 +521,7 @@ struct LectureCameraView: View {
     @AppStorage("lecture.manual") private var manual = false
     /// Rognage automatique : seule la diapo est gardée ; sinon la photo entière.
     @AppStorage("lecture.autoCrop") private var autoCrop = true
+    @AppStorage("lecture.antiFlickerHz") private var antiFlickerHz = 0
     private let dimTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -572,6 +573,14 @@ struct LectureCameraView: View {
                     .glassCapsule(tint: autoCrop ? .indigo : nil, interactive: true)
                     .accessibilityLabel(autoCrop ? "Rognage automatique activé" : "Rognage automatique désactivé : photo entière")
                 }
+                Menu {
+                    Button("Automatique (estimation)") { antiFlickerHz = 0 }
+                    Button("50 Hz") { antiFlickerHz = 50 }
+                    Button("60 Hz") { antiFlickerHz = 60 }
+                } label: {
+                    Label(antiFlickerHz == 0 ? "Anti-bandes : Auto" : "Anti-bandes : \(antiFlickerHz) Hz", systemImage: "waveform")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                }.disabled(camera.isCapturing)
                 CameraPreviewLayout(sideShutter: sideShutter, preview: coursePreview, shutter: shutter)
                 Text(manual ? (direct == nil ? "Touche le déclencheur : la photo rejoint le carnet." : "Touche le déclencheur : la photo rejoint l'iPad dès que possible.")
                      : paused ? "Reprends quand le cours recommence."
@@ -607,7 +616,7 @@ struct LectureCameraView: View {
             if flash { Color.white.opacity(0.6).ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
             // Écran assombri : un toucher le rallume (la capture continue dans tous les cas).
             if dimmed {
-                Color.black.opacity(0.85).ignoresSafeArea()
+                Color.black.ignoresSafeArea()
                     .overlay {
                         VStack(spacing: 8) {
                             Image(systemName: "moon.fill").font(.title)
@@ -636,6 +645,7 @@ struct LectureCameraView: View {
             savedBrightness = UIScreen.main.brightness
             UIApplication.shared.isIdleTimerDisabled = true      // l'appareil ne se verrouille pas pendant le cours
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
+            camera.courseFrequency = antiFlickerHz
             applyMode()
             camera.onPhoto = { data in
                 if let direct {
@@ -675,6 +685,7 @@ struct LectureCameraView: View {
                 withAnimation(.snappy) { gallery.removeAll { $0.id == id } }
             }, live: true)
         }
+        .onChange(of: antiFlickerHz) { _, value in camera.courseFrequency = value }
         .onChange(of: camera.isCapturing) { _, capturing in
             if finishing && !capturing && !gallery.contains(where: { $0.pending }) {
                 if direct?.hasUnsavedCapture == true { finishing = false; confirmAbandon = true }

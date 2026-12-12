@@ -3,6 +3,9 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RG-144 — cible verrouillée et anti-bandes (12/12/2026)
+- RG-144 / #86, lot initial : cible fixe de cours, recherche Vision limitée à sa ROI, tolérance relative à la taille, maintien du verrou si perte momentanée et réacquisition après mouvement ou toucher ; homographie de l'empreinte ; gyro à 10 Hz et écran noir opaque en veille. Anti-bandes sur le cliché : exposition custom candidate avec ISO compensé, .speed, flash coupé en cours, confirmation matériel et repli après 1 s, retour auto après photo. Choix Auto (heuristique), 50/60 Hz. Pas de calibration mesurée de PWM/VRR, contrôle du cliché final/recapture, OCR conditionnel ni baisse de cadence capteur dans ce lot. 10 assertions synthétiques de la logique géométrie/exposition reproduite isolément sous Swift 6 Linux réussies ; SDK Apple et validation physique nécessaires.
+
 ## RG-143 — détection des changements de diapo (12/12/2026)
 - Demande confirmée : une analyse par seconde en cours, moins de captures parasites devant un écran et détection de modifications de texte sur un thème identique. Empreinte 96 × 64, 16 échantillons par cellule, contour suivi, compensation de contraste et bandes, alignement ±1 cellule, régions locales et deux observations cohérentes. Suppression du délai de 2,5 s sur le chemin continu uniquement ; caméra ponctuelle/manuelle, veille interne, transport et stockage inchangés. Seuils heuristiques à calibrer physiquement ; animation persistante ou changement chromatique isolé peuvent rester ambigus. Tests purs ajoutés : 16 assertions de la logique reproduite isolément en Swift 6 Linux réussies, après correction de la saturation des bandes. CI Apple et appareil requis. Aucune publication demandée.
 

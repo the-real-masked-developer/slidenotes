@@ -237,7 +237,7 @@ Pendant le cours, chaque diapo arrive **toute seule dans un cadre** de ta page, 
 - **Arrêter le mode cours** (même fenêtre) : les photos redeviennent libres ; les pages à cadres restent.
 
 **Sur l'appareil qui photographie** :
-- **Continu** : une analyse par seconde ; une nouvelle diapo est prise après deux observations cohérentes. L'app compare les détails du contenu, pas seulement la luminosité, pour limiter les captures parasites et reconnaître les changements de texte sur un même thème. La dernière photo réussie sert de référence ; les animations durables et les changements très discrets peuvent rester ambigus. Après 20 s sans toucher, l'écran s'assombrit pour la batterie (la caméra continue) ; touche pour le rallumer. **Pause** pendant les pauses du cours.
+- **Continu** : une analyse par seconde ; une nouvelle diapo est prise après deux observations cohérentes. L'app compare les détails du contenu, pas seulement la luminosité, pour limiter les captures parasites et reconnaître les changements de texte sur un même thème. La dernière photo réussie sert de référence ; les animations durables et les changements très discrets peuvent rester ambigus. Touche l'écran de projection pour verrouiller la cible ; si elle disparaît, l'app attend sans choisir le décor. Le menu Anti-bandes propose Auto (estimation), 50 ou 60 Hz ; essaie l'autre fréquence si des bandes persistent. Après 20 s sans toucher, l'écran s'assombrit pour la batterie (la caméra continue) ; touche pour le rallumer. **Pause** pendant les pauses du cours.
 - **Quand je veux** : c'est toi qui prends la photo ; elle part **aussitôt** dans le cadre suivant.
 - **Rogner** (activé ou non) : seule la diapo est gardée, ou la photo entière (tableau blanc, schéma au tableau…).
 - L'appareil ne se verrouille pas pendant le mode cours.
@@ -827,6 +827,8 @@ Sidenotes/
 ---
 
 ## 📝 Journal des versions
+
+- 12/12/2026 — RG-144 (candidat) : verrouillage de cible du cours, correction de perspective pour la comparaison, réglage anti-bandes Auto/50/60 Hz ; à vérifier sur appareil. Le mode Auto est une estimation, pas une mesure de fréquence.
 
 - 12/12/2026 — RG-143 (candidat) : détection automatique des diapos à 1 analyse/s, comparaison locale plus fine et confirmation sur deux observations ; validation sur iPhone nécessaire.
 

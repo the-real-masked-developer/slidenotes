@@ -17,6 +17,88 @@ enum CameraCropGeometry {
 }
 
 
+/// Géométrie pure du verrou de cible, en coordonnées capteur (origine en haut).
+enum CourseTargetGeometry {
+    static func bounds(_ points: [CGPoint]) -> CGRect? {
+        guard points.count == 4, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        let xs = points.map { $0.x }, ys = points.map { $0.y }
+        guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max(),
+              x1 > x0, y1 > y0 else { return nil }
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    /// Tolérance proportionnelle à la taille de l'écran (pas à celle du décor).
+    static func matches(_ candidate: [CGPoint], anchor: [CGPoint]) -> Bool {
+        guard let a = bounds(anchor), let b = bounds(candidate) else { return false }
+        let overlap = a.intersection(b)
+        let area = a.width * a.height
+        let ratio = b.width * b.height / area
+        let delta = zip(candidate, anchor).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? .infinity
+        return !overlap.isNull && overlap.width * overlap.height >= area * 0.75
+            && ratio >= 0.75 && ratio <= 1.33 && delta <= max(0.004, min(a.width, a.height) * 0.15)
+    }
+
+    static func visionROI(_ points: [CGPoint]) -> CGRect? {
+        guard let b = bounds(points) else { return nil }
+        let r = b.insetBy(dx: -b.width * 0.25, dy: -b.height * 0.25)
+            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard !r.isNull, !r.isEmpty else { return nil }
+        return CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height)
+    }
+
+    /// Homographie du carré unité vers le quadrilatère, calculée une seule fois.
+    struct Projection {
+        private let a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, e: CGFloat, f: CGFloat, g: CGFloat, h: CGFloat
+
+        init?(_ points: [CGPoint]) {
+            guard CourseTargetGeometry.bounds(points) != nil else { return nil }
+            let p = points[0], q = points[1], r = points[2], s = points[3]
+            let dx1 = q.x - r.x, dx2 = s.x - r.x, dx3 = p.x - q.x + r.x - s.x
+            let dy1 = q.y - r.y, dy2 = s.y - r.y, dy3 = p.y - q.y + r.y - s.y
+            let det = dx1 * dy2 - dx2 * dy1
+            guard abs(det) > 0.0000001 else { return nil }
+            g = (dx3 * dy2 - dx2 * dy3) / det
+            h = (dx1 * dy3 - dx3 * dy1) / det
+            guard 1 + g > 0, 1 + h > 0, 1 + g + h > 0 else { return nil }
+            a = q.x - p.x + g * q.x; b = s.x - p.x + h * s.x; c = p.x
+            d = q.y - p.y + g * q.y; e = s.y - p.y + h * s.y; f = p.y
+        }
+
+        func point(u: CGFloat, v: CGFloat) -> CGPoint {
+            let z = 1 + g * u + h * v
+            return CGPoint(x: (a * u + b * v + c) / z, y: (d * u + e * v + f) / z)
+        }
+    }
+}
+
+/// Choix d'exposition anti-bandes : conserve l'exposition nominale par compensation ISO.
+/// Auto = préférence heuristique, pas une mesure de la fréquence du moniteur.
+enum CourseExposure {
+    struct Plan: Equatable {
+        let duration: Double
+        let iso: Double
+    }
+
+    static func plan(seconds: Double, iso: Double, minDuration: Double, maxDuration: Double,
+                     minISO: Double, maxISO: Double, frequency: Int) -> Plan? {
+        guard [seconds, iso, minDuration, maxDuration, minISO, maxISO].allSatisfy({ $0.isFinite && $0 > 0 }),
+              minDuration <= maxDuration, minISO <= maxISO else { return nil }
+        let divisors: [Double] = frequency == 50 ? [50, 25] : frequency == 60 ? [60, 30] : [60, 50, 30, 25]
+        let candidates = divisors.compactMap { hz -> Plan? in
+            let duration = 1 / hz
+            let adjustedISO = iso * seconds / duration
+            guard duration >= minDuration, duration <= maxDuration,
+                  adjustedISO >= minISO, adjustedISO <= maxISO else { return nil }
+            return Plan(duration: duration, iso: adjustedISO)
+        }
+        // Éviter la pose lente si une pose d'un cycle suffit ; à coût égal garder la plus courte.
+        return candidates.min {
+            abs(log($0.duration / seconds)) + ($0.duration > 0.021 ? 0.35 : 0)
+                < abs(log($1.duration / seconds)) + ($1.duration > 0.021 ? 0.35 : 0)
+        }
+    }
+}
+
 /// Mode cours : comparaison locale de la structure, indépendante de l'exposition globale.
 enum SlideChange {
     static let width = 96

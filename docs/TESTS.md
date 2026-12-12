@@ -1080,3 +1080,7 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - 12/12/2026 — RG-143 : AUTO-07 étendu (bruit, exposition, bandes, curseur, translation, texte local, confirmation temporelle et reset). Sur iPhone : écran ordinateur fixe 2 min, LCD/OLED à plusieurs luminosités, changer une ligne de texte sur même modèle, passer rapidement une transition, tester veille et capture manuelle. Vérifier absence de doublons et arrivée des photos, délai réel et énergie ; CI et appareil requis.
 
 - RG-143 : les 16 assertions de la logique isolée reproduite sous Swift 6 Linux passent après compensation de l'écrêtage noir/blanc des bandes. Ce contrôle ne compile pas le pipeline AVFoundation ni la suite complète ; CI Apple obligatoire.
+
+- 12/12/2026 — RG-144 : géométrie ROI, rejet décor/rectangle imbriqué, coins projectifs, exposition et ISO en QualityChecks ; sur appareil valider ROI Vision, cible en mouvement, LCD/OLED/PWM, netteté et bandes, repli et restauration auto, COURS-01–05. CI et test physique requis.
+
+- RG-144 : 10 assertions de la géométrie et du calcul d'exposition reproduits isolément sous Swift 6 Linux réussies ; pipeline AVFoundation/Vision non compilé localement.

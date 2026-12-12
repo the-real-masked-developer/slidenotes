@@ -288,3 +288,5 @@
 - RG-142 : ouvrir/fermer Pages après écriture réelle, avec PDF, pages denses/hautes, marqueurs et mode Normal/Metal ; vérifier absence de crash et mémoire, miniatures exactes, navigation et réordre. Sur iPad Metal, tester le réducteur linéaire, puis stylet lent/rapide, continuité, latence, FPS, levée et pauses ; comparer au Normal et ne réactiver le réducteur de production qu'après validation physique. Sans crash log, cause non démontrée.
 
 - RG-143 : vérifier écran LCD/OLED avec bandes de rafraîchissement, thème constant et texte modifié, pointeur, passage bref, zoom/pause/reprise, veille interne, photo manuelle et caméra ponctuelle. À 1 Hz, une observation isolée ne déclenche jamais ; une perte de cadre invalide le candidat, seule une photo réussie actualise la référence. Vérifier les tests AUTO-07 et COURS-01–05.
+
+- RG-144 : écran éloigné, verrou persistant et perte temporaire, toucher nouvelle cible, mouvement, exposition 50/60/Auto et repli ISO, sortie/pause, prise manuelle et en veille ; comparer les vrais clichés et autonomie. Le mode ponctuel reste intact.

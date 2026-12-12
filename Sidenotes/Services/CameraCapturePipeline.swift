@@ -57,6 +57,8 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     private var configured = false
     private var wideFactor: CGFloat = 1
     private var photoRequests: [Int64: UUID] = [:]
+    private var exposureRequest: UUID?
+    private var exposurePhotoID: Int64?
     private var lastDetection: CFTimeInterval = 0
     private let analysis = OSAllocatedUnfairLock(initialState: Analysis())
     private let onReady: @MainActor @Sendable (UInt64, ZoomLimits?) -> Void
@@ -116,6 +118,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     func stop() {
         sessionQueue.async { [self] in
             photoRequests.removeAll()
+            restoreCourseExposure()
             if session.isRunning { session.stopRunning() }
         }
     }
@@ -172,22 +175,69 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
     }
 
 
-    func capture(request: UUID, angle: CGFloat, flashRaw: Int) {
+    func capture(request: UUID, angle: CGFloat, flashRaw: Int, courseFrequency: Int? = nil) {
         sessionQueue.async { [self] in
             guard configured, session.isRunning,
                   let connection = photoOutput.connection(with: .video), connection.isActive else {
                 deliver(request, nil)
                 return
             }
-            let settings = AVCapturePhotoSettings()
-            if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
-            settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
-            settings.photoQualityPrioritization = .balanced
-            let mode = AVCaptureDevice.FlashMode(rawValue: flashRaw) ?? .off
-            settings.flashMode = photoOutput.supportedFlashModes.contains(mode) ? mode : .off
-            photoRequests[settings.uniqueID] = request
-            photoOutput.capturePhoto(with: settings, delegate: self)
+            if let courseFrequency, let device, flashRaw == AVCaptureDevice.FlashMode.off.rawValue,
+               device.isExposureModeSupported(.custom),
+               let plan = CourseExposure.plan(seconds: CMTimeGetSeconds(device.exposureDuration), iso: Double(device.iso),
+                                              minDuration: CMTimeGetSeconds(device.activeFormat.minExposureDuration),
+                                              maxDuration: CMTimeGetSeconds(device.activeFormat.maxExposureDuration),
+                                              minISO: Double(device.activeFormat.minISO), maxISO: Double(device.activeFormat.maxISO),
+                                              frequency: courseFrequency),
+               (try? device.lockForConfiguration()) != nil {
+                exposureRequest = request
+                device.setExposureModeCustom(duration: CMTime(seconds: plan.duration, preferredTimescale: 60_000),
+                                             iso: Float(plan.iso)) { [weak self] _ in
+                    guard let self else { return }
+                    self.sessionQueue.async { [self] in
+                        guard exposureRequest == request, exposurePhotoID == nil else { return }
+                        submitPhoto(request: request, angle: angle, flashRaw: flashRaw, customExposure: true)
+                    }
+                }
+                device.unlockForConfiguration()
+                // Ne jamais bloquer « Terminer » si le matériel ne confirme pas le réglage.
+                sessionQueue.asyncAfter(deadline: .now() + 1.0) { [self] in
+                    guard exposureRequest == request, exposurePhotoID == nil else { return }
+                    restoreCourseExposure()
+                    submitPhoto(request: request, angle: angle, flashRaw: flashRaw, customExposure: false)
+                }
+                return
+            }
+            submitPhoto(request: request, angle: angle, flashRaw: flashRaw, customExposure: false)
         }
+    }
+
+    private func submitPhoto(request: UUID, angle: CGFloat, flashRaw: Int, customExposure: Bool) {
+        guard configured, session.isRunning, let connection = photoOutput.connection(with: .video),
+              connection.isActive else {
+            if customExposure { restoreCourseExposure() }
+            deliver(request, nil)
+            return
+        }
+        let settings = AVCapturePhotoSettings()
+        if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
+        settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
+        // Apple : .speed est nécessaire pour respecter durée et ISO imposés.
+        settings.photoQualityPrioritization = customExposure ? .speed : .balanced
+        let mode = AVCaptureDevice.FlashMode(rawValue: flashRaw) ?? .off
+        settings.flashMode = photoOutput.supportedFlashModes.contains(mode) ? mode : .off
+        photoRequests[settings.uniqueID] = request
+        if customExposure { exposurePhotoID = settings.uniqueID }
+        photoOutput.capturePhoto(with: settings, delegate: self)
+    }
+
+    private func restoreCourseExposure() {
+        guard exposureRequest != nil else { return }
+        exposureRequest = nil
+        exposurePhotoID = nil
+        guard let device, (try? device.lockForConfiguration()) != nil else { return }
+        if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+        device.unlockForConfiguration()
     }
 
     func setZoom(_ display: CGFloat, generation: UInt64,
@@ -215,7 +265,7 @@ final class CameraCapturePipeline: NSObject, @unchecked Sendable {
 
     func setPointOfInterest(_ p: CGPoint, focus: Bool) {
         sessionQueue.async { [self] in
-            guard let device, (try? device.lockForConfiguration()) != nil else { return }
+            guard exposureRequest == nil, let device, (try? device.lockForConfiguration()) != nil else { return }
             if focus, device.isFocusPointOfInterestSupported {
                 device.focusPointOfInterest = p
                 device.focusMode = .continuousAutoFocus
@@ -243,12 +293,12 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         let interval = state.continuous ? SlideChange.analysisInterval : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.125 : 0.066)
         guard now - lastDetection > interval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastDetection = now
-        let candidates = QuadDetector.detectLiveCandidates(in: buffer)
+        let candidates = QuadDetector.detectLiveCandidates(in: buffer, locked: state.continuous ? state.quad : nil, course: state.continuous)
         // Même image pour la géométrie et l'empreinte. La zone suivie lissée
         // évite le scintillement des contours ; aucun résultat ancien si elle disparaît.
         var signature: [UInt8]?
         if state.continuous, let quad = state.quad,
-           candidates.contains(where: { $0.maxDistance(to: quad) < 0.03 }) {
+           candidates.contains(where: { CourseTargetGeometry.matches($0.points, anchor: quad.points) }) {
             signature = Self.signature(buffer, quad: quad)
         }
         let observedSignature = signature
@@ -274,7 +324,7 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         let px = base.assumingMemoryBound(to: UInt8.self)
         let corners = quad.points
         guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
-        let tl = corners[0], tr = corners[1], br = corners[2], bl = corners[3]
+        guard let projection = CourseTargetGeometry.Projection(corners) else { return nil }
         let gx = SlideChange.width, gy = SlideChange.height, samples = 4
         var out = [UInt8](repeating: 0, count: gx * gy)
         for j in 0..<gy {
@@ -282,12 +332,11 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
                 var sum = 0
                 for sy in 0..<samples {
                     let v = 0.025 + 0.95 * (CGFloat(j) + (CGFloat(sy) + 0.5) / CGFloat(samples)) / CGFloat(gy)
-                    let lx = tl.x + (bl.x - tl.x) * v, ly = tl.y + (bl.y - tl.y) * v
-                    let rx = tr.x + (br.x - tr.x) * v, ry = tr.y + (br.y - tr.y) * v
                     for sx in 0..<samples {
                         let u = 0.025 + 0.95 * (CGFloat(i) + (CGFloat(sx) + 0.5) / CGFloat(samples)) / CGFloat(gx)
-                        let x = min(w - 1, max(0, Int((lx + (rx - lx) * u) * CGFloat(w))))
-                        let y = min(h - 1, max(0, Int((ly + (ry - ly) * u) * CGFloat(h))))
+                        let point = projection.point(u: u, v: v)
+                        let x = min(w - 1, max(0, Int(point.x * CGFloat(w))))
+                        let y = min(h - 1, max(0, Int(point.y * CGFloat(h))))
                         sum += Int(px[y * row + x])
                     }
                 }
@@ -303,6 +352,7 @@ extension CameraCapturePipeline: AVCapturePhotoCaptureDelegate {
         let data = error == nil ? photo.fileDataRepresentation() : nil
         let id = photo.resolvedSettings.uniqueID
         sessionQueue.async { [self] in
+            if exposurePhotoID == id { restoreCourseExposure() }
             guard let request = photoRequests.removeValue(forKey: id) else { return }
             deliver(request, data)
         }
@@ -313,6 +363,7 @@ extension CameraCapturePipeline: AVCapturePhotoCaptureDelegate {
         // Une erreur finale sans callback de traitement doit aussi libérer l'UI.
         guard error != nil else { return }
         sessionQueue.async { [self] in
+            if exposurePhotoID == id { restoreCourseExposure() }
             guard let request = photoRequests.removeValue(forKey: id) else { return }
             deliver(request, nil)
         }

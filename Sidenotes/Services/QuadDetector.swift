@@ -47,12 +47,14 @@ enum QuadDetector {
     /// Détection temps réel sur le flux vidéo (repère capteur = repère "capture device").
     /// Renvoie tous les candidats, du plus probable au moins probable : la caméra garde celui qu'elle suit déjà
     /// (pas de saut d'un rectangle à l'autre). Si aucun rectangle n'est trouvé, la segmentation de document prend le relais.
-    static func detectLiveCandidates(in buffer: CVPixelBuffer) -> [Quad] {
+    static func detectLiveCandidates(in buffer: CVPixelBuffer, locked: Quad? = nil, course: Bool = false) -> [Quad] {
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
-        let rect = rectangleRequest(minSize: 0.1)
+        let rect = rectangleRequest(minSize: course ? 0.04 : 0.1)
+        if let locked, let roi = CourseTargetGeometry.visionROI(locked.points) { rect.regionOfInterest = roi }
         try? handler.perform([rect])
         let found = ranked(rect.results ?? [], size: size).map { $0.quad }
+        if let locked { return found.filter { CourseTargetGeometry.matches($0.points, anchor: locked.points) } }
         if !found.isEmpty { return found }
         let seg = VNDetectDocumentSegmentationRequest()
         try? handler.perform([seg])
