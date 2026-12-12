@@ -105,6 +105,35 @@ final class MetalAnnotationResources {
         return Texture(texture: source.texture, owner: source, persistentMask: allocation)
     }
 
+    /// Couverture analytique de la gomme, évaluée directement dans la
+    /// passe destination-out. Le tampon contient seulement les arêtes.
+    func erasureGeometry(_ path: CGPath, page: CGRect, scale: CGFloat,
+                         device: any MTLDevice) -> (MetalBufferPool.Allocation, CGRect)? {
+        guard scale.isFinite, scale > 0 else { return nil }
+        let region = path.boundingBoxOfPath.insetBy(dx: -2 / scale, dy: -2 / scale).intersection(page)
+        guard !region.isNull, !region.isEmpty else { return nil }
+        let x = floor(region.minX * scale), y = floor(region.minY * scale)
+        let w = ceil(region.maxX * scale) - x, h = ceil(region.maxY * scale) - y
+        guard [x,y,w,h].allSatisfy({ $0.isFinite }), w >= 1, h >= 1,
+              w <= 4096, h <= 4096 else { return nil }
+        let rect = CGRect(x: x / scale, y: y / scale, width: w / scale, height: h / scale)
+        guard let edges = PersistentMaskEdges.make(path, rect: rect, scale: scale),
+              // Éviter les demandes dont le fragment coûterait davantage
+              // que le raster de référence. Aucun échantillonnage tronqué.
+              Double(w * h) * Double(max(1, edges.count)) <= 16_000_000,
+              let allocation = MetalBufferPool.shared.acquire(device: device, bytes: 16 + edges.count * 16) else { return nil }
+        var header = SIMD4<UInt32>(UInt32(edges.count), UInt32(w), UInt32(h), 0)
+        withUnsafeBytes(of: &header) { raw in
+            if let address = raw.baseAddress { allocation.buffer.contents().copyMemory(from: address, byteCount: raw.count) }
+        }
+        edges.withUnsafeBytes { raw in
+            if let address = raw.baseAddress, !raw.isEmpty {
+                allocation.buffer.contents().advanced(by: 16).copyMemory(from: address, byteCount: raw.count)
+            }
+        }
+        return (allocation, rect)
+    }
+
     /// Couverture du masque d'effacement : raster limité à son empreinte,
     /// destination-out exécuté par Metal dans la même passe que les annotations.
     func mask(_ path: CGPath, page: CGRect, scale: CGFloat, device: any MTLDevice) -> (Texture, CGRect)? {

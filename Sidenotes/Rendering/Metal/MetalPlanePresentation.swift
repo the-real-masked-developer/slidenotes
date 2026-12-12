@@ -233,14 +233,20 @@ final class MetalPlaneUIView: UIView {
             retained[input.identity] = resource
             items.append(.init(resource: resource, rect: input.rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y)))
         }
+        var pathErasure: (MetalBufferPool.Allocation, CGRect)?
         if let erasure = request.erasure {
             let page = CGRect(origin: request.origin, size: request.size)
             if erasure.boundingBoxOfPath.intersects(page) {
-                guard let (resource, rect) = resources.mask(erasure, page: page, scale: request.scale,
-                                                           device: compositor.device) else {
-                    throw MetalAnnotationCompositor.Failure.unavailable
+                if let (geometry, rect) = resources.erasureGeometry(erasure, page: page, scale: request.scale,
+                                                                  device: compositor.device) {
+                    pathErasure = (geometry, rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y))
+                } else {
+                    guard let (resource, rect) = resources.mask(erasure, page: page, scale: request.scale,
+                                                               device: compositor.device) else {
+                        throw MetalAnnotationCompositor.Failure.unavailable
+                    }
+                    items.append(.init(resource: resource, rect: rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y), erases: true))
                 }
-                items.append(.init(resource: resource, rect: rect.offsetBy(dx: -request.origin.x, dy: -request.origin.y), erases: true))
             }
         }
         textures = retained
@@ -255,7 +261,7 @@ final class MetalPlaneUIView: UIView {
         preparing = false
         scheduler.release(permit)
         try await compositor.present(layer: target, size: request.size, clear: request.clear, items: items,
-            priority: priority, stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target &&
+            priority: priority, pathErasure: pathErasure, stillCurrent: { self.gate.token == id && self.window != nil && self.surface === target &&
                 drawableLane.maySubmit(drawablePermit) },
             presented: { [weak self] in
                 Task { @MainActor in

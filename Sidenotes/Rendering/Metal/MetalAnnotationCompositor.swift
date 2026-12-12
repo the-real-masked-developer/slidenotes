@@ -33,6 +33,7 @@ final class MetalAnnotationCompositor {
     private let erase: any MTLRenderPipelineState
     private var coveragePipeline: (any MTLRenderPipelineState)?
     private var maskClipPipeline: (any MTLRenderPipelineState)?
+    private var pathErasePipeline: (any MTLRenderPipelineState)?
 
     private init?() {
         // Un premier geste opaque n'a pas besoin de compiler les
@@ -80,7 +81,9 @@ final class MetalAnnotationCompositor {
     /// continuer. Réacquérir le permis avant tout accès au command buffer.
     func present(layer: CAMetalLayer, size: CGSize, clear: MTLClearColor,
                  items: [Item], priority: RenderEnergyQueue.Priority = .maintenance,
-                 liveColor: SIMD4<Float>? = nil, stillCurrent: () -> Bool,
+                 liveColor: SIMD4<Float>? = nil,
+                 pathErasure: (MetalBufferPool.Allocation, CGRect)? = nil,
+                 stillCurrent: () -> Bool,
                  presented: @escaping @Sendable () -> Void) async throws {
         guard stillCurrent(), size.width > 0, size.height > 0 else { throw Failure.obsolete }
         try Task.checkCancellation()
@@ -111,12 +114,18 @@ final class MetalAnnotationCompositor {
             liveStorage = allocation
             livePipeline = pipeline
         }
-        let pass = EncodingPass(target: drawable.texture, size: size, clear: clear,
-                                items: items.map { .init(texture: $0.resource.texture, rect: $0.rect,
-                                    erases: $0.erases, colorOffset: liveColor == nil ? nil : 0) })
+        var encodedItems = items.map { EncodingItem(texture: $0.resource.texture, rect: $0.rect,
+                                    erases: $0.erases, colorOffset: liveColor == nil ? nil : 0) }
+        var pathState: (any MTLRenderPipelineState)?
+        if let (geometry, rect) = pathErasure {
+            guard let pipeline = makePathErasePipeline() else { throw Failure.unavailable }
+            pathState = pipeline
+            encodedItems.append(.init(texture: nil, rect: rect, erases: true, mask: geometry.buffer))
+        }
+        let pass = EncodingPass(target: drawable.texture, size: size, clear: clear, items: encodedItems)
         let job = EncodingJob(device: device, command: command, allocator: allocator, arguments: arguments,
                               over: over, erase: erase, coverage: livePipeline, colors: liveStorage?.buffer,
-                              passes: [pass])
+                              pathErase: pathState, passes: [pass])
         defer { allocator.reset() }
         let encoded = try await Self.encode(job)
         // L'encodage n'a pas soumis de travail. Réévaluer l'UI après
@@ -132,7 +141,7 @@ final class MetalAnnotationCompositor {
             queue.signalDrawable(drawable)
             drawable.present()
         }
-        withExtendedLifetime((items, drawable, encoded, liveStorage)) {}
+        withExtendedLifetime((items, drawable, encoded, liveStorage, pathErasure)) {}
         guard ok else { throw Failure.gpu }
     }
     /// RTI-03 : composition hors écran, sans acquisition de drawable et
@@ -270,11 +279,31 @@ final class MetalAnnotationCompositor {
         return state
     }
 
+    private func makePathErasePipeline() -> (any MTLRenderPipelineState)? {
+        if let pathErasePipeline { return pathErasePipeline }
+        guard let library = device.makeDefaultLibrary(),
+              let vertex = library.makeFunction(name: "sidenotes_plane_vertex"),
+              let fragment = library.makeFunction(name: "sidenotes_path_erase_fragment") else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertex
+        descriptor.fragmentFunction = fragment
+        let attachment = descriptor.colorAttachments[0]!
+        attachment.pixelFormat = .bgra8Unorm
+        attachment.isBlendingEnabled = true
+        attachment.sourceRGBBlendFactor = .zero
+        attachment.sourceAlphaBlendFactor = .zero
+        attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        let state = try? device.makeRenderPipelineState(descriptor: descriptor)
+        pathErasePipeline = state
+        return state
+    }
+
     // Pont étroit pour l'emprunt EXCLUSIF des objets Metal d'encodage.
     // Le permis global est détenu jusqu'au reçu GPU. Aucun UIKit, aucun
     // propriétaire de cache, aucune mutation concurrente des textures.
     private struct EncodingItem {
-        let texture: any MTLTexture
+        let texture: (any MTLTexture)?
         let rect: CGRect
         let erases: Bool
         var colorOffset: Int? = nil
@@ -296,6 +325,7 @@ final class MetalAnnotationCompositor {
         let coverage: (any MTLRenderPipelineState)?
         let colors: (any MTLBuffer)?
         var maskClip: (any MTLRenderPipelineState)? = nil
+        var pathErase: (any MTLRenderPipelineState)? = nil
         let passes: [EncodingPass]
     }
     private struct Encoded: @unchecked Sendable {
@@ -309,8 +339,10 @@ final class MetalAnnotationCompositor {
             residency.addAllocation(pass.target)
             if let buffer = pass.target.buffer { residency.addAllocation(buffer) }
             for item in pass.items {
-                residency.addAllocation(item.texture)
-                if let buffer = item.texture.buffer { residency.addAllocation(buffer) }
+                if let texture = item.texture {
+                    residency.addAllocation(texture)
+                    if let buffer = texture.buffer { residency.addAllocation(buffer) }
+                }
                 if let mask = item.mask { residency.addAllocation(mask) }
             }
         }
@@ -335,7 +367,7 @@ final class MetalAnnotationCompositor {
                 guard !rect.isEmpty, rect.minX.isFinite, rect.minY.isFinite,
                       rect.maxX.isFinite, rect.maxY.isFinite else { continue }
                 if let mask = item.mask {
-                    guard let pipeline = job.maskClip else {
+                    guard let pipeline = item.erases ? job.pathErase : job.maskClip else {
                         encoder.endEncoding()
                         job.command.endCommandBuffer()
                         throw Failure.encoding
@@ -356,7 +388,7 @@ final class MetalAnnotationCompositor {
                 encoder.setViewport(MTLViewport(originX: Double(rect.minX * sx), originY: Double(rect.minY * sy),
                                                 width: Double(rect.width * sx), height: Double(rect.height * sy),
                                                 znear: 0, zfar: 1))
-                job.arguments.setTexture(item.texture.gpuResourceID, index: 0)
+                if let texture = item.texture { job.arguments.setTexture(texture.gpuResourceID, index: 0) }
                 encoder.setArgumentTable(job.arguments, stages: .fragment)
                 encoder.drawPrimitives(primitiveType: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 1)
             }

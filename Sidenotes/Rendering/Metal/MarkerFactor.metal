@@ -85,24 +85,35 @@ static int sidenotes_winding(float2 p, device const uint4 *packet) {
     return w;
 }
 
+static float sidenotes_path_coverage(float2 p, device const uint4 *packet) {
+    bool near = false;
+    for (uint i=0; i<packet[0].x; ++i) {
+        float4 e = as_type<float4>(packet[i+1]);
+        if (all(p >= min(e.xy,e.zw)-0.625f) && all(p <= max(e.xy,e.zw)+0.625f)) { near=true; break; }
+    }
+    if (!near) return sidenotes_winding(p,packet) != 0 ? 1.0f : 0.0f;
+    uint visible = 0;
+    for (uint y=0;y<4;++y) for (uint x=0;x<4;++x) {
+        float2 q = p + (float2(x,y)+0.5f)*0.25f-0.5f;
+        visible += sidenotes_winding(q,packet) != 0 ? 1u : 0u;
+    }
+    return float(visible)/16.0f;
+}
+
 fragment half4 sidenotes_persistent_mask_fragment(SidenotesPlaneVertex in [[stage_in]],
         texture2d<half> source [[texture(0)]], device const uint4 *packet [[buffer(0)]]) {
     constexpr sampler filtering(coord::normalized, address::clamp_to_edge, filter::linear);
     half4 color = source.sample(filtering,in.uv);
     if (color.a == 0) return half4(0);
     float2 p = in.uv * float2(source.get_width(),source.get_height());
-    bool near = false;
-    for (uint i=0; i<packet[0].x; ++i) {
-        float4 e = as_type<float4>(packet[i+1]);
-        if (all(p >= min(e.xy,e.zw)-0.625f) && all(p <= max(e.xy,e.zw)+0.625f)) { near=true; break; }
-    }
-    if (!near) return sidenotes_winding(p,packet) != 0 ? color : half4(0);
-    uint visible = 0;
-    for (uint y=0;y<4;++y) for (uint x=0;x<4;++x) {
-        float2 q = p + (float2(x,y)+0.5f)*0.25f-0.5f;
-        visible += sidenotes_winding(q,packet) != 0 ? 1u : 0u;
-    }
-    return color * half(float(visible)/16.0f);
+    return color * half(sidenotes_path_coverage(p,packet));
+}
+
+// Destination-out direct : pas de texture de couverture intermédiaire.
+fragment half4 sidenotes_path_erase_fragment(SidenotesPlaneVertex in [[stage_in]],
+        device const uint4 *packet [[buffer(0)]]) {
+    float2 p = in.uv * float2(packet[0].y,packet[0].z);
+    return half4(0,0,0,half(sidenotes_path_coverage(p,packet)));
 }
 
 
