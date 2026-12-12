@@ -366,7 +366,7 @@ struct MetalInkOverlay: View {
                     ZStack(alignment: .topLeading) {
                         Color.clear
                         if let preview = source.previewRaster { preview.view }
-                        if let live = source.liveMetalPreview {
+                        ForEach(source.liveMetalPreviews, id: \.view) { live in
                             MetalLiveStrokeHost(view: live.view)
                                 .frame(width: live.rect.width, height: live.rect.height)
                                 .position(x: live.rect.midX, y: live.rect.midY)

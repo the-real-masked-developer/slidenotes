@@ -18,6 +18,8 @@ final class MetalAtomicInkPresenter: UIView {
     private var active: Frame?
     private var pending: Frame?
     private var generation = UUID()
+    private var failedKey: MetalPlaneRequest.Key?
+    private var failedRevision: UInt64?
     private weak var source: PageMarkerSource?
     private var native = false
 
@@ -43,7 +45,7 @@ final class MetalAtomicInkPresenter: UIView {
         // La seule exception à l'invalidation de révision est un ajout
         // couvert par son overlay réel, explicitement admis par la source.
         let retained = source.inkPresentation.retainsPrevious(revision: revision)
-        if let active, active.revision != revision && !retained {
+        if let active, !retained, active.revision != revision || !source.metalInkExact {
             discardActive()
         }
         // Un masque de gomme ou une autre géométrie ne doit jamais laisser
@@ -57,6 +59,7 @@ final class MetalAtomicInkPresenter: UIView {
             discardPending()
         }
         guard let request else { return }
+        if failedRevision == revision, failedKey == request.key { return }
         if let active, active.revision == revision, active.request.key == request.key { return }
         if pending != nil { return }
         guard allowsWork else { return }
@@ -68,8 +71,8 @@ final class MetalAtomicInkPresenter: UIView {
         addSubview(child)
         child.update(request, show: false) { [weak self, weak child] key in
             guard let self, let child, self.generation == token,
-                  self.pending?.view === child else { return }
-            if key == request.key { self.publish(next, token: token) }
+                  let frame = self.pending, frame.view === child else { return }
+            if key == request.key { self.publish(frame, token: token) }
             else if key == nil { self.failed(token: token, revision: revision) }
         }
     }
@@ -100,6 +103,8 @@ final class MetalAtomicInkPresenter: UIView {
 
     private func failed(token: UUID, revision: UInt64) {
         guard generation == token else { return }
+        failedKey = pending?.request.key
+        failedRevision = revision
         discardPending()
         // Préparer le repli exact à la demande, avant de libérer l'ancien
         // montage. Aucun retry en boucle et aucun retrait sur un timer.
@@ -125,6 +130,8 @@ final class MetalAtomicInkPresenter: UIView {
     }
 
     func discardAll() {
+        failedKey = nil
+        failedRevision = nil
         discardPending()
         discardActive()
     }

@@ -217,9 +217,12 @@ final class PageMarkerSource {
         let view: UIView
         let rect: CGRect
     }
-    private(set) var liveMetalPreview: LiveMetalPlacement?
-    func setLiveMetalPreview(_ value: LiveMetalPlacement?) {
-        liveMetalPreview = value
+    private(set) var liveMetalPreviews: [LiveMetalPlacement] = []
+    func addLiveMetalPreview(_ value: LiveMetalPlacement) {
+        liveMetalPreviews.append(value)
+    }
+    func removeLiveMetalPreview(_ view: UIView) {
+        liveMetalPreviews.removeAll { $0.view === view }
     }
     #endif
     func clearMetalStrokeTransfers() {

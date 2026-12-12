@@ -274,7 +274,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         }
         .onDisappear {
             cache.suspend()
-            source.invalidateMetalInk()
+            if native != source.needsComposite { source.invalidateMetalInk() }
         }
         .allowsHitTesting(false)
     }

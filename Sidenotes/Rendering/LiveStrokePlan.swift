@@ -350,14 +350,22 @@ enum LiveStrokeCacheTransfer {
 struct InkAppendPresentationState: Equatable, Sendable {
     private(set) var displayed: UInt64?
     private(set) var pending: UInt64?
+    private(set) var pendingCount = 0
 
     mutating func begin(revision: UInt64, empty: Bool) -> Bool {
-        guard pending == nil, empty || displayed == revision else { return false }
+        // Au plus quatre overlays en attente. Un nouveau contact
+        // admissible prolonge exactement la chaîne d'ajouts.
+        if let pending {
+            guard pending == revision, pendingCount < 4 else { return false }
+        } else {
+            guard empty || displayed == revision else { return false }
+        }
         pending = revision &+ 1
+        pendingCount += 1
         return true
     }
     func retainsPrevious(revision: UInt64) -> Bool {
-        pending == revision && displayed == revision &- 1
+        pending == revision && displayed != nil && displayed != revision
     }
     func isExact(revision: UInt64) -> Bool { displayed == revision && pending == nil }
     @discardableResult
@@ -365,10 +373,12 @@ struct InkAppendPresentationState: Equatable, Sendable {
         guard revision == current, pending == nil || pending == revision else { return false }
         displayed = revision
         pending = nil
+        pendingCount = 0
         return true
     }
     mutating func invalidate() {
         displayed = nil
         pending = nil
+        pendingCount = 0
     }
 }

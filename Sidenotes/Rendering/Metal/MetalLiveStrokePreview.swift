@@ -179,7 +179,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         }
         view.attachmentChanged = { [weak self] in self?.attachmentChanged() }
         if composite {
-            target.markerSource.setLiveMetalPreview(.init(view: view, rect: rect))
+            target.markerSource.addLiveMetalPreview(.init(view: view, rect: rect))
         } else {
             view.layer.zPosition = 11.5
             parent.addSubview(view)
@@ -316,7 +316,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         activeSurface = nil
         pendingSurface = nil
         if wasComposite {
-            if source?.liveMetalPreview?.view === view { source?.setLiveMetalPreview(nil) }
+            source?.removeLiveMetalPreview(view)
         } else {
             view.removeFromSuperview()
         }
@@ -328,6 +328,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         // Après la levée le modèle a déjà reçu le trait canonique ; ne
         // jamais rappeler le moteur pour un autre contact.
         if !frozen { onFailure() }
+        else if source?.metalAppendPending == true { source?.invalidateMetalInk() }
         stop()
     }
 

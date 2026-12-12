@@ -48,7 +48,8 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         let expected: PKDrawing
         let session: any LiveInkPreviewSession
     }
-    private var pendingLiveHandoff: LiveHandoff?
+    private var liveHandoffs: [LiveHandoff] = []
+    private var pendingLiveHandoff: LiveHandoff? { liveHandoffs.last }
     private var liveHandoffDeadline: Task<Void, Never>?
     var appliedInkRevision: String?
     var toolConfigured = false
@@ -166,6 +167,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
            !EditorInkEquality.same(ink.drawing, markerSource.committedWriting) {
             ink.drawing = markerSource.committedWriting
             ink.strokeCount = ink.drawing.strokes.count
+            if pendingLiveHandoff != nil { ink.setNeedsDisplay() }
         }
         let hideInk = composite && !isPreparingNativeInk
         let alpha: CGFloat = composite ? 0 : 1
@@ -218,11 +220,17 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     func holdLiveHandoff(_ session: any LiveInkPreviewSession, expected: PKDrawing,
                          directTransfer: Bool = false) -> Bool {
         guard session.ready, window != nil else { return false }
+        if markerSource.metalAppendPending {
+            if directTransfer, markerSource.beginMetalAppend(expected: expected) {
+                liveHandoffs.append(LiveHandoff(id: UUID(), expected: expected, session: session))
+                return true
+            }
+        }
         cancelLiveHandoff()
         let deferred = directTransfer && markerSource.beginMetalAppend(expected: expected)
         guard deferred || !markerSource.needsComposite else { return false }
         let id = UUID()
-        pendingLiveHandoff = LiveHandoff(id: id, expected: expected, session: session)
+        liveHandoffs.append(LiveHandoff(id: id, expected: expected, session: session))
         // Un transfert confirmé n'arme aucun timer ni raster de secours.
         if deferred { return true }
         liveHandoffDeadline = Task { @MainActor [weak self] in
@@ -237,10 +245,10 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     func cancelLiveHandoff() {
         liveHandoffDeadline?.cancel()
         liveHandoffDeadline = nil
-        let previous = pendingLiveHandoff
-        pendingLiveHandoff = nil
+        let previous = liveHandoffs
+        liveHandoffs.removeAll()
         if markerSource.metalAppendPending { markerSource.invalidateMetalInk() }
-        previous?.session.stop()
+        for item in previous { item.session.stop() }
     }
 
     func invalidateLiveHandoff(ifDifferentFrom drawing: PKDrawing) {

@@ -118,7 +118,9 @@ extension NotebookCanvas.Coordinator {
     func gpenTarget(under touch: UITouch) -> GPenTEngine.Destination? {
         guard !baking, scroll?.isZooming != true, abs((scroll?.zoomScale ?? 1) - 1) < 0.0001 else { return nil }
         for cell in cells.values where cell.bounds.contains(touch.preciseLocation(in: cell)) {
-            cell.cancelLiveHandoff()
+            if !cell.markerSource.metalAppendPending || model.tool != .pen || model.dashed {
+                cell.cancelLiveHandoff()
+            }
             return .init(ink: cell.ink, coordinateView: cell.coordinateView, preview: cell.capture,
                          zoom: max(zoom, 0.01), markerSource: cell.markerSource,
                          viewport: scroll.map { $0.convert($0.bounds, to: cell.coordinateView).intersection(cell.coordinateView.bounds) })
