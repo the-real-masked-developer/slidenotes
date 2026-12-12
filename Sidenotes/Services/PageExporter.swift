@@ -69,6 +69,9 @@ struct PageRenderView: View {
     // Uniquement les miniatures : export PDF/Goodnotes et références
     // continuent d'utiliser le dessin canonique intégral.
     var thumbnailInk: (image: UIImage, rect: CGRect)? = nil
+    // nil = export/référence inchangés. Pour le volet, limiter le
+    // suréchantillonnage de l'encre au double de la miniature.
+    var thumbnailScale: CGFloat? = nil
 
     var body: some View {
         let marks = page.drawing.strokes.filter(InkOrder.isHighlight)
@@ -113,7 +116,13 @@ struct PageRenderView: View {
         guard !drawing.strokes.isEmpty else { return nil }
         let rect = MaskedInkRaster.bounds(drawing).insetBy(dx: -4, dy: -4)
         guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
-        let image = MaskedInkRaster.image(drawing, rect: rect, scale: 3)
+        let scale: CGFloat
+        if let thumbnailScale {
+            guard let bounded = PageInkRaster.effectiveResolution(rect:rect,
+                scale:thumbnailScale*2,pixelBudget:2_000_000) else { return nil }
+            scale = bounded
+        } else { scale = 3 }
+        let image = MaskedInkRaster.image(drawing, rect: rect, scale: scale)
         return (image: image, rect: rect)
     }
 }

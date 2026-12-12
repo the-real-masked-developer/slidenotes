@@ -84,6 +84,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
     private var shapeReference: CGPoint = .zero
     private var pressureEstimate: CGFloat = 0.5
     private var frameLink: CADisplayLink?
+    private var lastMetalOfferTime: CFTimeInterval?
     private var energyProfile: EnergyProfile = .balanced
     private var deferredSample: Sample?
     private var metalPreview: (any LiveInkPreviewSession)?
@@ -108,8 +109,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let proxy = GPenTFrameTarget(engine: self)
         let link = CADisplayLink(target: proxy, selector: #selector(GPenTFrameTarget.tick(_:)))
         configureFrameRate(link)
-        link.add(to: .main, forMode: .common)
         link.isPaused = true
+        link.add(to: .main, forMode: .common)
         frameLink = link
     }
 
@@ -118,13 +119,15 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let metal = metalPreview != nil
         let fps = Float(LiveStrokeCadence.preferredFPS(metal: metal,
             profileFPS: energyProfile.previewFPS, displayFPS: available))
-        let minimum = metal ? min(60, fps) : fps
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: minimum, maximum: fps, preferred: fps)
+        // Demander la cadence cible pendant les seules frames avec
+        // des points nouveaux. iOS garde la décision ProMotion finale.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
     }
 
     private func stopFrameLink() {
         frameLink?.invalidate()
         frameLink = nil
+        lastMetalOfferTime = nil
     }
 
     fileprivate func flushPreview() {
@@ -293,10 +296,13 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
             let changesGeometry = adjustedShape != nil || config?.straight == true
             if (changesGeometry && config?.nib != .marker) || !offerMetal(session) {
                 stopMetalPreview()
-            } else if session.ready {
-                // Aucun PKStrokePath, PKDrawing ni raster CPU par frame
-                // une fois le premier drawable Metal réellement présenté.
-                return
+            } else {
+                lastMetalOfferTime = CACurrentMediaTime()
+                if session.ready {
+                    // Aucun PKStrokePath, PKDrawing ni raster CPU par frame
+                    // une fois le premier drawable Metal réellement présenté.
+                    return
+                }
             }
         }
         showReference()
@@ -477,7 +483,22 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         let before = real.count
         for co in event.coalescedTouches(for: t) ?? [t] { if let s = sample(co) { offer(s) } }
         if let s = sample(t) { offer(s) }
-        if real.count != before { frameLink?.isPaused = false }
+        if real.count != before {
+            // Le flux Metal coalesce déjà les points en vol. Ne pas
+            // attendre systématiquement un VSync supplémentaire avant
+            // de lui remettre le dernier lot. Cadence bornée à l'écran ;
+            // le display link ne sert qu'à vider le lot restant.
+            let now = CACurrentMediaTime()
+            let displayFPS = target?.coordinateView.window?.screen.maximumFramesPerSecond ?? 60
+            if metalPreview?.ready == true,
+               LiveStrokeCadence.shouldOfferImmediately(now:now,last:lastMetalOfferTime,
+                                                         displayFPS:displayFPS) {
+                frameLink?.isPaused = true
+                show([])
+            } else {
+                frameLink?.isPaused = false
+            }
+        }
     }
 
     private func checkHold() {

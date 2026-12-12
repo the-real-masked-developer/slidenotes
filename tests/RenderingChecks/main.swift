@@ -384,3 +384,11 @@ require(regionalIndex.members.count == 80,"80 metadata tiles, no texture allocat
 let beforeLimit = regionalIndex.members
 require(regionalIndex.append(Array(repeating:remoteBounds[0],count:177)) == nil,"reference budget")
 require(regionalIndex.members == beforeLimit && regionalIndex.count == 80,"atomic index refusal")
+
+
+require(LiveStrokeCadence.shouldOfferImmediately(now:1,last:nil,displayFPS:120),"first active offer")
+require(!LiveStrokeCadence.shouldOfferImmediately(now:1.004,last:1,displayFPS:120),"coalesce closely spaced events")
+require(LiveStrokeCadence.shouldOfferImmediately(now:1.009,last:1,displayFPS:120),"no extra VSync at 120 Hz")
+require(!LiveStrokeCadence.shouldOfferImmediately(now:1.009,last:1,displayFPS:60),"respect 60 Hz event cadence")
+require(LiveStrokeCadence.shouldOfferImmediately(now:1.017,last:1,displayFPS:60),"offer at 60 Hz")
+require(!LiveStrokeCadence.shouldOfferImmediately(now:0.9,last:1,displayFPS:120),"reject nonmonotonic clock")

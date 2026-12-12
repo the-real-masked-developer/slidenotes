@@ -155,3 +155,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — demande confirmée de poursuivre RTI-06 pour intégrer PDF, objets complexes et fonds texturés dans la composition Metal. Préserver la qualité, l'édition et les données PencilKit ; ne pas assimiler composition GPU et génération vectorielle intégralement GPU.
 
 - 12/12/2026 — demande confirmée de finaliser le chantier A ; énergie minimale à fluidité/fidélité préservées, ne pas imposer GPU si le chemin système est plus efficient. Mesures physiques nécessaires avant de déclarer les gains ou l'achèvement.
+
+- 12/12/2026 — RG-142 : retour iPad, plantage à l'ouverture de Pages et écriture ressentie non fluide après 1.0.334. Corriger sans dégrader la fidélité, le Normal ni l'autonomie ; résultat physique à vérifier.

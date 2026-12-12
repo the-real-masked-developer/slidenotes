@@ -17,6 +17,14 @@ struct PageThumb: View {
             if image != nil {
                 do { try await Task.sleep(for: .milliseconds(metal ? 2000 : 700)) }
                 catch { return }
+            } else if let cached = model.mediaCache.preview(page:pageID,key:model.thumbnailKey(for:pageID)) {
+                image = cached
+                return
+            } else {
+                // Laisser le volet apparaître avant de générer ses
+                // miniatures non présentes en cache. Un seul réveil.
+                do { try await Task.sleep(for: .milliseconds(80)) }
+                catch { return }
             }
             guard !Task.isCancelled else { return }
             let next = await model.thumbnailOptimized(for: pageID)

@@ -435,6 +435,21 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRG142ThumbnailBudgetAndLiveCadence() {
+        let rect = CGRect(x:0,y:0,width:900,height:50_000)
+        let scale = PageInkRaster.effectiveResolution(rect:rect,scale:0.9,pixelBudget:2_000_000)!
+        XCTAssertLessThanOrEqual(rect.width*rect.height*scale*scale,2_000_001)
+        XCTAssertLessThanOrEqual(rect.height*scale,4096.0001)
+        XCTAssertEqual(PageInkRaster.effectiveResolution(rect:CGRect(x:0,y:0,width:595,height:842),
+            scale:0.9,pixelBudget:2_000_000),0.9)
+        XCTAssertTrue(LiveStrokeCadence.shouldOfferImmediately(now:1,last:nil,displayFPS:120))
+        XCTAssertFalse(LiveStrokeCadence.shouldOfferImmediately(now:1.004,last:1,displayFPS:120))
+        XCTAssertTrue(LiveStrokeCadence.shouldOfferImmediately(now:1.009,last:1,displayFPS:120))
+        XCTAssertFalse(LiveStrokeCadence.shouldOfferImmediately(now:1.009,last:1,displayFPS:60))
+        XCTAssertTrue(LiveStrokeCadence.shouldOfferImmediately(now:1.017,last:1,displayFPS:60))
+    }
+
+    @MainActor
     func testRTI07SignedThumbnailReduction() async throws {
         let plan = try XCTUnwrap(InkThumbnailReductionPlan(keys:[.init(x:-1,y:0),.init(x:1,y:1)],scale:4))
         XCTAssertEqual(plan.divisor,8)
@@ -472,6 +487,24 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertEqual(px(20,20),[0,0,255,255])
         XCTAssertEqual(px(150,90),[255,0,0,255])
         XCTAssertEqual(px(90,20),[0,0,0,0])
+        // Regression : une tuile adoptée par le cache RTI-03 est une
+        // texture linéaire issue d'un buffer, pas une texture autonome.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size:CGSize(width:512,height:512),format:format).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x:0,y:0,width:512,height:512))
+        }
+        let linear = try XCTUnwrap(MetalAnnotationResources.shared.ink(image,device:compositor.device))
+        XCTAssertNotNil(linear.texture.buffer)
+        let adopted = MetalInkPageCache.Snapshot(scene:snapshot.scene,
+            tiles:[.init(key:.init(x:0,y:0),rect:CGRect(x:0,y:0,width:128,height:128),resource:linear)])
+        let reducedLinear = await reducer.render(adopted,stillCurrent:{true})
+        XCTAssertNotNil(reducedLinear)
+        let partial = MetalInkPageCache.Snapshot(scene:snapshot.scene,tiles:adopted.tiles,
+            coverage:CGRect(x:0,y:0,width:128,height:128))
+        let refused = await reducer.render(partial,stillCurrent:{true})
+        XCTAssertNil(refused)
         #endif
     }
 

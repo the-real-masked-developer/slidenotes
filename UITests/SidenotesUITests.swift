@@ -367,6 +367,17 @@ final class SidenotesUITests: XCTestCase {
         shot("carnet-apres-annuler")
         redo.tap()
         XCTAssertTrue(waitEnabled(undo, true, timeout: 5), "ANN-01 : le trait est revenu")
+        // RG-142 : le volet doit rester utilisable avec de l'encre réelle,
+        // sans supprimer le trait ni dépendre d'un drawable Metal.
+        let pages = app.buttons["Pages"].firstMatch
+        let close = app.buttons["Fermer le volet des pages"]
+        pages.tap()
+        XCTAssertTrue(close.waitForExistence(timeout:8))
+        let thumbnail = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH 'pages.thumbnail.'")).firstMatch
+        XCTAssertTrue(thumbnail.waitForExistence(timeout:8))
+        close.tap()
+        XCTAssertTrue(waitUntilGone(close,timeout:8))
+        XCTAssertTrue(waitEnabled(undo,true,timeout:5))
     }
 
     /// PAG-04, PAG-05, RG-17 : étiquette du titre de la couverture choisie avec aperçu, puis changée depuis le carnet.

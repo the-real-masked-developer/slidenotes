@@ -1074,3 +1074,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-06 `testRTI06MarkerInteractionAdmission` : statut du contact et suspension maintenance. Sur iPad : surligneur sur page unifiée, début sans double alpha, maintien du fond, levée/annulation, changement de révision/couleur/zoom, pression et stylo après marqueur, forme sortant du crop. Contrôler identité de la clé, aucune nouvelle préparation du fond pendant contact, absence de pixels fantômes.
 
 - RTI-03 `testRTI03AdoptExactRasterWithoutComposition` : même texture, zéro soumission au premier raster complet, append réellement composé ensuite. Sur appareil, ouverture de page composée, ancienne encre, masque et transfert R8, zoom non entier, undo et comparaison de pixels, économie mémoire et énergie. Test physique à exécuter.
+
+- RG-142 : `testRG142ThumbnailBudgetAndLiveCadence`, extension `testRTI07SignedThumbnailReduction` (texture linéaire et refus régional, appareil Metal), RenderingChecks cadence, extension `testDrawUndoRedo` (ouvrir/fermer Pages après un vrai trait et vérifier Annuler toujours disponible). CI et validation physique nécessaires. Aucun test retiré.

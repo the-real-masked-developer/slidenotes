@@ -36,7 +36,10 @@ final class MetalInkThumbnailReducer {
         let tiles = snapshot.tiles
         guard stillCurrent(), let plan = InkThumbnailReductionPlan(keys: Set(tiles.map(\.key)),
                 scale: snapshot.scene.scale), tiles.count == Set(tiles.map(\.key)).count,
+              snapshot.coverage == nil,
               tiles.allSatisfy({ $0.resource.texture.device === device &&
+                $0.resource.persistentMask == nil && $0.resource.coverageColor == nil &&
+                $0.resource.texture.usage.contains(.shaderRead) &&
                 $0.resource.texture.pixelFormat == .bgra8Unorm &&
                 $0.resource.texture.width == plan.tileEdge && $0.resource.texture.height == plan.tileEdge &&
                 plan.offset($0.key) != nil }) else { return nil }
@@ -65,6 +68,9 @@ final class MetalInkThumbnailReducer {
                 }
             }
             residency.addAllocation(tile.resource.texture)
+            // Les tuiles BGRA adoptées par RTI-03 peuvent être des vues
+            // linéaires d'un MTLBuffer. Même contrat que le compositor.
+            if let buffer = tile.resource.texture.buffer { residency.addAllocation(buffer) }
         }
         residency.commit()
         defer { allocator.reset() }

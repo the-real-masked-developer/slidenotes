@@ -94,6 +94,17 @@ enum LiveStrokeCadence {
     static func preferredFPS(metal: Bool, profileFPS: Int, displayFPS: Int) -> Int {
         max(1, min(metal ? 120 : profileFPS, displayFPS))
     }
+
+    /// Ne pas ajouter un intervalle écran si aucun lot récent n'a été
+    /// remis. Les événements plus rapprochés sont coalescés au VSync.
+    static func shouldOfferImmediately(now: TimeInterval, last: TimeInterval?,
+                                       displayFPS: Int) -> Bool {
+        guard now.isFinite else { return false }
+        guard let last else { return true }
+        guard last.isFinite, now >= last else { return false }
+        let fps = max(1,min(120,displayFPS))
+        return now-last >= 1.0/Double(fps)
+    }
 }
 
 /// Ne reçoit que les points nouvellement stabilisés et la queue actuelle.

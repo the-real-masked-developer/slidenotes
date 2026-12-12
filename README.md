@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — RG-142 : sécurisation du volet Pages et miniatures moins gourmandes ; remise plus directe des points du Pencil au moteur Metal expérimental. Validation sur iPad nécessaire.
+
 - 12/12/2026 — Metal expérimental : réutilisation directe des tuiles d'encre déjà calculées et suppression des copies GPU de raster complet.
 
 - 12/12/2026 — Metal expérimental : conservation du fond déjà affiché pendant le surlignage et retrait des anciens aperçus de forme hors écran.
