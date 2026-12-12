@@ -231,9 +231,21 @@ enum RenderViewportRegion {
         return region.insetBy(dx:-0.000001,dy:-0.000001).contains(viewport)
     }
 
+    /// nil signifie une demande intégrale explicite (test/export).
+    /// Une région réelle ne demande jamais les tuiles distantes.
+    static func requestedKeys(_ occupied: Set<RenderTile>, region: CGRect?,
+                              rect: (RenderTile) -> CGRect?) -> Set<RenderTile> {
+        guard let region else { return occupied }
+        return Set(occupied.filter { key in
+            guard let r = rect(key) else { return false }
+            let intersection = r.intersection(region)
+            return !intersection.isNull && !intersection.isEmpty
+        })
+    }
+
     static func completeKeys(required: Set<RenderTile>, ready: Set<RenderTile>,
                              region: CGRect, rect: (RenderTile) -> CGRect?) -> Set<RenderTile>? {
-        let local = Set(required.filter { rect($0).map { $0.intersects(region) } ?? false })
+        let local = requestedKeys(required,region:region,rect:rect)
         return local.isSubset(of:ready) ? local : nil
     }
 }

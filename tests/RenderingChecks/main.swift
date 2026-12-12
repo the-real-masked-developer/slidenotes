@@ -365,3 +365,12 @@ print("PASS: RTI-06 unified composition coverage")
 require(UnifiedPageCompositionPlan.pixelCeiling(1536.0000000000002) == 1536,"no phantom pixel from floating point")
 require(UnifiedPageCompositionPlan.pixelCeiling(1536.01) == 1537,"fractional physical extent preserved")
 require(UnifiedPageCompositionPlan.pixelCeiling(0.5) == 1,"fractional minimum")
+
+
+// RTI-07 : une demande d'écran ne doit pas déclencher de travail distant.
+let demandKeys: Set<RenderTile> = [.init(x:-1,y:0),.init(x:0,y:0),.init(x:1,y:0),.init(x:9,y:9)]
+let demandRect: (RenderTile) -> CGRect? = { CGRect(x:$0.x*256,y:$0.y*256,width:256,height:256) }
+require(RenderViewportRegion.requestedKeys(demandKeys,region:CGRect(x:0,y:0,width:256,height:256),rect:demandRect) == Set([RenderTile(x:0,y:0)]),"strict region excludes touching and distant tiles")
+require(RenderViewportRegion.requestedKeys(demandKeys,region:nil,rect:demandRect) == demandKeys,"explicit full demand")
+require(RenderViewportRegion.requestedKeys(demandKeys,region:CGRect(x:1024,y:0,width:256,height:256),rect:demandRect).isEmpty,"empty region does not force work")
+print("PASS: strict visible tile demand")

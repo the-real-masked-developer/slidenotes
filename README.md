@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — Metal expérimental : calcul des tuiles limité à la région visible et sa marge, sans reconstruire systématiquement le reste de la page.
+
 - 12/12/2026 — Metal expérimental : composition de pages stables également après masquage d'encre, précision des pixels et vérification de l'ordre des calques.
 
 - 12/12/2026 — Metal expérimental : assemblage régional du papier, des PDF, des objets et annotations dans une même passe GPU sur les pages stables ; repli pendant l'édition et en cas de ressources insuffisantes.

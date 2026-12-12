@@ -203,7 +203,12 @@ struct MetalMarkerOverlay: View {
                                    eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport,
                                    transfers: source.markerTransfersByPaint())
                 }
-                .onChange(of:source.markerViewport) { _, viewport in cache.updateViewport(viewport) }
+                .onChange(of:source.markerViewport) { _, viewport in
+                    if cache.updateViewport(viewport), eligible, source.markerWorkAllowed {
+                        cache.schedule(scene:scene,paints:source.paints,appendedFrom:source.appendedFrom,
+                            eligible:true,allowsWork:true,viewport:viewport,transfers:source.markerTransfersByPaint())
+                    }
+                }
                 .onChange(of: eligible) { _, visible in
                     if !visible { staticCache.suspend(); unifiedDisplayed = nil }
                 }

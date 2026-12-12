@@ -28,13 +28,21 @@ final class MetalInkPageCache {
         let serial: UUID
         let transfers: MetalCommittedStrokeStore
         let viewport: CGRect
+        let region: CGRect?
     }
     private(set) var snapshot: Snapshot?
     private(set) var regionalSnapshot: Snapshot?
     private(set) var failedScene: Scene?
     @ObservationIgnored private var currentViewport: CGRect = .null
+    @ObservationIgnored private var plannedRegion: CGRect?
+    @ObservationIgnored private var lastScene: Scene?
+    @ObservationIgnored private var failedRegion: CGRect?
 
-    func updateViewport(_ viewport: CGRect) { currentViewport = viewport }
+    @discardableResult
+    func updateViewport(_ viewport: CGRect) -> Bool {
+        currentViewport = viewport
+        return !RenderViewportRegion.covers(plannedRegion,viewport:viewport)
+    }
 
     func visibleSnapshot(scene: Scene, viewport: CGRect) -> Snapshot? {
         if let full = snapshot, full.scene == scene {
@@ -59,22 +67,34 @@ final class MetalInkPageCache {
                   eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
         currentViewport = viewport
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
+        let region = RenderViewportRegion.coverage(viewport:viewport,page:scene.size,
+            scale:scene.scale,tileEdge:InkRegionIndex.tilePixels)
+        // Un viewport hors budget ne devient jamais une demande pleine page.
+        if !viewport.isNull && region == nil {
+            if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
+            return
+        }
         if regionalSnapshot?.scene != scene { regionalSnapshot = nil }
-        if snapshot?.scene == scene {
+        if snapshot?.scene == scene ||
+           (regionalSnapshot?.scene == scene &&
+            RenderViewportRegion.covers(regionalSnapshot?.coverage,viewport:viewport)) {
             // Retour au niveau déjà prêt avant la fin de l'hystérésis.
             // Invalider le travail du niveau abandonné.
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
             return
         }
-        if failedScene == scene { return }
+        if failedScene == scene && failedRegion == region { return }
         if !allowsWork {
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
             return
         }
         serial = UUID()
         failedScene = nil
+        failedRegion = nil
+        plannedRegion = region
         worker?.cancel()
-        pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers, viewport: viewport)
+        pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers,
+                          viewport: viewport, region: region)
         start()
     }
 
@@ -95,6 +115,9 @@ final class MetalInkPageCache {
         cache = nil
         previous = PKDrawing()
         priorIndex = nil
+        lastScene = nil
+        plannedRegion = nil
+        failedRegion = nil
         ids.removeAll()
         sceneID = UUID()
     }
@@ -109,7 +132,7 @@ final class MetalInkPageCache {
         while !Task.isCancelled, let request = pending {
             pending = nil
             do {
-                if let old = snapshot?.scene, old.revision == request.scene.revision,
+                if let old = lastScene, old.revision == request.scene.revision,
                    old.size == request.scene.size, old.scale != request.scene.scale {
                     try await Task.sleep(for: .milliseconds(500))
                 }
@@ -120,6 +143,8 @@ final class MetalInkPageCache {
                 if request.serial == serial {
                     suspend()
                     failedScene = request.scene
+                    failedRegion = request.region
+                    plannedRegion = request.region
                 }
             }
         }
@@ -130,7 +155,7 @@ final class MetalInkPageCache {
               RenderEnergyEnvironment.shared.refreshMemoryHeadroom(device: compositor.device),
               var index = InkRegionIndex(scale: request.scene.scale) else { throw MetalInkTileCache.Failure.unavailable }
         let strokes = request.drawing.strokes
-        let sameGeometry = snapshot?.scene.scale == request.scene.scale && snapshot?.scene.size == request.scene.size
+        let sameGeometry = lastScene?.scale == request.scene.scale && lastScene?.size == request.scene.size
         let old = previous.strokes
         let oldIndex = sameGeometry ? priorIndex : nil
         if let oldIndex, old.count <= strokes.count,
@@ -147,7 +172,9 @@ final class MetalInkPageCache {
         // Un UUID par trait dans la séquence locale. Préserver le préfixe
         // exact même après suppression/déplacement d'un trait d'une autre tuile.
         var nextIDs: [RenderTile: [UUID]] = [:]
-        for (key, members) in index.members {
+        let occupied = Set(index.members.keys)
+        let requested = RenderViewportRegion.requestedKeys(occupied,region:request.region) { index.rect(for:$0) }
+        for (key, members) in index.members where requested.contains(key) {
             let prior = oldIndex?.members[key] ?? []
             let priorIDs = sameGeometry ? ids[key] ?? [] : []
             var next: [UUID] = []
@@ -164,6 +191,9 @@ final class MetalInkPageCache {
         guard let delta = InkTileCachePlan.diff(previous: ids, next: nextIDs, sameScene: sameGeometry),
               let target = cache ?? MetalInkTileCache() else { throw MetalInkTileCache.Failure.invalidGeometry }
         cache = target
+        // Éviction immédiate des tuiles distantes. Le snapshot affiché
+        // conserve les leases strictement le temps du remplacement.
+        target.retainOnly(requested)
         var needed: Set<Int> = []
         for change in delta.changes {
             guard let members = index.members[change.tile] else { continue }
@@ -257,13 +287,20 @@ final class MetalInkPageCache {
         let tiles = result.textures.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.compactMap { key -> Tile? in
             result.textures[key].map { Tile(key: key, rect: index.rect(for: key), resource: $0) }
         }
-        guard !tiles.isEmpty, tiles.count == nextIDs.count else { throw MetalInkTileCache.Failure.invalidGeometry }
+        guard tiles.count == nextIDs.count else { throw MetalInkTileCache.Failure.invalidGeometry }
         previous = request.drawing
         priorIndex = index
         ids = nextIDs
         sceneID = identity
-        snapshot = Snapshot(scene: request.scene, tiles: tiles)
-        regionalSnapshot = nil
+        lastScene = request.scene
+        if requested == occupied {
+            snapshot = Snapshot(scene:request.scene,tiles:tiles)
+            regionalSnapshot = nil
+            plannedRegion = nil
+        } else {
+            snapshot = nil
+            regionalSnapshot = Snapshot(scene:request.scene,tiles:tiles,coverage:request.region)
+        }
     }
 }
 
@@ -323,7 +360,12 @@ struct MetalCachedInkPlane<Fallback: View>: View {
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
                            eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
         }
-        .onChange(of: source.markerViewport) { _, viewport in cache.updateViewport(viewport) }
+        .onChange(of: source.markerViewport) { _, viewport in
+            if cache.updateViewport(viewport), eligible, source.markerWorkAllowed {
+                cache.schedule(scene:scene,drawing:source.committedWriting,transfers:source.metalStrokeTransfers,
+                               eligible:true,allowsWork:true,viewport:viewport)
+            }
+        }
         .onChange(of: cache.failedScene) { _, failed in
             if failed == scene { source.invalidateMetalInk() }
         }

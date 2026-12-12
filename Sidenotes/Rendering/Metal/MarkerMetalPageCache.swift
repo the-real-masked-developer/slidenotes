@@ -44,13 +44,21 @@ final class MarkerMetalPageCache {
         let serial: UInt64
         let viewport: CGRect
         let transfers: [Int: MetalCommittedStrokeTransfer]
+        let region: CGRect?
     }
     private enum Failure: Error { case unavailable, invalidGeometry, budget, incomplete, obsolete }
 
     private(set) var snapshot: Snapshot?
     private(set) var regionalSnapshot: Snapshot?
     @ObservationIgnored private var currentViewport: CGRect = .null
-    func updateViewport(_ viewport: CGRect) { currentViewport = viewport }
+    @ObservationIgnored private var plannedRegion: CGRect?
+    @ObservationIgnored private var failedScene: MarkerMetalScene?
+    @ObservationIgnored private var failedRegion: CGRect?
+    @discardableResult
+    func updateViewport(_ viewport: CGRect) -> Bool {
+        currentViewport = viewport
+        return !RenderViewportRegion.covers(plannedRegion,viewport:viewport)
+    }
 
     func visibleSnapshot(scene: MarkerMetalScene,viewport: CGRect,total:Int) -> Snapshot? {
         if let regional = regionalSnapshot, regional.scene == scene,
@@ -119,16 +127,28 @@ final class MarkerMetalPageCache {
             }
             return
         }
-        if snapshot?.scene == scene {
+        let region = RenderViewportRegion.coverage(viewport:viewport,page:scene.size,
+            scale:scene.scale,tileEdge:LiveStrokeCacheTransfer.liveEdge)
+        if !viewport.isNull && region == nil {
             if pending != nil || worker != nil { serial &+= 1; pending = nil; worker?.cancel() }
             return
         }
+        if snapshot?.scene == scene ||
+           (regionalSnapshot?.scene == scene &&
+            RenderViewportRegion.covers(regionalSnapshot?.coverage,viewport:viewport)) {
+            if pending != nil || worker != nil { serial &+= 1; pending = nil; worker?.cancel() }
+            return
+        }
+        if failedScene == scene && failedRegion == region { return }
+        failedScene = nil
+        failedRegion = nil
+        plannedRegion = region
         // Garder les calques stables masqués pendant la reconstruction.
         // Seule la révision exacte est affichable.
         worker?.cancel()
         serial &+= 1
         pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial, viewport: viewport,
-                          transfers: transfers)
+                          transfers: transfers,region:region)
         startIfNeeded()
     }
 
@@ -143,6 +163,9 @@ final class MarkerMetalPageCache {
         worker?.cancel()
         snapshot = nil
         regionalSnapshot = nil
+        plannedRegion = nil
+        failedScene = nil
+        failedRegion = nil
         resetResources()
     }
 
@@ -161,7 +184,7 @@ final class MarkerMetalPageCache {
         while !Task.isCancelled, let request = pending {
             pending = nil
             do {
-                if let old = snapshot?.scene, old.page == request.scene.page,
+                if let old = previousScene, old.page == request.scene.page,
                    old.revision == request.scene.revision, old.size == request.scene.size,
                    old.dark == request.scene.dark, old.scale != request.scene.scale {
                     try await Task.sleep(for: .milliseconds(500))
@@ -175,10 +198,12 @@ final class MarkerMetalPageCache {
                     snapshot = nil
                     regionalSnapshot = nil
                     resetResources()
-                } else if previousScene != snapshot?.scene {
-                    // L'index de travail peut avoir été changé pendant
-                    // le build. Garder le snapshot immuable mais reconstruire
-                    // l'index lors de la prochaine demande.
+                    failedScene = request.scene
+                    failedRegion = request.region
+                } else {
+                    // Un lot déjà confirmé peut contenir un append de la
+                    // demande annulée. Ne jamais le réappliquer sur cette
+                    // base. Les snapshots publiés sont immuables.
                     resetResources()
                 }
             }
@@ -210,9 +235,13 @@ final class MarkerMetalPageCache {
         guard alignment > 0, alignment <= 65536 else { throw Failure.budget }
         let row = ((grid.edge * 8 + alignment - 1) / alignment) * alignment
         let maxTileBytes = row * grid.edge
-        guard next.byTile.count <= coverageLimit / maxTileBytes else { throw Failure.budget }
-
-        let occupied = Set(next.byTile.keys)
+        let allOccupied = Set(next.byTile.keys)
+        let occupied = RenderViewportRegion.requestedKeys(allOccupied,region:request.region) { key in
+            grid.rect(for:key).map { r in
+                CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale)
+            }
+        }
+        guard occupied.count <= coverageLimit / maxTileBytes else { throw Failure.budget }
         let identity = sceneID
         func address(_ tile: RenderTile) -> RenderTileAddress {
             .init(page: scene.page, scene: identity, tile: tile)
@@ -236,7 +265,8 @@ final class MarkerMetalPageCache {
         // facteur a exactement la même échelle physique et des tuiles 256.
         var direct: [Int: [RenderTile: MetalAnnotationResources.Texture]] = [:]
         if grid.edge == LiveStrokeCacheTransfer.liveEdge {
-            for (i, entry) in request.transfers where request.paints.indices.contains(i) && entry.scale == scene.scale {
+            let needed = Set(dirty.intersection(occupied).flatMap { next.byTile[$0] ?? [] })
+            for (i, entry) in request.transfers where needed.contains(i) && request.paints.indices.contains(i) && entry.scale == scene.scale {
                 guard let result = await entry.resolve() else { continue }
                 try Task.checkCancellation()
                 guard request.serial == serial else { throw Failure.obsolete }
@@ -344,8 +374,14 @@ final class MarkerMetalPageCache {
         index = next
         committedPaints = request.paints
         previousScene = scene
-        snapshot = Snapshot(scene: scene, tiles: result, paintCount: request.paints.count)
-        regionalSnapshot = nil
+        if occupied == allOccupied {
+            snapshot = Snapshot(scene:scene,tiles:result,paintCount:request.paints.count)
+            regionalSnapshot = nil
+            plannedRegion = nil
+        } else {
+            snapshot = nil
+            regionalSnapshot = Snapshot(scene:scene,tiles:result,paintCount:request.paints.count,coverage:request.region)
+        }
     }
 
     private static func bounds(_ paint: PageMarkerSource.Paint) -> CGRect {

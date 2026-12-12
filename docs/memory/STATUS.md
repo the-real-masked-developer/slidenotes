@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## Chantier A — finalisation : travail strictement régional (12/12/2026)
+- Demande confirmée : terminer les optimisations résiduelles en privilégiant batterie, fluidité et fidélité. Base `0119bf7370478fb7fb82c4f1079088796a01913c`. Ce lot limite réellement les demandes d'encre et de facteurs à la région alignée avec marge bornée, évince les tuiles distantes, conserve les tuiles communes et redemande une région uniquement lorsque le viewport sort de la couverture planifiée. Les demandes intégrales explicites de tests restent disponibles ; miniature GPU seulement si snapshot intégral réellement présent, sinon référence existante. Les vues hors budget gardent leur référence. Un append de facteur annulé ne peut servir de base à un deuxième append.
+- Contrôles de sélection stricte des tuiles ajoutés. Vérification du comportement physique, flash et économie nette à faire. Les autres optimisations résiduelles (ancien GPen opaque, composition active et double travail de présentation) ne sont pas déclarées achevées.
+
 ## RTI-06 — contrôle du plan complet et précision physique (12/12/2026)
 - Complément de `17dee63d208c4f701ef6f4cd4f88be39db3479c9` : sélectionner snapshots régionaux ou intégraux exacts, préparer le fond après confirmation des annotations nécessaires. Pas de clé statique construite pendant un geste. Pages à encre masquée sans marqueur admises si déjà composées ; une page native simple reste sur son chemin rapide. Même préparation de passe pour drawable et test physique hors écran, vérification de l'ordre et de Multiply/Screen avec pixels prémultipliés, arrondi physique sans pixel fantôme. 
 - Sur `17dee63` : contrôles Swift/Metal et CI modulaire réussis, build IPA et XCTest en cours au contrôle. Sur `ee850e0` : build et intégrité IPA réussis ; release annulée par la garde de main (« Main a avancé »), pas une erreur de compilation. Dernier candidat à valider intégralement, aucun benchmark physique effectué.
