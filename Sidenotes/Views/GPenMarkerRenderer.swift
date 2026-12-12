@@ -450,14 +450,14 @@ final class PageMarkerSource {
     func setDisplayScale(_ scale: CGFloat) {
         if experimentalMetal, scale.isFinite, scale > 0, metalInkScale != scale {
             metalInkScale = scale
-            invalidateMetalInk()
+            if !metalInkExact || erasure != nil { invalidateMetalInk() }
             clearMetalStrokeTransfers()
         }
         let next = min(8, max(2, ceil(scale)))
         guard next != rasterScale else { return }
         rasterScale = next
         markerScale = next
-        setNativeMetalReady(false)
+        if !experimentalMetal || !metalInkExact { setNativeMetalReady(false) }
         if writingTiles != nil { writingTiles = nil }
         if let raster = writingRaster {
             if PageInkRaster.effectiveResolution(rect: raster.rect, scale: next) == raster.resolution {

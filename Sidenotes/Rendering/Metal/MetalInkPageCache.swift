@@ -42,7 +42,13 @@ final class MetalInkPageCache {
     func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
                   eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
-        if snapshot?.scene == scene || failedScene == scene { return }
+        if snapshot?.scene == scene {
+            // Retour au niveau déjà prêt avant la fin de l'hystérésis.
+            // Invalider le travail du niveau abandonné.
+            if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
+            return
+        }
+        if failedScene == scene { return }
         if !allowsWork {
             if pending != nil || worker != nil { serial = UUID(); pending = nil; worker?.cancel() }
             return
@@ -77,7 +83,14 @@ final class MetalInkPageCache {
         defer { worker = nil; start() }
         while !Task.isCancelled, let request = pending {
             pending = nil
-            do { try await build(request) }
+            do {
+                if let old = snapshot?.scene, old.revision == request.scene.revision,
+                   old.size == request.scene.size, old.scale != request.scene.scale {
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                try Task.checkCancellation()
+                try await build(request)
+            }
             catch {
                 if request.serial == serial {
                     suspend()

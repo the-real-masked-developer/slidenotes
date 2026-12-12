@@ -25,11 +25,15 @@ struct MetalMarkerOverlay: View {
                                          dark: dark, revision: source.markerRevision)
             let eligible = phase == .active && energy.profile.allowed && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
-            let exact = eligible && cache.currentTiles(for: scene) != nil
-            let showTiles = exact
             let erasure = source.erasure
             let hasActive = !source.active.isEmpty
             let snapshot = cache.snapshot
+            // Même contenu, même page et même tone : l'ancien niveau
+            // est exact géométriquement même si sa résolution est moindre.
+            let showTiles = eligible && (snapshot.map {
+                $0.scene.page == scene.page && $0.scene.revision == scene.revision &&
+                $0.scene.size == scene.size && $0.scene.dark == scene.dark
+            } ?? false)
             ZStack(alignment: .topLeading) {
                 if let snapshot, showTiles {
                     let bounds = snapshot.tiles.reduce(CGRect.null) { $0.union($1.rect) }

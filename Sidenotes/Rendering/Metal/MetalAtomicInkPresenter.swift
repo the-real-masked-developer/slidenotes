@@ -52,7 +52,11 @@ final class MetalAtomicInkPresenter: UIView {
         // l'ancienne image non masquée visible.
         if let active, active.revision == revision,
            let request, active.request.key != request.key {
-            discardActive()
+            // Les mêmes annotations au nouveau niveau de zoom peuvent
+            // garder leur ancien drawable. Un masque ne le peut pas.
+            let scaleOnly = source.metalInkExact && source.erasure == nil &&
+                active.request.erasure == nil && active.request.scale != request.scale
+            if !scaleOnly { discardActive() }
         }
 
         if let pending, pending.revision != revision || pending.request.key != request?.key {

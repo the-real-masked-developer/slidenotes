@@ -297,7 +297,8 @@ final class PageCell: UIView, PKCanvasViewDelegate {
     /// Place la page à l'échelle `zoom` : le repère logique a la même transformation
     /// que le contenu, et la toile native conserve sa résolution au zoom.
     func place(frame f: CGRect, pageSize: CGSize, zoom: CGFloat) {
-        if coordinateView.bounds.size != pageSize || coordinateView.transform.a != zoom {
+        if coordinateView.bounds.size != pageSize ||
+            (coordinateView.transform.a != zoom && !markerSource.metalInkExact) {
             markerSource.setNativeMetalReady(false)
         }
         if pendingLiveHandoff != nil,

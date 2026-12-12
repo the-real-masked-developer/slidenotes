@@ -89,7 +89,10 @@ final class MarkerMetalPageCache {
             }
             return
         }
-        guard snapshot?.scene != scene else { return }
+        if snapshot?.scene == scene {
+            if pending != nil || worker != nil { serial &+= 1; pending = nil; worker?.cancel() }
+            return
+        }
         // Garder les calques stables masqués pendant la reconstruction.
         // Seule la révision exacte est affichable.
         worker?.cancel()
@@ -126,12 +129,25 @@ final class MarkerMetalPageCache {
         while !Task.isCancelled, let request = pending {
             pending = nil
             do {
+                if let old = snapshot?.scene, old.page == request.scene.page,
+                   old.revision == request.scene.revision, old.size == request.scene.size,
+                   old.dark == request.scene.dark, old.scale != request.scene.scale {
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                try Task.checkCancellation()
                 try await build(request)
             } catch {
-                // Ne jamais présenter une scène incomplète. Aucun retry
-                // automatique : attendre un nouvel événement utilisateur.
-                snapshot = nil
-                resetResources()
+                // Un niveau annulé ne doit pas détruire une image encore
+                // exacte ni les ressources demandées par un événement récent.
+                if request.serial == serial {
+                    snapshot = nil
+                    resetResources()
+                } else if previousScene != snapshot?.scene {
+                    // L'index de travail peut avoir été changé pendant
+                    // le build. Garder le snapshot immuable mais reconstruire
+                    // l'index lors de la prochaine demande.
+                    resetResources()
+                }
             }
         }
     }
