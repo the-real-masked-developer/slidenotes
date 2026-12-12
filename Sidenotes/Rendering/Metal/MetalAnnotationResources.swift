@@ -26,12 +26,14 @@ final class MetalAnnotationResources {
         let coverageColor: SIMD4<Float>?
         private let owner: AnyObject
         let persistentMask: MetalBufferPool.Allocation?
+        let tilePlacement: CGRect?
         init(texture: any MTLTexture, owner: AnyObject, coverageColor: SIMD4<Float>? = nil,
-             persistentMask: MetalBufferPool.Allocation? = nil) {
+             persistentMask: MetalBufferPool.Allocation? = nil, tilePlacement: CGRect? = nil) {
             self.texture = texture
             self.owner = owner
             self.coverageColor = coverageColor
             self.persistentMask = persistentMask
+            self.tilePlacement = tilePlacement
         }
 
         var isInkLayer: Bool {

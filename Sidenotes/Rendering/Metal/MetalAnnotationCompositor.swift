@@ -156,11 +156,12 @@ final class MetalAnnotationCompositor {
             let target = pass.output.texture
             guard target.device === device, target.pixelFormat == .bgra8Unorm,
                   target.textureType == .type2D, target.sampleCount == 1,
-                  target.usage.contains(.renderTarget), !pass.inputs.isEmpty,
+                  target.usage.contains(.renderTarget),
                   pass.inputs.allSatisfy({ input in
                       let t = input.texture
                       return t.device === device && input.isInkLayer &&
-                          t.width == target.width && t.height == target.height &&
+                          LiveStrokeCacheTransfer.validPlacement(input.tilePlacement ?? CGRect(x: 0,y: 0,width: target.width,height: target.height),
+                            width: t.width, height: t.height, edge: target.width) && target.width == target.height &&
                           t.textureType == .type2D && t.sampleCount == 1 &&
                           t.usage.contains(.shaderRead) && !targets.contains(ObjectIdentifier(t))
                   }) else { throw Failure.encoding }
@@ -173,7 +174,7 @@ final class MetalAnnotationCompositor {
                     coverageColors.append(color)
                     return value
                 }
-                items.append(.init(texture: input.texture, rect: rect, erases: false, colorOffset: offset,
+                items.append(.init(texture: input.texture, rect: input.tilePlacement ?? rect, erases: false, colorOffset: offset,
                                    mask: input.persistentMask?.buffer))
             }
             encodedPasses.append(EncodingPass(target: target, size: size,

@@ -130,10 +130,11 @@ final class LiveStrokeRenderer {
         /// Transfert de propriété dérivée vers RTI-03 : la même texture R8
         /// et le même lease, sans colorisation CPU ni copie intermédiaire.
         @MainActor
-        func inkLayer(color: SIMD4<Float>) -> MetalAnnotationResources.Texture? {
+        func inkLayer(color: SIMD4<Float>, tilePlacement: CGRect? = nil) -> MetalAnnotationResources.Texture? {
             guard texture.pixelFormat == .r8Unorm,
                   [color.x, color.y, color.z, color.w].allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
-            return MetalAnnotationResources.Texture(texture: texture, owner: lease, coverageColor: color)
+            return MetalAnnotationResources.Texture(texture: texture, owner: lease, coverageColor: color,
+                                                    tilePlacement: tilePlacement)
         }
     }
 

@@ -292,3 +292,53 @@ enum LiveStrokePresentationCrop {
         return previous.map { $0.union(expanded) } ?? expanded
     }
 }
+
+
+/// RTI-02/03 : sous-tuiles physiques de 256 px dans le cache de 512 px.
+enum LiveStrokeCacheTransfer {
+    static let liveEdge = 256
+    static let cacheEdge = 512
+    static func aligned(_ visible: CGRect, scale: CGFloat) -> CGRect? {
+        guard scale.isFinite, scale >= 0.125, scale <= 8,
+              !visible.isNull, !visible.isEmpty else { return nil }
+        let edge = CGFloat(liveEdge)
+        let x = floor(visible.minX * scale / edge) * edge
+        let y = floor(visible.minY * scale / edge) * edge
+        let w = ceil(visible.maxX * scale / edge) * edge - x
+        let h = ceil(visible.maxY * scale / edge) * edge - y
+        guard [x,y,w,h].allSatisfy({ $0.isFinite && abs($0) <= 25_600_000 }),
+              w >= edge, h >= edge, w <= 4096, h <= 4096 else { return nil }
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+    struct Placement: Equatable, Sendable {
+        let tile: RenderTile
+        let rect: CGRect
+    }
+    static func placement(origin: CGPoint, local: RenderTile) -> Placement? {
+        let edge = CGFloat(liveEdge)
+        let ox = origin.x / edge, oy = origin.y / edge
+        guard ox.isFinite, oy.isFinite, abs(ox) <= 100_000, abs(oy) <= 100_000,
+              abs(ox.rounded()-ox) < 0.00001, abs(oy.rounded()-oy) < 0.00001,
+              (0..<16).contains(local.x), (0..<16).contains(local.y) else { return nil }
+        let x = Int(ox.rounded()) + local.x, y = Int(oy.rounded()) + local.y
+        let tx = Int(floor(Double(x)/2)), ty = Int(floor(Double(y)/2))
+        return Placement(tile: RenderTile(x: tx, y: ty),
+                         rect: CGRect(x: (x-2*tx)*liveEdge, y: (y-2*ty)*liveEdge,
+                                      width: liveEdge, height: liveEdge))
+    }
+    // Les contrôles B-spline sont des combinaisons convexes des disques.
+    static func containsAll(_ points: [LiveStrokePoint], in grid: RenderTileGrid) -> Bool {
+        !points.isEmpty && points.allSatisfy {
+            let p = $0.value
+            let r = CGFloat(p.z) + 1
+            return grid.extent.contains(CGRect(x: CGFloat(p.x)-r, y: CGFloat(p.y)-r,
+                                               width: 2*r, height: 2*r))
+        }
+    }
+    static func validPlacement(_ rect: CGRect, width: Int, height: Int, edge: Int) -> Bool {
+        !rect.isNull && !rect.isEmpty && rect.origin.x.isFinite && rect.origin.y.isFinite &&
+        rect.origin.x.rounded() == rect.origin.x && rect.origin.y.rounded() == rect.origin.y &&
+        rect.width == CGFloat(width) && rect.height == CGFloat(height) &&
+        CGRect(x: 0,y: 0,width: edge,height: edge).contains(rect)
+    }
+}

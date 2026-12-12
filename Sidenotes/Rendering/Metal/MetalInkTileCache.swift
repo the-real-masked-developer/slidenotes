@@ -90,7 +90,7 @@ final class MetalInkTileCache {
     /// sous le permis GPU. Les anciens résultats gardent leur lease.
     @discardableResult
     func update(scene requestedScene: UUID, identities next: [RenderTile: [UUID]],
-                load: (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
+                load: @MainActor (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
         guard !busy else { throw Failure.busy }
         guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
                                                sameScene: scene == requestedScene) else { throw Failure.invalidGeometry }
@@ -139,10 +139,11 @@ final class MetalInkTileCache {
                 } else {
                     inputs = try load(change.tile, 0)
                 }
-                guard !inputs.isEmpty, inputs.allSatisfy({ resource in
+                guard inputs.allSatisfy({ resource in
                     let t = resource.texture
                     return t.device === compositor.device && t.textureType == .type2D &&
-                        resource.isInkLayer && t.width == edge && t.height == edge &&
+                        resource.isInkLayer && LiveStrokeCacheTransfer.validPlacement(resource.tilePlacement ?? CGRect(x: 0,y: 0,width: edge,height: edge),
+                            width: t.width,height: t.height,edge: edge) &&
                         t.sampleCount == 1 && t.usage.contains(.shaderRead)
                 }) else { throw Failure.invalidGeometry }
                 passes.append(.init(output: output, inputs: inputs))
