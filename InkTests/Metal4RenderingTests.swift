@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import Metal
 import PencilKit
 import UIKit
@@ -56,6 +57,39 @@ final class Metal4RenderingTests: XCTestCase {
         source.setMarkerVisible(true,viewport:CGRect(x:400,y:400,width:100,height:100))
         XCTAssertFalse(source.metalInkExact)
         XCTAssertNil(source.metalInkCoverage)
+    }
+
+    @MainActor
+    func testRTI06StaticPlanePixelOrientationAndAlpha() throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let view = VStack(spacing: 0) {
+            Color.red.frame(height: 8)
+            Color.blue.frame(height: 8)
+        }.frame(width: 16, height: 16)
+        let resources = MetalAnnotationResources.shared
+        let plane = try XCTUnwrap(resources.staticPlane(view, size: CGSize(width:16,height:16),
+            scale:2, opaque:true, device:compositor.device))
+        func pixel(_ t: any MTLTexture, x:Int, y:Int) -> [UInt8] {
+            var bytes = [UInt8](repeating:0,count:4)
+            bytes.withUnsafeMutableBytes { raw in
+                if let address = raw.baseAddress {
+                    t.getBytes(address,bytesPerRow:4,from:MTLRegionMake2D(x,y,1,1),mipmapLevel:0)
+                }
+            }
+            return bytes
+        }
+        let top = pixel(plane.texture,x:8,y:4)
+        let bottom = pixel(plane.texture,x:8,y:28)
+        XCTAssertGreaterThan(top[2],240)
+        XCTAssertLessThan(top[0],15)
+        XCTAssertGreaterThan(bottom[0],240)
+        XCTAssertLessThan(bottom[2],15)
+        let transparent = try XCTUnwrap(resources.staticPlane(Color.clear.frame(width:16,height:16),
+            size:CGSize(width:16,height:16),scale:2,opaque:false,device:compositor.device))
+        XCTAssertEqual(pixel(transparent.texture,x:8,y:8)[3],0)
+        #endif
     }
 
     func testRTI06OpaqueFactorBlendAlgebra() {

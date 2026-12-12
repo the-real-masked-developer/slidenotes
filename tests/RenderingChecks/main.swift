@@ -351,3 +351,13 @@ require(RenderViewportRegion.completeKeys(required:requiredRegionKeys,ready:[.in
 require(RenderViewportRegion.completeKeys(required:requiredRegionKeys,ready:[.init(x:0,y:0),.init(x:1,y:0)],region:firstRegion,rect:keyRect) == Set([RenderTile(x:0,y:0),RenderTile(x:1,y:0)]),"visible region independent of distant tile")
 require(RenderViewportRegion.coverage(viewport:CGRect(x:0,y:0,width:1000,height:1000),page:CGSize(width:2000,height:2000),scale:8,tileEdge:512) == nil,"oversized viewport fallback")
 print("PASS: RTI-07 complete regional publication and viewport coverage")
+
+
+// RTI-06 : ne pas couvrir un crop entier avec une preuve partielle.
+let unifiedRegion = CGRect(x:256,y:256,width:512,height:512)
+let unifiedPage = CGSize(width:700,height:700)
+require(UnifiedPageCompositionPlan.covers(nil,region:unifiedRegion,page:unifiedPage),"complete scene covers crop")
+require(!UnifiedPageCompositionPlan.covers(CGRect(x:300,y:300,width:400,height:400),region:unifiedRegion,page:unifiedPage),"visible center is insufficient")
+require(UnifiedPageCompositionPlan.covers(CGRect(x:256,y:256,width:444,height:444),region:unifiedRegion,page:unifiedPage),"outside page needs no annotation")
+require(!UnifiedPageCompositionPlan.covers(nil,region:CGRect(x:900,y:900,width:10,height:10),page:unifiedPage),"off page refused")
+print("PASS: RTI-06 unified composition coverage")

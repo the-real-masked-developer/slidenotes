@@ -1,5 +1,6 @@
 #if !targetEnvironment(simulator)
 import UIKit
+import SwiftUI
 import Metal
 import CoreGraphics
 
@@ -181,6 +182,39 @@ final class MetalAnnotationResources {
         descriptor.usage = .shaderRead
         guard let texture = allocation.buffer.makeTexture(descriptor: descriptor, offset: 0, bytesPerRow: row) else { return nil }
         return Texture(texture: texture, owner: allocation)
+    }
+
+    /// Dessiner la région SwiftUI/PDF directement dans le buffer
+    /// partagé qui sert de texture BGRA8. Pas de UIImage intermédiaire,
+    /// de capture d'écran, de readback GPU ni de bitmap pleine page.
+    func staticPlane<V: View>(_ view: V, size: CGSize, scale: CGFloat,
+                              opaque: Bool, device: any MTLDevice) -> Texture? {
+        let w = (size.width * scale).rounded(), h = (size.height * scale).rounded()
+        guard scale.isFinite, scale > 0, w.isFinite, h.isFinite,
+              w >= 1, h >= 1, w <= 4096, h <= 4096, w*h <= 8_000_000,
+              abs(w-size.width*scale) < 0.0001, abs(h-size.height*scale) < 0.0001 else { return nil }
+        let renderer = ImageRenderer(content: view)
+        renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
+        renderer.scale = scale
+        renderer.colorMode = .nonLinear
+        renderer.isOpaque = opaque
+        var drawn = false
+        let result = raster(width: Int(w), height: Int(h), device: device) { context in
+            context.saveGState()
+            defer { context.restoreGState() }
+            if opaque {
+                context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+                context.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            }
+            context.scaleBy(x: scale, y: scale)
+            renderer.render(rasterizationScale: scale) { actualSize, draw in
+                guard abs(actualSize.width-size.width) < 0.001,
+                      abs(actualSize.height-size.height) < 0.001 else { return }
+                draw(context)
+                drawn = true
+            }
+        }
+        return drawn ? result : nil
     }
 
     private func raster(width: Int, height: Int, device: any MTLDevice,

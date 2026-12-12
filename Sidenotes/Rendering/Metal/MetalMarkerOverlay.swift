@@ -10,7 +10,15 @@ struct MetalMarkerOverlay: View {
     let pageID: UUID
     let dark: Bool
     var solidPaper: PaperTone? = nil
+    var staticContent: PageContent? = nil
+    var staticBoxes: [TextBox] = []
     @State private var cache = MarkerMetalPageCache()
+    @State private var staticCache = MetalPageStaticCache()
+    @State private var unifiedDisplayed: MetalPlaneRequest.Key?
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
     private let energy = RenderEnergyEnvironment.shared
 
@@ -47,8 +55,40 @@ struct MetalMarkerOverlay: View {
             } else { nil }
             let combinedLive = source.liveMetalMarkerReady && source.liveMetalCombinedRevision == scene.revision &&
                 erasure == nil && eligible
+            let staticPage = staticContent.map {
+                MetalPageStaticContent(content: $0, boxes: staticBoxes, size: geometry.size)
+            }
+            let env = MetalPageStaticCache.EnvironmentKey(dynamicType: dynamicType, direction: direction,
+                                                           locale: locale, colorScheme: colorScheme)
+            let inkCache = source.metalInkPageCache
+            let inkSnapshot = inkCache.snapshot
+            let hasInk = !source.committedWriting.strokes.isEmpty
+            // Garder le cache statique au travers des gestes, mais ne
+            // jamais présenter une page figée pendant une interaction.
+            let staticAllowed = eligible && source.markerWorkAllowed && erasure == nil &&
+                !hasActive && !source.metalAppendPending && source.liveMetalMarker == nil &&
+                source.liveMetalPreviews.isEmpty && source.previewRaster == nil &&
+                (solidPaper == nil || hasInk)
+            let staticDemand = staticAllowed ? staticPage.flatMap {
+                staticCache.demand(for: $0, viewport: source.markerViewport,
+                                   scale: source.metalInkScale, environment: env)
+            } : nil
+            let unified: MetalPlaneRequest? = if let staticDemand, let markers = cache.snapshot {
+                staticCache.request(demand: staticDemand, ink: inkSnapshot, markers: markers,
+                    needsInk: hasInk, writingRevision: source.writingRevision,
+                    writingScale: source.metalInkScale, markerScene: scene,
+                    markerCount: source.paints.count)
+            } else { nil }
+            let isUnified = unified != nil && unifiedDisplayed == unified?.key
             ZStack(alignment: .topLeading) {
-                if let snapshot, showTiles, !combinedLive {
+                if unified != nil {
+                    // En attendant le double reçu, laisser l'ensemble
+                    // de la page historique visible ; aucun second
+                    // drawable de facteur pour la même région.
+                    if !isUnified {
+                        PageMarkerOverlay(paints: source.paints, dark: dark)
+                    }
+                } else if let snapshot, showTiles, !combinedLive {
                     let bounds = snapshot.tiles.reduce(CGRect.null) { $0.union($1.rect) }
                     let w = ceil(bounds.width * snapshot.scene.scale)
                     let h = ceil(bounds.height * snapshot.scene.scale)
@@ -99,12 +139,23 @@ struct MetalMarkerOverlay: View {
                 }
                 // Pendant le geste ou une reconstruction, la composition
                 // native exacte (y compris les bords du masque) fait foi.
-                if !showTiles && !combinedLive {
+                if unified == nil && !showTiles && !combinedLive {
                     PageMarkerOverlay(paints: source.paints, dark: dark,
                                       erasure: source.erasure, activePaints: source.active)
                 }
                 // Une couverture R8 = un geste. Le drawable transparent
                 // colorisé est fusionné une fois, après tous les objets.
+                if let request = unified {
+                    MetalPlanePresentation(request: request, visible: true,
+                        onDisplayed: { displayed in
+                            if displayed { unifiedDisplayed = request.key }
+                            else if unifiedDisplayed == request.key { unifiedDisplayed = nil }
+                        }) { Color.clear }
+                        .frame(width: request.size.width, height: request.size.height)
+                        .position(x: request.origin.x + request.size.width/2,
+                                  y: request.origin.y + request.size.height/2)
+                        .blendMode(.normal)
+                }
                 if let live = source.liveMetalMarker {
                     MetalLiveStrokeHost(view:live.view,shown:source.liveMetalMarkerReady &&
                         (source.liveMetalCombinedRevision == nil || combinedLive))
@@ -114,6 +165,16 @@ struct MetalMarkerOverlay: View {
                         .allowsHitTesting(false)
                 }
             }
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .clipped()
+                .task(id: staticDemand) {
+                    guard let staticDemand, let staticPage else { return }
+                    await staticCache.prepare(staticDemand, source: staticPage) {
+                        source.markerVisible && source.markerWorkAllowed &&
+                        source.erasure == nil && source.metalInkScale == staticDemand.scale &&
+                        RenderViewportRegion.covers(staticDemand.region, viewport: source.markerViewport)
+                    }
+                }
                 .onAppear { source.markerCacheStorage = cache }
                 .onChange(of: demand, initial: true) { _, next in
                     cache.tileBatch = energy.profile.tileBatch
@@ -123,10 +184,19 @@ struct MetalMarkerOverlay: View {
                                    transfers: source.markerTransfersByPaint())
                 }
                 .onChange(of:source.markerViewport) { _, viewport in cache.updateViewport(viewport) }
-                .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
+                .onChange(of: eligible) { _, visible in
+                    if !visible { staticCache.suspend(); unifiedDisplayed = nil }
+                }
+                .onChange(of: energy.pressureEpoch) { _, _ in
+                    cache.suspend()
+                    staticCache.suspend()
+                    unifiedDisplayed = nil
+                }
                 .onDisappear {
                     if source.markerCacheStorage === cache { source.markerCacheStorage = nil }
                     cache.suspend()
+                    staticCache.suspend()
+                    unifiedDisplayed = nil
                 }
         }
         .allowsHitTesting(false)

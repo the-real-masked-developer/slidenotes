@@ -238,6 +238,18 @@ enum RenderViewportRegion {
     }
 }
 
+/// Un snapshot régional de l'encre ou du facteur doit couvrir tout le
+/// crop du compositor, pas seulement le centre actuellement visible.
+enum UnifiedPageCompositionPlan {
+    static func covers(_ coverage: CGRect?, region: CGRect, page: CGSize) -> Bool {
+        guard page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0,
+              !region.isNull, !region.isEmpty else { return false }
+        let needed = region.intersection(CGRect(origin: .zero, size: page))
+        guard !needed.isNull, !needed.isEmpty else { return false }
+        return RenderViewportRegion.covers(coverage, viewport: needed)
+    }
+}
+
 /// Réduction entière des tuiles 512 px vers une grille commune de
 /// miniature. Chaque pixel de sortie appartient à une seule tuile :
 /// pas de recouvrement, de jointure ou de trou de rééchantillonnage.

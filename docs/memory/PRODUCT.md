@@ -151,3 +151,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — demande confirmée de secours PencilKit paresseux et bascule atomique entre tracé Metal et cache pour supprimer le flash à la levée. Respect du mode Normal et du format ; objectif physique non encore confirmé.
 
 - 12/12/2026 — demande confirmée de poursuivre l'intégralité de RTI-05 (gomme, masques, lasso), RTI-06 (réduction des passes), RTI-07 (zoom, viewport, miniatures) en Metal expérimental, avec conservation du Normal, des données et de la qualité. Travaux partiels intégrés ; ne pas assimiler à achèvement complet avant les validations et chemins restants.
+
+- 12/12/2026 — demande confirmée de poursuivre RTI-06 pour intégrer PDF, objets complexes et fonds texturés dans la composition Metal. Préserver la qualité, l'édition et les données PencilKit ; ne pas assimiler composition GPU et génération vectorielle intégralement GPU.

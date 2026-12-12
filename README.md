@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — Metal expérimental : assemblage régional du papier, des PDF, des objets et annotations dans une même passe GPU sur les pages stables ; repli pendant l'édition et en cas de ressources insuffisantes.
+
 - 12/12/2026 — Metal expérimental : publication progressive des régions visibles, priorité de rendu adaptée au défilement et recadrage des surfaces.
 
 - 12/12/2026 — Metal expérimental : fusion des surlignages actifs et déjà validés dans une passe pour les régions admissibles.

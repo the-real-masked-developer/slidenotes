@@ -225,6 +225,9 @@ final class MetalPlaneUIView: UIView {
             reservation = lease
             target = next
         }
+        // Un résultat de page opaque permet au compositeur système
+        // d'écarter les couches de référence recouvertes.
+        target.isOpaque = request.opaqueBackdrop != nil
         var items: [MetalAnnotationCompositor.Item] = []
         try Task.checkCancellation()
         var retained: [ObjectIdentifier: MetalAnnotationResources.Texture] = [:]

@@ -40,12 +40,26 @@ struct EditorPageView: View {
                 }
                 .overlay {
                     PageCompositedMarkers(source: source, pageID: pageID, dark: prepared.tone.isDark,
-                                          solidPaper: solidPaper(raw))
+                                          solidPaper: solidPaper(raw),
+                                          staticContent: staticContent(prepared),
+                                          staticBoxes: source.experimentalMetal ? (model.boxesOnPage(pageID) ?? []) : [])
                 }
                 .compositingGroup()
         } else {
             pageBody(raw: raw, prepared: prepared)
         }
+    }
+
+    /// Les vues interactives ne doivent jamais être recouvertes par un
+    /// instantané. Le moteur unifié reçoit seulement les sources stables.
+    private func staticContent(_ content: PageContent) -> PageContent? {
+        guard source.experimentalMetal, model.tool != .text, !model.objectDragging,
+              model.selection(on: pageID) == nil, model.captionEdit(on: pageID) == nil,
+              content.pendingOCR.isEmpty, content.pendingNotes.isEmpty,
+              content.cover == nil, !content.pdfDrawnBelow,
+              !(model.hasLectureMode && content.photos.contains { $0.id == model.aiPanelPhotoID }),
+              model.slide(pageID)?.isPDF != true || content.pdfPage != nil else { return nil }
+        return content
     }
 
     private func solidPaper(_ content: PageContent) -> PaperTone? {
@@ -203,13 +217,16 @@ private struct PageCompositedMarkers: View {
     let pageID: UUID
     let dark: Bool
     var solidPaper: PaperTone? = nil
+    var staticContent: PageContent? = nil
+    var staticBoxes: [TextBox] = []
     @ViewBuilder var body: some View {
         #if !targetEnvironment(simulator)
         if source.experimentalMetal, #available(iOS 26.0, macCatalyst 26.0, *) {
             // Ne pas monter un cache/ordonnanceur de facteurs pour une page
             // qui ne contient que de l'encre opaque.
             if source.committedCount > 0 || !source.active.isEmpty || source.liveMetalMarker != nil {
-                MetalMarkerOverlay(source: source, pageID: pageID, dark: dark, solidPaper: solidPaper)
+                MetalMarkerOverlay(source: source, pageID: pageID, dark: dark, solidPaper: solidPaper,
+                                   staticContent: staticContent, staticBoxes: staticBoxes)
             }
         } else {
             nativeOverlay
