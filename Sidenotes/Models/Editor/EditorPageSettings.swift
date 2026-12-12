@@ -168,6 +168,45 @@ extension NotebookEditorModel {
                                        textVersion: richState.pageVersion(id), landscape: s?.isLandscape ?? false, paper: s?.paper ?? "")
     }
 
+    /// Le cache de page est utilisé uniquement s'il correspond au dessin
+    /// canonique exact. Les autres plans, y compris les surlignages,
+    /// conservent le rendu de référence et le même ordre de composition.
+    func thumbnailOptimized(for id: UUID) async -> UIImage? {
+        let key = thumbnailKey(for: id)
+        if let cached = mediaCache.preview(page: id,key: key) { return cached }
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *),
+           UserDefaults.standard.bool(forKey: "render.metal4.experimental"),
+           selection(on: id) == nil,
+           let source = mediaCache.metalSource(for: id), source.markerVisible,
+           source.metalInkExact, source.erasure == nil,
+           let cache = source.thumbnailInkCache as? MetalInkPageCache,
+           let drawing = self.drawing(on: id),
+           let snapshot = cache.thumbnailSnapshot(matching: PKDrawing(strokes: drawing.strokes.filter { !InkOrder.isHighlight($0) }),
+                                                  revision: source.writingRevision),
+           let reducer = MetalInkThumbnailReducer.shared {
+            let revision = source.writingRevision
+            let reduced = await reducer.render(snapshot) {
+                !Task.isCancelled && self.thumbnailKey(for: id) == key &&
+                source.markerVisible && source.writingRevision == revision &&
+                source.metalInkExact && source.erasure == nil && self.selection(on: id) == nil
+            }
+            guard !Task.isCancelled, thumbnailKey(for: id) == key else { return nil }
+            if let reduced {
+                return mediaCache.preview(page: id,key: key) {
+                    let page = ExportPage(content: content(for: id),textBoxes: boxesOnPage(id) ?? [],drawing: drawing)
+                    let renderer = ImageRenderer(content: PageRenderView(page:page,thumbnailInk:reduced))
+                    renderer.proposedSize = ProposedViewSize(width:page.content.width,height:nil)
+                    renderer.scale = 0.45
+                    return renderer.uiImage
+                }
+            }
+        }
+        #endif
+        guard !Task.isCancelled, thumbnailKey(for: id) == key else { return nil }
+        return thumbnail(for:id)
+    }
+
     func thumbnail(for id: UUID) -> UIImage? {
         let key = thumbnailKey(for: id)
         return mediaCache.preview(page: id, key: key) {

@@ -13,9 +13,15 @@ struct PageThumb: View {
         }
         .task(id: model.thumbnailKey(for: pageID)) {
             // Petite attente : pendant l'écriture, les miniatures ne se recalculent pas à chaque trait.
-            if image != nil { try? await Task.sleep(for: .milliseconds(700)) }
+            let metal = UserDefaults.standard.bool(forKey: "render.metal4.experimental")
+            if image != nil {
+                do { try await Task.sleep(for: .milliseconds(metal ? 2000 : 700)) }
+                catch { return }
+            }
             guard !Task.isCancelled else { return }
-            image = model.thumbnail(for: pageID)
+            let next = await model.thumbnailOptimized(for: pageID)
+            guard !Task.isCancelled else { return }
+            if let next { image = next }
         }
     }
 }

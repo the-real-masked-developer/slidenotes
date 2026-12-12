@@ -7,6 +7,17 @@ final class EditorMediaCache {
     @ObservationIgnored private var resources = PageResourceCache<UIImage>()
     @ObservationIgnored private var previews = PagePreviewCache<UIImage>()
     @ObservationIgnored private let revisions = PageObservationRevisions()
+    private final class WeakSource {
+        weak var value: PageMarkerSource?
+        init(_ value: PageMarkerSource) { self.value = value }
+    }
+    @ObservationIgnored private var metalSources: [UUID: WeakSource] = [:]
+
+    func registerMetalSource(_ source: PageMarkerSource, page: UUID) {
+        metalSources = metalSources.filter { $0.value.value != nil }
+        metalSources[page] = WeakSource(source)
+    }
+    func metalSource(for page: UUID) -> PageMarkerSource? { metalSources[page]?.value }
 
     func image(page: UUID, version: Int, url: URL) -> UIImage? {
         resources.value(page: page, version: version, key: url.lastPathComponent) {
@@ -22,6 +33,7 @@ final class EditorMediaCache {
         revisions.retainPages(pages)
         resources.retainPages(pages)
         previews.retainPages(pages)
+        metalSources = metalSources.filter { pages.contains($0.key) && $0.value.value != nil }
     }
     func clearPreviews() { previews.removeAll() }
 

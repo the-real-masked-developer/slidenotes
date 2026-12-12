@@ -143,6 +143,7 @@ final class PageCell: UIView, PKCanvasViewDelegate {
         coordinateView.backgroundColor = .clear
         addSubview(coordinateView)
         addSubview(chromeHost.view)
+        if useMetal { model.mediaCache.registerMetalSource(source, page: pageID) }
         markerSource.onPresentationChanged = { [weak self] in self?.refreshCompositionVisibility() }
         markerSource.onCompositeFallbackMounted = { [weak self] in
             guard let self, self.markerSource.needsComposite,

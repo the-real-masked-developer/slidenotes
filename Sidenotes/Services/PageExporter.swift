@@ -66,6 +66,9 @@ enum PageExporter {
 struct PageRenderView: View {
     let page: ExportPage
     var footer: String? = nil
+    // Uniquement les miniatures : export PDF/Goodnotes et références
+    // continuent d'utiliser le dessin canonique intégral.
+    var thumbnailInk: (image: UIImage, rect: CGRect)? = nil
 
     var body: some View {
         let marks = page.drawing.strokes.filter(InkOrder.isHighlight)
@@ -90,7 +93,7 @@ struct PageRenderView: View {
         PageContentView(content: page.content, textBoxes: page.textBoxes,
                         includeForegroundImages: false)
             .overlay(alignment: .topLeading) {
-                if let d = drawingImage() {
+                if let d = thumbnailInk ?? drawingImage() {
                     ZStack(alignment: .topLeading) {
                         Color.clear
                         Image(uiImage: d.image).resizable()

@@ -60,6 +60,12 @@ final class MetalInkPageCache {
         start()
     }
 
+    func thumbnailSnapshot(matching drawing: PKDrawing, revision: UInt64) -> Snapshot? {
+        guard let snapshot, snapshot.scene.revision == revision,
+              EditorInkEquality.sameRendering(previous.strokes, drawing.strokes) else { return nil }
+        return snapshot
+    }
+
     func suspend() {
         failedScene = nil
         serial = UUID()
@@ -271,6 +277,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
+        .onAppear { source.thumbnailInkCache = cache }
         .onChange(of: demand, initial: true) { _, next in
             if !next.eligible {
                 source.invalidateMetalInk()
@@ -288,6 +295,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
             cache.suspend()
         }
         .onDisappear {
+            if source.thumbnailInkCache === cache { source.thumbnailInkCache = nil }
             cache.suspend()
             if native != source.needsComposite { source.invalidateMetalInk() }
         }

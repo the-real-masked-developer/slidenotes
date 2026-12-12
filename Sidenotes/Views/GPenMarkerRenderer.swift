@@ -205,6 +205,7 @@ final class PageMarkerSource {
     private(set) var previewRaster: PageInkRaster?
     #if !targetEnvironment(simulator)
     @ObservationIgnored private var strokeTransferStorage: AnyObject?
+    @ObservationIgnored weak var thumbnailInkCache: AnyObject?
     @available(iOS 26.0, macCatalyst 26.0, *)
     var metalStrokeTransfers: MetalCommittedStrokeStore {
         if let store = strokeTransferStorage as? MetalCommittedStrokeStore { return store }
