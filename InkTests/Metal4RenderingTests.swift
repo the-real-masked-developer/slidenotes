@@ -37,8 +37,28 @@ final class Metal4RenderingTests: XCTestCase {
         XCTAssertFalse(allowed(true, true, 0))
         XCTAssertFalse(allowed(false, true, 0.5))
         XCTAssertFalse(allowed(true, false, 0.5))
-        XCTAssertFalse(allowed(true, true, 0.5, true))
+        XCTAssertTrue(allowed(true, true, 0.5, true), "droite : remplacement GPU")
         XCTAssertFalse(allowed(true, true, .nan))
+    }
+
+    @MainActor
+    func testRTI04MarkerEpochChangesOnlyOnNonAppend() {
+        let source = PageMarkerSource(experimentalMetal: true)
+        func marker(_ y: CGFloat) -> PKStroke {
+            GPenTEngine.canonicalMarker(GPenTEngine.makeStroke(type: .monoline,
+                color: UIColor.yellow.withAlphaComponent(0.5),
+                samples: [(CGPoint(x: 10,y: y),0,8),(CGPoint(x: 80,y: y),0.1,8)],
+                created: Date(), calibrate: false))
+        }
+        let a = marker(20), b = marker(40), c = marker(60)
+        source.setDrawing(PKDrawing(strokes: [a]))
+        let epoch = source.markerEpoch
+        source.setDrawing(PKDrawing(strokes: [a,b]))
+        XCTAssertEqual(source.markerEpoch, epoch)
+        source.setDrawing(PKDrawing(strokes: [a,b,c]))
+        XCTAssertEqual(source.markerEpoch, epoch)
+        source.setDrawing(PKDrawing(strokes: [a,c]))
+        XCTAssertNotEqual(source.markerEpoch, epoch)
     }
 
     @MainActor

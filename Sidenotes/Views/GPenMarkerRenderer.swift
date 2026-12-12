@@ -148,6 +148,9 @@ final class PageMarkerSource {
 
     private(set) var paints: [Paint] = []
     private(set) var markerRevision: UInt64 = 0
+    // Seules les mutations non additives changent l'époque. Un ancien
+    // facteur de même époque est un préfixe valide, jamais après gomme/undo.
+    private(set) var markerEpoch: UInt64 = 0
     @ObservationIgnored private(set) var appendedFrom: (revision: UInt64, index: Int)?
     private(set) var markerScale: CGFloat = 2
     private(set) var metalInkScale: CGFloat = 2
@@ -236,8 +239,15 @@ final class PageMarkerSource {
     }
     private(set) var liveMetalPreviews: [LiveMetalPlacement] = []
     private(set) var liveMetalMarker: LiveMetalPlacement?
+    private(set) var liveMetalMarkerReady = false
+    func markLiveMetalMarkerReady(_ view: UIView) {
+        guard liveMetalMarker?.view === view else { return }
+        liveMetalMarkerReady = true
+        setActive(nil)
+    }
     func addLiveMetalPreview(_ value: LiveMetalPlacement, marker: Bool = false) {
         if marker {
+            liveMetalMarkerReady = false
             liveMetalMarker = value
             refresh()
         } else {
@@ -246,6 +256,7 @@ final class PageMarkerSource {
     }
     func removeLiveMetalPreview(_ view: UIView) {
         if liveMetalMarker?.view === view {
+            liveMetalMarkerReady = false
             liveMetalMarker = nil
             refresh()
         } else {
@@ -419,6 +430,7 @@ final class PageMarkerSource {
                 paints.append(contentsOf: Self.prepare(Array(marks.dropFirst(previous.strokes.count))))
             } else {
                 appendedFrom = nil
+                markerEpoch &+= 1
                 paints = Self.prepare(marks)
             }
             markerRevision &+= 1

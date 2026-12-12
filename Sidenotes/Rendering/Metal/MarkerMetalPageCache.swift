@@ -13,6 +13,15 @@ struct MarkerMetalScene: Equatable {
     let scale: CGFloat
     let dark: Bool
     let revision: UInt64
+    var epoch: UInt64 = 0
+
+    /// Un facteur ancien n'est présentable qu'après des ajouts exacts.
+    /// La résolution peut être différente pendant un zoom.
+    func isPresentablePrefix(of next: Self, count: Int, total: Int) -> Bool {
+        page == next.page && size == next.size && dark == next.dark &&
+            epoch == next.epoch && revision <= next.revision &&
+            count >= 0 && count <= total
+    }
 
     func sameGeometry(as other: Self) -> Bool {
         page == other.page && size == other.size && scale == other.scale && dark == other.dark
@@ -25,6 +34,7 @@ final class MarkerMetalPageCache {
     struct Snapshot {
         let scene: MarkerMetalScene
         let tiles: [MetalPlaneTile]
+        let paintCount: Int
     }
     private struct Request {
         let scene: MarkerMetalScene
@@ -258,7 +268,7 @@ final class MarkerMetalPageCache {
         index = next
         committedPaints = request.paints
         previousScene = scene
-        snapshot = Snapshot(scene: scene, tiles: result)
+        snapshot = Snapshot(scene: scene, tiles: result, paintCount: request.paints.count)
     }
 
     private static func bounds(_ paint: PageMarkerSource.Paint) -> CGRect {

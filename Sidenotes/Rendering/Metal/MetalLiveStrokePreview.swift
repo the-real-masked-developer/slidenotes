@@ -12,8 +12,19 @@ import Combine
 @MainActor
 struct MetalLiveStrokeHost: UIViewRepresentable {
     let view: UIView
-    func makeUIView(context: Context) -> UIView { view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    var shown = true
+    func makeUIView(context: Context) -> UIView {
+        view.alpha = shown ? 1 : 0
+        return view
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let alpha: CGFloat = shown ? 1 : 0
+        guard uiView.alpha != alpha else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        uiView.alpha = alpha
+        CATransaction.commit()
+    }
 }
 
 @available(iOS 26.0, macCatalyst 26.0, *)
@@ -117,6 +128,8 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private var activeSurface: DrawableSurface?
     private var pendingSurface: DrawableSurface?
     private var feed = LiveStrokeFeed()
+    private var replacementPending: [LiveStrokePoint]?
+    private var lastReplacement: [LiveStrokePoint]?
     private var worker: Task<Void, Never>?
     private var stopped = false
     private var frozen = false
@@ -226,6 +239,18 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         return true
     }
 
+    /// Droite ou forme aimantée : remplacer uniquement sur événement,
+    /// sans conserver les capsules de l'ancienne géométrie. Coalescer
+    /// les mutations pendant un envoi ; jamais de queue non bornée.
+    func offerReplacing(_ points: [LiveStrokePoint]) -> Bool {
+        guard marker, !stopped, !frozen, !points.isEmpty, points.count <= 4096 else { return false }
+        if lastReplacement == points { return true }
+        lastReplacement = points
+        replacementPending = points
+        startIfNeeded()
+        return true
+    }
+
     /// La queue finale ne contient que les contrôles réellement reçus.
     /// La dernière span spline est dans displayed après le reçu final.
     func sealFinal(_ points: [LiveStrokePoint]) -> Bool {
@@ -298,6 +323,8 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     func stop() {
         guard !stopped else { return }
         stopped = true
+        replacementPending = nil
+        lastReplacement = nil
         if !transferInFlight {
             worker?.cancel()
             feed.reset()
@@ -344,13 +371,36 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     }
 
     private func startIfNeeded() {
-        guard !stopped, !frozen, worker == nil, feed.hasWork, view.window != nil else { return }
+        guard !stopped, !frozen, worker == nil, feed.hasWork || replacementPending != nil,
+              view.window != nil else { return }
         worker = Task(priority: .userInitiated) { [weak self] in await self?.drain() }
     }
 
     private func drain() async {
         defer { worker = nil; startIfNeeded() }
-        while !stopped, !frozen, !Task.isCancelled, let batch = feed.begin() {
+        while !stopped, !frozen, !Task.isCancelled {
+            if let points = replacementPending {
+                replacementPending = nil
+                do {
+                    guard view.window != nil, source?.needsComposite == wasComposite else {
+                        throw MetalAnnotationCompositor.Failure.obsolete
+                    }
+                    // Ne réinitialiser qu'une fois le précédent envoi
+                    // confirmé. L'ancien drawable reste visible jusqu'au
+                    // remplacement, même si sa couverture a été libérée.
+                    feed.reset()
+                    renderer.reset()
+                    _ = try await renderer.update(appending: points, tail: [])
+                    try Task.checkCancellation()
+                    guard !stopped, !frozen else { return }
+                    if replacementPending == nil { try await present() }
+                } catch {
+                    if !stopped, !frozen { fail() }
+                    return
+                }
+                continue
+            }
+            guard let batch = feed.begin() else { return }
             do {
                 guard view.window != nil, source?.needsComposite == wasComposite else {
                     throw MetalAnnotationCompositor.Failure.obsolete
@@ -359,7 +409,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
                 try Task.checkCancellation()
                 guard feed.complete(batch, succeeded: true) else { throw MetalAnnotationCompositor.Failure.obsolete }
                 guard !stopped, !frozen else { return }
-                if !changed.isEmpty { try await present() }
+                if !changed.isEmpty, replacementPending == nil { try await present() }
             } catch {
                 _ = feed.complete(batch, succeeded: false)
                 if !stopped, !frozen { fail() }
@@ -447,6 +497,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         pendingSurface = nil
         if !ready {
             ready = true
+            if marker { source?.markLiveMetalMarkerReady(view) }
             onReady()
         }
         CATransaction.commit()

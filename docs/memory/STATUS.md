@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-04 — remplacement de formes et préfixe de facteur (12/12/2026)
+- Candidat suite à `bdd87cbf556e2589d1b2d4c8f2a70b117965e930` : droites et formes aimantées admissibles utilisent le même GPU, géométrie remplaçable bornée à 4096 contrôles, coalescée, reset seulement après confirmation du lot précédent. Aucune approximation supplémentaire des points. Le host marqueur devient visible avec la disparition du repli SwiftUI, après double reçu ; ancien facteur commis conservé seulement lors d'ajouts exacts (époque changée par toute mutation non additive). Seul le suffixe canonique est dessiné en attendant la reconstruction des tuiles.
+- Tests d'admission droite et époque marqueur ajoutés ; validation Apple et iPad non acquise. Le transfert direct de la couverture finale au facteur et la parité visuelle restent non prouvés.
+
 ## RTI-05 — lasso mixte et gomme objet régionalisée (12/12/2026)
 - Demande : compléter RTI-05. Base `0bb8d23eb9c3b435ab05df9a917e7dc1eb53e62a`. Même dispatch Metal pour arêtes des rectangles orientés (texte libre, photos, images, tableaux) et encre ; cas incertains et inclusion inverse en CGFloat, résultats d'objets rejetés si géométrie changée. Petit travail CPU et référence préservés.
 - Gomme objet : cache de bornes exactes par geste, tests de contact destructifs canoniques uniquement dans la région candidate ; aucun retrait approximatif. Gomme partielle et masques GPU existants conservés. Le rendu initial de sélection et les opérations booléennes canoniques restent CPU ; les transformations de l'aperçu image existant restent compositées par le système.

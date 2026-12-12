@@ -22,7 +22,7 @@ struct MetalMarkerOverlay: View {
     var body: some View {
         GeometryReader { geometry in
             let scene = MarkerMetalScene(page: pageID, size: geometry.size, scale: source.markerScale,
-                                         dark: dark, revision: source.markerRevision)
+                                         dark: dark, revision: source.markerRevision, epoch: source.markerEpoch)
             let eligible = phase == .active && energy.profile.allowed && source.markerVisible
             let demand = Demand(scene: scene, eligible: eligible, allowsWork: source.markerWorkAllowed)
             let erasure = source.erasure
@@ -31,8 +31,8 @@ struct MetalMarkerOverlay: View {
             // Même contenu, même page et même tone : l'ancien niveau
             // est exact géométriquement même si sa résolution est moindre.
             let showTiles = eligible && !(hasActive && erasure != nil) && (snapshot.map {
-                $0.scene.page == scene.page && $0.scene.revision == scene.revision &&
-                $0.scene.size == scene.size && $0.scene.dark == scene.dark
+                $0.scene.isPresentablePrefix(of: scene, count: $0.paintCount, total: source.paints.count) &&
+                (erasure == nil || $0.scene.revision == scene.revision)
             } ?? false)
             ZStack(alignment: .topLeading) {
                 if let snapshot, showTiles {
@@ -65,8 +65,11 @@ struct MetalMarkerOverlay: View {
                                        bounds: CGRect(origin: .zero,size: geometry.size), erasure: erasure)
                             .blendMode(dark ? .screen : .multiply)
                     }
-                    if hasActive {
-                        PageMarkerOverlay(paints: [], dark: dark, erasure: erasure,
+                    let suffix = Array(source.paints.dropFirst(snapshot.paintCount))
+                    if hasActive || !suffix.isEmpty {
+                        // Le facteur précédent reste exact. Ne redessiner
+                        // que les ajouts jusqu'au nouveau reçu GPU.
+                        PageMarkerOverlay(paints: suffix, dark: dark, erasure: erasure,
                                           activePaints: source.active)
                     }
                 }
@@ -79,7 +82,7 @@ struct MetalMarkerOverlay: View {
                 // Une couverture R8 = un geste. Le drawable transparent
                 // colorisé est fusionné une fois, après tous les objets.
                 if let live = source.liveMetalMarker {
-                    MetalLiveStrokeHost(view: live.view)
+                    MetalLiveStrokeHost(view: live.view, shown: source.liveMetalMarkerReady)
                         .frame(width: live.rect.width, height: live.rect.height)
                         .position(x: live.rect.midX, y: live.rect.midY)
                         .blendMode(dark ? .screen : .multiply)
@@ -102,7 +105,7 @@ struct MetalMarkerOverlay: View {
     private func factorFallback(_ snapshot: MarkerMetalPageCache.Snapshot,
                                 geometry: CGSize, bounds: CGRect, erasure: CGPath?) -> some View {
         let images = snapshot.tiles.compactMap { cache.image(for: $0, scale: snapshot.scene.scale) }
-        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: erasure,
+        PageMarkerOverlay(paints: Array(source.paints.prefix(snapshot.paintCount)), dark: dark, erasure: erasure,
                           committedTiles: images.count == snapshot.tiles.count ? images : nil,
                           applyFinalBlend: false)
             .frame(width: geometry.width, height: geometry.height, alignment: .topLeading)

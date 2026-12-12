@@ -1048,3 +1048,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - XCTest `testRTI05ObjectEraseIndexMatchesReference` : gomme indexée identique au chemin canonique y compris gestes sans contact et répétitions.
 - XCTest `testRTI05MetalLassoMixedObjects` (appareil Metal) : rectangles orientés, inclusion inverse, comparaison avec le lasso de référence.
 - iPad : lasso mixte avec objets tournés, gomme objet/partielle, masques réouverts et interruption de geste. Mesurer cadence, CPU/GPU et batterie ; aucun gain présumé.
+
+- RTI-04 complément : `testRTI04MarkerEpochChangesOnlyOnNonAppend`, admission des droites. iPad : formes aimantées pendant rotation/agrandissement, deux gestes rapprochés, undo/gomme après cache, pas de double opacité à la bascule ni à la levée.

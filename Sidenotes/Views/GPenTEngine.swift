@@ -290,7 +290,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     private func show(_ predicted: [Sample]) {
         if let session = metalPreview {
-            if adjustedShape != nil || config?.straight == true || !offerMetal(session) {
+            let changesGeometry = adjustedShape != nil || config?.straight == true
+            if (changesGeometry && config?.nib != .marker) || !offerMetal(session) {
                 stopMetalPreview()
             } else if session.ready {
                 // Aucun PKStrokePath, PKDrawing ni raster CPU par frame
@@ -325,6 +326,14 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                 LiveStrokePoint(point: dot.point, opticalWidth: dot.width,
                                 scale: live.pixelScale, origin: live.viewport.origin)
             }
+            if config?.nib == .marker, adjustedShape != nil || config?.straight == true {
+                // Une forme aimantée ou une droite est une géométrie
+                // remplaçable, pas un préfixe de trait libre.
+                let dots = penDots()
+                let points = dots.compactMap(convert)
+                guard points.count == dots.count else { return false }
+                return live.offerReplacing(points)
+            }
             let delta = settled.dropFirst(session.offeredCount).compactMap(convert)
             let pending = tail([])
             let provisional = pending.compactMap(convert)
@@ -345,7 +354,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
 
     static func permitsMetalMarkerPreview(experimentalMetal: Bool, settingEnabled: Bool,
                                           inkType: PKInk.InkType, straight: Bool, alpha: CGFloat) -> Bool {
-        experimentalMetal && settingEnabled && !straight &&
+        // Les droites utilisent le chemin de remplacement borné.
+        experimentalMetal && settingEnabled &&
             (inkType == .monoline || inkType == .pen) && alpha.isFinite && alpha > 0 && alpha < 0.9
     }
 
@@ -366,7 +376,8 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
                     guard let self, self.metalPreview != nil, let dest = self.target else { return }
                     dest.preview.drawing = PKDrawing()
                     dest.markerSource.setPreviewInk(nil)
-                    if marker { dest.markerSource.setActive(nil) }
+                    // Le host marqueur bascule avec son repli dans la même
+                    // mise à jour SwiftUI, pas avant le reçu drawable.
                 }, onFailure: { [weak self] in
                     guard let self, self.metalPreview != nil else { return }
                     // Reconstruire tous les échantillons canoniques, pas

@@ -510,3 +510,5 @@ Parents Git : main 998007be401db6d298b4c71bc689f98beabb7728, P2 6e63191e78db0271
 - **12/12/2026 — RTI-04** : réutiliser le moteur R8 pour le marqueur libre avec fusion Multiply/Screen au-dessus des objets ; ne jamais accumuler l'alpha d'un même geste, ni substituer sa couverture approximative au PKStroke canonique. Formes, anciens marqueurs et refus gardent la référence ; validation physique avant activation par défaut.
 
 - **12/12/2026 — RTI-05** : lasso mixte dans un dispatch borné, inclusion inverse et cas incertains en CGFloat ; gomme objet indexée mais test destructif exact conservé. Pas d'approximation destructive ni changement de format, Normal inchangé. Validation physique et mesure avant activation par défaut.
+
+- **12/12/2026 — RTI-04 complément** : remplacement GPU borné des formes, dernier état coalescé ; aucune géométrie obsolète ajoutée au trait. Préfixe de facteur présentable uniquement à époque identique, même page/taille/tone, avec suffixe canonique indépendant. Aucune réduction de résolution volontaire. Garde des anciennes données et des chemins de repli.
