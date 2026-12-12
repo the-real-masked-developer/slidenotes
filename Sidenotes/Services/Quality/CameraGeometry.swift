@@ -186,6 +186,134 @@ enum PhotoCropEvidence {
     }
 }
 
+/// Mesures conservatrices d'une vraie photo redressée. Les seuils restent des
+/// heuristiques à calibrer sur écrans réels ; jamais une garantie de lisibilité.
+struct CoursePhotoMetrics: Sendable {
+    let obscured: Double
+    let sharpness: Double
+    let stripes: Int
+    let contrast: Double
+    let sourceWidth: Int
+    let hasCrop: Bool
+    let hasMask: Bool
+
+    var usable: Bool {
+        hasCrop && hasMask && obscured <= 0.002 && stripes < 3 &&
+            sourceWidth >= 700 && sharpness >= 12 && contrast >= 25
+    }
+
+    var warning: String? {
+        if usable { return nil }
+        if !hasCrop { return "Contour incertain : vérifie le rognage." }
+        if !hasMask { return "Visibilité non vérifiée : vérifie la photo." }
+        if obscured > 0.002 { return "Diapo partiellement masquée : meilleur cliché disponible." }
+        if stripes >= 3 { return "Bandes possibles : vérifie la lisibilité." }
+        return "Netteté ou résolution incertaine : vérifie la diapo."
+    }
+
+    /// Ne pas sacrifier la couverture pour une image seulement plus nette.
+    func improves(_ old: Self) -> Bool {
+        guard hasCrop || !old.hasCrop else { return false }
+        guard hasMask || !old.hasMask else { return false }
+        if obscured > old.obscured + 0.005 { return false }
+        if obscured + 0.005 < old.obscured {
+            return sharpness >= old.sharpness * 0.65 && contrast >= old.contrast * 0.65 &&
+                Double(sourceWidth) >= Double(old.sourceWidth) * 0.8 && stripes <= max(2, old.stripes + 2)
+        }
+        if usable && !old.usable { return true }
+        if old.usable && !usable { return false }
+        if stripes + 1 < old.stripes && sharpness >= old.sharpness * 0.8 { return true }
+        if stripes > old.stripes { return false }
+        return sharpness > old.sharpness * 1.15 && contrast >= old.contrast * 0.8
+    }
+
+    static func measure(_ pixels: [UInt8], width: Int, height: Int, mask: [UInt8]?,
+                        sourceWidth: Int, hasCrop: Bool) -> Self {
+        guard width >= 3, height >= 3, pixels.count == width * height else {
+            return .init(obscured: 1, sharpness: 0, stripes: 0, contrast: 0,
+                         sourceWidth: sourceWidth, hasCrop: false, hasMask: false)
+        }
+        let validMask = mask?.count == SlideChange.count
+        let obscured = validMask ? Double(mask!.filter { $0 != 0 }.count) / Double(SlideChange.count) : 1
+        var histogram = [Int](repeating: 0, count: 256)
+        var edgeSum = 0, edgeCount = 0
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let i = y * width + x
+                histogram[Int(pixels[i])] += 1
+                let gx = abs(Int(pixels[i + 1]) - Int(pixels[i - 1]))
+                let gy = abs(Int(pixels[i + width]) - Int(pixels[i - width]))
+                let edge = max(gx, gy)
+                if edge >= 8 { edgeSum += edge; edgeCount += 1 }
+            }
+        }
+        let n = (width - 2) * (height - 2)
+        func percentile(_ fraction: Double) -> Int {
+            var sum = 0
+            for i in histogram.indices {
+                sum += histogram[i]
+                if sum > Int(Double(n) * fraction) { return i }
+            }
+            return 255
+        }
+        // Bandes cohérentes sur presque toute une ligne/colonne, dans les deux sens.
+        // Un trait isolé ne suffit pas ; un thème rayé peut rester ambigu.
+        func stripeCount(transposed: Bool) -> Int {
+            let rows = transposed ? width : height, cols = transposed ? height : width
+            var signs = [Int]()
+            for r in 1..<rows {
+                var up = 0, down = 0
+                for c in 0..<cols {
+                    let i = transposed ? c * width + r : r * width + c
+                    let j = transposed ? i - 1 : i - width
+                    let delta = Int(pixels[i]) - Int(pixels[j])
+                    if delta >= 12 { up += 1 }
+                    if delta <= -12 { down += 1 }
+                }
+                let sign = up * 100 >= cols * 78 ? 1 : down * 100 >= cols * 78 ? -1 : 0
+                if sign != 0, signs.last != sign { signs.append(sign) }
+            }
+            return signs.count
+        }
+        return .init(obscured: obscured, sharpness: edgeCount == 0 ? 0 : Double(edgeSum) / Double(edgeCount),
+                     stripes: max(stripeCount(transposed: false), stripeCount(transposed: true)),
+                     contrast: Double(percentile(0.98) - percentile(0.02)),
+                     sourceWidth: sourceWidth, hasCrop: hasCrop, hasMask: validMask)
+    }
+}
+
+/// Comparaison uniquement sur les pixels communs visibles. En cas d'incertitude,
+/// ne pas fusionner deux diapos : préférer une sauvegarde supplémentaire.
+enum CoursePhotoIdentity {
+    static func same(_ a: [UInt8], maskA: [UInt8], _ b: [UInt8], maskB: [UInt8]) -> Bool {
+        let n = SlideChange.count
+        guard a.count == n, b.count == n, maskA.count == n, maskB.count == n else { return false }
+        var x = a, y = b, common = 0
+        for i in 0..<n {
+            if maskA[i] != 0 || maskB[i] != 0 {
+                x[i] = 128; y[i] = 128
+            } else { common += 1 }
+        }
+        guard common * 100 >= n * 65 else { return false }
+        return !SlideChange.differs(x, y)
+    }
+
+    /// Une vue nouvelle ne doit pas masquer une région précédemment visible.
+    static func retainsCoverage(old: [UInt8], new: [UInt8]) -> Bool {
+        guard old.count == SlideChange.count, new.count == SlideChange.count else { return false }
+        return !zip(old, new).contains { $0 == 0 && $1 != 0 }
+    }
+
+    static func retryDelay(attempts: Int) -> Double? {
+        switch attempts {
+        case 1: return 3
+        case 2: return 7
+        case 3: return 15
+        default: return nil
+        }
+    }
+}
+
 /// Mode cours : comparaison locale de la structure, indépendante de l'exposition globale.
 enum SlideChange {
     static let width = 96

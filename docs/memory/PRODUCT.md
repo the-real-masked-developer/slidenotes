@@ -163,3 +163,5 @@ Gomme partielle répétée sur plume encore en échec après RG-123. Capture : r
 - 12/12/2026 — #86 confirmé : diapo éloignée, décor mouvant ignoré, anti-bandes sur le cliché final, fiabilité et autonomie prioritaires. Demande d'implémentation immédiate ; pas de dérogation explicite aux gates de release.
 
 - 12/12/2026 — RG-145 confirmé : pouvoir saisir les côtés pour recadrer rapidement une diapo et améliorer la redétection automatique après insertion sur la page, sans perte de source.
+
+- 12/12/2026 — #86 confirmé : objectif 100 % observé dans domaine validé, zéro perte silencieuse ; secours même masqué, meilleure vue opportuniste et rognage automatique en post-traitement, préservation des notes et autonomie. Hotfix demandé, tests additionnels ciblés, sans contourner les gates stables.

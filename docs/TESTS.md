@@ -1086,3 +1086,11 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RG-144 : 10 assertions de la géométrie et du calcul d'exposition reproduits isolément sous Swift 6 Linux réussies ; pipeline AVFoundation/Vision non compilé localement.
 
 - 12/12/2026 — RG-145 : QualityChecks poignées normales, coins opposés fixes, 24 grands glissés bornés et convexes, preuve de contour et recouvrement. Sur appareil tester les huit poignées doigt/Pencil, loupe, Auto sur ancien cadrage erroné, écran en biais et lointain, deux écrans, aucun rectangle, annuler/OK, texte et encre conservés ; tester COURS-27 et RG-93. CI et appareil requis.
+
+- 12/12/2026 — RG-146 hotfix : QualityChecks couverture, identité masquée, bandes récurrentes, reprises bornées ; tests physiques professeur qui masque/se retire/ne se retire pas, même thème, bandes, OCR, fin de session et reprise après interruption, destination différente, échec disque et conservation des notes. Pas de nouvelle campagne de benchmark immédiate ; gates stables inchangés.
+
+- RG-146 : ajouter vérification inclusion des masques, vue complémentaire conservée et destination figée pendant prise ; vérifier passage veille/retour et conservation en cas d'échec.
+
+- RG-146 XCTest ciblé `testRG146CourseDraftPersistsOriginalAndCropMetadata` : destination, réécriture atomique des métadonnées, original inchangé, paquet et suppression après prise en charge. Non exécuté localement.
+
+- RG-146 : huit assertions isolées reproduites sous Swift 6 Linux avant le dernier resserrement des seuils ; toutes réussies. Compilation Apple, QualityChecks du commit final et XCTest requis.

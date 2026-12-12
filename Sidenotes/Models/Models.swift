@@ -145,6 +145,7 @@ struct SlidePhoto: Codable, Identifiable, Equatable {
     var detectedQuad = Quad.full
     var enhance = true
     var version = 0
+    var captureWarning: String? = nil  // photo de cours à vérifier ; anciens fichiers compatibles
     var notes: [SideNote] = []          // notes en marge générées par l'IA
     var aiTranscription: String?        // lecture fidèle de l'image par IA, distincte de l'OCR et du texte édité
     var showNotes = true

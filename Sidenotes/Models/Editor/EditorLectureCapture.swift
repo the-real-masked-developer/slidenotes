@@ -21,14 +21,24 @@ extension NotebookEditorModel {
     /// Mode cours : chaque diapo capturée devient une **fiche** à la fin du carnet : la photo, son texte lu
     /// (modifiable) et de la place pour les notes, au stylet ou au clavier.
     /// `autoCrop` : la diapo est détectée et rognée ; sinon la photo est gardée entière.
-    func addLectureSlide(_ data: Data, autoCrop: Bool = true, onInserted: ((UUID?) -> Void)? = nil) {
+    func addLectureSlide(_ data: Data, autoCrop: Bool = true, captureID: UUID? = nil,
+                         chosen: Quad? = nil, warning: String? = nil, onInserted: ((UUID?) -> Void)? = nil) {
         guard !inkReadBlocked, !store.newerFormat.contains(docID) else { onInserted?(nil); return }
+        if let captureID, photo(captureID) != nil {
+            let url = store.paths.photoOriginal(docID, captureID)
+            guard let original = try? Data(contentsOf: url), ShareCrypto.same(ShareCrypto.sha256(original), ShareCrypto.sha256(data)) else {
+                toast = "Photo de secours : identité incohérente, original conservé."
+                onInserted?(nil); return
+            }
+            onInserted?(captureID); return
+        }
         if let reserved = reserveLectureSlot() {
             let enhance = SettingsKeys.enhanceByDefault
             Task {
-                let result = await EditorCaptureController.prepare(data: data, autoCrop: autoCrop, enhance: enhance)
+                let result = await EditorCaptureController.prepare(data: data, chosen: autoCrop ? chosen : .full, autoCrop: autoCrop, enhance: enhance, thorough: true)
                 guard let r = result else { releaseSlot(reserved.slot, on: reserved.page); toast = "Photo illisible"; onInserted?(nil); return }
-                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, onInserted: onInserted)
+                await placeInSlot(reserved, data: data, cropped: r.1, quad: r.0, enhance: enhance, onInserted: onInserted,
+                                  captureID: captureID, captureWarning: warning)
             }
             return
         }
@@ -40,10 +50,10 @@ extension NotebookEditorModel {
         if let i = indexOfPage(page) { scrollTo(i) }
         let enhance = SettingsKeys.enhanceByDefault
         Task {
-            let result = await EditorCaptureController.prepare(data: data, autoCrop: autoCrop, enhance: enhance)
+            let result = await EditorCaptureController.prepare(data: data, chosen: autoCrop ? chosen : .full, autoCrop: autoCrop, enhance: enhance, thorough: true)
             guard let r = result, slide(page) != nil else { toast = "Photo illisible"; onInserted?(nil); return }
             let quad = r.0, cropped = r.1
-            let id = UUID()
+            let id = captureID ?? UUID()
             do { try await writeNewPhotoOffMain(data, cropped: cropped.jpegData(compressionQuality: 0.88), id: id) }
             catch {
                 toast = "Photo non ajoutée : écriture impossible. Réessaie."
@@ -64,6 +74,8 @@ extension NotebookEditorModel {
                                    quad: quad, detectedQuad: quad, enhance: enhance)
             // Texte lu : affiché seulement si on l'a demandé (sous la photo, ou à droite en mise en page « side »).
             photo.showText = layout == .side ? false : showSlideText
+            photo.captureWarning = warning
+            if let warning { toast = warning }
             pagePhotos[page, default: []].append(photo)
             pendingOCR.insert(id)
             commit()

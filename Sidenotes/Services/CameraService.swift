@@ -22,6 +22,35 @@ final class CameraService: NSObject, ObservableObject {
     private var desiredZoom: CGFloat?
 
     var onPhoto: ((Data) -> Void)?
+    var onCourseDraft: ((CourseCaptureDraft, CourseDraftStore) -> Bool)?
+    private(set) var courseDraftStore: CourseDraftStore?
+    private var failedCourseDraft: (draft: CourseCaptureDraft, store: CourseDraftStore)?
+    var courseAutoCrop = true
+    @Published private(set) var courseNotice: String?
+    private var courseDraft: (draft: CourseCaptureDraft, store: CourseDraftStore, assessment: CoursePhotoAssessment?)?
+    private var courseAlternates: [(id: UUID, store: CourseDraftStore, assessment: CoursePhotoAssessment)] = []
+    private var lastCourseAssessment: CoursePhotoAssessment?
+    private var courseAttempts = 0
+    private var lastCourseAttempt: CFTimeInterval = 0
+    private var pendingAutomatic = false
+    private var pendingDraftStore: CourseDraftStore?
+    private var pendingAutoCrop = true
+    var hasCourseDraft: Bool { courseDraft != nil || failedCourseDraft != nil || !courseAlternates.isEmpty }
+
+    func configureCourseStore(_ store: CourseDraftStore?) {
+        guard store != courseDraftStore else { return }
+        // Le brouillon appartient exclusivement à l'ancienne destination. Ne
+        // jamais le comparer à une photo d'un autre carnet.
+        if courseDraft != nil {
+            courseDraft = nil; courseAttempts = 0
+            courseNotice = "Photo de secours conservée dans le carnet précédent."
+        }
+        courseAlternates.removeAll() // les fichiers restent dans leur journal
+        courseDraftStore = store
+        hasPendingCoursePhoto = failedCourseDraft != nil
+        lastCourseAssessment = nil; shotSignature = nil; changeConfirmation.reset()
+    }
+    @Published private(set) var hasPendingCoursePhoto = false
     var detectionPaused = false {
         didSet {
             if detectionPaused && !oldValue { resetTracking() }
@@ -136,6 +165,7 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     func stop() {
+        flushCourseDraft()
         wantsSession = false
         sessionGeneration &+= 1
         detectionPaused = true
@@ -191,8 +221,18 @@ final class CameraService: NSObject, ObservableObject {
 
     // MARK: Actions
 
-    func capture() {
+    func capture(automatic: Bool = false) {
         guard wantsSession, !isCapturing, !isZooming, zoomLimits != nil else { return }
+        if continuous && failedCourseDraft != nil && !flushCourseDraft() { return }
+        if !automatic && continuous && !flushCourseDraft() { return }
+        if automatic && continuous && onCourseDraft != nil && courseDraftStore == nil {
+            courseNotice = "Choisis le carnet de destination avant la capture automatique."
+            return
+        }
+        pendingAutomatic = automatic && continuous && courseDraftStore != nil && onCourseDraft != nil
+        pendingDraftStore = pendingAutomatic ? courseDraftStore : nil
+        pendingAutoCrop = courseAutoCrop
+        if pendingAutomatic { lastCourseAttempt = CACurrentMediaTime() }
         stableSince = nil
         stability = 0
         automaticProgress = 0
@@ -203,9 +243,10 @@ final class CameraService: NSObject, ObservableObject {
         isCapturing = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
+        let frequency = pendingAutomatic && courseFrequency == 0 && courseAttempts > 0 ? (courseAttempts.isMultiple(of: 2) ? 60 : 50) : courseFrequency
         pipeline.capture(request: id, angle: angle,
                          flashRaw: continuous ? AVCaptureDevice.FlashMode.off.rawValue : UserDefaults.standard.integer(forKey: SettingsKeys.flashMode),
-                         courseFrequency: continuous ? courseFrequency : nil)
+                         courseFrequency: continuous ? frequency : nil)
     }
 
     func beginZoomInteraction() {
@@ -362,7 +403,7 @@ final class CameraService: NSObject, ObservableObject {
         } else {
             selected = candidates.first
         }
-        guard let selected else {
+        guard let selected = selected ?? (signature != nil ? courseAnchor : nil) else {
             // Ne jamais sauter sur le décor lors d'une occultation.
             stableSince = nil; stability = 0; automaticProgress = 0
             observedSignature = nil; changeConfirmation.reset(); livePoints = nil
@@ -385,15 +426,103 @@ final class CameraService: NSObject, ObservableObject {
             return
         }
         let confirmed = changeConfirmation.observe(signature, lastShot: shotSignature)
-        automaticProgress = confirmed ? stability : 0
-        if confirmed, stability >= 1 { capture() }
+        let liveSame = courseDraft != nil && signature.flatMap { sig in shotSignature.map { !SlideChange.differs($0, sig) } } == true
+        let first = shotSignature == nil && signature != nil
+        let retry = courseDraft != nil && liveSame &&
+            CoursePhotoIdentity.retryDelay(attempts: courseAttempts).map { now - lastCourseAttempt >= $0 } == true
+        // Une ouverture brève peut être manquée par la double confirmation.
+        // En présence d'un secours, saisir un changement opportuniste avec
+        // délai minimal ; l'identité est vérifiée sur la vraie photo ensuite.
+        let opportunity = courseDraft != nil && signature != nil && !liveSame &&
+            now - lastCourseAttempt >= 2.0
+        automaticProgress = (first || confirmed || retry || opportunity) ? stability : 0
+        if (first || confirmed || retry || opportunity), stability >= 1 { capture(automatic: true) }
+    }
+
+    @discardableResult
+    func flushCourseDraft() -> Bool {
+        if let current = courseDraft {
+            guard onCourseDraft?(current.draft, current.store) == true else {
+                courseNotice = "Photo de secours conservée · envoi à réessayer"
+                return false
+            }
+            lastCourseAssessment = current.assessment
+            courseDraft = nil; courseAttempts = 0
+            courseNotice = current.draft.warning
+        }
+        while let alternate = courseAlternates.first {
+            do {
+                if let best = lastCourseAssessment, let oldMask = alternate.assessment.mask,
+                   let newMask = best.mask, best.same(as: alternate.assessment),
+                   CoursePhotoIdentity.retainsCoverage(old: oldMask, new: newMask),
+                   best.metrics.usable || best.metrics.improves(alternate.assessment.metrics) {
+                    try alternate.store.remove(alternate.id)
+                } else {
+                    let draft = try alternate.store.read(alternate.id)
+                    guard onCourseDraft?(draft, alternate.store) == true else {
+                        courseNotice = "Vue complémentaire conservée · envoi à réessayer"
+                        return false
+                    }
+                }
+                courseAlternates.removeFirst()
+            } catch {
+                courseNotice = "Vue complémentaire conservée · sauvegarde à vérifier"
+                return false
+            }
+        }
+        if let failed = failedCourseDraft {
+            guard failed.store == courseDraftStore else {
+                courseNotice = "Reconnecte le carnet précédent pour sauvegarder la photo."
+                return false
+            }
+            // En dernier recours, laisser l'outbox ou le carnet écrire le
+            // secours, même si le journal provisoire est inaccessible.
+            guard onCourseDraft?(failed.draft, failed.store) == true else {
+                courseNotice = "Photo de secours non enregistrée · réessaie sans quitter."
+                return false
+            }
+            failedCourseDraft = nil
+        }
+        hasPendingCoursePhoto = false
+        return true
     }
 
     private func completeCapture(id: UUID, data: Data?) {
         guard wantsSession, activePhotoID == id else { return }
+        if pendingAutomatic, let data, let store = pendingDraftStore {
+            let draft = CourseCaptureDraft(data: data, autoCrop: pendingAutoCrop)
+            do { try store.save(draft) } catch {
+                // L'original reste en mémoire tant qu'aucune voie d'écriture
+                // n'a confirmé sa prise en charge ; ne jamais changer de cible.
+                failedCourseDraft = (draft, store)
+                hasPendingCoursePhoto = true
+                if flushCourseDraft() {
+                    if let signature = pendingShotSignature { shotSignature = signature }
+                } else {
+                    autoCapture = false
+                    detectionPaused = true
+                    courseNotice = "Photo non sauvegardée · réessaie sans quitter."
+                }
+                activePhotoID = nil; pendingShotSignature = nil; isCapturing = false
+                return
+            }
+            let before = pendingShotSignature
+            Task { [weak self] in
+                let assessment = await Task.detached(priority: .userInitiated) { CoursePhotoEvaluator.assess(data) }.value
+                guard let self, self.wantsSession, self.activePhotoID == id else { return }
+                if store == self.courseDraftStore {
+                    self.acceptCourseDraft(draft, store: store, assessment: assessment, signature: before)
+                } else {
+                    self.courseNotice = "Photo de secours conservée dans le carnet de destination précédent."
+                }
+                self.activePhotoID = nil; self.pendingShotSignature = nil; self.isCapturing = false
+            }
+            return
+        }
         activePhotoID = nil
         // Le résultat est remis avant le signal de fin, pour que Terminer
         // ne ferme pas une session dont la dernière photo n'est pas encore remise.
+        if pendingAutomatic && data == nil { courseNotice = "Capture impossible · nouvelle tentative si la diapo reste visible." }
         if let data {
             if let signature = pendingShotSignature {
                 shotSignature = signature
@@ -402,5 +531,71 @@ final class CameraService: NSObject, ObservableObject {
         }
         pendingShotSignature = nil
         isCapturing = false
+    }
+
+    private func acceptCourseDraft(_ raw: CourseCaptureDraft, store: CourseDraftStore,
+                                   assessment: CoursePhotoAssessment?, signature: [UInt8]?) {
+        var draft = raw
+        // Un contour ambigu reste entier pour ne pas couper de texte. Le récepteur
+        // reçoit le cadre choisi en post-traitement avec l'original inchangé.
+        draft.chosen = assessment?.quad ?? .full
+        draft.warning = assessment?.metrics.warning ?? (assessment == nil ? "Qualité non vérifiée : cliché de secours." : nil)
+        do { try store.save(draft) } catch {
+            courseNotice = "Qualité non enregistrée : original de secours conservé."
+            if !flushCourseDraft() { return }
+            _ = onCourseDraft?(raw, store)
+            return
+        }
+        if let current = courseDraft {
+            let same = assessment.flatMap { next in current.assessment.map { next.same(as: $0) } } == true
+            // Un contour ou masque non mesuré ne prouve pas une identité :
+            // conserver le nouveau contenu plutôt que l'éliminer silencieusement.
+            if same {
+                courseAttempts += 1
+                if let assessment, let old = current.assessment, let oldMask = old.mask, let newMask = assessment.mask,
+                   assessment.metrics.improves(old.metrics), same,
+                   CoursePhotoIdentity.retainsCoverage(old: oldMask, new: newMask) {
+                    // Le candidat est déjà sur disque ; garder le meilleur UUID. Si
+                    // la suppression échoue, l'ancien original reste récupérable.
+                    courseDraft = (draft, store, assessment)
+                    try? current.store.remove(current.draft.id)
+                } else if let assessment, let old = current.assessment, let oldMask = old.mask,
+                          let newMask = assessment.mask,
+                          !CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask) {
+                    // Une autre région devient visible sans amélioration globale sûre.
+                    // Attendre le meilleur cliché final avant d'envoyer ce secours.
+                    draft.warning = "Vue complémentaire : une autre portion de la diapo est visible."
+                    do {
+                        try store.save(draft)
+                        courseAlternates.append((draft.id, store, assessment))
+                    } catch { courseNotice = "Vue complémentaire conservée · vérifie la sauvegarde." }
+                } else { try? store.remove(draft.id) }
+                if let signature { shotSignature = signature }
+                if courseDraft?.assessment?.metrics.usable == true { flushCourseDraft() }
+                else { courseNotice = "Secours conservé · recherche d’une meilleure vue" }
+                return
+            }
+            // Contenu distinct ou incertain : ne pas écraser la diapo précédente.
+            if !flushCourseDraft() {
+                autoCapture = false
+                detectionPaused = true
+                courseNotice = "Deux originaux conservés · envoi à réessayer"
+                return
+            }
+        }
+        if let assessment, let lastCourseAssessment, lastCourseAssessment.metrics.usable,
+           assessment.same(as: lastCourseAssessment),
+           let oldMask = lastCourseAssessment.mask, let newMask = assessment.mask,
+           CoursePhotoIdentity.retainsCoverage(old: newMask, new: oldMask) {
+            try? store.remove(draft.id)
+            if let signature { shotSignature = signature }
+            return
+        }
+        courseDraft = (draft, store, assessment)
+        hasPendingCoursePhoto = true
+        courseAttempts = 1
+        if let signature { shotSignature = signature }
+        if assessment?.metrics.usable == true { flushCourseDraft() }
+        else { courseNotice = "Secours conservé · recherche d’une meilleure vue" }
     }
 }

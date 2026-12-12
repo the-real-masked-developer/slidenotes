@@ -31,7 +31,7 @@ final class DirectCaptureService {
     private(set) var deliveredCount = 0
     private(set) var captureError: String?
     private(set) var hasUnsavedCapture = false
-    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, id: UUID, data: Data, autoCrop: Bool)?
+    @ObservationIgnored private var unsaved: (target: DirectCaptureTarget, id: UUID, data: Data, autoCrop: Bool, chosen: Quad?, warning: String?)?
     @ObservationIgnored private var pairAnswer: Bool?
     @ObservationIgnored private var destinationAnswer: Bool?
     @ObservationIgnored private var browser: NWBrowser?
@@ -386,16 +386,17 @@ final class DirectCaptureService {
 
     /// Ne confirme la capture qu'après écriture de la file locale.
     @discardableResult
-    func enqueue(_ data: Data, autoCrop: Bool) -> Bool {
+    func enqueue(_ data: Data, autoCrop: Bool, id: UUID = UUID(), chosen: Quad? = nil,
+                 warning: String? = nil) -> Bool {
         guard unsaved == nil, let target = destination else { captureError = "Choisis un carnet de destination ou réessaie la photo en attente."; return false }
-        unsaved = (target, UUID(), data, autoCrop); hasUnsavedCapture = true
+        unsaved = (target, id, data, autoCrop, chosen, warning); hasUnsavedCapture = true
         return retryUnsavedCapture()
     }
     @discardableResult
     func retryUnsavedCapture() -> Bool {
         guard let item = unsaved else { return true }
         do {
-            let photo = try DirectCapturePhoto(id: item.id, notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data)
+            let photo = try DirectCapturePhoto(id: item.id, notebook: item.target.notebook, autoCrop: item.autoCrop, data: item.data, chosen: item.chosen, captureWarning: item.warning)
             try outbox.append(photo, to: item.target)
             unsaved = nil; hasUnsavedCapture = false; captureError = nil
             refreshCount()

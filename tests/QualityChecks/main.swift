@@ -274,6 +274,35 @@ require(cropEvidence > 0.95, "vrai contour lumineux reconnu sur quatre côtés")
 require(PhotoCropEvidence.boundary(cropHandleStart) { _ in 150 } == 0, "pas de preuve sur surface uniforme")
 require(PhotoCropEvidence.overlap(cropHandleStart, cropHandleStart) > 0.999, "recouvrement identique")
 
+// RG-146 : meilleur cliché sans sacrifier couverture, identité masquée et bandes.
+let courseGood = CoursePhotoMetrics(obscured: 0, sharpness: 40, stripes: 0, contrast: 100,
+                                    sourceWidth: 1400, hasCrop: true, hasMask: true)
+let courseBlocked = CoursePhotoMetrics(obscured: 0.2, sharpness: 80, stripes: 0, contrast: 100,
+                                       sourceWidth: 1400, hasCrop: true, hasMask: true)
+require(courseGood.usable && !courseBlocked.usable, "secours distingué du cliché exploitable")
+require(courseGood.improves(courseBlocked) && !courseBlocked.improves(courseGood), "couverture prioritaire")
+let courseCleanMask = [UInt8](repeating: 0, count: SlideChange.count)
+var courseMask = courseCleanMask, courseVisible = [UInt8](repeating: 190, count: SlideChange.count)
+var courseMasked = courseVisible
+for y in 20..<40 { for x in 20..<40 {
+    courseMask[y * SlideChange.width + x] = 1
+    courseMasked[y * SlideChange.width + x] = 20
+} }
+require(CoursePhotoIdentity.same(courseVisible, maskA: courseCleanMask, courseMasked, maskB: courseMask),
+        "silhouette exclue de la comparaison")
+for y in 5..<10 { for x in 5..<30 { courseVisible[y * SlideChange.width + x] = 20 } }
+require(!CoursePhotoIdentity.same(courseVisible, maskA: courseCleanMask, courseMasked, maskB: courseMask),
+        "nouveau contenu visible non fusionné")
+require(!CoursePhotoIdentity.same(courseVisible, maskA: [UInt8](repeating: 1, count: SlideChange.count),
+                                  courseMasked, maskB: courseMask), "couverture commune insuffisante")
+let courseBandPixels = (0..<64).flatMap { y in [UInt8](repeating: y / 8 % 2 == 0 ? 180 : 50, count: 96) }
+require(CoursePhotoMetrics.measure(courseBandPixels, width: 96, height: 64, mask: courseCleanMask,
+                                   sourceWidth: 1000, hasCrop: true).stripes >= 3, "bandes récurrentes")
+require(CoursePhotoIdentity.retainsCoverage(old: courseMask, new: courseCleanMask) &&
+        !CoursePhotoIdentity.retainsCoverage(old: courseCleanMask, new: courseMask), "aucune nouvelle zone masquée")
+require(CoursePhotoIdentity.retryDelay(attempts: 1) == 3 && CoursePhotoIdentity.retryDelay(attempts: 4) == nil,
+        "reprises temporisées et bornées")
+
 // Couverture : étiquette choisie, « Auto », anciens fichiers, couleur du texte.
 require(CoverLayout.label(style: "classic", chosen: nil) == "card", "Auto : carte pour le style Classique (comme avant)")
 require(CoverLayout.label(style: "minimal", chosen: nil) == "none", "Auto : pas d'étiquette pour le style Minimal (comme avant)")

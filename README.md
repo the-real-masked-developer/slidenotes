@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — RG-146 (candidat) : capture de secours, recherche d'une meilleure vue, contrôle heuristique du cliché et rognage post-photo ; les prises incertaines sont conservées et signalées. Le meilleur secours peut être envoyé à la diapo suivante ou à la fin du cours ; une vue complémentaire peut être conservée si elle révèle une autre portion de texte. Les avertissements restent accessibles dans Texte de la diapo. Validation sur appareil nécessaire.
+
 - 12/12/2026 — RG-145 (candidat) : poignées sur les quatre côtés, redétection Auto depuis l'original avec classement des contours, confirmation du rendu avant fermeture. À vérifier sur iPhone/iPad.
 
 - 12/12/2026 — RG-144 (candidat) : verrouillage de cible du cours, correction de perspective pour la comparaison, réglage anti-bandes Auto/50/60 Hz ; à vérifier sur appareil. Le mode Auto est une estimation, pas une mesure de fréquence.

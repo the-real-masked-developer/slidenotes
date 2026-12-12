@@ -41,16 +41,21 @@ struct DirectCapturePhoto: Codable, Sendable {
     let autoCrop: Bool
     let data: Data
     let digest: Data
+    let chosen: Quad?
+    let captureWarning: String?
 
-    init(id: UUID = UUID(), notebook: UUID, autoCrop: Bool, data: Data) throws {
+    init(id: UUID = UUID(), notebook: UUID, autoCrop: Bool, data: Data,
+         chosen: Quad? = nil, captureWarning: String? = nil) throws {
         guard !data.isEmpty, data.count <= Self.maximumBytes else { throw DirectCaptureError.invalid }
         self.id = id; self.notebook = notebook; self.autoCrop = autoCrop
         self.data = data; digest = ShareCrypto.sha256(data)
+        self.chosen = chosen; self.captureWarning = captureWarning
     }
 
     func valid(for notebook: UUID) -> Bool {
         self.notebook == notebook && !data.isEmpty && data.count <= Self.maximumBytes &&
-        ShareCrypto.same(digest, ShareCrypto.sha256(data))
+        ShareCrypto.same(digest, ShareCrypto.sha256(data)) &&
+        (chosen.map { CropHandleGeometry.valid($0.points) } ?? true) && (captureWarning?.count ?? 0) <= 500
     }
 }
 

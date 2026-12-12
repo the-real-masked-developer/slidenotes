@@ -6,6 +6,34 @@ final class DirectCaptureTests: XCTestCase {
     private func target(_ device: UUID = UUID(), _ notebook: UUID = UUID()) -> DirectCaptureTarget {
         .init(device: device, notebook: notebook, title: "Cours")
     }
+    func testRG146CourseDraftPersistsOriginalAndCropMetadata() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = CourseDraftStore(folder: root.appendingPathComponent("a"))
+        let b = CourseDraftStore(folder: root.appendingPathComponent("b"))
+        var draft = CourseCaptureDraft(data: Data([1, 2, 3]), autoCrop: true)
+        try a.save(draft)
+        XCTAssertEqual(try a.pendingIDs(), [draft.id])
+        XCTAssertTrue(try b.pendingIDs().isEmpty)
+        draft.chosen = .full
+        draft.warning = "Secours"
+        try a.save(draft)
+        let reopened = try a.read(draft.id)
+        XCTAssertEqual(reopened.data, draft.data)
+        XCTAssertEqual(reopened.chosen, .full)
+        XCTAssertEqual(reopened.warning, "Secours")
+        let packet = try DirectCapturePhoto(id: reopened.id, notebook: UUID(), autoCrop: true,
+                                            data: reopened.data, chosen: reopened.chosen,
+                                            captureWarning: reopened.warning)
+        let decoded = try PropertyListDecoder().decode(DirectCapturePhoto.self,
+                         from: PropertyListEncoder().encode(packet))
+        XCTAssertEqual(decoded.id, draft.id)
+        XCTAssertEqual(decoded.chosen, .full)
+        XCTAssertTrue(decoded.valid(for: packet.notebook))
+        try a.remove(draft.id)
+        XCTAssertTrue(try a.pendingIDs().isEmpty)
+    }
+
     func testDirectCaptureOutboxPersistsOrderAndDestination() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

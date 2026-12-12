@@ -509,6 +509,8 @@ struct LectureCameraView: View {
     @State private var suspendedCamera = false
     @StateObject private var camera = CameraService()
     @State private var captured = 0
+    @State private var deliveringDrafts: Set<UUID> = []
+    @State private var draftError: String?
     @State private var gallery: [CaptureGalleryItem] = []
     @State private var showingGallery = false
     @State private var finishing = false
@@ -546,8 +548,8 @@ struct LectureCameraView: View {
                 }
                 .foregroundStyle(.white)
                 if let direct {
-                    DirectCaptureCameraStatus(service: direct, canSwitch: !camera.isCapturing && !finishing) { id in
-                        guard !camera.isCapturing, !finishing, !direct.hasUnsavedCapture,
+                    DirectCaptureCameraStatus(service: direct, canSwitch: !camera.isCapturing && !finishing && !camera.hasPendingCoursePhoto) { id in
+                        guard !camera.isCapturing, !finishing, !camera.hasPendingCoursePhoto, !direct.hasUnsavedCapture,
                               direct.pendingCount == 0 || direct.destination?.device == id else { return }
                         if direct.destination?.device != id {
                             camera.autoCapture = false
@@ -586,6 +588,10 @@ struct LectureCameraView: View {
                      : paused ? "Reprends quand le cours recommence."
                      : (camera.livePoints == nil ? "Vise l'écran du prof" : "Diapo suivie : chaque nouvelle diapo est prise toute seule"))
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                if let notice = draftError ?? camera.courseNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle").font(.caption)
+                        .foregroundStyle(.yellow).multilineTextAlignment(.center)
+                }
                 ZStack {
                     HStack {
                         if direct == nil {
@@ -622,6 +628,9 @@ struct LectureCameraView: View {
                             Image(systemName: "moon.fill").font(.title)
                             Text("Écran assombri pour la batterie\n\(captured) diapo\(captured > 1 ? "s" : "") · touche pour rallumer")
                                 .multilineTextAlignment(.center).font(.footnote)
+                            if let notice = camera.courseNotice {
+                                Text(notice).font(.caption2).multilineTextAlignment(.center).padding(.horizontal, 18)
+                            }
                         }
                         .foregroundStyle(.white.opacity(0.6))
                     }
@@ -634,7 +643,7 @@ struct LectureCameraView: View {
         .simultaneousGesture(TapGesture().onEnded { lastTouch = Date() })
         .onReceive(dimTimer) { _ in
             // Une erreur de stockage doit rester lisible, jamais masquée par la veille.
-            if direct?.hasUnsavedCapture == true { if dimmed { wake() }; return }
+            if direct?.hasUnsavedCapture == true || draftError != nil { if dimmed { wake() }; return }
             // Mode continu, 20 s sans toucher : écran très sombre (la caméra continue).
             if !manual, !dimmed, Date().timeIntervalSince(lastTouch) > 20 {
                 withAnimation { dimmed = true }
@@ -646,6 +655,9 @@ struct LectureCameraView: View {
             UIApplication.shared.isIdleTimerDisabled = true      // l'appareil ne se verrouille pas pendant le cours
             camera.continuous = true                   // analyses espacées (batterie), anti-doublon en mode continu
             camera.courseFrequency = antiFlickerHz
+            camera.courseAutoCrop = autoCrop
+            camera.onCourseDraft = { draft, journal in deliverDraft(draft, journal: journal) }
+            configureDraftJournal()
             applyMode()
             camera.onPhoto = { data in
                 if let direct {
@@ -686,8 +698,14 @@ struct LectureCameraView: View {
             }, live: true)
         }
         .onChange(of: antiFlickerHz) { _, value in camera.courseFrequency = value }
+        .onChange(of: autoCrop) { _, value in camera.courseAutoCrop = value }
+        .onChange(of: direct?.destination) { _, _ in configureDraftJournal() }
         .onChange(of: camera.isCapturing) { _, capturing in
-            if finishing && !capturing && !gallery.contains(where: { $0.pending }) {
+            if finishing && !capturing {
+                if !camera.flushCourseDraft() { finishing = false; return }
+            }
+            if !finishing && !capturing && !camera.hasCourseDraft && draftError == nil { configureDraftJournal() }
+            if finishing && !capturing && !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty {
                 if direct?.hasUnsavedCapture == true { finishing = false; confirmAbandon = true }
                 else { closeCamera() }
             }
@@ -699,7 +717,11 @@ struct LectureCameraView: View {
             }
         } message: { Text("Les autres photos sont conservées. Cette dernière photo n'a pas pu être enregistrée sur l'iPhone.") }
         .onChange(of: gallery.filter { $0.pending }.count) { _, count in
-            if finishing && count == 0 && !camera.isCapturing { closeCamera() }
+            if finishing && count == 0 && !camera.isCapturing && deliveringDrafts.isEmpty { closeCamera() }
+        }
+        .onChange(of: deliveringDrafts.count) { _, count in
+            if finishing && count == 0 && !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
+            else if count == 0 && draftError == nil && !camera.hasCourseDraft && !camera.isCapturing { configureDraftJournal() }
         }
         .onChange(of: direct?.offeredDestination) { _, offered in
             if offered != nil {
@@ -713,6 +735,8 @@ struct LectureCameraView: View {
         .onChange(of: direct?.hasUnsavedCapture) { _, unsaved in
             if unsaved == false && direct != nil && !finishing {
                 paused = false
+                _ = camera.flushCourseDraft()
+                configureDraftJournal()
                 applyMode()
             }
         }
@@ -724,6 +748,7 @@ struct LectureCameraView: View {
             } else if phase == .active && suspendedCamera && !finishing {
                 suspendedCamera = false
                 lastTouch = Date()
+                configureDraftJournal()
                 camera.start()
                 camera.detectionPaused = paused || showingGallery || direct?.hasUnsavedCapture == true || direct?.offeredDestination != nil
                 camera.autoCapture = !manual && !camera.detectionPaused
@@ -732,11 +757,69 @@ struct LectureCameraView: View {
         .onDisappear {
             camera.autoCapture = false
             camera.detectionPaused = true
-            camera.onPhoto = nil
             camera.stop()
+            camera.onCourseDraft = nil
+            camera.onPhoto = nil
             UIApplication.shared.isIdleTimerDisabled = false
             UIScreen.main.brightness = savedBrightness
         }
+    }
+
+    private var currentDraftJournal: CourseDraftStore? {
+        if let direct { return direct.destination.map { CourseDraftStore.remote($0) } }
+        return model.map { CourseDraftStore.local($0.docID) }
+    }
+
+    private func configureDraftJournal() {
+        let journal = currentDraftJournal
+        if camera.courseDraftStore != journal {
+            camera.configureCourseStore(journal)
+        }
+        guard let journal, !camera.hasCourseDraft, !camera.isCapturing else { return }
+        if direct == nil && !deliveringDrafts.isEmpty { return }
+        do {
+            for id in try journal.pendingIDs() where !deliveringDrafts.contains(id) {
+                if !deliverDraft(try journal.read(id), journal: journal) { break }
+                if direct == nil { break } // reprise locale séquentielle
+            }
+        } catch { draftError = "Photo de secours à récupérer : " + error.localizedDescription }
+    }
+
+    @discardableResult
+    private func deliverDraft(_ draft: CourseCaptureDraft, journal: CourseDraftStore) -> Bool {
+        guard journal == currentDraftJournal else { return false }
+        if deliveringDrafts.contains(draft.id) { return true }
+        if let direct {
+            guard !direct.hasUnsavedCapture else { return false }
+            guard direct.enqueue(draft.data, autoCrop: draft.autoCrop, id: draft.id,
+                                 chosen: draft.chosen, warning: draft.warning) else {
+                paused = true; camera.autoCapture = false; camera.detectionPaused = true
+                return false
+            }
+            do { try journal.remove(draft.id); draftError = nil }
+            catch { draftError = "Original de secours encore conservé : " + error.localizedDescription }
+            captured += 1
+            return true
+        }
+        guard let model else { return false }
+        deliveringDrafts.insert(draft.id)
+        model.addLectureSlide(draft.data, autoCrop: draft.autoCrop, captureID: draft.id,
+                              chosen: draft.chosen, warning: draft.warning) { id in
+            Task { @MainActor in
+                defer { deliveringDrafts.remove(draft.id) }
+                guard id == draft.id, await model.saveNowOffMain() else {
+                    draftError = "Photo de secours conservée · enregistrement à réessayer"
+                    finishing = false; paused = true; camera.autoCapture = false; camera.detectionPaused = true
+                    return
+                }
+                do { try journal.remove(draft.id); draftError = nil; captured += 1 }
+                catch { draftError = "Original de secours encore conservé : " + error.localizedDescription }
+                if var item = try? CaptureGalleryItem.make(draft.data, temporary: false) {
+                    item.placedID = draft.id; gallery.append(item)
+                }
+            }
+        }
+        return true
     }
 
     private func modeButton(_ title: String, isManual: Bool) -> some View {
@@ -789,7 +872,10 @@ struct LectureCameraView: View {
         finishing = true
         camera.autoCapture = false
         camera.detectionPaused = true
-        if !camera.isCapturing && !gallery.contains(where: { $0.pending }) { closeCamera() }
+        if !camera.isCapturing {
+            if !camera.flushCourseDraft() { finishing = false; return }
+            if !gallery.contains(where: { $0.pending }) && deliveringDrafts.isEmpty { closeCamera() }
+        }
     }
 
     private func closeCamera() {
@@ -810,6 +896,10 @@ struct LectureCameraView: View {
     private func togglePause() {
         guard !finishing, direct?.hasUnsavedCapture != true else { return }
         paused.toggle()
+        if !paused {
+            guard camera.flushCourseDraft() else { paused = true; return }
+            configureDraftJournal()
+        }
         camera.autoCapture = !paused
         camera.detectionPaused = paused
         lastTouch = Date()

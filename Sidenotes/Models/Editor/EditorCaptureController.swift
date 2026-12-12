@@ -41,10 +41,10 @@ final class EditorCaptureController {
     /// Décodage, détection et rognage hors thread principal ; un seul pipeline
     /// partagé par les captures libres, le cours et les demandes distantes.
     static func prepare(data: Data, chosen: Quad? = nil, autoCrop: Bool = true,
-                        enhance: Bool) async -> (Quad, UIImage)? {
+                        enhance: Bool, thorough: Bool = false) async -> (Quad, UIImage)? {
         await Task.detached(priority: .userInitiated) { () -> (Quad, UIImage)? in
             guard let cg = ImageProcessor.uprightImage(from: data) else { return nil }
-            let quad = chosen ?? (autoCrop ? (QuadDetector.detect(in: cg) ?? .full) : .full)
+            let quad = chosen ?? (autoCrop ? (QuadDetector.detect(in: cg, thorough: thorough) ?? .full) : .full)
             guard let crop = ImageProcessor.crop(cg, quad: quad, enhance: enhance) else { return nil }
             return (quad, crop)
         }.value

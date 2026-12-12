@@ -107,8 +107,9 @@ extension NotebookEditorModel {
     @discardableResult
     func placeInSlot(_ reserved: (page: UUID, slot: Int), data: Data, cropped: UIImage, quad: Quad, enhance: Bool,
                              afterPlaced: (() -> Void)? = nil, onInserted: ((UUID?) -> Void)? = nil,
-                             directPhoto: DirectCapturePhoto? = nil) async -> Bool {
-        let id = directPhoto?.id ?? UUID()
+                             directPhoto: DirectCapturePhoto? = nil, captureID: UUID? = nil,
+                              captureWarning: String? = nil) async -> Bool {
+        let id = directPhoto?.id ?? captureID ?? UUID()
         do {
             guard let template = slide(reserved.page)?.lecture,
                   template.frames.slots.indices.contains(reserved.slot),
@@ -132,6 +133,8 @@ extension NotebookEditorModel {
         }
         let aspect = max(cropped.size.width / max(cropped.size.height, 1), 0.25)
         var photo = SlidePhoto(id: id, origin: .zero, width: 100, aspect: aspect, quad: quad, detectedQuad: quad, enhance: enhance)
+        photo.captureWarning = directPhoto?.captureWarning ?? captureWarning
+        if let warning = photo.captureWarning { toast = warning }
         fitPhoto(&photo, slot: reserved.slot, page: reserved.page)
         releaseSlot(reserved.slot, on: reserved.page)
         pagePhotos[reserved.page, default: []].append(photo)
@@ -205,7 +208,8 @@ extension NotebookEditorModel {
         }.value
         guard bounded else { toast = "Photo distante illisible ou trop grande"; return false }
         let enhance = SettingsKeys.enhanceByDefault
-        guard let result = await EditorCaptureController.prepare(data: photo.data, autoCrop: photo.autoCrop, enhance: enhance),
+        guard let result = await EditorCaptureController.prepare(data: photo.data, chosen: photo.autoCrop ? photo.chosen : .full,
+                                                                  autoCrop: photo.autoCrop, enhance: enhance, thorough: true),
               await waitForDirectCaptureIdle(), let reserved = reserveLectureSlot() else { return false }
         return await placeInSlot(reserved, data: photo.data, cropped: result.1, quad: result.0,
                                  enhance: enhance, directPhoto: photo)

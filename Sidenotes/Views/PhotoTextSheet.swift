@@ -13,6 +13,12 @@ struct PhotoTextSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if let warning = photo?.captureWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                }
                 TextEditor(text: $text)
                     .font(.system(size: 16))
                     .padding(.horizontal, 12)

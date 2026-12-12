@@ -298,7 +298,7 @@ extension CameraCapturePipeline: AVCaptureVideoDataOutputSampleBufferDelegate {
         // évite le scintillement des contours ; aucun résultat ancien si elle disparaît.
         var signature: [UInt8]?
         if state.continuous, let quad = state.quad,
-           candidates.contains(where: { CourseTargetGeometry.matches($0.points, anchor: quad.points) }) {
+           (candidates.isEmpty || candidates.contains(where: { CourseTargetGeometry.matches($0.points, anchor: quad.points) })) {
             signature = Self.signature(buffer, quad: quad)
         }
         let observedSignature = signature
