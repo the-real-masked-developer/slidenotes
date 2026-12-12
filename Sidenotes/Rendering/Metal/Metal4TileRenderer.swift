@@ -91,7 +91,7 @@ final class Metal4TileRenderer {
     /// sans base). Les entrées ne sont jamais modifiées en place.
     /// Retourne les tuiles publiées ; aucune boucle de retry ou minuterie.
     @discardableResult
-    func renderPending(maxTiles: Int = 4,
+    func renderPending(maxTiles: Int = 4, priority: Set<RenderTileAddress> = [],
                        makeUpdate: (RenderTileAddress, UInt64, UInt64?) throws -> Update) async throws -> Set<RenderTileAddress> {
         guard demand.active, demand.hasWork else { return [] }
         // Admission avant les rasterisations/allocation, pas uniquement
@@ -100,7 +100,7 @@ final class Metal4TileRenderer {
         defer { RenderEnergyScheduler.shared.release(permit) }
         try Task.checkCancellation()
         guard demand.active else { throw Failure.inactive }
-        guard let batch = demand.begin(maxTiles: min(maxTiles, 8)) else { return [] }
+        guard let batch = demand.begin(maxTiles: min(maxTiles, 8), priority: priority) else { return [] }
         var proposed: [RenderTileAddress: Entry] = [:]
         var operations: [Metal4FactorBackend.Operation] = []
         var retained: [Resource] = []

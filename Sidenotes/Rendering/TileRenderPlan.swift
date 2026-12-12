@@ -116,10 +116,11 @@ struct RenderDemand: Sendable {
 
     func isDirty(_ key: RenderTileAddress) -> Bool { pending[key] != nil }
 
-    mutating func begin(maxTiles: Int) -> Batch? {
+    mutating func begin(maxTiles: Int, priority: Set<RenderTileAddress> = []) -> Batch? {
         guard hasWork, maxTiles > 0 else { return nil }
         // Limite bornée et ordre stable pour faciliter la reproduction.
         let keys = pending.keys.filter { visible.contains($0) }.sorted {
+            if priority.contains($0) != priority.contains($1) { return priority.contains($0) }
             if $0.page != $1.page { return $0.page.uuidString < $1.page.uuidString }
             if $0.scene != $1.scene { return $0.scene.uuidString < $1.scene.uuidString }
             if $0.tile.y != $1.tile.y { return $0.tile.y < $1.tile.y }
@@ -174,5 +175,23 @@ struct MarkerTileIndex: Sendable {
         }
         count += bounds.count
         return changed
+    }
+}
+
+/// Priorité viewport déterministe : visible, marge, reste de la page.
+/// Aucun tile n'est supprimé de la demande à cause de cette priorité.
+enum RenderViewportPriority {
+    static func rank(_ rect: CGRect, viewport: CGRect) -> Int {
+        guard !viewport.isNull, !viewport.isEmpty else { return 2 }
+        if rect.intersects(viewport) { return 0 }
+        if rect.intersects(viewport.insetBy(dx: -viewport.width/2, dy: -viewport.height/2)) { return 1 }
+        return 2
+    }
+    static func ordered(_ keys: Set<RenderTile>, viewport: CGRect, rect: (RenderTile) -> CGRect?) -> [RenderTile] {
+        keys.sorted { a,b in
+            let x = rect(a).map { rank($0, viewport: viewport) } ?? 2
+            let y = rect(b).map { rank($0, viewport: viewport) } ?? 2
+            return x == y ? (a.y,a.x) < (b.y,b.x) : x < y
+        }
     }
 }

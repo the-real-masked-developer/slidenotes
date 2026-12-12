@@ -90,6 +90,7 @@ final class MetalInkTileCache {
     /// sous le permis GPU. Les anciens résultats gardent leur lease.
     @discardableResult
     func update(scene requestedScene: UUID, identities next: [RenderTile: [UUID]],
+                priority: [RenderTile] = [],
                 load: @MainActor (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
         guard !busy else { throw Failure.busy }
         guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
@@ -105,6 +106,8 @@ final class MetalInkTileCache {
                 reusedTiles += 1
             } else { work.append(change) }
         }
+        let ranks = Dictionary(uniqueKeysWithValues: priority.enumerated().map { ($0.element,$0.offset) })
+        work.sort { (ranks[$0.tile] ?? Int.max) < (ranks[$1.tile] ?? Int.max) }
         if work.isEmpty {
             scene = requestedScene
             identities = next

@@ -31,55 +31,40 @@ struct MetalMarkerOverlay: View {
             let hasActive = !source.active.isEmpty
             let snapshot = cache.snapshot
             ZStack(alignment: .topLeading) {
-                if let snapshot, eligible {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        ForEach(snapshot.tiles, id: \.key) { tile in
-                            let r = tile.rect
-                            // Les tuiles non touchées ne changent pas de clé
-                            // quand la gomme progresse dans une autre région.
-                            let tileMask: CGPath? = erasure.flatMap { path in
-                                path.boundingBoxOfPath.insetBy(dx: -2 / snapshot.scene.scale,
-                                                               dy: -2 / snapshot.scene.scale).intersects(r) ? path : nil
-                            }
-                            let request = MetalPlaneRequest(kind: dark ? .screen : .multiply,
-                                size: r.size, scale: snapshot.scene.scale, inputs: [.tile(tile)],
-                                erasure: tileMask, origin: r.origin, interactive: tileMask != nil)
-                            MetalPlanePresentation(request: request,
-                                visible: source.markerViewport.intersects(r),
-                                allowsNewWork: showTiles && (source.markerWorkAllowed || erasure != nil)) {
-                                if showTiles {
-                                    if let image = cache.image(for: tile, scale: snapshot.scene.scale) {
-                                        ErasableInkLayer(erasure: tileMask.map {
-                                            var transform = CGAffineTransform(translationX: -r.minX, y: -r.minY)
-                                            return $0.copy(using: &transform) ?? $0
-                                        }) {
-                                            Image(uiImage: image.image).resizable()
-                                        }
-                                    } else {
-                                        // Un format CGImage refusé ne peut faire disparaître
-                                        // les marques. Le Canvas natif est rogné à la tuile.
-                                        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: tileMask, applyFinalBlend: false)
-                                            .frame(width: geometry.size.width, height: geometry.size.height)
-                                            .offset(x: -r.minX, y: -r.minY)
-                                            .frame(width: r.width, height: r.height, alignment: .topLeading)
-                                            .clipped()
-                                    }
-                                }
-                            }
-                            .frame(width: r.width, height: r.height)
-                            .position(x: r.midX, y: r.midY)
+                if let snapshot, showTiles {
+                    let bounds = snapshot.tiles.reduce(CGRect.null) { $0.union($1.rect) }
+                    let w = ceil(bounds.width * snapshot.scene.scale)
+                    let h = ceil(bounds.height * snapshot.scene.scale)
+                    let request: MetalPlaneRequest? = if !bounds.isNull && !bounds.isEmpty &&
+                        w <= 4096 && h <= 4096 && w * h <= 8_000_000 {
+                        MetalPlaneRequest(kind: dark ? .screen : .multiply,
+                            size: bounds.size, scale: snapshot.scene.scale,
+                            inputs: snapshot.tiles.map { .tile($0) },
+                            erasure: erasure, origin: bounds.origin, interactive: erasure != nil)
+                    } else { nil }
+
+                    // Un seul facteur commis recadré, pas un drawable par
+                    // tuile. Le facteur actif est fusionné séparément avec
+                    // la même opération associative sur le vrai fond.
+                    if let request {
+                        MetalPlanePresentation(request: request,
+                            visible: true, allowsNewWork: source.markerWorkAllowed || erasure != nil) {
+                            factorFallback(snapshot, geometry: geometry.size, bounds: bounds, erasure: erasure)
                         }
-                        if showTiles && hasActive {
-                            // Le facteur vivant est fusionné une fois avec
-                            // le facteur commis ; ne pas redessiner les marques anciennes.
-                            PageMarkerOverlay(paints: [], dark: dark, erasure: erasure,
-                                              activePaints: source.active)
-                        }
+                        .frame(width: bounds.width, height: bounds.height)
+                        .position(x: bounds.midX, y: bounds.midY)
+                        .blendMode(dark ? .screen : .multiply)
+                    } else {
+                        // Au-delà du budget drawable : surfaces partagées
+                        // existantes, aucun nouveau CAMetalLayer par tuile.
+                        factorFallback(snapshot, geometry: geometry.size,
+                                       bounds: CGRect(origin: .zero,size: geometry.size), erasure: erasure)
+                            .blendMode(dark ? .screen : .multiply)
                     }
-                    .compositingGroup()
-                    .opacity(showTiles ? 1 : 0)
-                    .blendMode(dark ? .screen : .multiply)
+                    if hasActive {
+                        PageMarkerOverlay(paints: [], dark: dark, erasure: erasure,
+                                          activePaints: source.active)
+                    }
                 }
                 // Pendant le geste ou une reconstruction, la composition
                 // native exacte (y compris les bords du masque) fait foi.
@@ -92,12 +77,25 @@ struct MetalMarkerOverlay: View {
                     cache.tileBatch = energy.profile.tileBatch
                     cache.coverageLimit = min(24 * 1024 * 1024, energy.profile.surfaceBytes / 2)
                     cache.schedule(scene: next.scene, paints: source.paints, appendedFrom: source.appendedFrom,
-                                   eligible: next.eligible, allowsWork: next.allowsWork)
+                                   eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
                 }
                 .onChange(of: energy.pressureEpoch) { _, _ in cache.suspend() }
                 .onDisappear { cache.suspend() }
         }
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func factorFallback(_ snapshot: MarkerMetalPageCache.Snapshot,
+                                geometry: CGSize, bounds: CGRect, erasure: CGPath?) -> some View {
+        let images = snapshot.tiles.compactMap { cache.image(for: $0, scale: snapshot.scene.scale) }
+        PageMarkerOverlay(paints: source.paints, dark: dark, erasure: erasure,
+                          committedTiles: images.count == snapshot.tiles.count ? images : nil,
+                          applyFinalBlend: false)
+            .frame(width: geometry.width, height: geometry.height, alignment: .topLeading)
+            .offset(x: -bounds.minX, y: -bounds.minY)
+            .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
+            .clipped()
     }
 }
 

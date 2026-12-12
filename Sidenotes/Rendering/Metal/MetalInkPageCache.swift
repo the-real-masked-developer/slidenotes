@@ -26,6 +26,7 @@ final class MetalInkPageCache {
         let drawing: PKDrawing
         let serial: UUID
         let transfers: MetalCommittedStrokeStore
+        let viewport: CGRect
     }
     private(set) var snapshot: Snapshot?
     private(set) var failedScene: Scene?
@@ -39,7 +40,7 @@ final class MetalInkPageCache {
     @ObservationIgnored private var worker: Task<Void, Never>?
 
     func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
-                  eligible: Bool, allowsWork: Bool) {
+                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
         if snapshot?.scene == scene || failedScene == scene { return }
         if !allowsWork {
@@ -49,7 +50,7 @@ final class MetalInkPageCache {
         serial = UUID()
         failedScene = nil
         worker?.cancel()
-        pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers)
+        pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers, viewport: viewport)
         start()
     }
 
@@ -150,7 +151,8 @@ final class MetalInkPageCache {
         // lors d'une mutation non additive. Aucun raster des tuiles intactes.
         // Les traits transférés restent R8 ; PencilKit est le repli de
         // fidélité uniquement pour les sources non transférées.
-        let result = try await target.update(scene: identity, identities: nextIDs) { key, first in
+        let order = RenderViewportPriority.ordered(Set(nextIDs.keys), viewport: request.viewport) { index.rect(for: $0) }
+        let result = try await target.update(scene: identity, identities: nextIDs, priority: order) { key, first in
             guard self.serial == request.serial, let members = index.members[key], first < members.count else {
                 throw MetalInkTileCache.Failure.obsolete
             }
@@ -262,7 +264,7 @@ struct MetalCachedInkPlane<Fallback: View>: View {
                 source.clearMetalStrokeTransfers()
             }
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
-                           eligible: next.eligible, allowsWork: next.allowsWork)
+                           eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
         }
         .onChange(of: cache.failedScene) { _, failed in
             if failed == scene { source.invalidateMetalInk() }

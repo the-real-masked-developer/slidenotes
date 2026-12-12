@@ -31,6 +31,7 @@ final class MarkerMetalPageCache {
         let paints: [PageMarkerSource.Paint]
         let appendedFrom: (revision: UInt64, index: Int)?
         let serial: UInt64
+        let viewport: CGRect
     }
     private enum Failure: Error { case unavailable, invalidGeometry, budget, incomplete, obsolete }
 
@@ -78,7 +79,7 @@ final class MarkerMetalPageCache {
     /// validée tant que sa révision est exacte.
     func schedule(scene: MarkerMetalScene, paints: [PageMarkerSource.Paint],
                   appendedFrom: (revision: UInt64, index: Int)?,
-                  eligible: Bool, allowsWork: Bool) {
+                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
         guard eligible, !paints.isEmpty else { suspend(); return }
         guard allowsWork else {
             if pending != nil || worker != nil {
@@ -93,7 +94,7 @@ final class MarkerMetalPageCache {
         // Seule la révision exacte est affichable.
         worker?.cancel()
         serial &+= 1
-        pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial)
+        pending = Request(scene: scene, paints: paints, appendedFrom: appendedFrom, serial: serial, viewport: viewport)
         startIfNeeded()
     }
 
@@ -193,7 +194,11 @@ final class MarkerMetalPageCache {
         while target.hasWork {
             guard request.serial == serial, remaining > 0 else { throw Failure.obsolete }
             remaining -= 1
-            let accepted = try await target.renderPending(maxTiles: tileBatch) { key, _, oldVersion in
+            let visible = Set(occupied.filter { tile in
+                guard let r = grid.rect(for: tile) else { return false }
+                return CGRect(x:r.minX/scene.scale,y:r.minY/scene.scale,width:r.width/scene.scale,height:r.height/scene.scale).intersects(request.viewport)
+            }.map(address))
+            let accepted = try await target.renderPending(maxTiles: tileBatch, priority: visible) { key, _, oldVersion in
                 guard let pixels = grid.rect(for: key.tile), let members = next.byTile[key.tile] else {
                     throw Failure.invalidGeometry
                 }
