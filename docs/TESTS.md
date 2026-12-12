@@ -1070,3 +1070,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - RTI-07 demande stricte : RenderingChecks `requestedKeys` (tangence, région vide, demande intégrale explicite). Sur iPad : défilement dans la marge puis sortie, zone sans traits, retour à une tuile commune, zoom hors budget, annulation d'append pendant GPU, page dense/miniature complète. Vérifier aucune disparition/double application de facteur et pas de calcul distant systématique.
 
 - Chantier A : tests RenderingChecks index 80 tuiles et refus atomique du budget de références ; contrôler sur iPad région progressant pendant pan, sortie et retour d'un viewport hors budget, ancien facteur régional après append, et sélection mixte déplacée/tournée avec PNG identique.
+
+- RTI-06 `testRTI06MarkerInteractionAdmission` : statut du contact et suspension maintenance. Sur iPad : surligneur sur page unifiée, début sans double alpha, maintien du fond, levée/annulation, changement de révision/couleur/zoom, pression et stylo après marqueur, forme sortant du crop. Contrôler identité de la clé, aucune nouvelle préparation du fond pendant contact, absence de pixels fantômes.

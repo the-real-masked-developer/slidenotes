@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — Metal expérimental : conservation du fond déjà affiché pendant le surlignage et retrait des anciens aperçus de forme hors écran.
+
 - 12/12/2026 — Metal expérimental : index des pages denses dissocié des textures visibles, sécurité des régions et suppression d'une copie graphique inutile dans l'aperçu de sélection.
 
 - 12/12/2026 — Metal expérimental : calcul des tuiles limité à la région visible et sa marge, sans reconstruire systématiquement le reste de la page.

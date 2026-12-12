@@ -444,7 +444,7 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         movementPoint = first.point
         pressureEstimate = first.pressure
         dest.preview.drawing = PKDrawing()
-        dest.markerSource.setLiveGestureActive(true)
+        dest.markerSource.setLiveGestureActive(true, marker: c.nib == .marker)
         beginMetalPreview(c, target: dest)
         startFrameLink()
         append(first)

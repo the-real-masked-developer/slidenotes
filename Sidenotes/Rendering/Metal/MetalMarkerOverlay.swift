@@ -57,10 +57,15 @@ struct MetalMarkerOverlay: View {
                 erasure == nil && eligible
             let writingRevision = source.writingRevision
             let hasInk = !source.committedWriting.strokes.isEmpty
-            // Garder le cache statique au travers des gestes, mais ne
-            // jamais présenter une page figée pendant une interaction.
-            let staticAllowed = eligible && source.markerWorkAllowed && erasure == nil &&
-                !hasActive && !source.metalAppendPending && source.liveMetalMarker == nil &&
+            // Un surligneur agit au-dessus de tous les plans. Conserver
+            // le drawable opaque déjà confirmé, puis fusionner uniquement
+            // sa nouvelle couverture. Ne jamais le reconstruire au contact.
+            // Le stylo opaque, sous les objets et marqueurs, reste séparé.
+            let retainedMarkerBase = source.liveGestureIsMarker &&
+                unifiedDisplayed != nil && source.liveMetalCombinedRevision == nil
+            let staticAllowed = eligible && (source.markerWorkAllowed || retainedMarkerBase) &&
+                erasure == nil && !source.metalAppendPending &&
+                (!hasActive && source.liveMetalMarker == nil || retainedMarkerBase) &&
                 source.liveMetalPreviews.isEmpty && source.previewRaster == nil &&
                 (solidPaper == nil || hasInk) && (hasInk || !source.paints.isEmpty)
             // Ne pas reconstruire la clé (texte/médias) à chaque point.
@@ -93,12 +98,15 @@ struct MetalMarkerOverlay: View {
             // nouveau fond ; le rendu précédent fait foi entre-temps.
             let staticDemand = (!hasInk || inkSnapshot != nil) &&
                 (source.paints.isEmpty || markerSnapshot != nil) ? proposed : nil
-            let unified: MetalPlaneRequest? = if let staticDemand {
+            let candidate: MetalPlaneRequest? = if let staticDemand {
                 staticCache.request(demand: staticDemand, ink: inkSnapshot, markers: markerSnapshot,
                     needsInk: hasInk, writingRevision: writingRevision,
                     writingScale: source.metalInkScale, markerScene: scene,
                     markerCount: source.paints.count)
             } else { nil }
+            // Toute mutation de contenu, échelle, marque ou encre rend la
+            // clé différente : retour immédiat au chemin de référence.
+            let unified = source.markerWorkAllowed || candidate?.key == unifiedDisplayed ? candidate : nil
             let isUnified = unified != nil && unifiedDisplayed == unified?.key
             ZStack(alignment: .topLeading) {
                 if unified != nil {
@@ -167,14 +175,25 @@ struct MetalMarkerOverlay: View {
                 // colorisé est fusionné une fois, après tous les objets.
                 if let request = unified {
                     MetalPlanePresentation(request: request, visible: true,
+                        allowsNewWork: source.markerWorkAllowed,
                         onDisplayed: { displayed in
-                            if displayed { unifiedDisplayed = request.key }
-                            else if unifiedDisplayed == request.key { unifiedDisplayed = nil }
+                            if displayed {
+                                unifiedDisplayed = request.key
+                                source.unifiedMarkerBaseReady = true
+                            } else if unifiedDisplayed == request.key {
+                                unifiedDisplayed = nil
+                                source.unifiedMarkerBaseReady = false
+                            }
                         }) { Color.clear }
                         .frame(width: request.size.width, height: request.size.height)
                         .position(x: request.origin.x + request.size.width/2,
                                   y: request.origin.y + request.size.height/2)
                         .blendMode(.normal)
+                }
+                // La couverture de secours du geste reste au-dessus du
+                // fond opaque, avant le double reçu de la couverture R8.
+                if unified != nil && hasActive {
+                    PageMarkerOverlay(paints: [], dark: dark, activePaints: source.active)
                 }
                 if let live = source.liveMetalMarker {
                     MetalLiveStrokeHost(view:live.view,shown:source.liveMetalMarkerReady &&
@@ -188,7 +207,7 @@ struct MetalMarkerOverlay: View {
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                 .clipped()
                 .task(id: staticDemand) {
-                    guard let staticDemand, let staticPage else { return }
+                    guard source.markerWorkAllowed, let staticDemand, let staticPage else { return }
                     await staticCache.prepare(staticDemand, source: staticPage) {
                         source.markerVisible && source.markerWorkAllowed &&
                         source.erasure == nil && source.metalInkScale == staticDemand.scale &&
@@ -209,19 +228,28 @@ struct MetalMarkerOverlay: View {
                             eligible:true,allowsWork:true,viewport:viewport,transfers:source.markerTransfersByPaint())
                     }
                 }
+                .onChange(of: unified?.key) { _, key in
+                    if key != unifiedDisplayed { source.unifiedMarkerBaseReady = false }
+                }
                 .onChange(of: eligible) { _, visible in
-                    if !visible { staticCache.suspend(); unifiedDisplayed = nil }
+                    if !visible {
+                        staticCache.suspend()
+                        unifiedDisplayed = nil
+                        source.unifiedMarkerBaseReady = false
+                    }
                 }
                 .onChange(of: energy.pressureEpoch) { _, _ in
                     cache.suspend()
                     staticCache.suspend()
                     unifiedDisplayed = nil
+                    source.unifiedMarkerBaseReady = false
                 }
                 .onDisappear {
                     if source.markerCacheStorage === cache { source.markerCacheStorage = nil }
                     cache.suspend()
                     staticCache.suspend()
                     unifiedDisplayed = nil
+                    source.unifiedMarkerBaseReady = false
                 }
         }
         .allowsHitTesting(false)

@@ -173,6 +173,7 @@ final class PageMarkerSource {
             }
         }
         if !value, changed {
+            unifiedMarkerBaseReady = false
             setNativeMetalReady(false)
             clearMetalStrokeTransfers()
             #if !targetEnvironment(simulator)
@@ -195,11 +196,18 @@ final class PageMarkerSource {
         }
     }
     @ObservationIgnored private var liveGestureActive = false
+    private(set) var liveGestureIsMarker = false
+    // Reçu de la présentation opaque déjà visible, pas une promesse
+    // de texture. Lu uniquement à l'admission d'un nouveau contact.
+    @ObservationIgnored var unifiedMarkerBaseReady = false
 
     /// Une page native ne produit plus de previewRaster. Le contact GPen T
     /// doit néanmoins suspendre le travail Metal secondaire des autres pages.
-    func setLiveGestureActive(_ value: Bool) {
-        guard experimentalMetal, liveGestureActive != value else { return }
+    func setLiveGestureActive(_ value: Bool, marker: Bool = false) {
+        guard experimentalMetal else { return }
+        let nextMarker = value && marker
+        guard liveGestureActive != value || liveGestureIsMarker != nextMarker else { return }
+        liveGestureIsMarker = nextMarker
         liveGestureActive = value
         refreshMarkerWork()
     }

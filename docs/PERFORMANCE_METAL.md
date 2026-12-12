@@ -95,3 +95,5 @@ RTI-06 page complexe : mesurer séparément première préparation des textures 
 - Chantier A : mesurer tuiles réellement demandées hors viewport (marge bornée), soumissions et mémoire après pan/zoom, taux de réutilisation et coût des miniatures en fallback. La demande stricte évite par construction de calculer les tuiles distantes non demandées ; aucun gain physique chiffré.
 
 - Chantier A : mesurer sélection avant/après suppression de la copie drawable, coût de l'index spatial étendu et retour d'un viewport refusé. Pas de preuve physique de gain ni de rendu intégralement GPU.
+
+- Chantier A : mesurer maintien du fond pendant surlignage, nombre de drawables et passes par contact, comparaison avec plans séparés, retrait de forme hors viewport et coût du fallback. Pas de résultat physique.

@@ -159,6 +159,26 @@ final class Metal4RenderingTests: XCTestCase {
         #endif
     }
 
+    @MainActor
+    func testRTI06MarkerInteractionAdmission() {
+        let source = PageMarkerSource(experimentalMetal:true)
+        XCTAssertFalse(source.liveGestureIsMarker)
+        source.setLiveGestureActive(true,marker:true)
+        XCTAssertTrue(source.liveGestureIsMarker)
+        XCTAssertFalse(source.markerWorkAllowed)
+        source.setLiveGestureActive(false)
+        XCTAssertFalse(source.liveGestureIsMarker)
+        XCTAssertTrue(source.markerWorkAllowed)
+        source.setLiveGestureActive(true)
+        XCTAssertFalse(source.liveGestureIsMarker)
+        XCTAssertFalse(source.markerWorkAllowed)
+        source.setLiveGestureActive(false)
+        let normal = PageMarkerSource()
+        normal.setLiveGestureActive(true,marker:true)
+        XCTAssertFalse(normal.liveGestureIsMarker)
+        XCTAssertTrue(normal.markerWorkAllowed)
+    }
+
     func testRTI06OpaqueFactorBlendAlgebra() {
         for base in [0.0,0.2,0.5,1.0] {
             for color in [0.0,0.4,1.0] {

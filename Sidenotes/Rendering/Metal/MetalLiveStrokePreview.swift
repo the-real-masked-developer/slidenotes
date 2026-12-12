@@ -184,7 +184,8 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         // N'admettre la fusion en une passe que si TOUT le facteur
         // commis tient dans le viewport. Limiter le coût par frame :
         // une page très dense conserve ses deux plans indépendants.
-        if marker, let snapshot = target.markerSource.committedMarkerSnapshot,
+        if marker, !target.markerSource.unifiedMarkerBaseReady,
+           let snapshot = target.markerSource.committedMarkerSnapshot,
            snapshot.scene.revision == target.markerSource.markerRevision,
            snapshot.scene.epoch == target.markerSource.markerEpoch,
            snapshot.paintCount == target.markerSource.paints.count,
@@ -498,7 +499,15 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         let existing = pendingSurface ?? activeSurface
         guard let crop = LiveStrokePresentationCrop.rect(for: Array(cropKeys), grid: renderer.grid,
                                                         previous: existing?.crop) else {
-            if keys.isEmpty { return }
+            if keys.isEmpty {
+                // Une forme remplacée peut sortir entièrement du crop.
+                // Ne jamais laisser l'ancien trait figé à cet emplacement.
+                if let activeSurface { view.remove(activeSurface.layer) }
+                if let pendingSurface { view.remove(pendingSurface.layer) }
+                activeSurface = nil
+                pendingSurface = nil
+                return
+            }
             throw MetalAnnotationCompositor.Failure.encoding
         }
         let target: DrawableSurface
