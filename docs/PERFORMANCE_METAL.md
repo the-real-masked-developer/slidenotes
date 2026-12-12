@@ -97,3 +97,5 @@ RTI-06 page complexe : mesurer séparément première préparation des textures 
 - Chantier A : mesurer sélection avant/après suppression de la copie drawable, coût de l'index spatial étendu et retour d'un viewport refusé. Pas de preuve physique de gain ni de rendu intégralement GPU.
 
 - Chantier A : mesurer maintien du fond pendant surlignage, nombre de drawables et passes par contact, comparaison avec plans séparés, retrait de forme hors viewport et coût du fallback. Pas de résultat physique.
+
+- Chantier A : mesurer rasterisations évitées, nombre de tuiles adoptées, soumissions, mémoire et coût de sampling partagé vs privé. Vérifier couleurs/alpha et append après adoption ; aucun résultat physique disponible.

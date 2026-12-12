@@ -1072,3 +1072,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - Chantier A : tests RenderingChecks index 80 tuiles et refus atomique du budget de références ; contrôler sur iPad région progressant pendant pan, sortie et retour d'un viewport hors budget, ancien facteur régional après append, et sélection mixte déplacée/tournée avec PNG identique.
 
 - RTI-06 `testRTI06MarkerInteractionAdmission` : statut du contact et suspension maintenance. Sur iPad : surligneur sur page unifiée, début sans double alpha, maintien du fond, levée/annulation, changement de révision/couleur/zoom, pression et stylo après marqueur, forme sortant du crop. Contrôler identité de la clé, aucune nouvelle préparation du fond pendant contact, absence de pixels fantômes.
+
+- RTI-03 `testRTI03AdoptExactRasterWithoutComposition` : même texture, zéro soumission au premier raster complet, append réellement composé ensuite. Sur appareil, ouverture de page composée, ancienne encre, masque et transfert R8, zoom non entier, undo et comparaison de pixels, économie mémoire et énergie. Test physique à exécuter.

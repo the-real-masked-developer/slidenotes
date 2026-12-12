@@ -605,6 +605,39 @@ final class Metal4RenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testRTI03AdoptExactRasterWithoutComposition() async throws {
+        #if !targetEnvironment(simulator)
+        guard #available(iOS 26.0, macCatalyst 26.0, *),
+              let compositor = MetalAnnotationCompositor.shared else { return }
+        let edge = 64
+        let budget = MarkerSurfaceBudget(limit:4*1024*1024)
+        let cache = try XCTUnwrap(MetalInkTileCache(edge:edge,budget:budget))
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,
+            width:edge,height:edge,mipmapped:false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .shaderRead
+        let texture = try XCTUnwrap(compositor.device.makeTexture(descriptor:descriptor))
+        let lease = try XCTUnwrap(budget.acquire(max(edge*edge*4,texture.allocatedSize)))
+        let bytes = [UInt8](repeating:255,count:edge*edge*4)
+        bytes.withUnsafeBytes { raw in
+            if let p = raw.baseAddress {
+                texture.replace(region:MTLRegionMake2D(0,0,edge,edge),mipmapLevel:0,withBytes:p,bytesPerRow:edge*4)
+            }
+        }
+        let resource = MetalAnnotationResources.Texture(texture:texture,owner:lease)
+        let key = RenderTile(x:0,y:0), scene = UUID(), one = UUID(), two = UUID()
+        let first = try await cache.update(scene:scene,identities:[key:[one]],adoptCompleteRaster:true) { _,_ in [resource] }
+        XCTAssertTrue(first.textures[key] === resource)
+        XCTAssertEqual(cache.adoptedTiles,1)
+        XCTAssertEqual(cache.submissions,0)
+        let second = try await cache.update(scene:scene,identities:[key:[one,two]],adoptCompleteRaster:true) { _,_ in [resource] }
+        XCTAssertFalse(second.textures[key] === resource)
+        XCTAssertEqual(cache.submissions,1)
+        XCTAssertEqual(cache.adoptedTiles,1)
+        #endif
+    }
+
+    @MainActor
     func testRTI03LazySourceOnlyLoadsChangedTiles() async throws {
         #if !targetEnvironment(simulator)
         guard #available(iOS 26.0, macCatalyst 26.0, *),

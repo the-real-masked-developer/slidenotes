@@ -29,6 +29,7 @@ final class MetalInkPageCache {
         let transfers: MetalCommittedStrokeStore
         let viewport: CGRect
         let region: CGRect?
+        let referenceTiles: [RenderTile: PageInkRaster]
     }
     private(set) var snapshot: Snapshot?
     private(set) var regionalSnapshot: Snapshot?
@@ -64,7 +65,8 @@ final class MetalInkPageCache {
     @ObservationIgnored private var worker: Task<Void, Never>?
 
     func schedule(scene: Scene, drawing: PKDrawing, transfers: MetalCommittedStrokeStore,
-                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null) {
+                  eligible: Bool, allowsWork: Bool, viewport: CGRect = .null,
+                  referenceTiles: [InkRasterTile] = []) {
         currentViewport = viewport
         guard eligible, !drawing.strokes.isEmpty else { suspend(); return }
         let region = RenderViewportRegion.coverage(viewport:viewport,page:scene.size,
@@ -95,8 +97,12 @@ final class MetalInkPageCache {
         failedRegion = nil
         plannedRegion = region
         worker?.cancel()
+        let exactReference = Dictionary(referenceTiles.compactMap { tile -> (RenderTile,PageInkRaster)? in
+            guard tile.raster.resolution == scene.scale else { return nil }
+            return (tile.key,tile.raster)
+        },uniquingKeysWith:{ first,_ in first })
         pending = Request(scene: scene, drawing: drawing, serial: serial, transfers: transfers,
-                          viewport: viewport, region: region)
+                          viewport: viewport, region: region, referenceTiles:exactReference)
         start()
     }
 
@@ -238,13 +244,21 @@ final class MetalInkPageCache {
                 }
                 guard tiles.count == keys.count else { return }
                 self.regionalSnapshot = Snapshot(scene:request.scene,tiles:tiles,coverage:region)
-            }) { key, first in
+            }, adoptCompleteRaster:true) { key, first in
             guard self.serial == request.serial, let members = index.members[key], first < members.count else {
                 throw MetalInkTileCache.Failure.obsolete
             }
             let rect = index.rect(for: key)
             let selected = Array(members.dropFirst(first))
             let manager = MetalAnnotationResources.shared
+            // Le secours visible peut avoir déjà rasterisé exactement la
+            // tuile de la même révision. Ne pas la recalculer une seconde
+            // fois. Jamais sur un suffixe ou une couverture transférée.
+            if first == 0, !selected.contains(where:{ direct[$0] != nil }),
+               let reference = request.referenceTiles[key], reference.rect == rect,
+               let texture = manager.ink(reference.image,device:compositor.device) {
+                return [texture]
+            }
             @MainActor func raster(_ list: [PKStroke]) throws -> MetalAnnotationResources.Texture {
                 let image = autoreleasepool { MaskedInkRaster.image(PKDrawing(strokes: list), rect: rect, scale: index.scale) }
                 guard let texture = manager.ink(image, device: compositor.device) else { throw MetalInkTileCache.Failure.budget }
@@ -361,12 +375,14 @@ struct MetalCachedInkPlane<Fallback: View>: View {
                 source.clearMetalStrokeTransfers()
             }
             cache.schedule(scene: next.scene, drawing: source.committedWriting, transfers: source.metalStrokeTransfers,
-                           eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport)
+                           eligible: next.eligible, allowsWork: next.allowsWork, viewport: source.markerViewport,
+                           referenceTiles:source.writingTiles ?? [])
         }
         .onChange(of: source.markerViewport) { _, viewport in
             if cache.updateViewport(viewport), eligible, source.markerWorkAllowed {
                 cache.schedule(scene:scene,drawing:source.committedWriting,transfers:source.metalStrokeTransfers,
-                               eligible:true,allowsWork:true,viewport:viewport)
+                               eligible:true,allowsWork:true,viewport:viewport,
+                               referenceTiles:source.writingTiles ?? [])
             }
         }
         .onChange(of: cache.failedScene) { _, failed in

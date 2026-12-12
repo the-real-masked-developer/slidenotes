@@ -42,6 +42,7 @@ final class MetalInkTileCache {
     private(set) var reusedTiles = 0
     private(set) var appendedTiles = 0
     private(set) var submissions = 0
+    private(set) var adoptedTiles = 0
 
     /// .shared réservé aux tests physiques de pixels. En production les
     /// textures de résultat sont privées et ne sont jamais lues par CPU.
@@ -93,6 +94,7 @@ final class MetalInkTileCache {
                 priority: [RenderTile] = [],
                 priorityProvider: (@MainActor () -> [RenderTile])? = nil,
                 progress: (@MainActor (Snapshot) -> Void)? = nil,
+                adoptCompleteRaster: Bool = false,
                 load: @MainActor (RenderTile, Int) throws -> [MetalAnnotationResources.Texture]) async throws -> Snapshot {
         guard !busy else { throw Failure.busy }
         guard let delta = InkTileCachePlan.diff(previous: identities, next: next,
@@ -147,13 +149,15 @@ final class MetalInkTileCache {
             var passes: [MetalAnnotationCompositor.InkTilePass] = []
             let batch = work[start..<min(start + 4, work.count)]
             for change in batch {
-                guard let output = makeTexture() else { throw Failure.budget }
                 let inputs: [MetalAnnotationResources.Texture]
+                let appending: Bool
                 if case .append(let first) = change.action,
                    let base = textures[change.tile] {
+                    appending = true
                     inputs = [base] + (try load(change.tile, first))
                     appendedTiles += 1
                 } else {
+                    appending = false
                     inputs = try load(change.tile, 0)
                 }
                 guard inputs.allSatisfy({ resource in
@@ -163,14 +167,28 @@ final class MetalInkTileCache {
                             width: t.width,height: t.height,edge: edge) &&
                         t.sampleCount == 1 && t.usage.contains(.shaderRead)
                 }) else { throw Failure.invalidGeometry }
+                // Un raster complet, déjà prémultiplié et sans masque
+                // additionnel, est le résultat exact du source-over sur
+                // transparent. Éviter la texture de destination et le draw.
+                if adoptCompleteRaster, !appending, inputs.count == 1, let source = inputs.first,
+                   source.texture.pixelFormat == .bgra8Unorm, source.coverageColor == nil,
+                   source.persistentMask == nil, source.texture.width == edge, source.texture.height == edge,
+                   source.tilePlacement == nil || source.tilePlacement == CGRect(x:0,y:0,width:edge,height:edge) {
+                    proposed[change.tile] = source
+                    adoptedTiles += 1
+                    continue
+                }
+                guard let output = makeTexture() else { throw Failure.budget }
                 passes.append(.init(output: output, inputs: inputs))
                 proposed[change.tile] = output
             }
-            try await compositor.composeInkTiles(passes, admitted: permit, stillCurrent: { self.generation == token })
+            if !passes.isEmpty {
+                try await compositor.composeInkTiles(passes, admitted: permit, stillCurrent: { self.generation == token })
+                submissions += 1
+                composedTiles += passes.count
+            }
             try Task.checkCancellation()
             guard token == generation else { throw Failure.obsolete }
-            submissions += 1
-            composedTiles += passes.count
             if start+batch.count < work.count {
                 progress?(Snapshot(scene:requestedScene,textures:proposed))
             }
