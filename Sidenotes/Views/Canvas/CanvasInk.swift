@@ -141,6 +141,13 @@ extension NotebookCanvas.Coordinator {
         // l'aperçu continu : ne jamais maintenir le calque dans ces cas.
         let retained: Bool
         if !isShape, !model.dashed, let metalHandoff, let cell = cells[ink.pageID] {
+            #if !targetEnvironment(simulator)
+            if strokes.count == 1, #available(iOS 26.0, macCatalyst 26.0, *),
+               let live = metalHandoff as? MetalLiveStrokePreview,
+               let entry = live.beginTransfer(stroke: strokes[0]) {
+                cell.markerSource.metalStrokeTransfers.insert(entry)
+            }
+            #endif
             retained = cell.holdLiveHandoff(metalHandoff, expected: d)
         } else { retained = false }
         apply(d, to: ink)

@@ -562,9 +562,23 @@ final class GPenTEngine: NSObject, UIGestureRecognizerDelegate {
         // Un aperçu déjà présenté sur une page native peut rester au
         // dessus du trait jusqu'au reçu PencilKit. Les pages composées
         // gardent le handoff raster canonique de référence.
-        let handoff = final != nil && !shape && !dest.markerSource.needsComposite &&
+        var sealed = false
+        #if !targetEnvironment(simulator)
+        if !shape, final != nil, onFinishMetal != nil,
+           #available(iOS 26.0, macCatalyst 26.0, *),
+           let live = metalPreview as? MetalLiveStrokePreview, live.matches(target: dest) {
+            let dots = penDots()
+            let points = dots.compactMap {
+                LiveStrokePoint(point: $0.point,opticalWidth: $0.width,
+                                scale: live.pixelScale,origin: live.viewport.origin)
+            }
+            if points.count == dots.count { sealed = live.sealFinal(points) }
+        }
+        #endif
+        let nativeHandoff = final != nil && !shape && !dest.markerSource.needsComposite &&
             metalPreview?.ready == true && onFinishMetal != nil
-        if !handoff, let final { present(final) }
+        let handoff = nativeHandoff || sealed
+        if !nativeHandoff, let final { present(final) }
         // Le rendu final est confié à la page une seule fois.
         config = nil
         target = nil

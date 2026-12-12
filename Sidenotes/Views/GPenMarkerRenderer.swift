@@ -150,6 +150,7 @@ final class PageMarkerSource {
     private(set) var markerRevision: UInt64 = 0
     @ObservationIgnored private(set) var appendedFrom: (revision: UInt64, index: Int)?
     private(set) var markerScale: CGFloat = 2
+    private(set) var metalInkScale: CGFloat = 2
     private(set) var markerVisible = false
     private(set) var markerViewport: CGRect = .null
     private(set) var markerWorkAllowed = true
@@ -159,7 +160,10 @@ final class PageMarkerSource {
             updateExperimentalInteraction()
         }
         if experimentalMetal, markerViewport != viewport { markerViewport = viewport }
-        if !value { setNativeMetalReady(false) }
+        if !value {
+            setNativeMetalReady(false)
+            clearMetalStrokeTransfers()
+        }
     }
     func updateExperimentalInteraction() {
         if experimentalMetal {
@@ -200,6 +204,15 @@ final class PageMarkerSource {
     @ObservationIgnored private let interactionID = UUID()
     private(set) var previewRaster: PageInkRaster?
     #if !targetEnvironment(simulator)
+    @ObservationIgnored private var strokeTransferStorage: AnyObject?
+    @available(iOS 26.0, macCatalyst 26.0, *)
+    var metalStrokeTransfers: MetalCommittedStrokeStore {
+        if let store = strokeTransferStorage as? MetalCommittedStrokeStore { return store }
+        let store = MetalCommittedStrokeStore()
+        strokeTransferStorage = store
+        return store
+    }
+
     struct LiveMetalPlacement {
         let view: UIView
         let rect: CGRect
@@ -209,6 +222,15 @@ final class PageMarkerSource {
         liveMetalPreview = value
     }
     #endif
+    func clearMetalStrokeTransfers() {
+        #if !targetEnvironment(simulator)
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            (strokeTransferStorage as? MetalCommittedStrokeStore)?.reset()
+            strokeTransferStorage = nil
+        }
+        #endif
+    }
+
     private(set) var erasure: CGPath?
     private(set) var committedCount = 0
     private(set) var holdsObjectErasePresentation = false
@@ -228,7 +250,7 @@ final class PageMarkerSource {
     func setNativeMetalReady(_ value: Bool, revision: UInt64? = nil, scale: CGFloat? = nil) {
         if value {
             guard experimentalMetal, !needsComposite, markerVisible,
-                  revision == writingRevision, scale == markerScale else { return }
+                  revision == writingRevision, scale == metalInkScale else { return }
         }
         guard nativeMetalReady != value else { return }
         nativeMetalReady = value
@@ -380,6 +402,11 @@ final class PageMarkerSource {
     }
 
     func setDisplayScale(_ scale: CGFloat) {
+        if experimentalMetal, scale.isFinite, scale > 0, metalInkScale != scale {
+            metalInkScale = scale
+            setNativeMetalReady(false)
+            clearMetalStrokeTransfers()
+        }
         let next = min(8, max(2, ceil(scale)))
         guard next != rasterScale else { return }
         rasterScale = next

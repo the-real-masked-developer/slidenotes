@@ -1,6 +1,7 @@
 #if !targetEnvironment(simulator)
 import SwiftUI
 import UIKit
+import PencilKit
 import Metal
 import QuartzCore
 import Combine
@@ -24,6 +25,7 @@ private final class LiveStrokeSurfaceView: UIView {
     }
     private var placements: [Placement] = []
     var attachmentChanged: (() -> Void)?
+    var pageClip: CGRect? { didSet { setNeedsLayout() } }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -64,6 +66,13 @@ private final class LiveStrokeSurfaceView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for placement in placements { place(placement) }
+        if let r = pageClip {
+            let shape = (layer.mask as? CAShapeLayer) ?? CAShapeLayer()
+            shape.frame = bounds
+            shape.path = CGPath(rect: CGRect(x: r.minX*bounds.width, y: r.minY*bounds.height,
+                width: r.width*bounds.width, height: r.height*bounds.height), transform: nil)
+            layer.mask = shape
+        } else { layer.mask = nil }
         CATransaction.commit()
     }
 
@@ -81,6 +90,7 @@ private final class LiveStrokeSurfaceView: UIView {
 final class MetalLiveStrokePreview: LiveInkPreviewSession {
     let viewport: CGRect
     let pixelScale: CGFloat
+    private let alignedForCache: Bool
     private let originalBounds: CGRect
     private let originalZoom: CGFloat
     private let originalWindowOrigin: CGPoint
@@ -109,6 +119,8 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     private var worker: Task<Void, Never>?
     private var stopped = false
     private var frozen = false
+    private var finalCount: Int?
+    private var transferInFlight = false
     private var attached = false
     private var observers: [AnyCancellable] = []
     private let onReady: () -> Void
@@ -129,8 +141,11 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
               visible.minX.isFinite, visible.minY.isFinite, visible.maxX.isFinite, visible.maxY.isFinite else { return nil }
         // Aligner l'origine sur les pixels physiques (y compris les pages
         // 4:3 RG-139) ; ne jamais dégrader la résolution pour tenir le budget.
-        let x = floor(visible.minX * scale), y = floor(visible.minY * scale)
-        let w = ceil(visible.maxX * scale) - x, h = ceil(visible.maxY * scale) - y
+        let aligned = LiveStrokeCacheTransfer.aligned(visible, scale: scale)
+        let x = aligned?.minX ?? floor(visible.minX * scale)
+        let y = aligned?.minY ?? floor(visible.minY * scale)
+        let w = aligned?.width ?? (ceil(visible.maxX * scale) - x)
+        let h = aligned?.height ?? (ceil(visible.maxY * scale) - y)
         guard x.isFinite, y.isFinite, w.isFinite, h.isFinite,
               w >= 1, h >= 1, w <= 4096, h <= 4096,
               let grid = RenderTileGrid(width: Int(w), height: Int(h), edge: 256) else { return nil }
@@ -141,6 +156,7 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
               [red, green, blue, alpha].allSatisfy({ $0.isFinite && (0...1).contains($0) }),
               let renderer = LiveStrokeRenderer(grid: grid, smoothCurves: true) else { return nil }
         self.viewport = rect
+        alignedForCache = aligned != nil
         pixelScale = scale
         originalBounds = logical
         originalZoom = target.zoom
@@ -156,6 +172,11 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         self.onFailure = onFailure
         let placement = target.coordinateView.convert(rect, to: parent)
         view = LiveStrokeSurfaceView(frame: composite ? CGRect(origin: .zero, size: rect.size) : placement)
+        if !logical.contains(rect) {
+            let clip = rect.intersection(logical)
+            view.pageClip = CGRect(x: (clip.minX-rect.minX)/rect.width, y: (clip.minY-rect.minY)/rect.height,
+                                   width: clip.width/rect.width, height: clip.height/rect.height)
+        }
         view.attachmentChanged = { [weak self] in self?.attachmentChanged() }
         if composite {
             target.markerSource.setLiveMetalPreview(.init(view: view, rect: rect))
@@ -203,14 +224,71 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
         return true
     }
 
+    /// La queue finale ne contient que les contrôles réellement reçus.
+    /// La dernière span spline est dans displayed après le reçu final.
+    func sealFinal(_ points: [LiveStrokePoint]) -> Bool {
+        guard alignedForCache, !stopped, !frozen, finalCount == nil,
+              offeredCount <= points.count,
+              LiveStrokeCacheTransfer.containsAll(points, in: renderer.grid),
+              offer(appending: Array(points.dropFirst(offeredCount)), tail: []) else { return false }
+        finalCount = points.count
+        return true
+    }
+
+    func beginTransfer(stroke: PKStroke) -> MetalCommittedStrokeTransfer? {
+        guard frozen, let finalCount, !transferInFlight, !stopped,
+              let source, source.metalInkScale == pixelScale,
+              !InkOrder.isHighlight(stroke), !MaskedInkRaster.hasMask(stroke),
+              viewport.contains(stroke.renderBounds.insetBy(dx: -4,dy: -4)) else { return nil }
+        let entry = MetalCommittedStrokeTransfer(stroke: stroke, scale: pixelScale)
+        transferInFlight = true
+        entry.task = Task { @MainActor [self, weak entry] in
+            let result = await finishCoverage(expected: finalCount)
+            entry?.finish(result)
+        }
+        return entry
+    }
+
+    private func finishCoverage(expected: Int) async -> [RenderTile: [MetalAnnotationResources.Texture]]? {
+        await worker?.value
+        defer {
+            renderer.reset()
+            feed.reset()
+            transferInFlight = false
+        }
+        guard !Task.isCancelled, !feed.failed, RenderEnergyEnvironment.shared.profile.allowed else { return nil }
+        while let batch = feed.begin() {
+            do {
+                _ = try await renderer.update(appending: batch.settled, tail: batch.tail)
+                guard feed.complete(batch, succeeded: true), !Task.isCancelled else { return nil }
+            } catch { return nil }
+        }
+        guard !Task.isCancelled, feed.confirmedCount == expected,
+              renderer.settledCount == expected, !feed.hasWork,
+              RenderEnergyEnvironment.shared.profile.allowed else { return nil }
+        var result: [RenderTile: [MetalAnnotationResources.Texture]] = [:]
+        let origin = CGPoint(x: viewport.minX*pixelScale,y: viewport.minY*pixelScale)
+        for key in renderer.visibleTiles {
+            guard let p = LiveStrokeCacheTransfer.placement(origin: origin,local: key),
+                  let coverage = renderer.coverage(for: key),
+                  coverage.texture.width == LiveStrokeCacheTransfer.liveEdge,
+                  coverage.texture.height == LiveStrokeCacheTransfer.liveEdge,
+                  let resource = coverage.inkLayer(color: color,tilePlacement: p.rect) else { return nil }
+            result[p.tile,default: []].append(resource)
+        }
+        return result.isEmpty ? nil : result
+    }
+
     func freezeForHandoff() {
         guard !stopped, !frozen else { return }
         frozen = true
-        worker?.cancel()
-        feed.reset()
-        renderer.reset()
-        // Aucun calcul ne doit survivre au contact. Ne conserver que le
-        // drawable déjà présenté ; le PageCell possède le reçu final.
+        if finalCount == nil {
+            worker?.cancel()
+            feed.reset()
+            renderer.reset()
+        }
+        // Garder le drawable confirmé ; le suffixe final éventuel est
+        // transféré hors écran sans nouvelle présentation spéculative.
         if let pendingSurface { view.remove(pendingSurface.layer) }
         pendingSurface = nil
     }
@@ -218,9 +296,11 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        worker?.cancel()
-        feed.reset()
-        renderer.reset()
+        if !transferInFlight {
+            worker?.cancel()
+            feed.reset()
+            renderer.reset()
+        }
         observers.removeAll()
         view.attachmentChanged = nil
         CATransaction.begin()
@@ -274,11 +354,9 @@ final class MetalLiveStrokePreview: LiveInkPreviewSession {
                 }
                 let changed = try await renderer.update(appending: batch.settled, tail: batch.tail)
                 try Task.checkCancellation()
-                guard !stopped, !frozen else { return }
-                if !changed.isEmpty {
-                    try await present()
-                }
                 guard feed.complete(batch, succeeded: true) else { throw MetalAnnotationCompositor.Failure.obsolete }
+                guard !stopped, !frozen else { return }
+                if !changed.isEmpty { try await present() }
             } catch {
                 _ = feed.complete(batch, succeeded: false)
                 if !stopped, !frozen { fail() }
