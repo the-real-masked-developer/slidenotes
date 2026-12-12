@@ -195,3 +195,49 @@ enum RenderViewportPriority {
         }
     }
 }
+
+
+/// Réduction entière des tuiles 512 px vers une grille commune de
+/// miniature. Chaque pixel de sortie appartient à une seule tuile :
+/// pas de recouvrement, de jointure ou de trou de rééchantillonnage.
+struct InkThumbnailReductionPlan: Equatable, Sendable {
+    let origin: RenderTile
+    let divisor: Int
+    let tileEdge: Int
+    let width: Int
+    let height: Int
+    let scale: CGFloat
+    var rect: CGRect {
+        CGRect(x: CGFloat(origin.x * tileEdge) / scale,
+               y: CGFloat(origin.y * tileEdge) / scale,
+               width: CGFloat(width * divisor) / scale,
+               height: CGFloat(height * divisor) / scale)
+    }
+
+    init?(keys: Set<RenderTile>, scale: CGFloat, target: CGFloat = 0.45, tileEdge: Int = 512) {
+        guard scale.isFinite, target.isFinite, scale >= target * 2, target > 0,
+              scale <= 8, (1...40).contains(keys.count), tileEdge == 512,
+              keys.allSatisfy({ (-100_000...100_000).contains($0.x) && (-100_000...100_000).contains($0.y) }),
+              let minX = keys.map(\.x).min(), let minY = keys.map(\.y).min(),
+              let maxX = keys.map(\.x).max(), let maxY = keys.map(\.y).max() else { return nil }
+        var factor = 2
+        while factor < 16, scale / CGFloat(factor * 2) >= target { factor *= 2 }
+        let edge = tileEdge / factor
+        let w = (maxX - minX + 1) * edge, h = (maxY - minY + 1) * edge
+        guard w > 0, h > 0, w <= 2048, h <= 2048, w * h <= 1_200_000 else { return nil }
+        self.origin = .init(x: minX, y: minY)
+        self.divisor = factor
+        self.tileEdge = tileEdge
+        self.width = w
+        self.height = h
+        self.scale = scale
+    }
+
+    func offset(_ key: RenderTile) -> (x: Int, y: Int)? {
+        let edge = tileEdge / divisor
+        guard (-100_000...100_000).contains(key.x), (-100_000...100_000).contains(key.y) else { return nil }
+        let x = (key.x - origin.x) * edge, y = (key.y - origin.y) * edge
+        guard x >= 0, y >= 0, x + edge <= width, y + edge <= height else { return nil }
+        return (x,y)
+    }
+}

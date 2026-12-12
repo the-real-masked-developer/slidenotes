@@ -167,3 +167,20 @@ kernel void sidenotes_lasso_contact(device const float4 *poly [[buffer(0)]],
     }
     out[i]=uncertain ? 2u : (inside ? 1u : 0u);
 }
+
+
+// RTI-07 : réduction exacte par bloc entier du BGRA8 prémultiplié.
+// Les tuiles sont alignées sur la grille miniature. Chaque thread écrit
+// un seul pixel dans le buffer partagé du CGDataProvider.
+kernel void sidenotes_ink_thumbnail_reduce(texture2d<float, access::read> source [[texture(0)]],
+    device uchar4 *output [[buffer(0)]], constant uint4 &layout [[buffer(1)]],
+    uint2 p [[thread_position_in_grid]]) {
+    uint factor=layout.w;
+    if (p.x>=source.get_width()/factor || p.y>=source.get_height()/factor) return;
+    float4 sum=0;
+    for (uint y=0;y<factor;++y) for (uint x=0;x<factor;++x) {
+        sum += source.read(p*factor+uint2(x,y));
+    }
+    float4 c=clamp(sum/float(factor*factor),0.0f,1.0f);
+    output[(p.y+layout.y)*layout.z+p.x+layout.x]=uchar4(round(c.bgra*255.0f));
+}
