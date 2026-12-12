@@ -221,9 +221,17 @@ final class MarkerMetalPageCache {
                 let appendMembers = members.filter { $0 >= first }
                 let append = canAppend && oldVersion != nil && !appendMembers.isEmpty
                 let selected = append ? appendMembers : members
-                guard let factor = MarkerSharedSurface(device: target.device, width: Int(pixels.width), height: Int(pixels.height)),
-                      Self.rasterize(factor, pixels: pixels, scale: scene.scale, dark: scene.dark,
-                                     paints: request.paints, indices: selected) else { throw Failure.unavailable }
+                guard let factor = MarkerSharedSurface(device: target.device, width: Int(pixels.width), height: Int(pixels.height)) else {
+                    throw Failure.budget
+                }
+                if let packet = Self.vectorPacket(pixels:pixels,scale:scene.scale,dark:scene.dark,
+                        paints:request.paints,indices:selected,device:target.device), target.supportsVectorFactors() {
+                    // L'append applique le facteur directement à la base
+                    // dans le kernel, sans texture de delta intermédiaire.
+                    return .vector(baseVersion: append ? oldVersion : nil,packet:packet,output:.init(factor),dark:scene.dark)
+                }
+                guard Self.rasterize(factor,pixels:pixels,scale:scene.scale,dark:scene.dark,
+                                     paints:request.paints,indices:selected) else { throw Failure.unavailable }
                 if append, let oldVersion {
                     guard let output = MarkerSharedSurface(device: target.device, width: Int(pixels.width),
                                                            height: Int(pixels.height)) else { throw Failure.budget }
@@ -268,6 +276,37 @@ final class MarkerMetalPageCache {
             return a === b && ra == rb
         default: return false
         }
+    }
+
+    /// Un paquet de contours orientés ; la couverture est calculée
+    /// au pixel sur GPU. Les anciens rasters et demandes trop coûteuses
+    /// gardent le facteur CoreGraphics de référence.
+    private static func vectorPacket(pixels: CGRect, scale: CGFloat, dark: Bool,
+                                     paints: [PageMarkerSource.Paint], indices: [Int],
+                                     device: any MTLDevice) -> MetalBufferPool.Allocation? {
+        guard (1...32).contains(indices.count), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let rect = CGRect(x:pixels.minX/scale,y:pixels.minY/scale,width:pixels.width/scale,height:pixels.height/scale)
+        var words = [SIMD4<UInt32>(UInt32(indices.count),dark ? 1 : 0,0,0)]
+        var edgeCount = 0
+        func bits(_ v: SIMD4<Float>) -> SIMD4<UInt32> {
+            SIMD4(v.x.bitPattern,v.y.bitPattern,v.z.bitPattern,v.w.bitPattern)
+        }
+        for i in indices {
+            guard case .vector(let path,let color) = paints[i],
+                  let c = color.converted(to:space,intent:.defaultIntent,options:nil)?.components,
+                  c.count == 4, c.allSatisfy({ $0.isFinite && (0...1).contains($0) }),
+                  let edges = PersistentMaskEdges.make(path,rect:rect,scale:scale) else { return nil }
+            edgeCount += edges.count
+            guard Double(max(1,edgeCount)) * Double(pixels.width*pixels.height) <= 8_000_000 else { return nil }
+            words.append(bits(SIMD4(Float(c[0]),Float(c[1]),Float(c[2]),Float(c[3]))))
+            words.append(SIMD4(UInt32(edges.count),0,0,0))
+            words.append(contentsOf: edges.map(bits))
+        }
+        guard let packet = MetalBufferPool.shared.acquire(device:device,bytes:words.count*16) else { return nil }
+        words.withUnsafeBytes { raw in
+            if let address = raw.baseAddress { packet.buffer.contents().copyMemory(from:address,byteCount:raw.count) }
+        }
+        return packet
     }
 
     /// Géométrie canonique déjà préparée par PageMarkerSource. La couverture

@@ -184,3 +184,32 @@ kernel void sidenotes_ink_thumbnail_reduce(texture2d<float, access::read> source
     float4 c=clamp(sum/float(factor*factor),0.0f,1.0f);
     output[(p.y+layout.y)*layout.z+p.x+layout.x]=uchar4(round(c.bgra*255.0f));
 }
+
+
+// Couverture de chaque geste exactement une fois. Le facteur reste
+// en float32 dans le kernel jusqu'au stockage RGBA16F existant.
+static float3 sidenotes_vector_apply(float3 factor,float2 p,device const uint4 *packet) {
+    bool dark=packet[0].y!=0;
+    uint cursor=1;
+    for (uint i=0;i<packet[0].x;++i) {
+        float4 color=as_type<float4>(packet[cursor]);
+        device const uint4 *path=packet+cursor+1;
+        float alpha=sidenotes_path_coverage(p,path)*color.a;
+        factor=dark ? factor+(1.0f-factor)*color.rgb*alpha
+                    : factor*(1.0f-alpha+color.rgb*alpha);
+        cursor+=2+path[0].x;
+    }
+    return clamp(factor,0.0f,1.0f);
+}
+kernel void sidenotes_vector_factor(texture2d<half,access::write> output [[texture(2)]],
+        device const uint4 *packet [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {
+    if (p.x>=output.get_width() || p.y>=output.get_height()) return;
+    float3 neutral=packet[0].y!=0 ? float3(0) : float3(1);
+    output.write(half4(half3(sidenotes_vector_apply(neutral,float2(p)+0.5f,packet)),half(1)),p);
+}
+kernel void sidenotes_vector_factor_append(texture2d<half,access::read> base [[texture(0)]],
+        texture2d<half,access::write> output [[texture(2)]],
+        device const uint4 *packet [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {
+    if (p.x>=output.get_width() || p.y>=output.get_height()) return;
+    output.write(half4(half3(sidenotes_vector_apply(float3(base.read(p).rgb),float2(p)+0.5f,packet)),half(1)),p);
+}

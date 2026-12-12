@@ -26,6 +26,7 @@ final class Metal4TileRenderer {
         case replace(Resource)
         /// Facteur du seul nouveau geste, base exacte exigée.
         case append(baseVersion: UInt64, delta: Resource, output: Resource? = nil, dark: Bool = false)
+        case vector(baseVersion: UInt64?, packet: MetalBufferPool.Allocation, output: Resource, dark: Bool)
     }
 
     enum Failure: Error { case missingBase, invalidTexture, budget, inactive }
@@ -46,6 +47,7 @@ final class Metal4TileRenderer {
     var hasWork: Bool { demand.hasWork }
     var isBusy: Bool { demand.isBusy }
     var device: any MTLDevice { backend.device }
+    func supportsVectorFactors() -> Bool { backend.prepareVectorPipelines() }
 
     init?(byteLimit: Int = 32 * 1024 * 1024) {
         guard byteLimit > 0, let backend = Metal4FactorBackend.shared else { return nil }
@@ -103,6 +105,7 @@ final class Metal4TileRenderer {
         guard let batch = demand.begin(maxTiles: min(maxTiles, 8), priority: priority) else { return [] }
         var proposed: [RenderTileAddress: Entry] = [:]
         var operations: [Metal4FactorBackend.Operation] = []
+        var vectors: [Metal4FactorBackend.VectorOperation] = []
         var retained: [Resource] = []
         defer { withExtendedLifetime(retained) {} }
         var staging = 0
@@ -136,13 +139,25 @@ final class Metal4TileRenderer {
                 operations.append(.init(base: old.texture, delta: delta.texture, output: resource.texture, dark: dark))
                 retained.append(delta)
                 retained.append(old.resource)
+            case .vector(let baseVersion, let packet, let output, let dark):
+                var base: (any MTLTexture)?
+                if let baseVersion {
+                    guard let old, old.version == baseVersion else { throw Failure.missingBase }
+                    base = old.texture
+                    retained.append(old.resource)
+                }
+                resource = output
+                guard backend.isCompatible(output.texture),
+                      addCost(packet.bytes, to: &staging), addCost(output.cost, to: &staging),
+                      reserve(staging, preserving: protected) else { throw Failure.budget }
+                vectors.append(.init(base:base,output:output.texture,packet:packet,dark:dark))
             }
             proposed[key] = Entry(version: version, resource: resource)
             succeeded.insert(key)
         }
-        if !operations.isEmpty {
+        if !operations.isEmpty || !vectors.isEmpty {
             submissions += 1
-            try await backend.compose(operations, admitted: permit)
+            try await backend.compose(operations, vectors: vectors, admitted: permit)
         }
         // Après l'await, foreground, visibilité, budget et versions peuvent
         // avoir changé. Ne jamais publier un résultat obsolète.

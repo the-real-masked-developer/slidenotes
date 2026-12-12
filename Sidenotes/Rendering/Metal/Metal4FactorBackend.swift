@@ -15,6 +15,13 @@ final class Metal4FactorBackend {
         var dark: Bool = false
     }
 
+    struct VectorOperation {
+        let base: (any MTLTexture)?
+        let output: any MTLTexture
+        let packet: MetalBufferPool.Allocation
+        let dark: Bool
+    }
+
     enum Failure: Error {
         case busy, invalidTexture, aliasedTexture, encoding, gpu, cancelled
     }
@@ -27,6 +34,8 @@ final class Metal4FactorBackend {
     private let arguments: any MTL4ArgumentTable
     private let pipeline: any MTLComputePipelineState
     private let screenPipeline: any MTLComputePipelineState
+    private var vectorPipeline: (any MTLComputePipelineState)?
+    private var vectorAppendPipeline: (any MTLComputePipelineState)?
     private var busy = false
 
     init?() {
@@ -41,6 +50,7 @@ final class Metal4FactorBackend {
               let screenPipeline = try? device.makeComputePipelineState(function: screen) else { return nil }
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.maxTextureBindCount = 3
+        descriptor.maxBufferBindCount = 1
         guard let arguments = try? device.makeArgumentTable(descriptor: descriptor) else { return nil }
         self.device = device
         self.queue = queue
@@ -68,8 +78,9 @@ final class Metal4FactorBackend {
             texture.sampleCount == 1
     }
 
-    func compose(_ operations: [Operation], admitted: UUID? = nil) async throws {
-        guard !operations.isEmpty else { return }
+    func compose(_ operations: [Operation], vectors: [VectorOperation] = [],
+                 admitted: UUID? = nil) async throws {
+        guard !operations.isEmpty || !vectors.isEmpty else { return }
         let permit: UUID
         if let admitted { permit = admitted }
         else { permit = try await RenderEnergyScheduler.shared.acquire(.maintenance) }
@@ -92,7 +103,20 @@ final class Metal4FactorBackend {
             inputs.insert(identity(job.delta))
             guard outputs.insert(identity(job.output)).inserted else { throw Failure.aliasedTexture }
         }
+        for job in vectors {
+            guard isCompatible(job.output), job.output.usage.contains(.shaderWrite),
+                  job.packet.buffer.device === device,
+                  outputs.insert(identity(job.output)).inserted else { throw Failure.invalidTexture }
+            if let base = job.base {
+                guard isCompatible(base), base.usage.contains(.shaderRead),
+                      base.width == job.output.width, base.height == job.output.height else { throw Failure.invalidTexture }
+                inputs.insert(identity(base))
+            }
+        }
         guard inputs.isDisjoint(with: outputs) else { throw Failure.aliasedTexture }
+        if !vectors.isEmpty {
+            guard prepareVectorPipelines() else { throw Failure.encoding }
+        }
 
         busy = true
         defer {
@@ -101,7 +125,8 @@ final class Metal4FactorBackend {
         }
         let encoded = try await Self.encode(EncodingJob(device: device, commandBuffer: commandBuffer,
             allocator: allocator, arguments: arguments, pipeline: pipeline, screenPipeline: screenPipeline,
-            operations: operations))
+            operations: operations, vectors: vectors, vectorPipeline: vectorPipeline,
+            vectorAppendPipeline: vectorAppendPipeline))
         try Task.checkCancellation()
         guard RenderEnergyScheduler.shared.maySubmit(permit) else { throw Failure.cancelled }
         let success: Bool = await withCheckedContinuation { continuation in
@@ -109,10 +134,22 @@ final class Metal4FactorBackend {
             options.addFeedbackHandler { feedback in continuation.resume(returning: feedback.error == nil) }
             queue.commit([commandBuffer], options: options)
         }
-        withExtendedLifetime((operations, encoded)) {}
+        withExtendedLifetime((operations, vectors, encoded)) {}
         guard success else { throw Failure.gpu }
         guard !Task.isCancelled else { throw Failure.cancelled }
     }
+    func prepareVectorPipelines() -> Bool {
+        if vectorPipeline != nil, vectorAppendPipeline != nil { return true }
+        guard let library = device.makeDefaultLibrary(),
+              let replace = library.makeFunction(name: "sidenotes_vector_factor"),
+              let append = library.makeFunction(name: "sidenotes_vector_factor_append"),
+              let a = try? device.makeComputePipelineState(function: replace),
+              let b = try? device.makeComputePipelineState(function: append) else { return false }
+        vectorPipeline = a
+        vectorAppendPipeline = b
+        return true
+    }
+
     // Exclusivité assurée par le permis GPU et busy jusqu'au feedback.
     // Les opérations ne contiennent que des textures Metal, pas d'objet UI.
     private struct EncodingJob: @unchecked Sendable {
@@ -123,6 +160,9 @@ final class Metal4FactorBackend {
         let pipeline: any MTLComputePipelineState
         let screenPipeline: any MTLComputePipelineState
         let operations: [Operation]
+        let vectors: [VectorOperation]
+        let vectorPipeline: (any MTLComputePipelineState)?
+        let vectorAppendPipeline: (any MTLComputePipelineState)?
     }
     private struct Encoded: @unchecked Sendable {
         let residency: any MTLResidencySet
@@ -137,6 +177,15 @@ final class Metal4FactorBackend {
                 residency.addAllocation(texture)
                 if let buffer = texture.buffer { residency.addAllocation(buffer) }
             }
+        }
+        for operation in job.vectors {
+            residency.addAllocation(operation.output)
+            if let buffer = operation.output.buffer { residency.addAllocation(buffer) }
+            if let base = operation.base {
+                residency.addAllocation(base)
+                if let buffer = base.buffer { residency.addAllocation(buffer) }
+            }
+            residency.addAllocation(operation.packet.buffer)
         }
         residency.commit()
         job.commandBuffer.beginCommandBuffer(allocator: job.allocator)
@@ -157,6 +206,22 @@ final class Metal4FactorBackend {
             encoder.setArgumentTable(job.arguments)
             encoder.dispatchThreads(threadsPerGrid: MTLSize(width: operation.output.width, height: operation.output.height, depth: 1),
                                     threadsPerThreadgroup: group)
+        }
+        for operation in job.vectors {
+            guard let state = operation.base == nil ? job.vectorPipeline : job.vectorAppendPipeline else {
+                encoder.endEncoding()
+                job.commandBuffer.endCommandBuffer()
+                throw Failure.encoding
+            }
+            encoder.setComputePipelineState(state)
+            let width = max(1,state.threadExecutionWidth)
+            let height = max(1,min(8,state.maxTotalThreadsPerThreadgroup/width))
+            if let base = operation.base { job.arguments.setTexture(base.gpuResourceID,index:0) }
+            job.arguments.setTexture(operation.output.gpuResourceID,index:2)
+            job.arguments.setAddress(operation.packet.buffer.gpuAddress,index:0)
+            encoder.setArgumentTable(job.arguments)
+            encoder.dispatchThreads(threadsPerGrid: MTLSize(width:operation.output.width,height:operation.output.height,depth:1),
+                threadsPerThreadgroup: MTLSize(width:width,height:height,depth:1))
         }
         encoder.endEncoding()
         job.commandBuffer.endCommandBuffer()
