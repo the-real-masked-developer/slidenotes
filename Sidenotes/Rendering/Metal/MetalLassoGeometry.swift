@@ -78,7 +78,11 @@ final class MetalLassoGeometry {
             guard points.count == corners.count else { return nil }
             // Ne pas réveiller le GPU pour les objets hors région. Le
             // rectangle orienté est conservé pour le contact précis.
-            guard GPenTMath.bounds(corners).intersects(bounds) else { continue }
+            // Le test CPU accepte aussi le contact tangent et les
+            // distances <= 0,0001 ; ne jamais les écarter par une bbox
+            // ouverte. Une marge conservatrice inclut les objets dégénérés.
+            guard GPenTMath.bounds(corners).insetBy(dx: -0.001, dy: -0.001)
+                .intersects(bounds.insetBy(dx: -0.001, dy: -0.001)) else { continue }
             guard segments.count + points.count <= 65536 else { return nil }
             let first = segments.count
             for i in points.indices {

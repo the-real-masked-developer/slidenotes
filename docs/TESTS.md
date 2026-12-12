@@ -1050,3 +1050,5 @@ RTI-A1 : assertions complémentaires d'absence et de libération du cache régio
 - iPad : lasso mixte avec objets tournés, gomme objet/partielle, masques réouverts et interruption de geste. Mesurer cadence, CPU/GPU et batterie ; aucun gain présumé.
 
 - RTI-04 complément : `testRTI04MarkerEpochChangesOnlyOnNonAppend`, admission des droites. iPad : formes aimantées pendant rotation/agrandissement, deux gestes rapprochés, undo/gomme après cache, pas de double opacité à la bascule ni à la levée.
+
+- RTI-05 complément : la parité gomme indexée inclut traits opaques, cellules négatives et frontières à 128 pt ; vérifier aussi les contacts tangents du lasso mixte sur appareil.

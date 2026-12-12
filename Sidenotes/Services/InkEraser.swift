@@ -250,24 +250,80 @@ enum InkEraser {
         private struct Entry {
             let stroke: PKStroke
             let bounds: CGRect
+            // La couverture du marqueur est déjà calculée pour ses bornes.
+            // La conserver pendant ce geste évite la même intersection et
+            // reconstruction de contour à chaque échantillon de gomme.
+            let markerPaths: [CGPath]?
         }
-        private var entries: [Entry]
+        private struct Bucket: Hashable {
+            let x: Int
+            let y: Int
+        }
+        private let entries: [Entry]
+        private var live: Set<Int>
+        private var buckets: [Bucket: [Int]] = [:]
+        private var wide: [Int] = []
+
+        // Grille signée en points de page, indépendante du zoom. Une
+        // géométrie trop étendue reste dans une liste de repli ; une
+        // requête trop étendue reteste les seuls traits encore vivants.
+        private static func keys(_ rect: CGRect) -> [Bucket]? {
+            guard !rect.isNull, !rect.isEmpty else { return [] }
+            let values = [rect.minX, rect.minY, rect.maxX, rect.maxY].map { floor($0 / 128) }
+            guard values.allSatisfy({ $0.isFinite && abs($0) <= 1_000_000 }) else { return nil }
+            let x0 = Int(values[0]), y0 = Int(values[1]), x1 = Int(values[2]), y1 = Int(values[3])
+            let w = x1 - x0 + 1, h = y1 - y0 + 1
+            guard w > 0, h > 0, w <= 256, h <= 256, w * h <= 256 else { return nil }
+            return (y0...y1).flatMap { y in (x0...x1).map { x in Bucket(x: x, y: y) } }
+        }
 
         init(_ drawing: PKDrawing) {
-            entries = drawing.strokes.map { Entry(stroke: $0, bounds: InkEraser.bounds($0)) }
+            entries = drawing.strokes.map { stroke in
+                if GPenMarkerRenderer.supports(stroke) {
+                    let paths = GPenMarkerRenderer.geometry(stroke)
+                    let bounds = paths.reduce(CGRect.null) { $0.union($1.boundingBoxOfPath) }
+                    return Entry(stroke: stroke, bounds: bounds, markerPaths: paths)
+                }
+                return Entry(stroke: stroke, bounds: InkEraser.bounds(stroke), markerPaths: nil)
+            }
+            live = Set(entries.indices)
+            // Budget d'index borné : les références supplémentaires
+            // retombent sur le chemin large, jamais sur une approximation.
+            var budget = 65_536
+            for (i, entry) in entries.enumerated() {
+                if let keys = Self.keys(entry.bounds), keys.count <= budget {
+                    budget -= keys.count
+                    for key in keys { buckets[key, default: []].append(i) }
+                } else { wide.append(i) }
+            }
         }
 
         func erase(coverage: CGPath) -> PKDrawing? {
             guard !coverage.isEmpty else { return nil }
             let zone = coverage.boundingBoxOfPath
-            let count = entries.count
-            entries.removeAll { entry in
+            let candidates: Set<Int>
+            if let keys = Self.keys(zone) {
+                var ids = Set(wide)
+                for key in keys { ids.formUnion(buckets[key] ?? []) }
+                candidates = ids.intersection(live)
+            } else { candidates = live }
+            var removed: Set<Int> = []
+            for i in candidates {
+                let entry = entries[i]
                 let overlap = entry.bounds.intersection(zone)
-                return !overlap.isNull && !overlap.isEmpty &&
-                    InkEraser.hits(entry.stroke, coverage: coverage, rect: overlap)
+                guard !overlap.isNull, !overlap.isEmpty else { continue }
+                let hit: Bool
+                if let paths = entry.markerPaths {
+                    hit = paths.contains { !$0.intersection(coverage, using: .winding).isEmpty }
+                } else {
+                    hit = InkEraser.hits(entry.stroke, coverage: coverage, rect: overlap)
+                }
+                if hit { removed.insert(i) }
             }
-            guard entries.count != count else { return nil }
-            return PKDrawing(strokes: entries.map(\.stroke))
+            guard !removed.isEmpty else { return nil }
+            live.subtract(removed)
+            // L'ordre canonique ne dépend jamais de l'ordre des buckets.
+            return PKDrawing(strokes: entries.indices.compactMap { live.contains($0) ? entries[$0].stroke : nil })
         }
     }
 

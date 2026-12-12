@@ -828,6 +828,8 @@ Sidenotes/
 
 ## 📝 Journal des versions
 
+- 12/12/2026 — Metal expérimental : index spatial de la gomme objet, avec tests de contact précis préservés.
+
 - 12/12/2026 — Metal expérimental : formes et droites du surligneur sur GPU, conservation des facteurs exacts pendant les ajouts.
 
 - 12/12/2026 — Metal expérimental : sélection lasso mixte et gomme objet régionalisée. Mode Normal et carnets inchangés ; essais iPad nécessaires.

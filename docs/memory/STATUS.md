@@ -3,6 +3,10 @@
 > Mémoire commune Claude + ChatGPT. À mettre à jour à chaque début et fin de travail.
 > Légende : ✅ compilé · 📱 vérifié sur appareil par l'utilisateur · ⏳ en cours · ❓ à décider
 
+## RTI-05 — index spatial signé et contacts tangents (12/12/2026)
+- Complément de `6de7a6910bcb68683b19191290d992eaaba70ea8` : index de gomme objet par cellules signées de 128 pt, références bornées à 65 536, repli exact pour géométries étendues/requêtes larges. Les contours canoniques des surligneurs sont calculés une fois par geste ; tests de contact uniquement pour candidats vivants, ordre d'encre préservé. Marge conservative pour le rejet bbox des rectangles du lasso GPU afin de conserver tangences et objets dégénérés.
+- Étendu le test de parité gomme aux coordonnées négatives, frontières de cellule et traits opaques. Normal, format et décisions destructives exactes inchangés. Validation Apple/iPad et profil énergétique nécessaires.
+
 ## RTI-04 — remplacement de formes et préfixe de facteur (12/12/2026)
 - Candidat suite à `bdd87cbf556e2589d1b2d4c8f2a70b117965e930` : droites et formes aimantées admissibles utilisent le même GPU, géométrie remplaçable bornée à 4096 contrôles, coalescée, reset seulement après confirmation du lot précédent. Aucune approximation supplémentaire des points. Le host marqueur devient visible avec la disparition du repli SwiftUI, après double reçu ; ancien facteur commis conservé seulement lors d'ajouts exacts (époque changée par toute mutation non additive). Seul le suffixe canonique est dessiné en attendant la reconstruction des tuiles.
 - Tests d'admission droite et époque marqueur ajoutés ; validation Apple et iPad non acquise. Le transfert direct de la couverture finale au facteur et la parité visuelle restent non prouvés.

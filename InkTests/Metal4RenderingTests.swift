@@ -69,11 +69,21 @@ final class Metal4RenderingTests: XCTestCase {
                           (CGPoint(x: 90, y: 20 + 20*i), 0.1, 4)],
                 created: Date(), calibrate: false)
         }
-        var reference = PKDrawing(strokes: strokes)
+        let outside = GPenTEngine.makeStroke(type: .monoline, color: UIColor.yellow.withAlphaComponent(0.5),
+            samples: [(CGPoint(x: -160,y: -128),0,4),(CGPoint(x: -100,y: -128),0.1,4)],
+            created: Date(), calibrate: false)
+        let opaque = GPenTEngine.makeStroke(type: .pen, color: .black,
+            samples: [(CGPoint(x: 125,y: 128),0,6),(CGPoint(x: 185,y: 128),0.1,6)],
+            created: Date())
+        var reference = PKDrawing(strokes: strokes + [outside, opaque])
         let index = InkEraser.ObjectIndex(reference)
         var working = reference
-        for y in [20, 200, 80, 20, 120] {
-            let path = InkEraser.coverage([CGPoint(x: 45, y: y)], width: 10)
+        let contacts = [CGPoint(x: 45,y: 20), CGPoint(x: 45,y: 200),
+                        CGPoint(x: 45,y: 80), CGPoint(x: 45,y: 20),
+                        CGPoint(x: 45,y: 120), CGPoint(x: -128,y: -128),
+                        CGPoint(x: 128,y: 128)]
+        for contact in contacts {
+            let path = InkEraser.coverage([contact], width: 10)
             let expected = InkEraser.erase(reference, coverage: path, partial: false)
             let actual = index.erase(coverage: path)
             XCTAssertEqual(actual != nil, expected.changed)
